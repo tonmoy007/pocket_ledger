@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { openAppDatabase, type AppDatabase } from './database';
+import { describeInitError } from './errors';
 
 type DatabaseState =
   | { readonly status: 'loading' }
@@ -33,6 +34,7 @@ export function DatabaseProvider({ children, renderLoading, renderError }: Datab
         setState({ status: 'ready', database });
       },
       (error: unknown) => {
+        if (__DEV__) console.warn(`[db] open failed: ${describeInitError(error)}`);
         if (!cancelled) setState({ status: 'error', error });
       },
     );

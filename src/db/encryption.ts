@@ -87,8 +87,13 @@ export async function applyDatabaseKey(db: SqlExecutor, keyHex: string): Promise
     throw new DatabaseInitError('KEY_INVALID', 'Database key has an invalid format');
   }
 
-  // Safe interpolation: keyHex is validated as exactly 64 lowercase hex characters.
-  await db.exec(`PRAGMA key = "x'${keyHex}'"`);
+  try {
+    // Safe interpolation: keyHex is validated as exactly 64 lowercase hex characters.
+    await db.exec(`PRAGMA key = "x'${keyHex}'"`);
+  } catch {
+    // Cause deliberately dropped: driver messages could echo the statement and leak key material.
+    throw new DatabaseInitError('KEY_REJECTED', 'Database key could not be applied');
+  }
 
   try {
     await db.getFirst<{ n: number }>('SELECT count(*) AS n FROM sqlite_master');

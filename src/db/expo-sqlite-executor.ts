@@ -1,40 +1,20 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { SqlExecutor, SqlParams } from './sql-executor';
+import { createSerializedExecutor } from './serialized-executor';
+import type { SqlExecutor } from './sql-executor';
 
-type ExpoQueryable = Pick<SQLiteDatabase, 'execAsync' | 'runAsync' | 'getFirstAsync' | 'getAllAsync'>;
-
-function createQueryExecutor(
-  target: ExpoQueryable,
-  transaction: SqlExecutor['transaction'],
-): SqlExecutor {
-  return {
-    exec: (sql) => target.execAsync(sql),
-    run: async (sql, params: SqlParams = []) => {
-      const result = await target.runAsync(sql, [...params]);
+/**
+ * Device executor. Deliberately avoids `withExclusiveTransactionAsync`, which opens
+ * a second native connection that does not carry the SQLCipher key.
+ */
+export function createExpoSqliteExecutor(db: SQLiteDatabase): SqlExecutor {
+  return createSerializedExecutor({
+    exec: (sql) => db.execAsync(sql),
+    run: async (sql, params) => {
+      const result = await db.runAsync(sql, [...params]);
       return { changes: result.changes };
     },
-    getFirst: <T>(sql: string, params: SqlParams = []) => target.getFirstAsync<T>(sql, [...params]),
-    getAll: <T>(sql: string, params: SqlParams = []) => target.getAllAsync<T>(sql, [...params]),
-    transaction,
-  };
-}
-
-export function createExpoSqliteExecutor(db: SQLiteDatabase): SqlExecutor {
-  const transaction: SqlExecutor['transaction'] = async <R>(
-    task: (tx: SqlExecutor) => Promise<R>,
-  ): Promise<R> => {
-    let result: { value: R } | undefined;
-    await db.withExclusiveTransactionAsync(async (txn) => {
-      const joined: SqlExecutor['transaction'] = (nested) => nested(txExecutor);
-      const txExecutor = createQueryExecutor(txn, joined);
-      result = { value: await task(txExecutor) };
-    });
-    if (result === undefined) {
-      throw new Error('Transaction completed without producing a result');
-    }
-    return result.value;
-  };
-
-  return createQueryExecutor(db, transaction);
+    getFirst: (sql, params) => db.getFirstAsync(sql, [...params]),
+    getAll: (sql, params) => db.getAllAsync(sql, [...params]),
+  });
 }
