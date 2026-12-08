@@ -16,6 +16,7 @@ interface SettingsState extends AppSettings {
 export const useSettingsStore = create<SettingsState>()((set) => ({
   language: getDeviceLanguage(),
   themeMode: 'system',
+  deleteReceiptImagesAfterSave: false,
   hydrated: false,
   hydrate: (settings) => set({ ...settings, hydrated: true }),
   apply: (patch) => set(patch),

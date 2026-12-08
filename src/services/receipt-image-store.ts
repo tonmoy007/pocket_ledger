@@ -1,0 +1,53 @@
+import { Directory, File, Paths } from 'expo-file-system';
+
+import type { ReceiptImageStore } from './receipt-service';
+
+const ROOT = 'receipts';
+const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+function receiptDirectory(receiptId: string): Directory {
+  if (!SAFE_ID.test(receiptId)) {
+    throw new Error('Receipt id is not safe to use as a directory name');
+  }
+  return new Directory(Paths.document, ROOT, receiptId);
+}
+
+/**
+ * Receipt photos in the app's private document directory. They are not encrypted
+ * (SRS §8.6) and are excluded from Android backups by `allowBackup: false`.
+ */
+export const expoReceiptImageStore: ReceiptImageStore = {
+  async persist(receiptId, uris) {
+    const directory = receiptDirectory(receiptId);
+    directory.create({ intermediates: true, idempotent: true });
+    const paths: string[] = [];
+    for (const [index, uri] of uris.entries()) {
+      const name = `part-${index + 1}.jpg`;
+      const target = new File(directory, name);
+      if (target.exists) target.delete();
+      await new File(uri).copy(target);
+      paths.push(`${ROOT}/${receiptId}/${name}`);
+    }
+    return paths;
+  },
+
+  async remove(receiptId) {
+    try {
+      const directory = receiptDirectory(receiptId);
+      if (directory.exists) directory.delete();
+    } catch {
+      // Best effort: a leftover private file must not block the user.
+    }
+  },
+
+  async discard(uris) {
+    for (const uri of uris) {
+      try {
+        const file = new File(uri);
+        if (file.exists) file.delete();
+      } catch {
+        // Best effort: temporary files live in the cache directory.
+      }
+    }
+  },
+};

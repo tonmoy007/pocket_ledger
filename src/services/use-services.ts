@@ -1,11 +1,52 @@
+import { randomUUID } from 'expo-crypto';
 import { useMemo } from 'react';
 
+import { expoImagePreparer } from '@/ai/receipt/image-preparer';
+import { getOcrProvider } from '@/ai/receipt/ocr-provider';
 import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
+import { useSettingsStore } from '@/stores/settings-store';
 
+import { createLedgerService, type LedgerService } from './ledger-service';
+import { expoReceiptImageStore } from './receipt-image-store';
+import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
+import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
 import { createSettingsService, type SettingsService } from './settings-service';
 
 export function useSettingsService(): SettingsService {
   const { executor } = useDatabase();
   return useMemo(() => createSettingsService(createSettingsRepository(executor)), [executor]);
+}
+
+export function useLedgerService(): LedgerService {
+  const { executor } = useDatabase();
+  return useMemo(() => createLedgerService(executor), [executor]);
+}
+
+export interface ReceiptServices {
+  readonly scanner: ReceiptScanner;
+  readonly receipts: ReceiptService;
+  readonly images: ReceiptImageStore;
+  /** False where no text-recognition engine is approved (iOS for now). */
+  readonly ocrAvailable: boolean;
+  readonly newId: () => string;
+}
+
+export function useReceiptServices(): ReceiptServices {
+  const { executor } = useDatabase();
+  return useMemo(() => {
+    const ocr = getOcrProvider();
+    return {
+      scanner: createReceiptScanner({ ocr, preparer: expoImagePreparer }),
+      receipts: createReceiptService({
+        db: executor,
+        imageStore: expoReceiptImageStore,
+        newId: randomUUID,
+        keepImages: () => !useSettingsStore.getState().deleteReceiptImagesAfterSave,
+      }),
+      images: expoReceiptImageStore,
+      ocrAvailable: ocr.available,
+      newId: randomUUID,
+    };
+  }, [executor]);
 }

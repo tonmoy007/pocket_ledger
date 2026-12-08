@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { HelperText, Icon, SegmentedButtons, Text, useTheme } from 'react-native-paper';
+import { HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { useDatabase } from '@/db/database-provider';
 import { languageSchema, themeModeSchema } from '@/domain/settings/settings';
@@ -15,6 +15,7 @@ export function SettingsScreen() {
   const { encryption, schemaVersion } = useDatabase();
   const language = useSettingsStore((state) => state.language);
   const themeMode = useSettingsStore((state) => state.themeMode);
+  const deleteReceiptImages = useSettingsStore((state) => state.deleteReceiptImagesAfterSave);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const persist = (task: Promise<void>) => {
@@ -60,6 +61,26 @@ export function SettingsScreen() {
             { value: 'dark', label: t('settings.theme.dark') },
           ]}
         />
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t('settings.receipts')}
+        </Text>
+        <View style={styles.row}>
+          <Text variant="bodyLarge" style={styles.flex} nativeID="delete-receipt-images-label">
+            {t('settings.receipts.deleteImages')}
+          </Text>
+          <Switch
+            value={deleteReceiptImages}
+            accessibilityLabel={t('settings.receipts.deleteImages')}
+            testID="settings-delete-receipt-images"
+            onValueChange={(enabled) => persist(settingsService.setDeleteReceiptImagesAfterSave(enabled))}
+          />
+        </View>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('settings.receipts.deleteImages.body')}
+        </Text>
       </View>
 
       <HelperText type="error" visible={saveFailed}>

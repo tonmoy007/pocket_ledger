@@ -1,13 +1,3 @@
-import { FeaturePlaceholder } from '@/components/feature-placeholder';
+import { ScanHomeScreen } from '@/features/receipt/scan-home-screen';
 
-export default function ScanTab() {
-  return (
-    <FeaturePlaceholder
-      icon="line-scan"
-      testID="scan-screen"
-      titleKey="scan.title"
-      bodyKey="scan.body"
-      noteKey="scan.bengaliLimitation"
-    />
-  );
-}
+export default ScanHomeScreen;

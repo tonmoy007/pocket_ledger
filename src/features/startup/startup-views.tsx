@@ -38,8 +38,8 @@ export function SettingsHydrator({ children }: { children: ReactNode }) {
   useEffect(() => {
     settingsService.load().catch(() => {
       // Settings are non-financial; fall back to defaults rather than blocking the ledger.
-      const { language, themeMode, hydrate } = useSettingsStore.getState();
-      hydrate({ language, themeMode });
+      const { language, themeMode, deleteReceiptImagesAfterSave, hydrate } = useSettingsStore.getState();
+      hydrate({ language, themeMode, deleteReceiptImagesAfterSave });
     });
   }, [settingsService]);
 

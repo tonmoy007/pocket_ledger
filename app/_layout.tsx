@@ -24,6 +24,8 @@ export default function RootLayout() {
               <Stack>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
+                <Stack.Screen name="receipt/capture" options={{ headerShown: false, title: t('capture.title') }} />
+                <Stack.Screen name="receipt/review" options={{ title: t('review.title') }} />
               </Stack>
             </SettingsHydrator>
           </DatabaseProvider>

@@ -4,25 +4,26 @@ import { resolveSettings } from '@/domain/settings/settings';
 import { createSettingsService } from '@/services/settings-service';
 import { useSettingsStore } from '@/stores/settings-store';
 
-const DEFAULTS = { language: 'en', themeMode: 'system' } as const;
+const DEFAULTS = { language: 'en', themeMode: 'system', deleteReceiptImagesAfterSave: false } as const;
 
 describe('resolveSettings', () => {
   it('uses valid stored values', () => {
-    expect(resolveSettings({ language: 'bn', themeMode: 'dark' }, DEFAULTS)).toEqual({
+    expect(resolveSettings({ language: 'bn', themeMode: 'dark', deleteReceiptImagesAfterSave: true }, DEFAULTS)).toEqual({
       language: 'bn',
       themeMode: 'dark',
+      deleteReceiptImagesAfterSave: true,
     });
   });
 
   it('falls back per key for invalid or missing values', () => {
-    expect(resolveSettings({ language: 'fr', themeMode: 42 }, DEFAULTS)).toEqual(DEFAULTS);
+    expect(resolveSettings({ language: 'fr', themeMode: 42, deleteReceiptImagesAfterSave: 'yes' }, DEFAULTS)).toEqual(DEFAULTS);
     expect(resolveSettings({}, DEFAULTS)).toEqual(DEFAULTS);
   });
 });
 
 describe('settings service', () => {
   beforeEach(() => {
-    useSettingsStore.setState({ language: 'en', themeMode: 'system', hydrated: false });
+    useSettingsStore.setState({ language: 'en', themeMode: 'system', deleteReceiptImagesAfterSave: false, hydrated: false });
   });
 
   function repository(overrides: Partial<SettingsRepository> = {}): SettingsRepository {

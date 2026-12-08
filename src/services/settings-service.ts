@@ -7,6 +7,7 @@ export interface SettingsService {
   load(): Promise<AppSettings>;
   setLanguage(language: Language): Promise<void>;
   setThemeMode(themeMode: ThemeMode): Promise<void>;
+  setDeleteReceiptImagesAfterSave(enabled: boolean): Promise<void>;
 }
 
 type SettingsStoreApi = Pick<typeof useSettingsStore, 'getState'>;
@@ -18,7 +19,11 @@ export function createSettingsService(
   return {
     async load() {
       const stored = await repository.readAll();
-      const settings = resolveSettings(stored, { language: getDeviceLanguage(), themeMode: 'system' });
+      const settings = resolveSettings(stored, {
+        language: getDeviceLanguage(),
+        themeMode: 'system',
+        deleteReceiptImagesAfterSave: false,
+      });
       store.getState().hydrate(settings);
       return settings;
     },
@@ -30,6 +35,10 @@ export function createSettingsService(
     async setThemeMode(themeMode) {
       await repository.write('themeMode', themeMode);
       store.getState().apply({ themeMode });
+    },
+    async setDeleteReceiptImagesAfterSave(enabled) {
+      await repository.write('deleteReceiptImagesAfterSave', enabled);
+      store.getState().apply({ deleteReceiptImagesAfterSave: enabled });
     },
   };
 }
