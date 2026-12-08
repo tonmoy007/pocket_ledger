@@ -1,11 +1,11 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.0  
-**Status:** Developer handoff — Phase 1 MVP  
+**Version:** 1.1  
+**Status:** Developer handoff — Phase 1 MVP (amended after the 2026-12-08 review; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
-**Currency:** BDT (৳), with extensible currency support
+**Currency:** BDT (৳) only in Phase 1. The `currency` field is kept so other currencies can be added later
 
 ---
 
@@ -55,13 +55,21 @@ The application should help users:
 | Receipt items | Merchant, item names, quantities, prices, totals | P0 |
 | Reports | Weekly/monthly spending and category breakdown | P0 |
 | Financial query | Basic natural-language financial questions | P1 |
-| Recurring expenses | Basic recurring payment identification | P1 |
+| Recurring expenses | Manual recurring entries and basic recurring-payment suggestions | P1 |
 | Spending Memory | Basic patterns and weekly insights | P1 |
-| Data management | Local backup, CSV export and restore | P0 |
+| Budgets | Monthly per-category budgets and remaining amount | P1 |
+| Data management | Passphrase-encrypted backup and restore, CSV export (§16.4) | P0 |
 | Localization | Bangla and English UI | P0 |
-| Privacy | Local-only storage and offline operation | P0 |
+| Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
 
 P0 features are required for the first usable release. P1 features should be architected from the beginning and implemented after the core transaction workflows are stable.
+
+**Banglish** in this document means two things, and both must be handled:
+
+- *Spoken*: Bangla speech that mixes in English words ("ajke lunch e 350 taka khoroch").
+- *Written*: Bangla typed in Latin letters, in typed input or in a transcript.
+
+The speech recognizer may return Bengali script, Latin script, or a mix for the same utterance. The parser (§7) must accept all three.
 
 ## 2.2 Explicitly excluded from Phase 1
 
@@ -76,6 +84,10 @@ P0 features are required for the first usable release. P1 features should be arc
 - Investment management.
 - Social sharing.
 - Server-side financial analytics.
+- Multi-currency ledgers.
+- Cash-flow forecasting (Phase 1.5; see §9.3 D).
+- CSV import.
+- Network requests by the app, including model downloads.
 
 These exclusions are deliberate to keep the first release small, private, and achievable.
 
@@ -97,23 +109,42 @@ Use established libraries wherever possible. Avoid building custom native infras
 | Validation | Zod | Runtime schema validation |
 | Audio capture | expo-audio | Microphone recording |
 | Speech recognition | whisper.rn | Offline multilingual STT |
-| Receipt OCR | @react-native-ml-kit/text-recognition | Native OCR |
+| Receipt OCR | @react-native-ml-kit/text-recognition (Android); iOS engine chosen in the native spike | Native OCR |
 | Camera | expo-camera | Receipt capture |
 | Gallery | expo-image-picker | Image selection |
 | Image processing | expo-image-manipulator | Resize, crop, compression |
 | Secure storage | expo-secure-store | Encryption key storage |
+| Supporting modules | expo-dev-client, expo-crypto, expo-file-system, expo-localization, expo-sharing, expo-document-picker | Development builds, key and ID generation, private files, locale, backup export and import |
 | Unit testing | Jest | Business logic tests |
 | UI automation | Maestro | Device workflow tests |
 
 ### Important implementation constraints
 
 1. Use Expo development builds, not Expo Go, because native speech and OCR integrations require native modules.
-2. Start with a small `whisper.rn` integration spike on both Android and iOS before implementing the complete application.
+2. Start with a small `whisper.rn` integration spike on both Android and iOS before implementing any voice feature (M0-S, §17).
 3. Benchmark multilingual Whisper model variants on representative low- and mid-range devices.
 4. ML Kit Text Recognition v2 does not support Bengali script. Phase 1 receipt OCR must therefore prioritize English/Latin-script receipts.
 5. Bengali-script receipt OCR is a separate research and implementation task. Evaluate Tesseract or PaddleOCR through actual mobile device benchmarks before selecting an implementation.
 6. Avoid adding Drizzle ORM in the MVP. Use SQLite repositories and prepared statements directly to reduce dependency and integration overhead.
 7. Verify all native package compatibility, maintenance status, licensing, and build requirements before implementation.
+8. Phase 1 ships on one fixed Expo SDK. The native spike (M0-S) decides between SDK 58 and the SDK 57 fallback before any voice or OCR feature work.
+9. Android release builds must not declare the `INTERNET` permission. Debug builds keep it for the development server only and must never be used for privacy verification.
+10. The speech model is bundled with the app or imported by the user from a file. The app never downloads it.
+11. ML Kit Text Recognition sends usage analytics to Google (device model, app ID, per-install ID, timings, image size; not receipt content), per Google's data-disclosure pages. That conflicts with §16.1. On Android the missing network permission is the control. On iOS, evaluate Apple's on-device text recognition in M0-S; ML Kit may ship on iOS only if the product owner accepts and discloses the analytics.
+
+### Non-functional targets
+
+Initial targets proposed in the 2026-12-08 review. The M0-S spike report confirms or revises them. "Mid-range phone" means an Android phone with 4 GB of RAM.
+
+| Target | Value |
+|---|---|
+| Minimum OS | Android 7.0 (API 24), iOS 16.4 (set by Expo SDK 58) |
+| Store download size | 200 MB or less, including the speech model |
+| Cold start to a usable Home screen | 3 s or less on a mid-range phone |
+| Voice: end of speech to review card | 5 s or less for a 5-second utterance on a mid-range phone |
+| Voice: extra memory while transcribing | 500 MB or less |
+| Receipt: image chosen to review screen | 4 s or less on a mid-range phone |
+| Transaction list | Smooth scrolling with 10,000 transactions |
 
 ### AI architecture decision
 
@@ -236,6 +267,8 @@ Use SQLite as the primary source of truth.
 
 Store monetary amounts as integer minor units (poisha), never floating-point values.
 
+Phase 1 is single-currency. Services reject any currency other than BDT, so totals never mix currencies.
+
 ## 5.1 Transactions
 
 | Field | Type | Description |
@@ -246,13 +279,17 @@ Store monetary amounts as integer minor units (poisha), never floating-point val
 | currency | TEXT | BDT |
 | category_id | TEXT | Category reference |
 | merchant | TEXT | Merchant or recipient |
+| merchant_key | TEXT | Normalized merchant, for matching only |
 | description | TEXT | Transaction description |
+| notes | TEXT | Optional free-text note |
 | transaction_date | TEXT | Local transaction date |
 | source | TEXT | manual / voice / receipt |
 | receipt_id | TEXT | Optional receipt reference |
 | created_at | TEXT | UTC timestamp |
 | updated_at | TEXT | UTC timestamp |
 | deleted_at | TEXT | Soft deletion timestamp |
+
+`merchant` keeps what the user entered. `merchant_key` is derived from it and used only for matching and grouping: Unicode NFKC, lower case, punctuation and repeated spaces collapsed, and a trailing legal suffix (Ltd, Limited, Pvt, PLC, Inc, LLC, লিমিটেড, লিঃ) removed. "Agora", "AGORA LTD" and "agora." share one key. Merchant questions (§10) and recurring detection (§9.3 C) match on `merchant_key`.
 
 ## 5.2 Categories
 
@@ -297,6 +334,10 @@ Suggested default categories:
 | ocr_status | TEXT | pending / completed / failed |
 | created_at | TEXT | Timestamp |
 
+A receipt row is written only when the user confirms (§8.1). Phase 1 stores no drafts. `completed` means OCR produced the data the user reviewed. `failed` means OCR failed and the user typed the receipt in. `pending` is reserved and not written in Phase 1.
+
+One receipt creates one expense transaction with one category. Category totals everywhere (dashboard, reports, budgets, insights, queries) are computed from `transactions.category_id` only. The item categories in §5.4 describe items and are never added to category totals.
+
 ## 5.4 Receipt Items
 
 | Field | Type | Description |
@@ -308,6 +349,8 @@ Suggested default categories:
 | unit_price_minor | INTEGER | Unit price |
 | total_minor | INTEGER | Line total |
 | category_id | TEXT | Optional category |
+
+`total_minor` is the line total as read from the receipt or edited by the user. It is never recomputed from quantity × unit price, because quantity is not an integer. Quantity and unit price are stored and shown for reference only.
 
 ## 5.5 Action Logs
 
@@ -323,6 +366,17 @@ Store relevant user-confirmed actions for undo and recovery.
 | new_data | TEXT | New state JSON |
 | created_at | TEXT | Timestamp |
 
+## 5.6 Additional tables
+
+| Table | Purpose |
+|---|---|
+| settings | App settings as key and value: language, theme, opening balance, week start, speech language mode |
+| budgets | Monthly budget per category (§6.6) |
+| recurring_expenses | Recurring entries the user created or confirmed (§6.5) |
+| insight_dismissals | Insight cards the user dismissed (§9.4) |
+
+Column-level detail is in `docs/database.md`.
+
 ## Database requirements
 
 - Enable SQLite foreign keys.
@@ -333,6 +387,8 @@ Store relevant user-confirmed actions for undo and recovery.
 - Use soft deletion where undo is supported.
 - Store UTC timestamps and local transaction dates separately.
 - Prevent duplicate transaction creation during retry operations.
+- Encrypt the database file (§16.2) and run every transaction on the keyed connection.
+- Warn before saving a transaction that matches an existing one on date, amount and type but came from a different source (for example the same purchase entered by voice and by receipt). The user decides; nothing is merged or blocked automatically.
 
 ---
 
@@ -359,7 +415,13 @@ Display:
 7. Spending Memory insights.
 8. Quick actions for voice, scan, and manual entry.
 
-Do not confuse cash balance with income minus expenses unless the user has configured an opening balance. Clearly define the balance calculation.
+Balance calculation:
+
+- **Balance** = opening balance + all income − all expenses, over every confirmed transaction dated today or earlier.
+- The opening balance is an optional amount the user sets in Settings.
+- Until an opening balance is set, the card is labelled **Net** (income − expenses), never "Balance".
+- The period cards (income, expenses and net for the selected week or month) are separate from the balance and labelled with their period.
+- Future-dated transactions count in their own period, not in today's balance.
 
 ## 6.2 Manual transaction entry
 
@@ -394,6 +456,8 @@ Provide:
 - Transaction detail view.
 - Source indicators for manual, voice, and receipt entries.
 
+Undo covers deleting and editing a transaction. It is offered right after the action and restores the previous state from the action log. In Phase 1, deleted records stay soft-deleted and action logs are kept. A purge policy is defined in M4 and must be visible to the user.
+
 ## 6.4 Reports
 
 Provide:
@@ -406,6 +470,8 @@ Provide:
 - Exportable reports.
 
 All calculations must use integer minor currency units.
+
+Weeks start on the device's first day of the week. The user can change this in Settings. Every weekly total, comparison and average uses that setting.
 
 ## 6.5 Recurring expenses
 
@@ -428,7 +494,16 @@ Support configurable frequencies:
 - Yearly.
 - Custom interval.
 
-Phase 1 can provide manual recurring expense configuration. Automatic detection belongs to Spending Memory.
+Phase 1 (M4) provides manual recurring configuration and the basic suggestions of §9.3 C. The richer review screen in §12 is Phase 1.5.
+
+## 6.6 Budgets
+
+Phase 1 (M4) lets the user set a monthly budget per expense category and shows the amount remaining.
+
+- A budget exists only if the user created it. Never imply one.
+- Remaining = budget − expenses in that category for the current month.
+- Budget remaining is not a cash balance and must not be labelled as one.
+- Weekly budgets and an overall budget are out of Phase 1.
 
 ---
 
@@ -512,6 +587,9 @@ Support:
 - Relative dates such as today, yesterday, last Friday.
 - Category synonyms.
 - Common merchant names.
+- Number words and mixed forms: হাজার, লাখ, দেড়, আড়াই, সাড়ে, "baro sho", "twelve hundred", "50 হাজার".
+
+An amount built from number words needs review whenever any word in it is not recognized.
 
 ## 7.5 Structured output
 
@@ -526,12 +604,20 @@ Example candidate:
   "merchant": null,
   "description": "Grocery shopping",
   "transaction_date": "2026-12-08",
-  "confidence": 0.94,
+  "confidence": "high",
   "missing_fields": []
 }
 ```
 
 The example date is illustrative; use the device's current local date at runtime.
+
+`confidence` is `high`, `medium` or `low`. It is set by rules, not by a model score:
+
+- `high`: one unambiguous amount with a currency word, and a known verb decided the type.
+- `medium`: one amount, but the currency word or the verb is missing, or the category came from a synonym.
+- `low`: several candidate amounts, an amount built from partly recognized number words, or no category match.
+
+`low` always requires the user to resolve the listed fields before saving.
 
 ## 7.6 Parsing strategy
 
@@ -552,6 +638,8 @@ If category confidence is low, suggest a category but allow correction.
 
 Never silently save an uncertain transaction.
 
+Before saving, apply the cross-source duplicate warning from the database requirements in §5.
+
 ## 7.7 Voice confirmation
 
 Before saving, show:
@@ -570,6 +658,12 @@ Actions:
 - Cancel.
 
 An optional local LLM may later improve natural-language understanding, but its output must be validated and treated as untrusted input.
+
+## 7.8 Speech language and transcript script
+
+- The voice screen offers a language mode: Auto, Bangla, English. The native spike (M0-S) sets the default from measured accuracy.
+- A Bangla utterance may be transcribed in Bengali script, Latin script, or both. All are valid input to the parser.
+- The transcript is shown exactly as recognized, and the user can correct it before parsing.
 
 ---
 
@@ -647,11 +741,14 @@ Check:
 - Discounts.
 - Grand total.
 
-Expected reconciliation:
+Accepted reconciliations, in integer poisha and within the tolerance:
 
-`Subtotal + Tax - Discount = Grand Total`
+- `Subtotal + Tax − Discount = Grand Total` (the subtotal excludes tax).
+- `Subtotal − Discount = Grand Total` (tax is already included in item prices).
+- Either of the above with a printed rounding line.
+- When no subtotal is printed, the sum of line totals takes its place.
 
-Allow a configurable tolerance for rounding or receipt-specific adjustments.
+Flag a mismatch only when none of these holds, and show which rule matched. The default tolerance is ৳1.00 and is configurable.
 
 Never silently change the extracted grand total to force reconciliation.
 
@@ -678,6 +775,14 @@ Phase 1 should prioritize English/Latin-script receipts because the selected ML 
 Do not advertise full Bengali receipt OCR support until a Bengali OCR engine has been evaluated on actual supermarket receipts and representative devices.
 
 Keep the OCR provider behind an abstraction so another engine can be added without rewriting receipt workflows.
+
+## 8.6 Receipt images and OCR privacy
+
+- Receipt images are stored in private app storage. Unlike the database, they are **not** encrypted in Phase 1. This is a known residual risk on a compromised or unlocked device.
+- Settings offers "Delete receipt image after saving". The default keeps the image.
+- Images must be excluded from device and cloud backups on both platforms. Verify this in M3.
+- OCR must work in the Android release build, which has no network permission (§3).
+- The iOS OCR engine is chosen in M0-S (§3, constraint 11).
 
 ---
 
@@ -759,16 +864,19 @@ Present detected patterns as suggestions:
 
 Do not automatically classify a payment as a subscription without user confirmation.
 
-### D. Cash-flow forecasting
+### D. Upcoming payments and cash-flow forecasting
 
-Estimate:
+Phase 1 (M4):
 
-- Expected recurring expenses.
-- Upcoming bills.
+- Upcoming payments, listed from recurring entries the user created or confirmed, with due dates and amounts.
+- Remaining budget per category (§6.6).
+
+Phase 1.5:
+
 - Expected end-of-month spending.
-- Remaining budget.
+- Projected balance.
 
-Forecasts must communicate uncertainty and should not be presented as guaranteed balances.
+Estimates must be labelled as estimates and never presented as guaranteed balances.
 
 ### E. Insight generation
 
@@ -785,11 +893,17 @@ Example:
   "baseline_amount_minor": 177800,
   "change_percent": 35,
   "message_key": "weekly_spending_increased",
-  "confidence": 0.92
+  "evidence": {
+    "method": "weekly_average_v1",
+    "weeks_of_history": 8,
+    "transaction_count": 31
+  }
 }
 ```
 
 Use localization templates for Bangla and English.
+
+An insight carries its evidence instead of a confidence score. Each insight type defines the minimum history it needs. Below that, the insight is not produced.
 
 Do not allow an LLM to invent amounts, percentages, historical records, or financial conclusions.
 
@@ -825,6 +939,10 @@ Example questions:
 - "How much money did I receive this month?"
 
 Support Bangla and English initially. Banglish query support can be improved incrementally.
+
+Phase 1 entry point: an Ask box at the top of the Reports tab, typed input only. Asking by voice comes after voice entry is stable.
+
+Merchant questions match on `merchant_key` (§5.1).
 
 ## 10.2 Query architecture
 
@@ -908,6 +1026,8 @@ Never write a hypothetical purchase into the real transaction ledger unless the 
 # 12. Subscription and Forgotten Expense Detection
 
 **Planned for Phase 1.5.**
+
+Phase 1 (M4) already suggests recurring payments (§9.3 C). This section adds the dedicated review screen and the fields below.
 
 Identify repeated payments that may represent:
 
@@ -993,6 +1113,8 @@ Use five primary destinations:
 
 Settings should be accessible from the dashboard/profile area.
 
+Ask Your Money lives on the Reports tab (§10.1).
+
 ## 14.2 Dashboard layout
 
 Recommended order:
@@ -1062,6 +1184,14 @@ Examples of currency recognition:
 
 Keep the stored currency representation standardized as BDT.
 
+Amount display:
+
+- Group digits the South Asian way: ৳1,00,000, not ৳100,000.
+- The English UI uses Latin digits (৳1,00,000.50). The Bangla UI uses Bengali digits (৳১,০০,০০০.৫০).
+- Show poisha only when the amount has any.
+- Input accepts Latin and Bengali digits in both languages.
+- Format from integer poisha with string operations, never floating-point division.
+
 Localization must cover:
 
 - Navigation.
@@ -1090,6 +1220,7 @@ Privacy is a product requirement, not an optional enhancement.
 - Do not send audio to external inference APIs.
 - Do not include financial information in telemetry.
 - Do not add cloud analytics.
+- Do not declare the `INTERNET` permission in Android release builds (§3).
 
 ## 16.2 Database encryption
 
@@ -1111,6 +1242,42 @@ Encryption is not complete merely because a key is stored securely. Verify the d
 Request microphone, camera, and gallery permissions only when the corresponding feature is used.
 
 Provide a clear explanation of why each permission is needed.
+
+## 16.4 Backup, restore and export
+
+The database key is stored on the device only, and operating-system cloud backup is disabled for app data. Without a backup file, uninstalling the app or changing phones loses all data. Backup is therefore P0 and is built in M1.
+
+### Backup
+
+- Started by the user from Settings. Never automatic, never uploaded by the app.
+- One file, encrypted with a passphrase the user chooses (at least 8 characters, entered twice). The passphrase is not stored anywhere.
+- Authenticated encryption, with the key derived from the passphrase by a slow key-derivation function. A passphrase-keyed SQLCipher export of the live database is the intended mechanism; verify it on both platforms before relying on it. There is no unencrypted fallback.
+- The file records the schema version and the app version that wrote it.
+- Phase 1 backups contain ledger data, not receipt images. Say so before export.
+- The file is handed to the system share sheet or file picker. Temporary copies are deleted afterwards.
+- Warn clearly that a forgotten passphrase cannot be recovered.
+
+### Restore
+
+- The user picks a file and enters the passphrase.
+- Before changing anything, validate that the passphrase opens the file, the integrity check passes, the schema version is not newer than the app supports, and foreign keys are consistent.
+- A backup with an older schema version is migrated on a temporary copy first.
+- Show what the backup holds (transaction count, date range, date written) and what will be replaced. Require explicit confirmation.
+- Phase 1 restore replaces the current ledger. It does not merge.
+- Apply the restore in one database transaction. If any step fails, the current data stays exactly as it was.
+- When the ledger is not empty, offer to back up the current data first.
+
+### CSV export
+
+- Transactions only, for use in spreadsheets. UTF-8.
+- Amounts are written as decimal taka, derived from integer poisha with string operations.
+- The file is unencrypted. Warn before export.
+- Cells that begin with `=`, `+`, `-` or `@` are escaped so spreadsheets do not run them as formulas.
+- CSV import is out of Phase 1.
+
+### Required tests
+
+Round trip (backup then restore gives identical data), wrong passphrase, corrupted or tampered file, backup from a newer schema, interrupted restore, restore over a non-empty ledger.
 
 ---
 
@@ -1134,6 +1301,8 @@ Tasks:
 - Create migrations.
 - Seed default categories.
 - Add basic navigation.
+- Remove the network permission from Android release builds.
+- Add a Maestro smoke flow.
 
 Acceptance:
 
@@ -1142,6 +1311,26 @@ Acceptance:
 - Database initializes correctly.
 - Migrations execute.
 - Application launches without network connectivity.
+- The Android release build declares no `INTERNET` permission and launches with the device offline.
+- The Maestro smoke flow passes on the release build.
+
+## M0-S — Native spike
+
+**Target: before any M2 or M3 feature work. May run alongside M1.**
+
+Tasks:
+
+- Transcribe a bundled recording and a live 16 kHz mono recording with `whisper.rn`, offline, on physical Android and iOS devices.
+- Benchmark candidate models for Bangla, English and Banglish accuracy, latency, memory and size.
+- Run ML Kit OCR on a Latin-script receipt in the Android release build, which has no network permission.
+- Evaluate Apple's on-device text recognition for iOS.
+- Capture network traffic during OCR on iOS.
+- Verify database encryption on iOS.
+
+Acceptance:
+
+- A written spike report with measured numbers against the targets in §3 and §18.4.
+- Decisions recorded: Expo SDK (58 or 57), speech model and how it is packaged, default speech language mode, iOS OCR engine.
 
 ## M1 — Core expense management
 
@@ -1159,6 +1348,11 @@ Tasks:
 - Implement weekly/monthly reports.
 - Implement search and filters.
 - Implement undo.
+- Implement the opening balance and the balance rules of §6.1.
+- Implement amount formatting (§15) and the week-start setting (§6.4).
+- Enforce the single currency (BDT) in the transaction service.
+- Write `merchant_key` on every transaction write.
+- Implement encrypted backup, restore and CSV export (§16.4).
 
 Acceptance:
 
@@ -1167,6 +1361,7 @@ Acceptance:
 - Data persists after restart.
 - No duplicate transaction creation.
 - Undo restores supported changes.
+- Backup then restore reproduces the ledger exactly. A wrong passphrase or a damaged file changes nothing.
 
 ## M2 — Voice expense entry
 
@@ -1174,13 +1369,15 @@ Acceptance:
 
 Tasks:
 
-- Complete `whisper.rn` integration spike.
+- Apply the M0-S decisions (model, packaging, language mode).
 - Configure microphone permission.
 - Implement audio recording.
 - Integrate offline speech recognition.
 - Install and load selected speech model.
 - Implement Bangla/English/Banglish normalization.
 - Implement deterministic intent parser.
+- Parse number words (§7.4).
+- Warn on cross-source duplicates (§5).
 - Implement transaction candidate validation.
 - Implement confirmation UI.
 - Integrate transaction service.
@@ -1208,6 +1405,8 @@ Tasks:
 - Implement total reconciliation.
 - Implement receipt review UI.
 - Store receipt and transaction atomically.
+- Store receipt images privately and out of backups; add the delete-after-saving setting (§8.6).
+- Verify OCR in the Android release build.
 
 Acceptance:
 
@@ -1226,10 +1425,12 @@ Tasks:
 - Implement Spending Memory aggregation.
 - Implement weekly spending insights.
 - Implement basic anomaly detection.
-- Implement recurring expense detection.
-- Implement basic financial query intents.
+- Implement manual recurring entries and recurring-payment suggestions.
+- Implement monthly category budgets and the remaining-budget insight (§6.6).
+- Implement basic financial query intents and the Ask box on the Reports tab.
 - Verify encryption.
-- Test backup and restore.
+- Re-test backup and restore with receipts, budgets and recurring entries present.
+- Define and implement the purge policy for soft-deleted records and action logs.
 - Test offline operation.
 - Improve error handling.
 - Run Android/iOS smoke tests.
@@ -1243,6 +1444,8 @@ Acceptance:
 - Financial queries return deterministic results.
 - Local-only behavior is verified.
 - Core workflows work on both platforms.
+
+**Gate exception (v1.1):** M1 may run while M0's iOS build and M0-S are still open, because M1 adds no native code. M2 and M3 may not start until M0 and M0-S are accepted.
 
 **Schedule note:** These are aggressive engineering targets, not guaranteed estimates. Native speech integration, physical-device compatibility, and OCR quality are the highest schedule risks. If they fail, preserve the core transaction application and defer the affected enhancement rather than compromising data correctness.
 
@@ -1320,6 +1523,26 @@ Track:
 - Receipt reconciliation success.
 - False anomaly rate.
 
+Ownership:
+
+- The product owner supplies the voice recordings and receipt photos, with the consent of the speakers and receipt owners. They stay out of the repository unless cleared for it.
+- The development team writes the text corpus (at least 100 transcripts in Bengali script, Latin script and mixed) used for parser tests.
+
+Initial pass targets, to be confirmed or revised in the M0-S report:
+
+| Measure | Target |
+|---|---|
+| Parser on the text corpus: amount exactly right | 95% or more |
+| Parser on the text corpus: wrong amount returned without asking for clarification | 0 |
+| Voice end to end (audio to correct amount), English | 90% or more |
+| Voice end to end, Bangla | 80% or more |
+| Voice end to end, Banglish (mixed speech) | 70% or more |
+| Receipts (Latin script): grand total read correctly | 85% or more |
+| Receipts: correct receipts wrongly flagged as mismatched | 10% or less |
+| Anomaly alerts on the "normal spending" fixture | 0 |
+
+A language that misses its voice target ships labelled as beta or is deferred. Report each language separately.
+
 ---
 
 # 19. MVP Acceptance Criteria
@@ -1343,6 +1566,9 @@ The first release is acceptable when:
 15. Android and iOS builds pass smoke tests.
 16. No external AI API is required.
 17. No transaction is saved directly from unvalidated AI output.
+18. A passphrase-encrypted backup can be restored on a fresh install, and a failed restore changes nothing.
+19. The Android release build declares no network permission.
+20. The balance, week start and amount format follow §6.1, §6.4 and §15.
 
 ---
 
@@ -1380,7 +1606,7 @@ For each milestone:
 8. Update documentation.
 9. Report completed work and remaining issues.
 
-Do not start the next milestone until the current milestone's acceptance criteria are met.
+Do not start the next milestone until the current milestone's acceptance criteria are met. The only exception is the gate exception in §17.
 
 ## 20.3 Engineering constraints
 
@@ -1440,12 +1666,12 @@ The development team must deliver:
 To protect delivery time and reduce technical risk, follow this exact order:
 
 1. Build the foundation and database.
-2. Complete manual transaction management.
-3. Complete dashboard and reporting.
-4. Prove offline speech integration on Android and iOS.
+2. Prove offline speech, OCR and encryption on Android and iOS (M0-S). This may run alongside steps 3 and 4 and must finish before step 5.
+3. Complete manual transaction management, backup and restore.
+4. Complete dashboard and reporting.
 5. Implement voice transaction entry.
 6. Implement receipt scanning and review.
-7. Add Spending Memory analytics.
+7. Add Spending Memory analytics, budgets and recurring entries.
 8. Add basic Ask Your Money queries.
 9. Complete security, testing, and release hardening.
 
@@ -1453,4 +1679,38 @@ The application must remain useful even if speech recognition, OCR, or optional 
 
 **Final product definition:** PocketLedger is a private, offline-first personal finance application that combines conventional expense tracking with multilingual voice entry, receipt intelligence, and Spending Memory. Its intelligence layer helps users understand spending patterns and upcoming expenses without sending their financial data to external services.
 
-**First coding-agent task:** Inspect the repository, establish the Expo/React Native development environment, and complete M0. Before building the rest of the application, prove that `whisper.rn` can run offline on both target platforms.
+**First coding-agent task:** Inspect the repository, establish the Expo/React Native development environment, and complete M0. Before building any voice or receipt feature, prove that `whisper.rn` can run offline on both target platforms.
+
+---
+
+# Appendix A — Revision history
+
+## 1.1 — 2026-12-08
+
+Changes from the review of version 1.0. "Owner" means the product owner chose it. "Default" means the development team proposed it and it can be changed. The review items behind each change are listed in `docs/plan.md`.
+
+| Section | Change | Decided by |
+|---|---|---|
+| Header, §5 | Phase 1 is BDT only; services reject other currencies | Default |
+| §2.1 | Banglish defined; rows for budgets, recurring entries, backup and network permission updated | Owner (budgets, backup, network); default (rest) |
+| §2.2 | Excluded: multi-currency, cash-flow forecast, CSV import, network requests by the app | Owner (forecast, network); default (rest) |
+| §3 | OCR engine per platform; constraints 8 to 11; non-functional targets | Owner (network block); default (targets) |
+| §5.1 | `notes` and `merchant_key` added; merchant key rule | Default |
+| §5.3, §5.4 | No receipt drafts; one source for category totals; line total never recomputed | Default |
+| §5.6 | Additional tables listed | Default |
+| §5 requirements | Encrypted database; cross-source duplicate warning | Default |
+| §6.1 | Balance defined | Owner |
+| §6.3 | Undo covers delete and edit; purge policy deferred to M4 | Default |
+| §6.4 | Week start follows the device and can be changed | Default |
+| §6.5, §12 | Manual recurring entries and basic suggestions in M4; review screen in Phase 1.5 | Default |
+| §6.6 | Monthly category budgets in M4 | Owner |
+| §7.4 to §7.8 | Number words; rule-based confidence tiers; language mode and transcript script | Default |
+| §8.3 | Accepted reconciliation variants; default tolerance | Default |
+| §8.6 | Receipt image storage and OCR privacy | Default |
+| §9.3 | Upcoming payments in M4, forecast in Phase 1.5; evidence replaces confidence | Owner (split); default (evidence) |
+| §10.1, §14.1 | Ask box on the Reports tab, typed | Default |
+| §15 | Amount display format | Owner |
+| §16.1, §16.4 | No network permission in Android release; backup, restore and CSV export specified and built in M1 | Owner |
+| §17 | M0 additions; M0-S added; M1 to M4 tasks updated; gate exception | Owner (gate, backup timing); default (rest) |
+| §18.4 | Dataset ownership and pass targets | Default |
+| §19, §20.2, §22 | Acceptance items 18 to 20; gate wording; order amended | Follows from the above |
