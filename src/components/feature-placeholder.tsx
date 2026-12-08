@@ -10,16 +10,18 @@ interface FeaturePlaceholderProps {
   titleKey: TranslationKey;
   bodyKey: TranslationKey;
   noteKey?: TranslationKey;
+  testID?: string;
 }
 
 /** Explicit "not built yet" state for tabs whose milestone has not started. */
-export function FeaturePlaceholder({ icon, titleKey, bodyKey, noteKey }: FeaturePlaceholderProps) {
+export function FeaturePlaceholder({ icon, titleKey, bodyKey, noteKey, testID }: FeaturePlaceholderProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   return (
     <View style={styles.flex}>
       <StateView
         icon={icon}
+        testID={testID}
         title={t(titleKey)}
         body={t(bodyKey)}
         action={

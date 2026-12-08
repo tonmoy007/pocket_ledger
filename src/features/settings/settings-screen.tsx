@@ -76,14 +76,14 @@ export function SettingsScreen() {
             size={20}
             color={encryption === 'verified' ? theme.colors.primary : theme.colors.error}
           />
-          <Text variant="bodyMedium" style={styles.flex}>
+          <Text variant="bodyMedium" style={styles.flex} testID={`settings-encryption-${encryption}`}>
             {t(encryption === 'verified' ? 'settings.encryption.verified' : 'settings.encryption.unverified')}
           </Text>
         </View>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('app.offlineNotice')}
         </Text>
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="settings-schema-version">
           {t('settings.schemaVersion', { version: schemaVersion })}
         </Text>
       </View>

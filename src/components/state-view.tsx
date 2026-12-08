@@ -9,10 +9,11 @@ interface StateViewProps {
   loading?: boolean;
   tone?: 'default' | 'error';
   action?: ReactNode;
+  testID?: string;
 }
 
 /** Shared loading / empty / error state. Icon is decorative; meaning is carried by text. */
-export function StateView({ title, body, icon, loading = false, tone = 'default', action }: StateViewProps) {
+export function StateView({ title, body, icon, loading = false, tone = 'default', action, testID }: StateViewProps) {
   const theme = useTheme();
   const accent = tone === 'error' ? theme.colors.error : theme.colors.primary;
 
@@ -23,7 +24,7 @@ export function StateView({ title, body, icon, loading = false, tone = 'default'
       ) : icon ? (
         <Icon source={icon} size={56} color={accent} />
       ) : null}
-      <Text variant="titleLarge" style={styles.title} accessibilityRole="header">
+      <Text variant="titleLarge" style={styles.title} accessibilityRole="header" testID={testID}>
         {title}
       </Text>
       {body ? (

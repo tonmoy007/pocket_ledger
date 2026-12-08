@@ -1,0 +1,31 @@
+appId: com.tonmoy007.pocketledger
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "tab-transactions"
+- assertVisible:
+    id: "transactions-screen"
+- tapOn:
+    id: "tab-voice"
+- assertVisible:
+    id: "voice-screen"
+- tapOn:
+    id: "tab-scan"
+- assertVisible:
+    id: "scan-screen"
+- tapOn:
+    id: "tab-reports"
+- assertVisible:
+    id: "reports-screen"
+- tapOn:
+    id: "tab-home"
+- tapOn:
+    id: "home-open-settings"
+- assertVisible:
+    id: "settings-encryption-verified"
+- assertVisible:
+    id: "settings-schema-version"

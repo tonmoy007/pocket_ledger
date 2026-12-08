@@ -25,7 +25,7 @@ export function DashboardScreen() {
         </Text>
       </View>
 
-      <Text variant="titleMedium" accessibilityRole="header">
+      <Text variant="titleMedium" accessibilityRole="header" testID="home-quick-actions">
         {t('home.quickActions')}
       </Text>
       <View style={styles.actions}>

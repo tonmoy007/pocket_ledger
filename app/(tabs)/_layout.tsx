@@ -37,18 +37,37 @@ export default function TabLayout() {
           title: t('tabs.home'),
           headerTitle: t('app.name'),
           tabBarIcon: tabIcon('home-variant'),
+          tabBarButtonTestID: 'tab-home',
           headerRight: () => (
-            <IconButton icon="cog" accessibilityLabel={t('home.openSettings')} onPress={() => router.push('/settings')} />
+            <IconButton
+              icon="cog"
+              testID="home-open-settings"
+              accessibilityLabel={t('home.openSettings')}
+              onPress={() => router.push('/settings')}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="transactions"
-        options={{ title: t('tabs.transactions'), tabBarIcon: tabIcon('format-list-bulleted') }}
+        options={{
+          title: t('tabs.transactions'),
+          tabBarIcon: tabIcon('format-list-bulleted'),
+          tabBarButtonTestID: 'tab-transactions',
+        }}
       />
-      <Tabs.Screen name="voice" options={{ title: t('tabs.voice'), tabBarIcon: tabIcon('microphone') }} />
-      <Tabs.Screen name="scan" options={{ title: t('tabs.scan'), tabBarIcon: tabIcon('line-scan') }} />
-      <Tabs.Screen name="reports" options={{ title: t('tabs.reports'), tabBarIcon: tabIcon('chart-donut') }} />
+      <Tabs.Screen
+        name="voice"
+        options={{ title: t('tabs.voice'), tabBarIcon: tabIcon('microphone'), tabBarButtonTestID: 'tab-voice' }}
+      />
+      <Tabs.Screen
+        name="scan"
+        options={{ title: t('tabs.scan'), tabBarIcon: tabIcon('line-scan'), tabBarButtonTestID: 'tab-scan' }}
+      />
+      <Tabs.Screen
+        name="reports"
+        options={{ title: t('tabs.reports'), tabBarIcon: tabIcon('chart-donut'), tabBarButtonTestID: 'tab-reports' }}
+      />
     </Tabs>
   );
 }
