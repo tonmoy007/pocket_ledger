@@ -77,7 +77,7 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 
 Skills live in `.agents/skills/<name>/SKILL.md`. They are instruction files, not packages: they guide the work but do not replace verifying against the installed versions, real device builds, or tests.
 
-- **Discovery:** OpenCode and other `.agents`-aware agents discover all of them. `.claude/skills/` and `.hermes/skills/` currently symlink **only** `react-native-paper`. Agents that rely on those directories must read the other `SKILL.md` files directly, or have them symlinked.
+- **Discovery:** `.agents/skills/` is the only real copy. `.claude/skills/` (Claude Code) and `.hermes/skills/` (Hermes) contain relative symlinks (`../../.agents/skills/<name>`) to all 14 skills. Edit skills only in `.agents/skills/`. When you add a skill, add the same symlink in both directories.
 - **Loading:** use the agent's skill tool (for example `skill` with the skill id), or read the file. Load **only** the skills that match the task, to keep context small.
 - `pocketledger-product-engineering` is **always on**: load it at the start of every implementation or planning task.
 
