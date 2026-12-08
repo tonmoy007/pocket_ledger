@@ -2,7 +2,7 @@
 
 Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. Product requirements live in [`srs.md`](./srs.md).
 
-> **Status:** M0 (project foundation) in progress. See [`docs/milestones/m0.md`](./docs/milestones/m0.md).
+> **Status:** M0 (project foundation) — Android verified, iOS build pending. See [`docs/milestones/m0.md`](./docs/milestones/m0.md).
 
 ## Principles
 
@@ -24,6 +24,7 @@ Full inventory with versions and licenses: [`docs/dependencies.md`](./docs/depen
 | Node.js | 24.x | npm is the package manager (commit `package-lock.json`) |
 | JDK | 17 | `JAVA_HOME` must point to it for Android builds |
 | Android SDK | API 36+, NDK auto-installed by Gradle | `ANDROID_HOME` must be set |
+| Android SDK CMake | 3.22.1 (`sdkmanager "cmake;3.22.1"`) | CMake ≥ 4 rejects `expo-sqlite`'s `cmake_minimum_required(3.4.1)`; make sure no other `cmake` earlier on `PATH` shadows it |
 | Xcode + CocoaPods | as required by Expo SDK 58 | iOS builds run on macOS only |
 
 Expo Go is **not** supported: SQLCipher, whisper.rn, and ML Kit require a development build.

@@ -13,7 +13,8 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 
 - Route files in `app/` only import and render a feature screen.
 - Business rules live in `src/domain` and `src/services`; SQL lives only in `src/db/repositories`, migrations, and seed.
-- Repositories depend on the `SqlExecutor` port (`src/db/sql-executor.ts`), never on `expo-sqlite` directly. Device: `expo-sqlite-executor.ts`. Tests: `tests/helpers/node-sqlite-executor.ts`.
+- Repositories depend on the `SqlExecutor` port (`src/db/sql-executor.ts`), never on `expo-sqlite` directly. Device: `expo-sqlite-executor.ts`. Tests: `tests/helpers/node-sqlite-executor.ts`. Both wrap `serialized-executor.ts`.
+- Transactions run on the single keyed connection (`BEGIN IMMEDIATE` … `COMMIT`) behind a mutex. **Never use `withExclusiveTransactionAsync`**: it opens a second connection without the SQLCipher key. Inside `transaction(task)`, only use the `tx` executor.
 - Services **persist first, then update the Zustand store**, so the UI never shows an unsaved change as saved.
 - Speech, OCR, and any future LLM output are untrusted candidates. They are validated with Zod and confirmed by the user before a service writes them.
 - Intelligence modules (Spending Memory, Ask Your Money) read confirmed records only and use deterministic SQL/statistics.
