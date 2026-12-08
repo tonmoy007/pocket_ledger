@@ -1,0 +1,54 @@
+# Scans a long receipt from three gallery photos, checks what was read, saves it and
+# finds it in the transaction list.
+#
+# Needs: an Android 13+ emulator or device, a release build installed, and the test photos
+# pushed with scripts/push-test-receipts.sh (they must be the three newest photos).
+# `npm run e2e:receipt` does both. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "tab-scan"
+- tapOn:
+    id: "scan-gallery"
+# The system photo picker: select the three newest photos, in the order shown.
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 15000
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- tapOn:
+    text: "Photo taken on.*"
+    index: 1
+- tapOn:
+    text: "Photo taken on.*"
+    index: 2
+- tapOn: "Done"
+# Reading three photos on the device.
+- extendedWaitUntil:
+    visible:
+      id: "review-status-matched"
+    timeout: 90000
+- assertVisible: "GREEN BASKET SUPER SHOP"
+- assertVisible: "2026-12-06"
+- assertVisible:
+    id: "review-item-count"
+    text: "Items \\(42\\)"
+- assertNotVisible:
+    id: "review-join-no_overlap"
+- tapOn:
+    id: "review-save"
+# The saved expense, in the list.
+- extendedWaitUntil:
+    visible:
+      id: "transaction-receipt"
+    timeout: 20000
+- assertVisible: "GREEN BASKET SUPER SHOP"
+- assertVisible: ".*29,222\\.00"
+- assertVisible: ".*42 items.*"
