@@ -1,0 +1,183 @@
+# PocketLedger — development plan
+
+**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.1 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+
+This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
+
+## 1. Status
+
+| Milestone | State | Blocking item |
+|---|---|---|
+| M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
+| M0-S native spike | Not started | Mac, one physical Android phone, one iPhone, voice recordings, receipt photos |
+| M1 core ledger + backup | May start now (gate exception) | None |
+| M2 voice | Blocked | M0 and M0-S accepted |
+| M3 receipts | Blocked | M0 and M0-S accepted |
+| M4 intelligence + hardening | Blocked | M1 to M3 |
+
+## 2. Milestones
+
+Tasks and acceptance criteria are in SRS §17. This table adds what the SRS does not say: order inside a milestone and how each is proven.
+
+### M0 — foundation
+
+Done on Android: see [`milestones/m0.md`](./milestones/m0.md).
+
+Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --device`, then check the database file header the same way as on Android.
+
+### M0-S — native spike (may run alongside M1)
+
+1. One development build per platform with a hidden spike screen. No product code depends on it.
+2. Speech: `whisper.rn` on a bundled 16 kHz WAV, then on a live recording from the expo-audio `AudioStream` API. Record the real sample rate the phone delivers.
+3. Models: tiny, base and small, each quantized. Measure per language on each phone.
+4. OCR on Android: ML Kit on a Latin-script receipt **in the release build** (no network permission). Confirm it neither crashes nor hangs when it cannot reach Google.
+5. OCR on iOS: try Apple's on-device text recognition; capture network traffic while ML Kit runs.
+6. iOS: confirm the database file is encrypted.
+7. Bengali receipts: the Android APK contains an ML Kit model named `Beng_ctc`, although ML Kit does not list Bengali as supported. Run the Devanagari recognizer on one Bengali receipt and record what comes back. No product claim follows from this until it is measured.
+
+Output: `docs/milestones/m0-s.md` plus the JSON in section 4.
+
+### M1 — core ledger and backup
+
+Order:
+
+1. Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.
+2. Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.
+3. Manual entry, list, search and filters, edit, delete, undo.
+4. Categories management.
+5. Opening balance and dashboard summaries (SRS §6.1).
+6. Weekly and monthly reports.
+7. CSV export.
+8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI.
+
+New dependencies expected: `expo-sharing`, `expo-document-picker`.
+
+### M2 — voice, M3 — receipts, M4 — intelligence and hardening
+
+As in SRS §17, using the decisions from M0-S.
+
+Added to M4 hardening from the M0 release check: remove permissions the product does not need from the Android release build (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`) and confirm with a release build that nothing breaks.
+
+## 3. Decision log
+
+"Owner" = chosen by the product owner. "Default" = proposed by the development team; change it by editing this row and the SRS.
+
+| # | Date | Decision | By |
+|---|---|---|---|
+| D-01 | 2026-12-08 | Expo SDK 58 (React Native 0.88). Fall back to SDK 57 if the spike shows `whisper.rn` or OCR cannot work on 58 | Owner |
+| D-02 | 2026-12-08 | npm is the package manager | Owner |
+| D-03 | 2026-12-08 | iOS builds run on the owner's Mac. No cloud build service | Owner |
+| D-04 | 2026-12-08 | All tables created in M0 | Owner |
+| D-05 | 2026-12-08 | SQLCipher encryption is required, not optional. The app refuses to open without it | Default |
+| D-06 | 2026-12-08 | M1 may start while M0 (iOS) and M0-S are open. M2 and M3 wait for both | Owner |
+| D-07 | 2026-12-08 | Balance = opening balance + all income − all expenses to date. Labelled "Net" until an opening balance is set | Owner |
+| D-08 | 2026-12-08 | Passphrase-encrypted backup and restore, built in M1. CSV export stays, with a plaintext warning | Owner |
+| D-09 | 2026-12-08 | Android release builds declare no `INTERNET` permission. iOS OCR engine is evaluated in M0-S | Owner |
+| D-10 | 2026-12-08 | The speech model is bundled or imported from a file, never downloaded (follows from D-09). Which model: after M0-S | Owner |
+| D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5 | Owner |
+| D-12 | 2026-12-08 | Amounts use South Asian grouping. Latin digits in English, Bengali digits in Bangla | Owner |
+| D-13 | 2026-12-08 | Phase 1 is BDT only. Services reject other currencies | Default |
+| D-14 | 2026-12-08 | Week start follows the device calendar and can be changed in Settings | Default |
+| D-15 | 2026-12-08 | Ask Your Money: typed Ask box at the top of the Reports tab | Default |
+| D-16 | 2026-12-08 | Undo covers delete and edit. No purge of soft-deleted rows or logs until the M4 policy | Default |
+| D-17 | 2026-12-08 | No receipt drafts. A receipt row is written only on confirmation | Default |
+| D-18 | 2026-12-08 | Parser confidence is `high` / `medium` / `low`, set by rules. Insights carry evidence, not a confidence score | Default |
+| D-19 | 2026-12-08 | "Banglish" covers mixed speech and Latin-script Bangla. Voice language mode: Auto / Bangla / English, default set by M0-S | Default |
+| D-20 | 2026-12-08 | Manual recurring entries and basic suggestions in M4. The review screen of SRS §12 is Phase 1.5 | Default |
+| D-21 | 2026-12-08 | Receipt images stay unencrypted in private storage, with a "delete after saving" setting. Residual risk accepted for Phase 1 | Default |
+| D-22 | 2026-12-08 | `merchant_key` (migration 002) is the only field used to match merchants | Default |
+| D-23 | 2026-12-08 | Category totals come from `transactions.category_id` only. Receipt line totals are never recomputed | Default |
+| D-24 | 2026-12-08 | Non-functional targets (SRS §3) and pass targets (SRS §18.4) are initial values, revised by the M0-S report | Default |
+
+## 4. M0-S report format
+
+```json
+{
+  "expo_sdk": "58.1.1",
+  "react_native": "0.88.1",
+  "devices": [{ "id": "", "model": "", "os": "", "ram_gb": 0 }],
+  "whisper_rn": { "version": "", "android_runs": false, "ios_runs": false },
+  "audio": { "requested_hz": 16000, "actual_hz_android": 0, "actual_hz_ios": 0, "resample_needed": false },
+  "models": [
+    {
+      "name": "",
+      "quantization": "",
+      "size_mb": 0,
+      "device": "",
+      "latency_ms_5s_utterance": 0,
+      "peak_extra_memory_mb": 0,
+      "amount_correct": { "en": "0/0", "bn": "0/0", "banglish": "0/0" }
+    }
+  ],
+  "ocr_android": { "engine": "mlkit", "release_build_no_network": false, "total_correct": "0/0" },
+  "ocr_ios": { "engines_tried": [], "mlkit_network_hosts_seen": [], "total_correct": "0/0" },
+  "sqlcipher_ios_encrypted": false,
+  "decision": {
+    "sdk": "58 | 57",
+    "model": "",
+    "packaging": "bundled | install-time asset pack | file import",
+    "default_language_mode": "auto | bn | en",
+    "ios_ocr_engine": ""
+  }
+}
+```
+
+Go / no-go:
+
+- **SDK:** stay on 58 if speech and OCR both run on both platforms. Otherwise repeat the spike on 57 before any M2 or M3 work.
+- **Model:** the smallest model that meets the SRS §18.4 voice targets inside the SRS §3 latency, memory and size targets. If none does, the nearest one ships with the failing languages labelled beta, and the owner decides.
+- **iOS OCR:** an engine that makes no network connections. ML Kit on iOS only with the owner's written acceptance.
+
+## 5. Risks
+
+| Risk | Signal | Fallback |
+|---|---|---|
+| `whisper.rn` or the ML Kit wrapper fails at run time on React Native 0.88 | Spike crashes or returns nothing | `whisper.rn` 0.8 release candidate, then SDK 57 |
+| Small models transcribe Bangla badly | Voice targets missed | Larger quantized model; Bangla voice labelled beta; manual entry unaffected |
+| Phones do not record at 16 kHz | `actual_hz` differs | Resample before transcription |
+| ML Kit misbehaves without network permission | Crash, hang or long timeout in the release build | Replace the Android OCR engine behind the adapter |
+| SQLCipher export does not work through expo-sqlite | First M1 backup device check fails | Table-by-table copy into a passphrase-keyed database on a second connection |
+| App size exceeds 200 MB with a bundled model | Release size check | Android install-time asset pack; model import from a file |
+| The SDK 57 fallback gets more expensive with every M1 feature | — | Run M0-S as early as the hardware allows; M1 adds no native code |
+
+## 6. Open items for the product owner
+
+1. Run the iOS build on the Mac (closes M0).
+2. Provide one physical Android phone and one iPhone for M0-S.
+3. Provide voice recordings (Bangla, English, Banglish) and at least 30 receipt photos, with consent (SRS §18.4).
+4. Confirm the application ID `com.tonmoy007.pocketledger` before any store submission.
+5. Opening balance: the approved rule has no "as of" date, so transactions entered later with earlier dates still change the balance. Decide in M1 whether the opening balance needs a start date.
+6. Review the default decisions D-13 to D-24.
+
+## 7. Review of 2026-12-08: what happened to each item
+
+| # | Item | Outcome |
+|---|---|---|
+| 1 | Mixed currencies could be summed | SRS header and §5: BDT only. Service check is an M1 task |
+| 2 | "Banglish voice" undefined | SRS §2.1 definition, §7.8 language mode |
+| 3 | Recurring detection: Phase 1 or 1.5 | SRS §6.5 and §12: basic in M4, review screen in 1.5 |
+| 4 | Backup had no specification or build task | SRS §16.4 written; built in M1 (D-08) |
+| 5 | No size, latency, memory or OS targets | SRS §3 "Non-functional targets" |
+| 6 | ML Kit telemetry unverified | Confirmed from Google's disclosure pages. D-09: no network permission on Android; iOS engine open |
+| 7 | Spike timing contradicted itself | SRS §3 item 2, §17 M0-S, §22 |
+| 8 | Merchant had no normalized key | Migration 002, `toMerchantKey`, SRS §5.1 |
+| 9 | Receipt item categories could double-count | SRS §5.3: one source for category totals |
+| 10 | Receipt images unencrypted | SRS §8.6: residual risk stated, delete-after-saving setting, backup exclusion to verify in M3 |
+| 11 | Receipt drafts unclear | SRS §5.3: no drafts; `ocr_status` meanings |
+| 12 | `quantity REAL` × price is float money | SRS §5.4: line total never recomputed |
+| 13 | Same purchase entered twice from different sources | SRS §5 requirements, §7.6: warning; built in M2 and M3 |
+| 14 | Balance undefined | SRS §6.1 (D-07). Start-date question is open item 5 |
+| 15 | Undo scope and log retention | SRS §6.3 (D-16) |
+| 16 | Week start undefined | SRS §6.4 (D-14) |
+| 17 | Number words not covered | SRS §7.4; built in M2 |
+| 18 | Numeric confidence was invented precision | SRS §7.5 tiers, §9.3 E evidence |
+| 19 | Reconciliation formula too narrow | SRS §8.3 variants |
+| 20 | Budgets and forecast in no scope | SRS §2.1, §6.6, §9.3 D (D-11) |
+| 21 | Ask Your Money had no entry point | SRS §10.1, §14.1 (D-15) |
+| 22 | Amount display format | SRS §15 (D-12) |
+| 23 | Test data had no owner or pass marks | SRS §18.4 |
+| 24 | M0 "offline" check used a development server | Redone on a release build with embedded JavaScript, no network permission and the emulator offline. Passed: see `milestones/m0.md` |
+| 25 | Encryption bug was caught by hand only | Maestro smoke flow `.maestro/smoke.yaml`; passes on the release build (upgrade and fresh install) |
+| 26 | `npm audit` not triaged | 22 moderate, all in test and build tooling; accepted with a re-check rule. `docs/dependencies.md`, "Security advisories" |
+| 27 | Plan existed only in chat | This file |
+| 28 | Gate versus hardware availability | D-06, SRS §17 gate exception |

@@ -47,7 +47,46 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | SQLCipher (community) | expo-sqlite (`useSQLCipher`) | BSD-style (Zetetic) | Attribution required in app notices. |
 | whisper.cpp / ggml | whisper.rn | MIT | |
 | Whisper model weights | to be selected in M0 spike | MIT (OpenAI) | Size/language benchmark pending. |
-| Google ML Kit Text Recognition v2 | @react-native-ml-kit/text-recognition | Google ML Kit Terms (proprietary) | Latin script only. **Verify** ML Kit's usage-metrics behaviour against the no-telemetry requirement before M3 ships. |
+| Google ML Kit Text Recognition v2 | @react-native-ml-kit/text-recognition | Google ML Kit Terms (proprietary) | Latin script only. Sends usage analytics to Google; see "ML Kit telemetry" below. |
+
+## Tooling outside npm
+
+| Tool | Version | License | Use |
+|---|---|---|---|
+| Maestro CLI | 2.13.0 | Apache-2.0 | `npm run e2e:smoke`. Installed per machine in `~/.maestro`. The script sets `MAESTRO_CLI_NO_ANALYTICS=true` |
+| Android SDK CMake | 3.22.1 | BSD-3-Clause | Native builds |
+
+Local config plugin: `plugins/with-release-network-block.js` (removes `INTERNET` from the Android release manifest).
+
+Planned for M1, not installed yet: `expo-sharing`, `expo-document-picker` (backup and CSV export, restore).
+
+## ML Kit telemetry
+
+Checked on 2026-12-08 against Google's own pages ([Android](https://developers.google.com/ml-kit/android-data-disclosure), [iOS](https://developers.google.com/ml-kit/ios-data-disclosure)):
+
+- Every ML Kit feature, including bundled text recognition, collects device information, the app's package name or bundle ID and version, a per-installation identifier, performance metrics, API configuration (such as image format and resolution), event types and error codes, "for diagnostics and usage analytics", sent over HTTPS.
+- The pages do not list receipt text or images among the collected data.
+- Neither page documents a way to turn this off. Whether one exists was not established.
+
+Consequences (SRS §3, constraints 9 and 11):
+
+- **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Still to verify in M0-S: that OCR works in that build, and that ML Kit does not route analytics through Google Play services instead.
+- **iOS:** there is no such permission. The engine is undecided until M0-S.
+- The wrapper also links the Chinese, Devanagari, Japanese and Korean recognizers, which add size. Remove them in M3 if the size target is at risk.
+
+## Security advisories
+
+`npm audit` on 2026-12-08: **22 moderate, 0 high, 0 critical.**
+
+| Advisories | Package | Reached through | In the shipped app? |
+|---|---|---|---|
+| GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g | `glob` ≤ 14.0.5 | Jest's coverage tooling (`test-exclude`, `babel-plugin-istanbul`) | No. Development dependency |
+| GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 | `minimatch` 7.0.0 – 11.0.7 | The same Jest chain, and `expo` → `@expo/fingerprint` | No. Jest is development-only; `@expo/fingerprint` runs at build time on the developer's machine |
+
+- The 22 findings are these five advisories counted once per dependent package. `npm audit --omit=dev` leaves 3 (`expo`, `@expo/fingerprint`, `minimatch`).
+- All five are about file-matching patterns (denial of service, patterns matching more or less than intended). The patterns come from this repository's own configuration, not from app users.
+- `npm audit fix` changes nothing. `npm audit fix --force` would downgrade `expo` to 52, `jest-expo` to 56 and `jest` to 30.4.2, which is not acceptable.
+- **Decision:** accepted for now. Re-run `npm audit` after every Expo SDK patch upgrade and before each release. A high or critical finding, or anything that reaches the app bundle, blocks the release.
 
 ## Risk notes
 

@@ -33,6 +33,19 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 
 Any failure renders a localized error screen with retry. There is no plaintext fallback and no automatic data deletion.
 
+## Network
+
+The app makes no network requests. On Android this is enforced by the operating system in release builds:
+
+- `plugins/with-release-network-block.js` writes `android/app/src/release/AndroidManifest.xml`, which removes `android.permission.INTERNET` from the merged release manifest (including any copy declared by a library).
+- Debug builds keep the permission, because the dev client loads JavaScript from Metro. Never use a debug build to check privacy behaviour.
+- Nothing may depend on a download at runtime. The speech model is bundled or imported from a file.
+- iOS has no equivalent permission. There the rule holds only if no bundled SDK opens connections, which is why the iOS OCR engine is still open (SRS §3, constraint 11).
+
+## End-to-end smoke test
+
+`.maestro/smoke.yaml` (run with `npm run e2e:smoke` against an installed **release** build) launches the app, opens every tab, opens Settings and checks that the database reports verified encryption. Elements are found by `testID`, so the flow works in both languages. Give every new screen and primary action a stable `testID`.
+
 ## State
 
 - Zustand holds UI state only (`settings-store`). SQLite is the source of truth.

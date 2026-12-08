@@ -6,7 +6,7 @@ Offline-first, local-only personal expense tracker for Android and iOS with Bang
 
 ## Principles
 
-- All financial data stays on the device. No backend, accounts, cloud sync, telemetry, or external AI APIs.
+- All financial data stays on the device. No backend, accounts, cloud sync, telemetry, or external AI APIs. Android release builds declare no network permission.
 - Money is stored as integer poisha (`amount_minor`). No floating-point money arithmetic.
 - Speech and OCR produce *candidates*; nothing is saved without validation and user confirmation.
 - The ledger database is encrypted with SQLCipher. The app fails closed rather than falling back to plaintext.
@@ -26,6 +26,7 @@ Full inventory with versions and licenses: [`docs/dependencies.md`](./docs/depen
 | Android SDK | API 36+, NDK auto-installed by Gradle | `ANDROID_HOME` must be set |
 | Android SDK CMake | 3.22.1 (`sdkmanager "cmake;3.22.1"`) | CMake ≥ 4 rejects `expo-sqlite`'s `cmake_minimum_required(3.4.1)`; make sure no other `cmake` earlier on `PATH` shadows it |
 | Xcode + CocoaPods | as required by Expo SDK 58 | iOS builds run on macOS only |
+| Maestro CLI | 2.x (needs Java 17+) | Only for `npm run e2e:smoke` |
 
 Expo Go is **not** supported: SQLCipher, whisper.rn, and ML Kit require a development build.
 
@@ -51,6 +52,17 @@ npm run ios             # expo run:ios --device for a physical iPhone
 npm start               # Metro for an installed dev build
 ```
 
+### Release build and smoke test (Android)
+
+```bash
+npx expo prebuild --platform android
+(cd android && ./gradlew assembleRelease)        # signed with the debug keystore until release signing is set up
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+npm run e2e:smoke
+```
+
+The release build has no `INTERNET` permission, so it cannot reach the network at all. Debug builds can (they load JavaScript from Metro); never use one to check privacy behaviour.
+
 `android/` and `ios/` are generated (Continuous Native Generation) and git-ignored. Change native configuration through `app.json` / config plugins, then re-run `prebuild`.
 
 ## Scripts
@@ -62,6 +74,7 @@ npm start               # Metro for an installed dev build
 | `npm test` | Jest unit + integration tests |
 | `npm run verify` | All of the above |
 | `npm run doctor` | `expo-doctor` dependency checks |
+| `npm run e2e:smoke` | Maestro smoke flow against an installed **release** build |
 
 Integration tests execute the real schema and SQL against Node's built-in SQLite (`node:sqlite`) through the same `SqlExecutor` port used on device.
 
@@ -88,6 +101,7 @@ docs/                Architecture, database, dependencies, milestone reports
 ## Documentation
 
 - [AGENTS.md](./AGENTS.md) — rules and skill routing for coding agents
+- [Plan and decision log](./docs/plan.md)
 - [Architecture](./docs/architecture.md)
 - [Database](./docs/database.md)
 - [Dependencies](./docs/dependencies.md)
