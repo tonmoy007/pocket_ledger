@@ -87,6 +87,7 @@ docs/                Architecture, database, dependencies, milestone reports
 
 ## Documentation
 
+- [AGENTS.md](./AGENTS.md) — rules and skill routing for coding agents
 - [Architecture](./docs/architecture.md)
 - [Database](./docs/database.md)
 - [Dependencies](./docs/dependencies.md)
