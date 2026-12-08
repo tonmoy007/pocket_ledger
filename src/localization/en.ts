@@ -1,0 +1,82 @@
+export const en = {
+  'app.name': 'PocketLedger',
+  'app.offlineNotice': 'Works offline. Your data stays on this device.',
+  'app.underDevelopment': 'This feature is under development.',
+
+  'tabs.home': 'Home',
+  'tabs.transactions': 'Transactions',
+  'tabs.voice': 'Voice',
+  'tabs.scan': 'Scan',
+  'tabs.reports': 'Reports',
+
+  'home.balance': 'Balance',
+  'home.income': 'Income',
+  'home.expenses': 'Expenses',
+  'home.thisMonth': 'This month',
+  'home.quickActions': 'Quick actions',
+  'home.action.add': 'Add',
+  'home.action.voice': 'Voice',
+  'home.action.scan': 'Scan',
+  'home.empty.title': 'No transactions yet',
+  'home.empty.body': 'Add your first income or expense to see your summary here.',
+  'home.openSettings': 'Open settings',
+
+  'transactions.empty.title': 'No transactions yet',
+  'transactions.empty.body': 'Your income and expenses will appear here.',
+
+  'voice.title': 'Voice entry',
+  'voice.body': 'Speak an expense in Bangla, English, or Banglish. Speech is processed on this device.',
+
+  'scan.title': 'Scan a receipt',
+  'scan.body': 'Capture or import a receipt and review the extracted details before saving.',
+  'scan.bengaliLimitation': 'Receipts printed in Bengali script are not supported yet.',
+
+  'reports.title': 'Reports',
+  'reports.body': 'Weekly and monthly summaries will appear once you add transactions.',
+
+  'settings.title': 'Settings',
+  'settings.language': 'Language',
+  'settings.language.en': 'English',
+  'settings.language.bn': 'বাংলা',
+  'settings.theme': 'Theme',
+  'settings.theme.system': 'System',
+  'settings.theme.light': 'Light',
+  'settings.theme.dark': 'Dark',
+  'settings.privacy': 'Privacy & storage',
+  'settings.encryption.verified': 'Ledger database is encrypted on this device.',
+  'settings.encryption.unverified': 'Database encryption is enabled but could not be verified yet.',
+  'settings.schemaVersion': 'Database schema version {version}',
+  'settings.saveError': 'Could not save this setting. Please try again.',
+
+  'db.loading': 'Opening your secure ledger…',
+  'db.error.title': 'Could not open your ledger',
+  'db.error.retry': 'Try again',
+  'db.error.CIPHER_UNAVAILABLE':
+    'Encryption is not available in this build, so your data was not opened. Install a development or release build of PocketLedger.',
+  'db.error.KEY_STORE_UNAVAILABLE': 'Secure key storage is unavailable on this device. Your data was not modified.',
+  'db.error.KEY_INVALID': 'The stored encryption key is invalid. Your data was not modified.',
+  'db.error.KEY_REJECTED': 'The encryption key does not match the stored data. Your data was not modified.',
+  'db.error.PLAINTEXT_DETECTED': 'The database file is not encrypted. The app stopped to protect your data.',
+  'db.error.FOREIGN_KEYS_DISABLED': 'Database integrity checks could not be enabled. Your data was not modified.',
+  'db.error.SCHEMA_TOO_NEW': 'This data was created by a newer version of PocketLedger. Please update the app.',
+  'db.error.MIGRATION_INVALID': 'Database setup failed. Your data was not modified.',
+  'db.error.MIGRATION_FAILED': 'Database upgrade failed. Your data was not modified.',
+  'db.error.unknown': 'An unexpected error occurred while opening your data.',
+
+  'categories.cat_food': 'Food',
+  'categories.cat_groceries': 'Groceries',
+  'categories.cat_transportation': 'Transportation',
+  'categories.cat_shopping': 'Shopping',
+  'categories.cat_housing': 'Housing',
+  'categories.cat_utilities': 'Utilities',
+  'categories.cat_healthcare': 'Healthcare',
+  'categories.cat_education': 'Education',
+  'categories.cat_entertainment': 'Entertainment',
+  'categories.cat_family': 'Family',
+  'categories.cat_salary': 'Salary',
+  'categories.cat_freelance': 'Freelance',
+  'categories.cat_other': 'Other',
+} as const;
+
+export type TranslationKey = keyof typeof en;
+export type Dictionary = Readonly<Record<TranslationKey, string>>;

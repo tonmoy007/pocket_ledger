@@ -1,0 +1,92 @@
+# PocketLedger
+
+Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. Product requirements live in [`srs.md`](./srs.md).
+
+> **Status:** M0 (project foundation) in progress. See [`docs/milestones/m0.md`](./docs/milestones/m0.md).
+
+## Principles
+
+- All financial data stays on the device. No backend, accounts, cloud sync, telemetry, or external AI APIs.
+- Money is stored as integer poisha (`amount_minor`). No floating-point money arithmetic.
+- Speech and OCR produce *candidates*; nothing is saved without validation and user confirmation.
+- The ledger database is encrypted with SQLCipher. The app fails closed rather than falling back to plaintext.
+
+## Stack
+
+Expo SDK 58 (React Native 0.88, React 19.3) · TypeScript 6 · Expo Router · React Native Paper (MD3) · Zustand · Zod · expo-sqlite + SQLCipher · expo-secure-store · whisper.rn · ML Kit text recognition · Jest.
+
+Full inventory with versions and licenses: [`docs/dependencies.md`](./docs/dependencies.md).
+
+## Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| Node.js | 24.x | npm is the package manager (commit `package-lock.json`) |
+| JDK | 17 | `JAVA_HOME` must point to it for Android builds |
+| Android SDK | API 36+, NDK auto-installed by Gradle | `ANDROID_HOME` must be set |
+| Xcode + CocoaPods | as required by Expo SDK 58 | iOS builds run on macOS only |
+
+Expo Go is **not** supported: SQLCipher, whisper.rn, and ML Kit require a development build.
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export ANDROID_HOME=$HOME/Android/Sdk   # adjust to your SDK path
+```
+
+## Getting started
+
+```bash
+npm ci
+npm run verify          # typecheck + lint + tests
+
+# Android (Linux/macOS/Windows) — physical device over USB or emulator
+npx expo prebuild --platform android
+npm run android         # expo run:android
+
+# iOS (macOS only)
+npx expo prebuild --platform ios
+npm run ios             # expo run:ios --device for a physical iPhone
+
+npm start               # Metro for an installed dev build
+```
+
+`android/` and `ios/` are generated (Continuous Native Generation) and git-ignored. Change native configuration through `app.json` / config plugins, then re-run `prebuild`.
+
+## Scripts
+
+| Script | Purpose |
+|---|---|
+| `npm run typecheck` | `tsc` for app code and tests |
+| `npm run lint` | ESLint (`eslint-config-expo`) |
+| `npm test` | Jest unit + integration tests |
+| `npm run verify` | All of the above |
+| `npm run doctor` | `expo-doctor` dependency checks |
+
+Integration tests execute the real schema and SQL against Node's built-in SQLite (`node:sqlite`) through the same `SqlExecutor` port used on device.
+
+## Project layout
+
+```text
+app/                 Expo Router routes (thin; delegate to src/features)
+src/
+  components/        Shared UI (state views, placeholders)
+  db/                SQLite executor port, encryption, migrations, seed, repositories
+  domain/            Business types and rules (categories, settings, ...)
+  features/          Screen implementations per feature
+  localization/      en / bn dictionaries and translate()
+  services/          Application services (write-then-update-store)
+  stores/            Zustand UI state
+  theme/             Paper + navigation themes
+  utils/             Clock and small helpers
+tests/
+  unit/              Pure logic
+  integration/       SQLite schema, migrations, repositories
+docs/                Architecture, database, dependencies, milestone reports
+```
+
+## Documentation
+
+- [Architecture](./docs/architecture.md)
+- [Database](./docs/database.md)
+- [Dependencies](./docs/dependencies.md)
+- [M0 report](./docs/milestones/m0.md)

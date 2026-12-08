@@ -1,0 +1,34 @@
+import { Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { PaperProvider } from 'react-native-paper';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { DatabaseProvider } from '@/db/database-provider';
+import { DatabaseErrorView, DatabaseLoadingView, SettingsHydrator } from '@/features/startup/startup-views';
+import { useTranslation } from '@/localization/i18n';
+import { useAppTheme } from '@/theme/theme';
+
+export default function RootLayout() {
+  const { paperTheme, navigationTheme, isDark } = useAppTheme();
+  const { t } = useTranslation();
+
+  return (
+    <SafeAreaProvider>
+      <PaperProvider theme={paperTheme}>
+        <ThemeProvider value={navigationTheme}>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
+          <DatabaseProvider
+            renderLoading={() => <DatabaseLoadingView />}
+            renderError={(error, retry) => <DatabaseErrorView error={error} onRetry={retry} />}>
+            <SettingsHydrator>
+              <Stack>
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
+              </Stack>
+            </SettingsHydrator>
+          </DatabaseProvider>
+        </ThemeProvider>
+      </PaperProvider>
+    </SafeAreaProvider>
+  );
+}
