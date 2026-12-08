@@ -10,6 +10,7 @@ const EXPECTED_TABLES = [
   'budgets',
   'categories',
   'insight_dismissals',
+  'receipt_images',
   'receipt_items',
   'receipts',
   'recurring_expenses',
