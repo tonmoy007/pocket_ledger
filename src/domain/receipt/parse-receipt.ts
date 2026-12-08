@@ -1,0 +1,548 @@
+import type { LocalDate } from '@/domain/date/local-date';
+import { toAsciiDigits } from '@/domain/money/money';
+
+import { findReceiptDate } from './parse-date';
+import type { ParsedItem, ParsedReceipt, ReceiptRow } from './types';
+
+/**
+ * Rule-based reader for English (Latin-script) retail receipts.
+ * It never invents a value: anything it cannot read stays null or is listed in `unreadRows`,
+ * and printed totals are passed through exactly as read.
+ */
+
+export interface ParseReceiptOptions {
+  /** Device-local date, used to reject receipt dates in the future. */
+  readonly today: LocalDate;
+}
+
+type RowKind = 'count' | 'payment' | 'subtotal' | 'rounding' | 'discount' | 'tax' | 'total_strong' | 'total_bare' | 'other';
+
+/** Phrases that mean the amount to pay even when a payment word shares the row. */
+const TOTAL_EXPLICIT = /\bgrand\s*total\b|\bnet\s*(payable|amount|total|bill)\b|\b(total|amount)\s*(payable|due)\b/i;
+const COUNT_ROW =
+  /\b(total|no\.?|nos\.?|number)\s*(of\s*)?(items?|qty|quantity|pcs|pieces|lines?|sku|products?)\b|\bitems?\s*(count|sold|purchased)\b/i;
+const PAYMENT_ROW =
+  /\b(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master\s*card|amex|return(ed)?|points?|loyalty|you\s*saved?|savings?)\b/i;
+const SUBTOTAL_ROW = /\bsub\s*[-.]?\s*total\b|\bgross\s*(total|amount)\b/i;
+/** Payment lines that follow the totals. Only these, at the start of a row, end the item list. */
+const PAYMENT_START = /^\W*(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master|amex|return(ed)?|points?)\b/i;
+const ROUNDING_ROW = /\bround(ing|ed)\b|\bround\s*off\b|\badjust(ment)?\b/i;
+const DISCOUNT_ROW = /\bdisc(ount)?\b|^\W*less\b|\brebate\b/i;
+const TAX_ROW = /\b(vat|tax|gst)\b|^\W*s\.?\s*d\.?\s*[:(]?\s*[\d(]/i;
+const TOTAL_INCLUDING_TAX = /\b(total|payable|net)\b.*\b(incl|inc|including|inclusive|with)\b.*\b(vat|tax)\b/i;
+const TOTAL_STRONG =
+  /\bgrand\s*total\b|\bnet\s*(payable|amount|total|bill|pay)\b|\b(total|amount|balance)\s*(payable|due)\b|\bpayable\b|\bbill\s*amount\b|\binvoice\s*(total|amount|value)\b|\btotal\s*(amount|bdt|tk|taka)\b/i;
+const TOTAL_BARE = /^\W*total\b/i;
+
+const TABLE_HEADER_COLUMNS: readonly RegExp[] = [
+  /\b(items?|description|particulars?|products?|name)\b/i,
+  /\b(qty|quantity|pcs)\b/i,
+  /\b(rate|price|mrp)\b/i,
+  /\b(amount|amt|total|value)\b/i,
+];
+const UNIT_WORD = /^(kg|kgs|g|gm|gms|pc|pcs|pkt|ltr|lt|l|ml|ea|nos|units?|dz|doz|pack|box|btl)\.?$/i;
+const SERIAL_COLUMN = /^\W*(sl|s\.?\s*n|sr|no|#)\b/i;
+
+const META_ROW =
+  /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
+
+/** Within this, quantity × unit price and the line total are the same line with one digit misread. */
+const LINE_PRODUCT_TOLERANCE_MINOR = 100;
+/** A weighed quantity (three decimals) may round the line total by one poisha either way. */
+const WEIGHED_ROUNDING_MINOR = 1;
+const MAX_QUANTITY_MILLI = 999_000;
+/** Whole numbers this long are barcodes or ids, not amounts. */
+const MAX_PLAIN_INTEGER_DIGITS = 6;
+
+interface NumberToken {
+  /** Signed poisha, or null when the token has three decimals and so cannot be money. */
+  readonly minor: number | null;
+  /** Absolute value in thousandths, for reading quantities without floating point. */
+  readonly milli: number;
+  readonly decimals: number;
+  readonly negative: boolean;
+}
+
+/** A decimal number in which the engine read a zero as "O" or a one as "l", "I" or "|". */
+const DECIMAL_WITH_LETTERS = /^[-(−]?[\dOoIl|,]*\d[\dOoIl|,]*\.[\dOoIl|]{1,3}\)?-?$/;
+
+/**
+ * Repairs the ways OCR breaks a printed amount apart: "2,250. 00", "2,250 .00" and
+ * "2, 250.00" are each one number. Only spacing is changed; no digit is guessed.
+ */
+function joinSplitNumbers(text: string): string {
+  return text
+    .replace(/(\d),\s+(\d{3})(?!\d)/g, '$1,$2')
+    .replace(/(\d)\s*\.\s+(\d{2})(?![\d.])/g, '$1.$2')
+    .replace(/(\d)\s+\.(\d{2})(?![\d.])/g, '$1.$2');
+}
+
+function readNumber(token: string): NumberToken | null {
+  const repaired = DECIMAL_WITH_LETTERS.test(token) ? token.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1') : token;
+  let text = toAsciiDigits(repaired)
+    .replace(/^(৳|tk\.?|bdt)/i, '')
+    .replace(/(tk\.?|bdt|\/[-=])$/i, '');
+  let negative = false;
+  if (/^\(.+\)$/.test(text)) {
+    negative = true;
+    text = text.slice(1, -1);
+  }
+  if (text.startsWith('-') || text.startsWith('−')) {
+    negative = true;
+    text = text.slice(1);
+  } else if (text.endsWith('-')) {
+    negative = true;
+    text = text.slice(0, -1);
+  }
+  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3}))?$/.exec(text);
+  if (!match) return null;
+  const whole = (match[1] ?? '').replace(/,/g, '');
+  const fraction = match[2] ?? '';
+  if (fraction.length === 0 && whole.length > MAX_PLAIN_INTEGER_DIGITS) return null;
+  if (whole.length > 10) return null;
+  const magnitude = Number(whole);
+  const minor = fraction.length <= 2 ? magnitude * 100 + Number(fraction.padEnd(2, '0')) : null;
+  return {
+    minor: minor === null ? null : negative ? -minor : minor,
+    milli: magnitude * 1000 + Number(fraction.padEnd(3, '0')),
+    decimals: fraction.length,
+    negative,
+  };
+}
+
+interface PositionedNumber {
+  readonly value: NumberToken;
+  /** Index of the token this number came from. */
+  readonly tokenIndex: number;
+}
+
+interface RowTail {
+  readonly tokens: readonly string[];
+  /** Trailing numbers of the row, left to right. */
+  readonly numbers: readonly PositionedNumber[];
+}
+
+const MULTIPLY_SIGN = /^[xX×*@]$/;
+const EMPTY_TAIL: RowTail = { tokens: [], numbers: [] };
+
+function splitTail(text: string): RowTail {
+  const tokens = joinSplitNumbers(text)
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+  const numbers: PositionedNumber[] = [];
+  for (let index = tokens.length - 1; index >= 0; index--) {
+    const token = tokens[index] ?? '';
+    const plain = readNumber(token);
+    if (plain) {
+      numbers.unshift({ value: plain, tokenIndex: index });
+      continue;
+    }
+    if (numbers.length === 0) break;
+    if (MULTIPLY_SIGN.test(token)) continue;
+    if (token === '-' || token === '(-)') {
+      const first = numbers[0];
+      if (first && first.value.minor !== null && !first.value.negative) {
+        numbers[0] = { ...first, value: { ...first.value, minor: -first.value.minor, negative: true } };
+      }
+      continue;
+    }
+    // "1.250 KG x 60.00": a unit between a quantity and the rest of the numbers.
+    if (UNIT_WORD.test(token) && readNumber(tokens[index - 1] ?? '') !== null) continue;
+    const joined = /^(.+?)[xX×*@](.+)$/.exec(token);
+    const left = joined ? readNumber(joined[1] ?? '') : null;
+    const right = joined ? readNumber(joined[2] ?? '') : null;
+    if (left && right) {
+      numbers.unshift({ value: left, tokenIndex: index }, { value: right, tokenIndex: index });
+      continue;
+    }
+    const leading = /^[xX×*@](.+)$/.exec(token);
+    const afterSign = leading ? readNumber(leading[1] ?? '') : null;
+    if (afterSign) {
+      numbers.unshift({ value: afterSign, tokenIndex: index });
+      continue;
+    }
+    const trailing = /^(.+)[xX×*@]$/.exec(token);
+    const beforeSign = trailing ? readNumber(trailing[1] ?? '') : null;
+    if (beforeSign) {
+      numbers.unshift({ value: beforeSign, tokenIndex: index });
+      continue;
+    }
+    break;
+  }
+  return { tokens, numbers };
+}
+
+/** Tokens to the left of the last `consumed` numbers. */
+function tokensBefore(tail: RowTail, consumed: number): readonly string[] {
+  const first = tail.numbers[tail.numbers.length - consumed];
+  const before = first ? tail.tokens.slice(0, first.tokenIndex) : [...tail.tokens];
+  while (before.length > 0 && MULTIPLY_SIGN.test(before[before.length - 1] ?? '')) before.pop();
+  return before;
+}
+
+function isDecimalAmount(token: string): boolean {
+  const value = readNumber(token);
+  return value !== null && value.minor !== null && value.decimals === 2;
+}
+
+function hasLetters(text: string): boolean {
+  return /\p{L}/u.test(text);
+}
+
+function looksLikeQuantity(token: NumberToken): boolean {
+  if (token.negative) return false;
+  return token.decimals === 3 || (token.decimals === 0 && token.milli <= MAX_QUANTITY_MILLI);
+}
+
+type ProductMatch = 'exact' | 'close' | 'none';
+
+/** Compares quantity × unit price with the line total, in integers. */
+function matchProduct(quantity: NumberToken, unitPrice: NumberToken, total: NumberToken): ProductMatch {
+  if (unitPrice.minor === null || total.minor === null || quantity.negative) return 'none';
+  const difference = Math.abs(Math.round((quantity.milli * Math.abs(unitPrice.minor)) / 1000) - Math.abs(total.minor));
+  const allowed = quantity.milli % 1000 === 0 ? 0 : WEIGHED_ROUNDING_MINOR;
+  if (difference <= allowed) return 'exact';
+  return difference <= LINE_PRODUCT_TOLERANCE_MINOR ? 'close' : 'none';
+}
+
+function productMatches(quantity: NumberToken, unitPrice: NumberToken, total: NumberToken): boolean {
+  return matchProduct(quantity, unitPrice, total) !== 'none';
+}
+
+function quantityValue(token: NumberToken): number | null {
+  return token.milli > 0 ? token.milli / 1000 : null;
+}
+
+function cleanName(tokens: readonly string[]): string {
+  return tokens
+    .join(' ')
+    .replace(/^[\s*#=:.\-–|]+/, '')
+    .replace(/[\s*=:\-–|]+$/, '')
+    .trim();
+}
+
+interface ItemNumbers {
+  readonly consumed: number;
+  readonly quantity: number | null;
+  readonly unitPriceMinor: number | null;
+  readonly needsReview: boolean;
+}
+
+function readPair(candidate: NumberToken, totalMinor: number): ItemNumbers {
+  if (looksLikeQuantity(candidate)) {
+    return {
+      consumed: 2,
+      quantity: quantityValue(candidate),
+      unitPriceMinor: candidate.milli === 1000 ? Math.abs(totalMinor) : null,
+      needsReview: false,
+    };
+  }
+  if (candidate.minor !== null) {
+    return {
+      consumed: 2,
+      quantity: candidate.minor === totalMinor ? 1 : null,
+      unitPriceMinor: Math.abs(candidate.minor),
+      needsReview: false,
+    };
+  }
+  return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
+}
+
+function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemNumbers {
+  const total = numbers[numbers.length - 1];
+  const middle = numbers[numbers.length - 2];
+  const outer = numbers[numbers.length - 3];
+  if (!total || !middle) return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
+  if (!outer) return readPair(middle, totalMinor);
+
+  if (productMatches(outer, middle, total) || productMatches(middle, outer, total)) {
+    const quantityFirst = looksLikeQuantity(outer) || !looksLikeQuantity(middle) || outer.minor === null;
+    const quantityToken = quantityFirst ? outer : middle;
+    const priceToken = quantityFirst ? middle : outer;
+    return {
+      consumed: 3,
+      quantity: quantityValue(quantityToken),
+      unitPriceMinor: priceToken.minor === null ? null : Math.abs(priceToken.minor),
+      // Nearly but not exactly equal: a digit on this line was probably misread.
+      needsReview: matchProduct(quantityToken, priceToken, total) !== 'exact',
+    };
+  }
+  if (looksLikeQuantity(outer) && middle.minor !== null && middle.decimals === 2) {
+    // Three columns are present but do not multiply out: one of them was misread.
+    return { consumed: 3, quantity: quantityValue(outer), unitPriceMinor: Math.abs(middle.minor), needsReview: true };
+  }
+  return readPair(middle, totalMinor);
+}
+
+/** Reads one row as a purchased item. Returns null when the row does not end in an amount. */
+function readItem(tail: RowTail, nameOverride?: readonly string[], dropSerial = false): ParsedItem | null {
+  const values = tail.numbers.map((entry) => entry.value);
+  const totalMinor = values[values.length - 1]?.minor;
+  if (totalMinor === null || totalMinor === undefined) return null;
+
+  const columns = readColumns(values, totalMinor);
+  let nameTokens = nameOverride ?? tokensBefore(tail, columns.consumed);
+  if (dropSerial && nameTokens.length > 1 && /^\d{1,3}[.)]?$/.test(nameTokens[0] ?? '')) {
+    nameTokens = nameTokens.slice(1);
+  }
+  const name = cleanName(nameTokens);
+  if (!hasLetters(name)) return null;
+  return {
+    name,
+    quantity: columns.quantity,
+    unitPriceMinor: columns.unitPriceMinor,
+    totalMinor,
+    needsReview: columns.needsReview,
+  };
+}
+
+function hasMatchingColumns(tail: RowTail): boolean {
+  const [a, b, c] = tail.numbers.slice(-3).map((entry) => entry.value);
+  return tail.numbers.length >= 3 && a !== undefined && b !== undefined && c !== undefined && productMatches(a, b, c);
+}
+
+function classify(text: string, tail: RowTail): RowKind {
+  // Quantity × price = amount only happens on item rows, whatever words the name contains.
+  if (hasMatchingColumns(tail)) return 'other';
+  if (COUNT_ROW.test(text)) return 'count';
+  if (TOTAL_EXPLICIT.test(text) || TOTAL_INCLUDING_TAX.test(text)) return 'total_strong';
+  if (PAYMENT_ROW.test(text)) return 'payment';
+  if (SUBTOTAL_ROW.test(text)) return 'subtotal';
+  if (ROUNDING_ROW.test(text)) return 'rounding';
+  if (DISCOUNT_ROW.test(text)) return 'discount';
+  if (TAX_ROW.test(text)) return 'tax';
+  if (TOTAL_STRONG.test(text)) return 'total_strong';
+  if (TOTAL_BARE.test(text)) return 'total_bare';
+  return 'other';
+}
+
+function isTableHeader(text: string): boolean {
+  if (/\d/.test(text) || COUNT_ROW.test(text)) return false;
+  return TABLE_HEADER_COLUMNS.filter((column) => column.test(text)).length >= 2;
+}
+
+function lastAmount(tail: RowTail): number | null {
+  for (let index = tail.numbers.length - 1; index >= 0; index--) {
+    const minor = tail.numbers[index]?.value.minor;
+    if (minor !== null && minor !== undefined) return minor;
+  }
+  return null;
+}
+
+function isNumbersOnly(tail: RowTail): boolean {
+  return tail.numbers.length > 0 && tokensBefore(tail, tail.numbers.length).length === 0;
+}
+
+function endsInDecimalAmount(tail: RowTail): boolean {
+  const last = tail.numbers[tail.numbers.length - 1]?.value;
+  return last !== undefined && last.minor !== null && last.decimals === 2;
+}
+
+function hasNameBeforeNumbers(tail: RowTail): boolean {
+  return tokensBefore(tail, tail.numbers.length).some(hasLetters);
+}
+
+function findMerchant(rows: readonly ReceiptRow[], limit: number): string | null {
+  let fallback: string | null = null;
+  for (const row of rows.slice(0, limit)) {
+    const name = cleanName([row.text]);
+    const letters = (name.match(/\p{L}/gu) ?? []).length;
+    if (letters < 3) continue;
+    fallback ??= name;
+    const alphanumeric = (name.match(/[\p{L}\p{N}]/gu) ?? []).length;
+    if (!META_ROW.test(name) && letters / alphanumeric >= 0.5) return name;
+  }
+  return fallback;
+}
+
+function findDate(rows: readonly ReceiptRow[], today: LocalDate): string | null {
+  for (const row of rows) {
+    if (!/\bdate\b|\bdt\b/i.test(row.text)) continue;
+    const labelled = findReceiptDate(row.text, today);
+    if (labelled) return labelled;
+  }
+  for (const row of rows) {
+    const any = findReceiptDate(row.text, today);
+    if (any) return any;
+  }
+  return null;
+}
+
+const SUMMARY_KINDS: ReadonlySet<RowKind> = new Set(['count', 'subtotal', 'rounding', 'tax', 'total_strong', 'total_bare']);
+
+export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
+  const tails = rows.map((row) => splitTail(row.text));
+  const kinds = rows.map((row, index) => classify(row.text, tails[index] ?? EMPTY_TAIL));
+
+  const startsSummary = (index: number): boolean => {
+    const kind = kinds[index] ?? 'other';
+    if (SUMMARY_KINDS.has(kind)) return true;
+    if (kind === 'payment') return PAYMENT_START.test(rows[index]?.text ?? '');
+    // A discount line among the items is printed negative; a positive one opens the totals block.
+    return kind === 'discount' && (lastAmount(tails[index] ?? EMPTY_TAIL) ?? 0) >= 0;
+  };
+
+  const headerIndex = rows.findIndex((row) => isTableHeader(row.text));
+  const stripSerial = headerIndex >= 0 && SERIAL_COLUMN.test(rows[headerIndex]?.text ?? '');
+
+  let itemsStart: number;
+  if (headerIndex >= 0) {
+    itemsStart = headerIndex + 1;
+  } else {
+    itemsStart = rows.findIndex((row, index) => {
+      const tail = tails[index];
+      return (
+        tail !== undefined &&
+        !startsSummary(index) &&
+        !META_ROW.test(row.text) &&
+        endsInDecimalAmount(tail) &&
+        hasNameBeforeNumbers(tail)
+      );
+    });
+    if (itemsStart < 0) itemsStart = rows.length;
+  }
+
+  let itemsEnd = rows.length;
+  for (let index = itemsStart; index < rows.length; index++) {
+    if (startsSummary(index)) {
+      itemsEnd = index;
+      break;
+    }
+  }
+  if (itemsStart === rows.length) {
+    const firstSummary = rows.findIndex((_, index) => startsSummary(index));
+    itemsStart = firstSummary >= 0 ? firstSummary : rows.length;
+    itemsEnd = itemsStart;
+  }
+
+  const items: ParsedItem[] = [];
+  const unreadRows: string[] = [];
+
+  for (let index = itemsStart; index < itemsEnd; index++) {
+    const row = rows[index];
+    const tail = tails[index];
+    if (!row || !tail) continue;
+    const nextTail = index + 1 < itemsEnd ? tails[index + 1] : undefined;
+    const nextIsNumbers = nextTail !== undefined && isNumbersOnly(nextTail) && nextTail.numbers.length >= 2;
+    const named = hasLetters(row.text);
+
+    if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {
+      // Two-line layout: the name on one row, quantity, price and amount on the next.
+      const combined = readItem(nextTail, row.text.split(/\s+/));
+      if (combined) {
+        items.push(combined);
+        index += 1;
+        continue;
+      }
+    }
+
+    const item = readItem(tail, undefined, stripSerial);
+    if (item) {
+      if (kinds[index] === 'discount') {
+        items.push({ ...item, totalMinor: -Math.abs(item.totalMinor), quantity: null, unitPriceMinor: null, needsReview: true });
+      } else {
+        items.push(item);
+      }
+      continue;
+    }
+    // A row with a printed amount that could not be read as an item may be a missed purchase.
+    if (tail.tokens.some(isDecimalAmount)) {
+      unreadRows.push(row.text);
+    }
+  }
+
+  let subtotalMinor: number | null = null;
+  let roundingMinor: number | null = null;
+  let taxMinor: number | null = null;
+  let discountMinor: number | null = null;
+  let taxClosed = false;
+  let discountClosed = false;
+  let strongTotal: number | null = null;
+  const bareTotals: number[] = [];
+
+  const isSumLine = (index: number) => /\btotal\b/i.test(rows[index]?.text ?? '');
+
+  for (let index = itemsEnd; index < rows.length; index++) {
+    const labelIndex = index;
+    const tail = tails[index];
+    const kind = kinds[index] ?? 'other';
+    if (!tail) continue;
+    let amount = lastAmount(tail);
+    if (amount === null && kind !== 'other' && kind !== 'count' && kind !== 'payment') {
+      const nextTail = tails[index + 1];
+      if (nextTail && isNumbersOnly(nextTail) && nextTail.numbers.length === 1) {
+        amount = lastAmount(nextTail);
+        if (amount !== null) index += 1;
+      }
+    }
+
+    if (kind !== 'tax' && taxMinor !== null) taxClosed = true;
+    if (kind !== 'discount' && discountMinor !== null) discountClosed = true;
+    if (amount === null) continue;
+
+    switch (kind) {
+      case 'subtotal':
+        subtotalMinor ??= Math.abs(amount);
+        break;
+      case 'rounding':
+        roundingMinor ??= amount;
+        break;
+      case 'tax':
+        if (isSumLine(labelIndex)) {
+          // "Total VAT" already is the sum of the tax lines above it.
+          taxMinor = Math.abs(amount);
+          taxClosed = true;
+        } else if (!taxClosed) {
+          // Only the first block of tax lines counts; a later repeat is a tax summary table.
+          taxMinor = (taxMinor ?? 0) + Math.abs(amount);
+        }
+        break;
+      case 'discount':
+        if (isSumLine(labelIndex)) {
+          discountMinor = Math.abs(amount);
+          discountClosed = true;
+        } else if (!discountClosed) {
+          discountMinor = (discountMinor ?? 0) + Math.abs(amount);
+        }
+        break;
+      case 'total_strong':
+        strongTotal ??= Math.abs(amount);
+        break;
+      case 'total_bare':
+        bareTotals.push(Math.abs(amount));
+        break;
+      case 'count':
+      case 'payment':
+      case 'other':
+        break;
+      default: {
+        const exhaustive: never = kind;
+        return exhaustive;
+      }
+    }
+  }
+
+  let totalMinor: number | null = strongTotal;
+  const firstBare = bareTotals[0];
+  const lastBare = bareTotals[bareTotals.length - 1];
+  if (totalMinor === null) {
+    totalMinor = lastBare ?? null;
+    // Two different "Total" lines: the first is the amount before tax and discount.
+    if (subtotalMinor === null && firstBare !== undefined && firstBare !== lastBare) subtotalMinor = firstBare;
+  } else if (subtotalMinor === null && firstBare !== undefined && firstBare !== totalMinor) {
+    // "Total" printed above a stronger "Net payable" is the amount before tax and discount.
+    subtotalMinor = firstBare;
+  }
+
+  return {
+    merchant: findMerchant(rows, headerIndex >= 0 ? headerIndex : itemsStart),
+    receiptDate: findDate(rows, options.today),
+    items,
+    subtotalMinor,
+    taxMinor,
+    discountMinor,
+    roundingMinor,
+    totalMinor,
+    unreadRows,
+  };
+}
