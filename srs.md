@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.1  
-**Status:** Developer handoff — Phase 1 MVP (amended after the 2026-12-08 review; see Appendix A)  
+**Version:** 1.2  
+**Status:** Developer handoff — Phase 1 MVP (amended 2026-12-08; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -51,7 +51,7 @@ The application should help users:
 | Transaction management | List, search, filter, edit, delete | P0 |
 | Categories | Default and custom categories | P0 |
 | Voice entry | Bangla, English, Banglish transcription and parsing | P0 |
-| Receipt scanning | Camera/gallery, OCR, editable extracted data | P0 |
+| Receipt scanning | Camera/gallery, long receipts in several photos, OCR of English receipts, editable extracted data | P0 |
 | Receipt items | Merchant, item names, quantities, prices, totals | P0 |
 | Reports | Weekly/monthly spending and category breakdown | P0 |
 | Financial query | Basic natural-language financial questions | P1 |
@@ -329,8 +329,11 @@ Suggested default categories:
 | subtotal_minor | INTEGER | Subtotal |
 | tax_minor | INTEGER | Tax |
 | discount_minor | INTEGER | Discount |
+| rounding_minor | INTEGER | Printed rounding adjustment, signed |
 | total_minor | INTEGER | Final total |
-| image_path | TEXT | Private local image path |
+| image_path | TEXT | Path of the first photo, relative to private storage |
+| part_count | INTEGER | Number of photos the receipt was read from |
+| raw_ocr_text | TEXT | The text that was read, one printed row per line |
 | ocr_status | TEXT | pending / completed / failed |
 | created_at | TEXT | Timestamp |
 
@@ -374,6 +377,7 @@ Store relevant user-confirmed actions for undo and recovery.
 | budgets | Monthly budget per category (§6.6) |
 | recurring_expenses | Recurring entries the user created or confirmed (§6.5) |
 | insight_dismissals | Insight cards the user dismissed (§9.4) |
+| receipt_images | One row per kept photo of a receipt, in top-to-bottom order (§8.7) |
 
 Column-level detail is in `docs/database.md`.
 
@@ -388,7 +392,7 @@ Column-level detail is in `docs/database.md`.
 - Store UTC timestamps and local transaction dates separately.
 - Prevent duplicate transaction creation during retry operations.
 - Encrypt the database file (§16.2) and run every transaction on the keyed connection.
-- Warn before saving a transaction that matches an existing one on date, amount and type but came from a different source (for example the same purchase entered by voice and by receipt). The user decides; nothing is merged or blocked automatically.
+- Warn before saving a transaction that matches an existing one on date, amount and type, whatever its source (for example the same purchase entered by voice and by receipt, or the same receipt scanned twice). The user decides; nothing is merged or blocked automatically.
 
 ---
 
@@ -417,8 +421,9 @@ Display:
 
 Balance calculation:
 
-- **Balance** = opening balance + all income − all expenses, over every confirmed transaction dated today or earlier.
-- The opening balance is an optional amount the user sets in Settings.
+- **Balance** = opening balance + income − expenses, over every confirmed transaction dated from the opening date up to today.
+- The opening balance is an optional amount the user sets in Settings, together with the date it was true on. The date defaults to the day it is entered.
+- Transactions dated before the opening date are history. They appear in lists and reports and do not change the balance.
 - Until an opening balance is set, the card is labelled **Net** (income − expenses), never "Balance".
 - The period cards (income, expenses and net for the selected week or month) are separate from the balance and labelled with their period.
 - Future-dated transactions count in their own period, not in today's balance.
@@ -669,27 +674,30 @@ An optional local LLM may later improve natural-language understanding, but its 
 
 # 8. Supermarket Receipt Scanning
 
-Receipt scanning should support camera capture and gallery import.
+Receipt scanning supports camera capture and gallery import, for receipts of any length. Phase 1 reads receipts printed in English (§8.5).
 
 ## 8.1 Pipeline
 
 ```text
-Camera / Gallery
+Camera / Gallery (one or more photos)
       │
       ▼
 Image Validation
       │
       ▼
-Crop / Resize / Enhancement
+Orientation / Resize
       │
       ▼
-ML Kit OCR
+OCR, one photo at a time
       │
       ▼
 OCR Text + Bounding Boxes
       │
       ▼
-Line Grouping
+Row Grouping (per photo)
+      │
+      ▼
+Ordering and Stitching of photos (§8.7)
       │
       ▼
 Receipt Parser
@@ -729,6 +737,7 @@ Extract where available:
 - Subtotal.
 - Tax.
 - Discounts.
+- Rounding adjustment.
 - Grand total.
 
 ## 8.3 Validation
@@ -750,6 +759,15 @@ Accepted reconciliations, in integer poisha and within the tolerance:
 
 Flag a mismatch only when none of these holds, and show which rule matched. The default tolerance is ৳1.00 and is configurable.
 
+Two checks are made and reported separately:
+
+- **Items against subtotal.** The sum of the line totals must equal the printed subtotal. This is the check that catches a line that was missed or read twice, which matters most on long receipts (§8.7). The message states the amounts and the difference.
+- **Total against the rest.** The printed total must follow from the subtotal (or the items sum), tax, discount and rounding by one of the rules above.
+
+A line whose quantity × unit price does not equal its printed line total is marked for the user to check. The printed line total is kept as read. A whole quantity must match exactly; a weighed quantity may differ by one poisha.
+
+A mismatch never blocks saving: receipts are sometimes printed wrong. A missing total does.
+
 Never silently change the extracted grand total to force reconciliation.
 
 If the receipt cannot be parsed confidently, display the raw OCR text and allow manual correction.
@@ -758,19 +776,24 @@ If the receipt cannot be parsed confidently, display the raw OCR text and allow 
 
 The user must be able to:
 
-- Retake or select another image.
+- Retake or select other images.
+- See the photos the receipt was read from, and enlarge them.
 - Edit merchant.
 - Edit receipt date.
 - Edit item names.
 - Edit quantities.
 - Edit item prices.
 - Add/remove items.
-- Edit subtotal, tax, discount, and total.
+- Edit subtotal, tax, discount, rounding and total.
+- Choose the category of the expense.
+- See the text that was read.
 - Confirm and save.
 
-## 8.5 Bengali OCR limitation
+Leaving the review without saving asks for confirmation, because a long receipt takes effort to capture. Before saving, apply the duplicate warning from the database requirements in §5.
 
-Phase 1 should prioritize English/Latin-script receipts because the selected ML Kit text recognition solution does not support Bengali script.
+## 8.5 Language scope
+
+Phase 1 reads receipts printed in English (Latin script). This is the owner's priority (2026-12-08), and the selected ML Kit text recognition does not support Bengali script. The parser's keywords, date formats and number formats are those of English retail receipts in Bangladesh. The app says so on the Scan screen.
 
 Do not advertise full Bengali receipt OCR support until a Bengali OCR engine has been evaluated on actual supermarket receipts and representative devices.
 
@@ -782,7 +805,37 @@ Keep the OCR provider behind an abstraction so another engine can be added witho
 - Settings offers "Delete receipt image after saving". The default keeps the image.
 - Images must be excluded from device and cloud backups on both platforms. Verify this in M3.
 - OCR must work in the Android release build, which has no network permission (§3).
-- The iOS OCR engine is chosen in M0-S (§3, constraint 11).
+- The iOS OCR engine is chosen in M0-S (§3, constraint 11). Until then the iOS app lets the user photograph a receipt and type its details.
+- The photos as taken are deleted once they have been prepared for reading. The prepared copies are deleted when the receipt is saved, discarded, or saved with "Delete receipt image after saving" on.
+
+## 8.7 Long receipts
+
+Supershop receipts are routinely too long for one photo: held far enough away to fit, the print is too small to read reliably. A long receipt is therefore captured as several photos and joined as text.
+
+### Capture
+
+- The user photographs the receipt in parts, from top to bottom, without leaving the camera screen. Up to 8 photos.
+- Each photo after the first must begin with the last 2 to 3 printed lines of the photo before it. The camera screen says so and shows the end of the previous photo as a guide.
+- The last photo can be removed and retaken.
+- From the gallery, the user selects all the photos of one receipt at once. They may be selected in any order.
+
+### Joining
+
+- Each photo is read separately and its text is grouped into printed rows. Grouping allows for a tilted photo.
+- Consecutive photos are joined by finding the printed rows they share. The comparison is on the text of the rows, so the photos do not need the same distance, angle or lighting, and no image stitching is needed.
+- Rows count as the same when their text is nearly identical, which tolerates a character read differently in the two photos.
+- An overlap is accepted only when at least two rows with real text match in sequence. Separator lines and a single matching row are not enough, because identical rows are common on receipts.
+- Of the shared rows, the upper photo's are kept for the first half and the lower photo's for the second half, because rows at the edge of a photo are the ones most often cut off or blurred.
+- For gallery selections the top-to-bottom order is worked out from the shared rows. Camera photos are kept in the order they were taken.
+
+### When joining fails
+
+- If two photos share nothing that can be trusted, they are placed one after the other and the user is told which two photos did not overlap and that lines between them may be missing or repeated.
+- A photo that shows nothing new is skipped, and the user is told.
+- The items-against-subtotal check (§8.3) is the safety net: a missed line or a repeated line shows up as the exact amount that is short or over.
+- If the bottom of the receipt was not photographed there is no total. The review says so and the receipt cannot be saved until the user types the total.
+
+Nothing is guessed in any of these cases. The user corrects the items or retakes the photos.
 
 ---
 
@@ -1142,6 +1195,7 @@ Must include:
 Must include:
 
 - Camera and gallery selection.
+- Multi-photo capture for long receipts, with an overlap guide and a photo count (§8.7).
 - Capture/processing indicator.
 - OCR result.
 - Editable merchant and receipt fields.
@@ -1400,7 +1454,8 @@ Tasks:
 - Implement gallery selection.
 - Implement image processing.
 - Integrate ML Kit OCR.
-- Implement OCR line grouping.
+- Implement OCR row grouping.
+- Implement multi-photo capture, ordering and stitching for long receipts (§8.7).
 - Implement merchant and item extraction.
 - Implement total reconciliation.
 - Implement receipt review UI.
@@ -1414,7 +1469,9 @@ Acceptance:
 - User can edit OCR results.
 - Incorrect totals are flagged.
 - Receipt and transaction records remain consistent.
-- Bengali-script limitations are communicated.
+- A long receipt photographed in parts gives the same result as it would from one readable photo; missing overlap and missing lines are reported.
+- The targets of §18.4 are met on real receipts, including receipts long enough to need several photos.
+- The English-only scope is communicated.
 
 ## M4 — Intelligence and release hardening
 
@@ -1445,7 +1502,9 @@ Acceptance:
 - Local-only behavior is verified.
 - Core workflows work on both platforms.
 
-**Gate exception (v1.1):** M1 may run while M0's iOS build and M0-S are still open, because M1 adds no native code. M2 and M3 may not start until M0 and M0-S are accepted.
+**Gate exception (v1.1):** M1 may run while M0's iOS build and M0-S are still open, because M1 adds no native code. M2 may not start until M0 and M0-S are accepted.
+
+**Gate exception (v1.2):** By owner instruction (2026-12-08) the receipt scanner (M3) is built first, on Android, for English receipts, together with the parts of M1 it needs (money and date handling, saving an expense, a basic transaction list). M3 is still not accepted until its criteria are met on real receipts and physical devices, and iOS receipt reading waits for the OCR engine decision.
 
 **Schedule note:** These are aggressive engineering targets, not guaranteed estimates. Native speech integration, physical-device compatibility, and OCR quality are the highest schedule risks. If they fail, preserve the core transaction application and defer the affected enhancement rather than compromising data correctness.
 
@@ -1464,7 +1523,9 @@ Test:
 - Transaction intent classification.
 - Category extraction.
 - Relative date resolution.
-- Receipt line parsing.
+- Receipt row grouping, including tilted photos.
+- Joining and ordering of the photos of a long receipt.
+- Receipt line parsing, including numbers broken up by OCR.
 - Receipt total reconciliation.
 - Transaction validation.
 - Anomaly detection.
@@ -1507,7 +1568,7 @@ Test on physical Android and iOS devices:
 Minimum initial evaluation targets:
 
 - 100 Bangla, English, and Banglish voice utterances.
-- 30 representative receipt images.
+- 30 representative receipts, at least 10 of them long enough to need several photos.
 - Multiple amount formats.
 - Multiple date expressions.
 - Common supermarket receipt layouts.
@@ -1556,7 +1617,7 @@ The first release is acceptable when:
 5. Bangla and English voice workflows are tested.
 6. Banglish input has a tested baseline.
 7. Uncertain transaction amounts require clarification.
-8. Users can scan and review supported receipts.
+8. Users can scan and review supported receipts, including long receipts taken as several photos.
 9. Receipt totals remain editable.
 10. Receipt arithmetic inconsistencies are flagged.
 11. Weekly and monthly summaries work.
@@ -1569,6 +1630,7 @@ The first release is acceptable when:
 18. A passphrase-encrypted backup can be restored on a fresh install, and a failed restore changes nothing.
 19. The Android release build declares no network permission.
 20. The balance, week start and amount format follow §6.1, §6.4 and §15.
+21. A missed or repeated line on a long receipt is reported with the amount involved, and nothing is corrected silently.
 
 ---
 
@@ -1670,7 +1732,7 @@ To protect delivery time and reduce technical risk, follow this exact order:
 3. Complete manual transaction management, backup and restore.
 4. Complete dashboard and reporting.
 5. Implement voice transaction entry.
-6. Implement receipt scanning and review.
+6. Implement receipt scanning and review. (Brought forward by owner instruction; see the v1.2 gate exception in §17.)
 7. Add Spending Memory analytics, budgets and recurring entries.
 8. Add basic Ask Your Money queries.
 9. Complete security, testing, and release hardening.
@@ -1684,6 +1746,22 @@ The application must remain useful even if speech recognition, OCR, or optional 
 ---
 
 # Appendix A — Revision history
+
+## 1.2 — 2026-12-08
+
+The owner made the receipt scanner the first feature to build, asked for long receipts to be handled, limited reading to English receipts for now, and delegated two open decisions.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §2.1, §8, §8.5 | Receipt scanning covers long receipts; Phase 1 reads English receipts | Owner |
+| §8.1, §8.7, §14.4 | Long receipts: capture in overlapping photos, joining by shared text rows, ordering of gallery photos, what happens when joining fails | Owner asked for the feature; design by the development team |
+| §8.2, §8.3 | Rounding line extracted; items-against-subtotal check reported separately; line check; a mismatch does not block saving | Default |
+| §8.4, §8.6 | Photos viewable in review; category chosen in review; confirmation before discarding; temporary photo files deleted | Default |
+| §5.3, §5.6 | `rounding_minor`, `part_count`, `raw_ocr_text` on receipts; `receipt_images` table | Default |
+| §6.1 | The opening balance has a date; earlier transactions do not change the balance | Owner (delegated) |
+| §17, §22 | M3 tasks and acceptance updated; v1.2 gate exception: receipt scanner built first on Android | Owner |
+| §18, §19 | Tests and datasets cover long receipts; acceptance item 21 | Default |
+| Version 1.1 defaults | All decisions marked "Default" in version 1.1 are confirmed | Owner (delegated) |
 
 ## 1.1 — 2026-12-08
 
