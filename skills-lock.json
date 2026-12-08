@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "react-native-paper": {
+      "commit": "b2690050fdbf102fe264e17571f725b5976b4604",
+      "computedHash": "7da37ccdb5aae07a617ee74203e472e5d579fd8bb6ce6bc46855f585b6d840bf",
+      "skillPath": "designdna/skills/react-native-paper/SKILL.md",
+      "source": "tiantangcao1980-web/DesignDNA-Skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
