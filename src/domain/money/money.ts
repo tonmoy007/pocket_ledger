@@ -1,0 +1,82 @@
+import type { Language } from '@/domain/settings/settings';
+
+const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
+
+/** ৳99,99,99,999.99. Keeps every sum of realistic ledgers far inside the safe-integer range. */
+export const MAX_AMOUNT_MINOR = 99_999_999_999;
+
+export function toAsciiDigits(text: string): string {
+  return text.replace(/[০-৯]/g, (digit) => String(BENGALI_DIGITS.indexOf(digit as (typeof BENGALI_DIGITS)[number])));
+}
+
+export function toBengaliDigits(text: string): string {
+  return text.replace(/[0-9]/g, (digit) => BENGALI_DIGITS[Number(digit)] ?? digit);
+}
+
+/**
+ * Parses a decimal taka amount ("1,200.50", "৳ ১২০০", "-0.25") to signed integer poisha.
+ * String operations only: no floating-point money arithmetic.
+ * Returns null for anything that is not a plain amount with at most two decimals.
+ */
+export function parseAmountToMinor(input: string): number | null {
+  const cleaned = toAsciiDigits(input)
+    .replace(/৳|bdt|taka|tk\.?/gi, '')
+    .replace(/[\s,]/g, '');
+  const match = /^([+-]?)(\d{1,12})(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const [, sign, whole = '0', fraction = ''] = match;
+  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(minor) || minor > MAX_AMOUNT_MINOR) return null;
+  return sign === '-' && minor !== 0 ? -minor : minor;
+}
+
+function groupSouthAsian(whole: string): string {
+  if (whole.length <= 3) return whole;
+  const groups: string[] = [];
+  const head = whole.slice(0, -3);
+  for (let end = head.length; end > 0; end -= 2) {
+    groups.unshift(head.slice(Math.max(0, end - 2), end));
+  }
+  return `${groups.join(',')},${whole.slice(-3)}`;
+}
+
+function splitMinor(minor: number): { negative: boolean; whole: string; fraction: string } {
+  if (!Number.isSafeInteger(minor)) {
+    throw new RangeError('Amount must be a safe integer number of poisha');
+  }
+  const digits = String(Math.abs(minor)).padStart(3, '0');
+  return { negative: minor < 0, whole: digits.slice(0, -2), fraction: digits.slice(-2) };
+}
+
+export interface FormatAmountOptions {
+  /** Prefix with ৳. Default true. */
+  readonly symbol?: boolean;
+  /** Show ".00" for whole amounts. Default false. */
+  readonly alwaysShowFraction?: boolean;
+}
+
+/** Display format: South Asian grouping, Latin digits in English, Bengali digits in Bangla. */
+export function formatAmount(minor: number, language: Language, options: FormatAmountOptions = {}): string {
+  const { negative, whole, fraction } = splitMinor(minor);
+  const showFraction = options.alwaysShowFraction === true || fraction !== '00';
+  const body = `${groupSouthAsian(whole)}${showFraction ? `.${fraction}` : ''}`;
+  const localized = language === 'bn' ? toBengaliDigits(body) : body;
+  return `${negative ? '−' : ''}${options.symbol === false ? '' : '৳'}${localized}`;
+}
+
+/** Plain editable form for text inputs: "1200.50", ASCII digits, no grouping. */
+export function formatAmountForInput(minor: number): string {
+  const { negative, whole, fraction } = splitMinor(minor);
+  return `${negative ? '-' : ''}${whole}.${fraction}`;
+}
+
+export function sumMinor(values: readonly number[]): number {
+  let total = 0;
+  for (const value of values) {
+    total += value;
+  }
+  if (!Number.isSafeInteger(total)) {
+    throw new RangeError('Sum of amounts is outside the safe integer range');
+  }
+  return total;
+}

@@ -1,0 +1,30 @@
+/** Calendar date without a time zone, always `YYYY-MM-DD`. */
+export type LocalDate = string;
+
+const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function pad(value: number, length: number): string {
+  return String(value).padStart(length, '0');
+}
+
+/** Builds a date string, or null when the day does not exist in the calendar. */
+export function makeLocalDate(year: number, month: number, day: number): LocalDate | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+    return null;
+  }
+  return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+}
+
+export function isValidLocalDate(value: string): value is LocalDate {
+  const match = LOCAL_DATE.exec(value);
+  if (!match) return false;
+  return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3])) === value;
+}
+
+/** The device's local calendar date for an instant. */
+export function toLocalDate(instant: Date): LocalDate {
+  return `${pad(instant.getFullYear(), 4)}-${pad(instant.getMonth() + 1, 2)}-${pad(instant.getDate(), 2)}`;
+}
