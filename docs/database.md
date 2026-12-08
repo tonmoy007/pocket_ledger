@@ -1,6 +1,6 @@
 # Database
 
-SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **2**.
+SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **3**.
 
 ## Conventions
 
@@ -17,6 +17,8 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | Category totals | Computed from `transactions.category_id` only. `receipt_items.category_id` describes items and is never added to category totals. |
 | Receipt lines | `receipt_items.total_minor` is stored as read or edited. Never recompute it from `quantity × unit_price_minor` (`quantity` is REAL). |
 | Receipt rows | Written only on user confirmation; no drafts. `ocr_status`: `completed` = OCR data reviewed, `failed` = typed in after OCR failed, `pending` = reserved. |
+| Receipt totals | `receipts.total_minor` and the linked `transactions.amount_minor` are the total as read or as typed by the user. Nothing derives or adjusts them. `rounding_minor` is signed. |
+| Receipt photos | `receipt_images.path` and `receipts.image_path` are relative to the app's document directory (`receipts/<receipt id>/part-<n>.jpg`), because the absolute path changes between installs. `part_no` is the top-to-bottom order. `receipts.part_count` counts the photos read, even when the user chose not to keep them. |
 | Merchant matching | `merchant` is what the user entered. `merchant_key` is derived by `toMerchantKey` and used for matching only. |
 
 ### Merchant key
@@ -37,7 +39,8 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 |---|---|---|
 | `categories` | Default + custom categories | `updated_at`, `deleted_at` |
 | `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`; CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
-| `receipts` | Receipt header | `currency`, `raw_ocr_text`, `updated_at`, `deleted_at` |
+| `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
+| `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
 | `action_logs` | Undo / recovery log | `undone_at`; entity types incl. budget/recurring |
 | `settings` | Key → JSON value (allowlisted keys) | Planned keys: opening balance, week start, speech language mode |
@@ -53,6 +56,7 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 |---|---|---|
 | 1 | `001-initial-schema.ts` | All nine tables, constraints, indexes |
 | 2 | `002-merchant-key.ts` | `merchant_key` on `transactions` and `recurring_expenses`, with indexes |
+| 3 | `003-receipt-parts.ts` | `receipt_images` table; `part_count` and `rounding_minor` on `receipts` |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -67,6 +71,18 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 - Android auto-backup is disabled (`android.allowBackup: false`).
 - Transactions run on the one keyed connection (`serialized-executor.ts`). `withExclusiveTransactionAsync` opens an unkeyed second connection and must not be used.
 - **Key loss** (uninstall, new phone, app data restored without the Keychain/Keystore entry) makes the database unreadable. The app reports `KEY_REJECTED` and does not delete data. The only recovery is a user-made backup file.
+
+## Saving a receipt
+
+`createReceiptService(...).save(input)` (`src/services/receipt-service.ts`):
+
+1. Validates the reviewed receipt with `saveReceiptInputSchema` (Zod) and rejects a date after today.
+2. Returns `already_saved` if the receipt id exists. Ids are created once per review, so a retry cannot write twice.
+3. Copies the photos into private storage, unless the user chose to delete photos after saving.
+4. In **one** transaction: inserts `receipts`, `receipt_items`, `receipt_images`, one `transactions` row (`source = 'receipt'`, `type = 'expense'`, amount = the receipt total) and an `action_logs` entry.
+5. If the transaction fails, removes the copied photos. If it succeeds, deletes the temporary capture files.
+
+`findPossibleDuplicates(date, total)` lists live expenses with the same date and amount so the screen can warn before saving.
 
 ## Backup and restore (M1, SRS §16.4)
 

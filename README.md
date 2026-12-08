@@ -2,7 +2,7 @@
 
 Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. Product requirements live in [`srs.md`](./srs.md).
 
-> **Status:** M0 (project foundation) — Android verified, iOS build pending. See [`docs/milestones/m0.md`](./docs/milestones/m0.md).
+> **Status:** foundation done on Android (iOS build pending). The receipt scanner, including long receipts taken as several photos, is built on Android for English receipts and not yet tested on real receipts. See [`docs/plan.md`](./docs/plan.md) and [`docs/milestones/`](./docs/milestones/).
 
 ## Principles
 
@@ -13,7 +13,7 @@ Offline-first, local-only personal expense tracker for Android and iOS with Bang
 
 ## Stack
 
-Expo SDK 58 (React Native 0.88, React 19.3) · TypeScript 6 · Expo Router · React Native Paper (MD3) · Zustand · Zod · expo-sqlite + SQLCipher · expo-secure-store · whisper.rn · ML Kit text recognition · Jest.
+Expo SDK 58 (React Native 0.88, React 19.3) · TypeScript 6 · Expo Router · React Native Paper (MD3) · Zustand · Zod · expo-sqlite + SQLCipher · expo-secure-store · expo-camera · expo-image-picker · expo-image-manipulator · ML Kit text recognition · whisper.rn · Jest · Maestro.
 
 Full inventory with versions and licenses: [`docs/dependencies.md`](./docs/dependencies.md).
 
@@ -75,6 +75,7 @@ The release build has no `INTERNET` permission, so it cannot reach the network a
 | `npm run verify` | All of the above |
 | `npm run doctor` | `expo-doctor` dependency checks |
 | `npm run e2e:smoke` | Maestro smoke flow against an installed **release** build |
+| `npm run e2e:receipt` | Maestro: pushes three test photos of one long receipt, scans, saves and checks the list (Android 13+, clears app data) |
 
 Integration tests execute the real schema and SQL against Node's built-in SQLite (`node:sqlite`) through the same `SqlExecutor` port used on device.
 
@@ -83,9 +84,10 @@ Integration tests execute the real schema and SQL against Node's built-in SQLite
 ```text
 app/                 Expo Router routes (thin; delegate to src/features)
 src/
+  ai/receipt/        Device adapters: OCR (ML Kit), image preparation
   components/        Shared UI (state views, placeholders)
   db/                SQLite executor port, encryption, migrations, seed, repositories
-  domain/            Business types and rules (categories, settings, ...)
+  domain/            Business types and rules: money, dates, receipts (rows, stitch, parse, reconcile), ...
   features/          Screen implementations per feature
   localization/      en / bn dictionaries and translate()
   services/          Application services (write-then-update-store)
@@ -94,7 +96,9 @@ src/
   utils/             Clock and small helpers
 tests/
   unit/              Pure logic
-  integration/       SQLite schema, migrations, repositories
+  integration/       SQLite schema, migrations, repositories, receipt saving
+  fixtures/          Synthetic receipt photos and the OCR text read from them
+scripts/             Test-receipt generator and device push script
 docs/                Architecture, database, dependencies, milestone reports
 ```
 

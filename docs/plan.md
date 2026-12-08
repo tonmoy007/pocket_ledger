@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.1 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.2 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -9,11 +9,13 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | Milestone | State | Blocking item |
 |---|---|---|
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
-| M0-S native spike | Not started | Mac, one physical Android phone, one iPhone, voice recordings, receipt photos |
-| M1 core ledger + backup | May start now (gate exception) | None |
+| M0-S native spike | Not started. Deferred by the owner until the receipt scanner works | Mac, one physical Android phone, one iPhone, voice recordings |
+| M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
+| M1 core ledger + backup | Partly built (what the scanner needed). Rest not started | None |
 | M2 voice | Blocked | M0 and M0-S accepted |
-| M3 receipts | Blocked | M0 and M0-S accepted |
 | M4 intelligence + hardening | Blocked | M1 to M3 |
+
+The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26).
 
 ## 2. Milestones
 
@@ -39,7 +41,9 @@ Output: `docs/milestones/m0-s.md` plus the JSON in section 4.
 
 ### M1 — core ledger and backup
 
-Order:
+Already built for the receipt scanner: poisha parsing and formatting, calendar dates, the transaction, category and receipt repositories, saving an expense with its action log, the duplicate check, and a read-only transaction list (latest 200).
+
+Order for the rest:
 
 1. Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.
 2. Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.
@@ -52,7 +56,19 @@ Order:
 
 New dependencies expected: `expo-sharing`, `expo-document-picker`.
 
-### M2 — voice, M3 — receipts, M4 — intelligence and hardening
+### M3 — receipt scanner (brought forward)
+
+Built: see [`milestones/m3.md`](./milestones/m3.md) for what was built, what was checked and how.
+
+Left before acceptance:
+
+1. Real English supershop receipts, short and long, photographed on a physical phone. Measure against SRS §18.4 and fix what the parser gets wrong; real layouts will differ from the generated ones.
+2. The camera on a physical phone: focus, lighting, the overlap guide, eight photos in a row, memory on a low-end phone.
+3. ML Kit telemetry on a phone with Google Play services (M0-S). On the emulator the upload attempt is blocked by the missing network permission.
+4. iOS: build, and the OCR engine decision.
+5. A receipt detail screen (items and photos of a saved receipt), edit and delete with undo. These arrive with M1's transaction detail.
+
+### M2 — voice, M4 — intelligence and hardening
 
 As in SRS §17, using the decisions from M0-S.
 
@@ -60,7 +76,7 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 
 ## 3. Decision log
 
-"Owner" = chosen by the product owner. "Default" = proposed by the development team; change it by editing this row and the SRS.
+"Owner" = chosen by the product owner. "Owner (delegated)" = the owner asked the development team to decide. "Default" = proposed by the development team and not yet confirmed. Change a decision by editing its row and the SRS.
 
 | # | Date | Decision | By |
 |---|---|---|---|
@@ -76,18 +92,25 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-10 | 2026-12-08 | The speech model is bundled or imported from a file, never downloaded (follows from D-09). Which model: after M0-S | Owner |
 | D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5 | Owner |
 | D-12 | 2026-12-08 | Amounts use South Asian grouping. Latin digits in English, Bengali digits in Bangla | Owner |
-| D-13 | 2026-12-08 | Phase 1 is BDT only. Services reject other currencies | Default |
-| D-14 | 2026-12-08 | Week start follows the device calendar and can be changed in Settings | Default |
-| D-15 | 2026-12-08 | Ask Your Money: typed Ask box at the top of the Reports tab | Default |
-| D-16 | 2026-12-08 | Undo covers delete and edit. No purge of soft-deleted rows or logs until the M4 policy | Default |
-| D-17 | 2026-12-08 | No receipt drafts. A receipt row is written only on confirmation | Default |
-| D-18 | 2026-12-08 | Parser confidence is `high` / `medium` / `low`, set by rules. Insights carry evidence, not a confidence score | Default |
-| D-19 | 2026-12-08 | "Banglish" covers mixed speech and Latin-script Bangla. Voice language mode: Auto / Bangla / English, default set by M0-S | Default |
-| D-20 | 2026-12-08 | Manual recurring entries and basic suggestions in M4. The review screen of SRS §12 is Phase 1.5 | Default |
-| D-21 | 2026-12-08 | Receipt images stay unencrypted in private storage, with a "delete after saving" setting. Residual risk accepted for Phase 1 | Default |
-| D-22 | 2026-12-08 | `merchant_key` (migration 002) is the only field used to match merchants | Default |
-| D-23 | 2026-12-08 | Category totals come from `transactions.category_id` only. Receipt line totals are never recomputed | Default |
-| D-24 | 2026-12-08 | Non-functional targets (SRS §3) and pass targets (SRS §18.4) are initial values, revised by the M0-S report | Default |
+| D-13 | 2026-12-08 | Phase 1 is BDT only. Services reject other currencies | Owner (delegated) |
+| D-14 | 2026-12-08 | Week start follows the device calendar and can be changed in Settings | Owner (delegated) |
+| D-15 | 2026-12-08 | Ask Your Money: typed Ask box at the top of the Reports tab | Owner (delegated) |
+| D-16 | 2026-12-08 | Undo covers delete and edit. No purge of soft-deleted rows or logs until the M4 policy | Owner (delegated) |
+| D-17 | 2026-12-08 | No receipt drafts. A receipt row is written only on confirmation | Owner (delegated) |
+| D-18 | 2026-12-08 | Parser confidence is `high` / `medium` / `low`, set by rules. Insights carry evidence, not a confidence score | Owner (delegated) |
+| D-19 | 2026-12-08 | "Banglish" covers mixed speech and Latin-script Bangla. Voice language mode: Auto / Bangla / English, default set by M0-S | Owner (delegated) |
+| D-20 | 2026-12-08 | Manual recurring entries and basic suggestions in M4. The review screen of SRS §12 is Phase 1.5 | Owner (delegated) |
+| D-21 | 2026-12-08 | Receipt images stay unencrypted in private storage, with a "delete after saving" setting. Residual risk accepted for Phase 1 | Owner (delegated) |
+| D-22 | 2026-12-08 | `merchant_key` (migration 002) is the only field used to match merchants | Owner (delegated) |
+| D-23 | 2026-12-08 | Category totals come from `transactions.category_id` only. Receipt line totals are never recomputed | Owner (delegated) |
+| D-24 | 2026-12-08 | Non-functional targets (SRS §3) and pass targets (SRS §18.4) are initial values, revised by the M0-S report | Owner (delegated) |
+| D-25 | 2026-12-08 | The opening balance has a date (default: the day it is entered). Balance = opening balance + income − expenses from that date to today. Earlier transactions are history and do not move it | Owner (delegated) |
+| D-26 | 2026-12-08 | The receipt scanner (M3) is built first, on Android, with the parts of M1 it needs. Hardware-dependent work (iOS build, M0-S, test recordings) waits until it works | Owner |
+| D-27 | 2026-12-08 | Receipt reading targets receipts printed in English | Owner |
+| D-28 | 2026-12-08 | Long receipts: several overlapping photos, read separately and joined on the printed rows they share (text, not images). Up to 8 photos. At least two matching text rows are needed to trust a join | Owner asked for the feature; design delegated |
+| D-29 | 2026-12-08 | A receipt whose numbers do not add up can still be saved; a receipt without a total cannot. The saved amount is always the total as read or typed | Default |
+| D-30 | 2026-12-08 | The duplicate warning covers any earlier expense with the same date and amount, not only ones from another source | Default |
+| D-31 | 2026-12-08 | Until the iOS OCR engine is decided, iOS lets the user photograph a receipt and type it in | Default |
 
 ## 4. M0-S report format
 
@@ -135,19 +158,30 @@ Go / no-go:
 | `whisper.rn` or the ML Kit wrapper fails at run time on React Native 0.88 | Spike crashes or returns nothing | `whisper.rn` 0.8 release candidate, then SDK 57 |
 | Small models transcribe Bangla badly | Voice targets missed | Larger quantized model; Bangla voice labelled beta; manual entry unaffected |
 | Phones do not record at 16 kHz | `actual_hz` differs | Resample before transcription |
-| ML Kit misbehaves without network permission | Crash, hang or long timeout in the release build | Replace the Android OCR engine behind the adapter |
+| ML Kit misbehaves without network permission | Crash, hang or long timeout in the release build. Not seen on the emulator: recognition ran normally | Replace the Android OCR engine behind the adapter |
 | SQLCipher export does not work through expo-sqlite | First M1 backup device check fails | Table-by-table copy into a passphrase-keyed database on a second connection |
 | App size exceeds 200 MB with a bundled model | Release size check | Android install-time asset pack; model import from a file |
 | The SDK 57 fallback gets more expensive with every M1 feature | — | Run M0-S as early as the hardware allows; M1 adds no native code |
+| The receipt parser was shaped on generated layouts and one OCR sample, not on real receipts | First real receipts misread | Collect real receipts early; each misread becomes a parser rule and a test. The review screen already lets the user correct everything |
+| Thermal print, creases and low light make real photos much harder to read than the test photos | Low item or total accuracy on real receipts | Capture guidance, more overlap, retake; the items-against-subtotal check exposes what was missed |
+| Users overlap too little between photos | "Photos did not overlap" warnings | The on-screen guide; if it is common, lower the bar to one long matching row plus the arithmetic check |
 
 ## 6. Open items for the product owner
 
-1. Run the iOS build on the Mac (closes M0).
-2. Provide one physical Android phone and one iPhone for M0-S.
-3. Provide voice recordings (Bangla, English, Banglish) and at least 30 receipt photos, with consent (SRS §18.4).
-4. Confirm the application ID `com.tonmoy007.pocketledger` before any store submission.
-5. Opening balance: the approved rule has no "as of" date, so transactions entered later with earlier dates still change the balance. Decide in M1 whether the opening balance needs a start date.
-6. Review the default decisions D-13 to D-24.
+Needed now, to accept the receipt scanner:
+
+1. Real English supershop receipts to test with: at least 30, at least 10 of them long. Photos are enough; say whether they may be kept in the repository.
+2. One physical Android phone to run the scanner on.
+
+Deferred by the owner until the receipt scanner works:
+
+3. Run the iOS build on the Mac (closes M0).
+4. One iPhone, and the voice recordings (Bangla, English, Banglish) for M0-S.
+
+Whenever convenient:
+
+5. Confirm the application ID `com.tonmoy007.pocketledger` before any store submission.
+6. D-29 to D-31 are defaults; change any of them.
 
 ## 7. Review of 2026-12-08: what happened to each item
 
@@ -166,7 +200,7 @@ Go / no-go:
 | 11 | Receipt drafts unclear | SRS §5.3: no drafts; `ocr_status` meanings |
 | 12 | `quantity REAL` × price is float money | SRS §5.4: line total never recomputed |
 | 13 | Same purchase entered twice from different sources | SRS §5 requirements, §7.6: warning; built in M2 and M3 |
-| 14 | Balance undefined | SRS §6.1 (D-07). Start-date question is open item 5 |
+| 14 | Balance undefined | SRS §6.1 (D-07, D-25) |
 | 15 | Undo scope and log retention | SRS §6.3 (D-16) |
 | 16 | Week start undefined | SRS §6.4 (D-14) |
 | 17 | Number words not covered | SRS §7.4; built in M2 |

@@ -17,9 +17,12 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-sqlite | 58.0.18 | MIT | SQLite + SQLCipher | ✓ |
 | expo-secure-store | 58.0.3 | MIT | Database key storage | ✓ |
 | expo-crypto | 58.0.9 | MIT | Random key bytes, UUIDs | ✓ |
-| expo-file-system | 58.0.16 | MIT | DB header check; later receipts/models/backups | ✓ |
+| expo-file-system | 58.0.16 | MIT | DB header check; receipt photos in private storage; later models and backups | ✓ |
 | expo-localization | 58.0.5 | MIT | Device language/calendar | ✓ |
 | expo-audio | 58.0.12 | MIT | Microphone capture (M2) | ✓ |
+| expo-camera | 58.0.14 | MIT | Receipt capture, several photos per receipt | ✓ |
+| expo-image-picker | 58.0.10 | MIT | Choosing receipt photos from the gallery (system photo picker on Android 13+) | ✓ |
+| expo-image-manipulator | 58.0.16 | MIT | Upright, resized JPEG before OCR | ✓ |
 | expo-asset | 58.0.21 | MIT | Required peer of expo-audio; bundled model assets | ✓ |
 | whisper.rn | 0.7.4 | MIT | Offline speech-to-text (M2) | ✓ (whisper.cpp) |
 | @react-native-ml-kit/text-recognition | 2.0.0 | MIT (wrapper) | Receipt OCR (M3) | ✓ |
@@ -58,6 +61,10 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 
 Local config plugin: `plugins/with-release-network-block.js` (removes `INTERNET` from the Android release manifest).
 
+### Permission options in `app.json`
+
+In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermission: false` does not just leave a permission out: it adds a manifest rule that **removes** `CAMERA` or `RECORD_AUDIO` from the whole app, including for `expo-camera` and `expo-audio`. That happened once here and silently disabled the camera. The three plugins therefore all get the same explanation strings, and `tests/unit/app-config.test.ts` fails if any of them is set to `false`.
+
 Planned for M1, not installed yet: `expo-sharing`, `expo-document-picker` (backup and CSV export, restore).
 
 ## ML Kit telemetry
@@ -70,7 +77,7 @@ Checked on 2026-12-08 against Google's own pages ([Android](https://developers.g
 
 Consequences (SRS §3, constraints 9 and 11):
 
-- **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Still to verify in M0-S: that OCR works in that build, and that ML Kit does not route analytics through Google Play services instead.
+- **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Observed on an emulator on 2026-12-08 with the release build: recognition works; ML Kit queues `FIREBASE_ML_SDK` events in the app's storage and schedules an upload to `https://firebaselogging.googleapis.com/v0cc/log/batch`; the upload fails with `SecurityException: Permission denied (missing INTERNET permission?)`. Still to check on a physical phone with Google Play services (M0-S).
 - **iOS:** there is no such permission. The engine is undecided until M0-S.
 - The wrapper also links the Chinese, Devanagari, Japanese and Korean recognizers, which add size. Remove them in M3 if the size target is at risk.
 
