@@ -35,12 +35,20 @@ import {
   type EntryForm,
   type EntryProblem,
 } from '@/domain/transaction/manual-entry';
-import type { TransactionType } from '@/domain/transaction/transaction';
+import type { TransactionDetail, TransactionType } from '@/domain/transaction/transaction';
+import {
+  entryFormFromTransaction,
+  hasEntryChanged,
+  lockedFields,
+  needsDuplicateCheck,
+  toEditInput,
+} from '@/domain/transaction/transaction-edit';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { TransactionSaveError } from '@/services/transaction-service';
 import { useLedgerService, useTransactionServices } from '@/services/use-services';
+import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
 type CategoriesState =
@@ -48,21 +56,37 @@ type CategoriesState =
   | { readonly status: 'error' }
   | { readonly status: 'ready'; readonly categories: readonly Category[] };
 
-type Exit = { readonly kind: 'saved'; readonly type: TransactionType } | { readonly kind: 'discarded' };
+type Exit =
+  | { readonly kind: 'saved'; readonly type: TransactionType }
+  | { readonly kind: 'edited' }
+  | { readonly kind: 'discarded' };
 
-/** Manual income or expense entry (SRS §6.2). Nothing is shown as saved before the database write succeeds. */
-export function TransactionEntryScreen() {
+const NOTHING_LOCKED = lockedFields('manual');
+
+interface TransactionEntryScreenProps {
+  /** A saved transaction to edit. Without it the screen makes a new manual entry. */
+  readonly editing?: TransactionDetail;
+}
+
+/**
+ * Manual income or expense entry (SRS §6.2), and the edit form for a saved one (SRS §6.3).
+ * Nothing is shown as saved before the database write succeeds.
+ */
+export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps = {}) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const ledger = useLedgerService();
   const { transactions, newId } = useTransactionServices();
+  const offerUndo = useUndoStore((state) => state.offer);
 
   const today = useMemo(() => toLocalDate(systemClock()), []);
   const yesterday = useMemo(() => addDays(today, -1), [today]);
-  const [id] = useState(() => newId());
-  const [form, setForm] = useState<EntryForm>(() => emptyEntryForm(today));
+  const [id] = useState(() => editing?.id ?? newId());
+  const [initial] = useState<EntryForm>(() => (editing ? entryFormFromTransaction(editing) : emptyEntryForm(today)));
+  const [form, setForm] = useState<EntryForm>(initial);
+  const locked = editing ? lockedFields(editing.source) : NOTHING_LOCKED;
   const [loaded, setLoaded] = useState<CategoriesState>({ status: 'loading' });
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,7 +120,8 @@ export function TransactionEntryScreen() {
 
   useEffect(loadCategories, [loadCategories]);
 
-  usePreventRemove(exit === null && isEntryDirty(form), () => setConfirmDiscard(true));
+  const dirty = editing ? hasEntryChanged(form, initial) : isEntryDirty(form);
+  usePreventRemove(exit === null && dirty, () => setConfirmDiscard(true));
 
   useEffect(() => {
     if (exit === null) return;
@@ -117,15 +142,26 @@ export function TransactionEntryScreen() {
     setSaving(true);
     setSaveError(null);
     try {
-      if (!duplicateAccepted) {
+      if (!duplicateAccepted && (!editing || needsDuplicateCheck(input, editing))) {
         const matches = await transactions.findPossibleDuplicates(input.transactionDate, input.amountMinor, input.type);
-        if (matches.length > 0) {
+        if (matches.some((match) => match.id !== id)) {
           setConfirmDuplicate(true);
           return;
         }
       }
-      await transactions.addManual(input);
-      setExit({ kind: 'saved', type: input.type });
+      if (editing) {
+        const edit = toEditInput(input, editing);
+        if (edit === null) return;
+        const result = await transactions.update(edit);
+        // Offered only once the change is in the database.
+        if (result.status === 'updated') {
+          offerUndo({ undoId: result.undoId, kind: 'updated', type: input.type, transactionId: id });
+        }
+        setExit({ kind: 'edited' });
+      } else {
+        await transactions.addManual(input);
+        setExit({ kind: 'saved', type: input.type });
+      }
     } catch (error) {
       setSaveError(error instanceof TransactionSaveError ? `entry.error.${error.code}` : 'entry.error.save');
     } finally {
@@ -141,14 +177,35 @@ export function TransactionEntryScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="entry-screen">
+        {locked.size > 0 ? (
+          <View style={[styles.lockNote, { backgroundColor: theme.colors.secondaryContainer }]} testID="entry-locked">
+            <Icon source="lock-outline" size={18} color={theme.colors.onSecondaryContainer} />
+            <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSecondaryContainer }]}>
+              {t('edit.lockedByReceipt')}
+            </Text>
+          </View>
+        ) : null}
+
         <SegmentedButtons
           value={form.type}
           onValueChange={(value) => {
             if (value === 'expense' || value === 'income') setForm((current) => withType(current, value, categories));
           }}
           buttons={[
-            { value: 'expense', label: t('transactions.type.expense'), icon: 'minus-circle-outline', testID: 'entry-type-expense' },
-            { value: 'income', label: t('transactions.type.income'), icon: 'plus-circle-outline', testID: 'entry-type-income' },
+            {
+              value: 'expense',
+              label: t('transactions.type.expense'),
+              icon: 'minus-circle-outline',
+              testID: 'entry-type-expense',
+              disabled: locked.has('type'),
+            },
+            {
+              value: 'income',
+              label: t('transactions.type.income'),
+              icon: 'plus-circle-outline',
+              testID: 'entry-type-income',
+              disabled: locked.has('type'),
+            },
           ]}
         />
 
@@ -157,6 +214,8 @@ export function TransactionEntryScreen() {
           value={form.amount}
           amountMinor={evaluation.amountMinor}
           error={amountError}
+          locked={locked.has('amount')}
+          autoFocus={!editing}
           onChange={(amount) => set({ amount })}
         />
 
@@ -208,6 +267,7 @@ export function TransactionEntryScreen() {
               return (
                 <Chip
                   key={option.testID}
+                  disabled={locked.has('date')}
                   icon={selected ? 'check' : 'calendar'}
                   mode={selected ? 'flat' : 'outlined'}
                   selected={selected}
@@ -229,6 +289,7 @@ export function TransactionEntryScreen() {
             autoCapitalize="none"
             keyboardType="numbers-and-punctuation"
             error={dateInvalid}
+            disabled={locked.has('date')}
             testID="entry-date"
             onChangeText={(date) => set({ date })}
           />
@@ -291,7 +352,7 @@ export function TransactionEntryScreen() {
           disabled={saving || loaded.status !== 'ready'}
           testID="entry-save"
           onPress={() => void save(false)}>
-          {t('entry.save')}
+          {t(editing ? 'edit.save' : 'entry.save')}
         </Button>
       </Surface>
 
@@ -317,9 +378,9 @@ export function TransactionEntryScreen() {
         </Dialog>
 
         <Dialog visible={confirmDiscard} onDismiss={() => setConfirmDiscard(false)}>
-          <Dialog.Title>{t('entry.discard.title')}</Dialog.Title>
+          <Dialog.Title>{t(editing ? 'edit.discard.title' : 'entry.discard.title')}</Dialog.Title>
           <Dialog.Content>
-            <Text variant="bodyMedium">{t('entry.discard.body')}</Text>
+            <Text variant="bodyMedium">{t(editing ? 'edit.discard.body' : 'entry.discard.body')}</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setConfirmDiscard(false)}>{t('entry.discard.keep')}</Button>
@@ -344,11 +405,14 @@ interface AmountFieldProps {
   readonly value: string;
   readonly amountMinor: number | null;
   readonly error: EntryProblem | undefined;
+  /** Shown but not editable, as for a receipt's total. */
+  readonly locked: boolean;
+  readonly autoFocus: boolean;
   readonly onChange: (value: string) => void;
 }
 
 /** The amount comes first and largest. The sign and the type label, not only the colour, say which way it goes. */
-function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldProps) {
+function AmountField({ type, value, amountMinor, error, locked, autoFocus, onChange }: AmountFieldProps) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof NativeTextInput>>(null);
@@ -387,7 +451,8 @@ function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldP
             placeholderTextColor={theme.colors.outline}
             keyboardType="decimal-pad"
             maxLength={16}
-            autoFocus
+            autoFocus={autoFocus}
+            editable={!locked}
             selectionColor={accent}
             cursorColor={accent}
             maxFontSizeMultiplier={1.4}
@@ -398,7 +463,9 @@ function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldP
             onBlur={() => setFocused(false)}
             onChangeText={onChange}
           />
-          {value.length > 0 ? (
+          {locked ? (
+            <Icon source="lock-outline" size={22} color={theme.colors.onSurfaceVariant} />
+          ) : value.length > 0 ? (
             <IconButton
               icon="close-circle"
               size={22}
@@ -425,23 +492,25 @@ function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldP
         )}
       </Pressable>
 
-      <View style={styles.chips}>
-        {QUICK_AMOUNTS_MINOR.map((minor) => {
-          const label = formatAmount(minor, language);
-          return (
-            <Chip
-              key={minor}
-              compact
-              icon="plus"
-              mode="outlined"
-              accessibilityLabel={t('entry.amount.quick', { amount: label })}
-              testID={`entry-amount-add-${minor / 100}`}
-              onPress={() => onChange(addToAmount(value, minor))}>
-              {label}
-            </Chip>
-          );
-        })}
-      </View>
+      {locked ? null : (
+        <View style={styles.chips}>
+          {QUICK_AMOUNTS_MINOR.map((minor) => {
+            const label = formatAmount(minor, language);
+            return (
+              <Chip
+                key={minor}
+                compact
+                icon="plus"
+                mode="outlined"
+                accessibilityLabel={t('entry.amount.quick', { amount: label })}
+                testID={`entry-amount-add-${minor / 100}`}
+                onPress={() => onChange(addToAmount(value, minor))}>
+                {label}
+              </Chip>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -449,6 +518,17 @@ function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldP
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  lockNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   amountCard: {
     borderWidth: 2,

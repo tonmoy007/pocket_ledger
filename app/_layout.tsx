@@ -27,6 +27,8 @@ export default function RootLayout() {
                 <Stack.Screen name="receipt/capture" options={{ headerShown: false, title: t('capture.title') }} />
                 <Stack.Screen name="receipt/review" options={{ title: t('review.title') }} />
                 <Stack.Screen name="transaction/new" options={{ title: t('entry.title') }} />
+                <Stack.Screen name="transaction/[id]/index" options={{ title: t('detail.title') }} />
+                <Stack.Screen name="transaction/[id]/edit" options={{ title: t('edit.title') }} />
               </Stack>
             </SettingsHydrator>
           </DatabaseProvider>

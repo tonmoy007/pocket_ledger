@@ -1,0 +1,122 @@
+import { z } from 'zod';
+
+import { isValidLocalDate } from '@/domain/date/local-date';
+import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+
+import { amountInputText, manualEntryInputSchema, type EntryForm, type ManualEntryInput } from './manual-entry';
+import type { TransactionDetail, TransactionSource } from './transaction';
+
+/** An edit is the same fields as a manual entry, plus the version of the row the user started from. */
+export const transactionEditInputSchema = manualEntryInputSchema
+  .extend({ expectedUpdatedAt: z.string().min(1).max(40) })
+  .strict();
+
+export type TransactionEditInput = z.infer<typeof transactionEditInputSchema>;
+
+/**
+ * Fields the user may not change for an entry from this source. A receipt entry keeps the
+ * total, date and type that were confirmed on the receipt (SRS §8: totals are never changed
+ * silently); category, paid to, description and notes stay editable.
+ */
+export type LockableField = 'type' | 'amount' | 'date';
+
+export function lockedFields(source: TransactionSource): ReadonlySet<LockableField> {
+  switch (source) {
+    case 'receipt':
+      return new Set<LockableField>(['type', 'amount', 'date']);
+    case 'manual':
+    case 'voice':
+      return new Set<LockableField>();
+    default: {
+      const unknown: never = source;
+      throw new Error(`Unknown source ${String(unknown)}`);
+    }
+  }
+}
+
+/** The entry form filled with a saved transaction, as the user would have typed it. */
+export function entryFormFromTransaction(transaction: TransactionDetail): EntryForm {
+  return {
+    type: transaction.type,
+    amount: amountInputText(transaction.amountMinor),
+    categoryId: transaction.categoryId,
+    date: transaction.transactionDate,
+    merchant: transaction.merchant ?? '',
+    description: transaction.description ?? '',
+    notes: transaction.notes ?? '',
+  };
+}
+
+/** True when the form differs from what it started as, ignoring surrounding spaces. */
+export function hasEntryChanged(form: EntryForm, initial: EntryForm): boolean {
+  const keys: readonly (keyof EntryForm)[] = ['type', 'amount', 'categoryId', 'date', 'merchant', 'description', 'notes'];
+  return keys.some((key) => {
+    const a = form[key];
+    const b = initial[key];
+    return typeof a === 'string' && typeof b === 'string' ? a.trim() !== b.trim() : a !== b;
+  });
+}
+
+/** The service input for an edit; null while the form cannot be saved. */
+export function toEditInput(
+  input: ManualEntryInput | null,
+  transaction: Pick<TransactionDetail, 'updatedAt'>,
+): TransactionEditInput | null {
+  return input === null ? null : { ...input, expectedUpdatedAt: transaction.updatedAt };
+}
+
+/** Only a change of date, amount or type can make an edited entry a new duplicate. */
+export function needsDuplicateCheck(input: ManualEntryInput, transaction: TransactionDetail): boolean {
+  return (
+    input.transactionDate !== transaction.transactionDate ||
+    input.amountMinor !== transaction.amountMinor ||
+    input.type !== transaction.type
+  );
+}
+
+/**
+ * A transaction as stored in the action log before and after an update, delete or restore.
+ * Read back with this schema before an undo uses it: the log is data, not trusted code.
+ */
+export const transactionSnapshotSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    type: z.enum(['income', 'expense']),
+    amountMinor: z.number().int().positive().max(MAX_AMOUNT_MINOR),
+    categoryId: z.string().min(1).max(64).nullable(),
+    merchant: z.string().nullable(),
+    description: z.string().nullable(),
+    notes: z.string().nullable(),
+    transactionDate: z.string().refine(isValidLocalDate, 'Not a calendar date'),
+    source: z.enum(['manual', 'voice', 'receipt']),
+    receiptId: z.string().nullable(),
+    updatedAt: z.string().min(1),
+    deletedAt: z.string().min(1).nullable(),
+  })
+  .strict();
+
+export type TransactionSnapshot = z.infer<typeof transactionSnapshotSchema>;
+
+/** The editable fields of a snapshot, as an update writes them. */
+export type TransactionChanges = Pick<
+  TransactionSnapshot,
+  'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'transactionDate'
+>;
+
+export function changesOf(snapshot: TransactionChanges): TransactionChanges {
+  return {
+    type: snapshot.type,
+    amountMinor: snapshot.amountMinor,
+    categoryId: snapshot.categoryId,
+    merchant: snapshot.merchant,
+    description: snapshot.description,
+    notes: snapshot.notes,
+    transactionDate: snapshot.transactionDate,
+  };
+}
+
+export function sameChanges(a: TransactionChanges, b: TransactionChanges): boolean {
+  const x = changesOf(a);
+  const y = changesOf(b);
+  return (Object.keys(x) as (keyof TransactionChanges)[]).every((key) => x[key] === y[key]);
+}

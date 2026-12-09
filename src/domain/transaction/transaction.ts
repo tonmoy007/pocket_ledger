@@ -45,3 +45,33 @@ export interface TransactionMatch {
   readonly source: TransactionSource;
   readonly merchant: string | null;
 }
+
+/** One line of a saved receipt, as read or corrected in review. Line totals are never recomputed. */
+export interface ReceiptLine {
+  readonly name: string;
+  readonly quantity: number | null;
+  readonly unitPriceMinor: number | null;
+  readonly totalMinor: number;
+}
+
+/** The receipt behind a receipt entry, for the detail screen. */
+export interface ReceiptDetail {
+  readonly id: string;
+  readonly merchant: string | null;
+  readonly subtotalMinor: number | null;
+  readonly taxMinor: number | null;
+  readonly discountMinor: number | null;
+  readonly roundingMinor: number | null;
+  readonly totalMinor: number | null;
+  /** Number of photos it was read from. */
+  readonly partCount: number;
+  readonly items: readonly ReceiptLine[];
+}
+
+/** Everything the detail screen shows about one live transaction. */
+export interface TransactionDetail extends TransactionListItem {
+  readonly notes: string | null;
+  /** UTC ISO timestamp of the last change; an edit or delete must name it so it never overwrites a newer change. */
+  readonly updatedAt: string;
+  readonly receipt: ReceiptDetail | null;
+}

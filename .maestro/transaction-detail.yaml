@@ -1,0 +1,131 @@
+# Opens an entry from the list, edits it and undoes the edit, deletes it and undoes the
+# delete, then deletes it for good and checks the list is empty again.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared
+# first. Maestro keeps the screenshots with the run, under ~/.maestro/tests/.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# One expense to work with.
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- inputText: "250"
+- hideKeyboard
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Karim Tea Stall"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-list"
+    timeout: 10000
+
+# Detail.
+- tapOn:
+    id: "transaction-manual"
+- extendedWaitUntil:
+    visible:
+      id: "detail-amount"
+    timeout: 10000
+- assertVisible:
+    id: "detail-amount"
+    text: "−৳250.00"
+- assertVisible:
+    id: "detail-merchant"
+- takeScreenshot: detail-1
+
+# Edit the amount; the detail shows the new amount and offers undo.
+- tapOn:
+    id: "detail-edit"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount-clear"
+- tapOn:
+    id: "entry-amount"
+- inputText: "300"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "detail-amount"
+      text: "−৳300.00"
+    timeout: 10000
+- assertVisible:
+    id: "undo-snackbar"
+- takeScreenshot: detail-2-edited
+- tapOn:
+    id: "undo-action"
+- extendedWaitUntil:
+    visible:
+      id: "detail-amount"
+      text: "−৳250.00"
+    timeout: 10000
+
+# Leaving an edit with changes asks first.
+- tapOn:
+    id: "detail-edit"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- inputText: "9"
+- hideKeyboard
+- back
+- tapOn:
+    id: "entry-discard-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "detail-amount"
+      text: "−৳250.00"
+    timeout: 10000
+
+# Delete, then undo from the list.
+- tapOn:
+    id: "detail-delete"
+- extendedWaitUntil:
+    visible:
+      id: "undo-snackbar"
+    timeout: 10000
+- assertVisible:
+    id: "transactions-screen"
+- assertNotVisible:
+    id: "transaction-manual"
+- takeScreenshot: detail-3-deleted
+- tapOn:
+    id: "undo-action"
+- extendedWaitUntil:
+    visible:
+      id: "transaction-manual"
+    timeout: 10000
+
+# Delete for good: the snackbar times out and the list is empty.
+- tapOn:
+    id: "transaction-manual"
+- extendedWaitUntil:
+    visible:
+      id: "detail-delete"
+    timeout: 10000
+- tapOn:
+    id: "detail-delete"
+- extendedWaitUntil:
+    notVisible:
+      id: "undo-snackbar"
+    timeout: 15000
+- assertNotVisible:
+    id: "transaction-manual"
