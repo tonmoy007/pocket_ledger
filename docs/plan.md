@@ -11,7 +11,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
 | M0-S native spike | Not started. Deferred by the owner until the receipt scanner works | Mac, one physical Android phone, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, opening balance and the Home dashboard (2026-12-09). Rest not started | None |
+| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance and the Home dashboard (2026-12-09). Rest not started | None |
 | M2 voice | Blocked | M0 and M0-S accepted |
 | M4 intelligence + hardening | Blocked | M1 to M3 |
 
