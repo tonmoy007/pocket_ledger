@@ -58,12 +58,14 @@ Opening balance and Home dashboard, built 2026-12-09 (SRS §6.1, §14.2):
 - Checked: unit tests (week and month ranges for every week start, month ends and leap years, the comparison window, Balance versus Net, overflow, the breakdown, form and setting validation), integration tests on real SQL (opening date cut-off, future and deleted entries left out, period and category totals, today's totals, recent entries), `npm run verify`. Written but **not run** here: `npm run e2e:home` (`.maestro/home-dashboard.yaml`); no device or emulator build was made, so the screen has not been seen on a phone yet.
 - Not built: Spending Memory insights on Home (M4), a custom period, tapping a category to open the filtered list.
 
+Category management, built 2026-12-09 (SRS §5.2, D-32 to D-34): Settings → **Categories** (`src/features/categories/`, rules in `src/domain/category/category.ts`, writes in `src/services/category-service.ts`). Expense and Income tabs; each row shows the icon, the name and how many live entries use it. **New category** (name, used for expenses / income / both, one of 57 icons and 13 colours, live preview). Tap a row to rename, recolour, change the icon or type, **Hide** or **Merge into…**. Pin, and a Reorder mode with up and down buttons. Hidden categories are listed under "Hidden" with **Show again**. Edits, hides and merges offer **Undo** for 8 seconds from the action log. Refusals: a name another live category has (case and spacing ignored), a type change while entries of the dropped type use it (deleted entries count, since undoing their delete brings them back), hiding the last category for income or for expenses, merging into itself, a hidden category or one that cannot take the entries. A merge moves every entry, deleted ones too, bumps their `updated_at` so an edit opened earlier is refused, and its undo moves back only the entries still in the target. Migration 004 adds `sort_order` and `pinned`. Checked: unit and integration tests (26 for the service, including rollback of a merge when its log cannot be written) and `npm run verify`. `.maestro/categories.yaml` (`npm run e2e:categories`) is written but **not yet run**; the screen has not been seen on a phone or in Bangla. Not built yet: the quick picker on the entry form (smart row, search, type to create) and on-device suggestions; pins and order already apply to the entry form's chips.
+
 Order for the rest:
 
 1. Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.
 2. Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.
 3. Manual entry, list, search and filters, edit, delete, undo.
-4. Categories management.
+4. Categories management. Screen built 2026-12-09 (see below); quick picker and on-device suggestions next.
 5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
 6. Weekly and monthly reports.
 7. CSV export.
@@ -126,6 +128,9 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-29 | 2026-12-08 | A receipt whose numbers do not add up can still be saved; a receipt without a total cannot. The saved amount is always the total as read or typed | Default |
 | D-30 | 2026-12-08 | The duplicate warning covers any earlier expense with the same date and amount, not only ones from another source | Default |
 | D-31 | 2026-12-08 | Until the iOS OCR engine is decided, iOS lets the user photograph a receipt and type it in | Default |
+| D-32 | 2026-12-09 | Categories are hidden (soft-deleted), never removed: their entries keep them and still count in totals. Defaults can be renamed, recoloured, hidden and merged; their ids never change | Owner (delegated) |
+| D-33 | 2026-12-09 | A renamed default shows the user's name in both languages; one name per custom category, as typed | Owner (delegated) |
+| D-34 | 2026-12-09 | Category suggestions run on the phone from the user's own entries (payee and keyword memory, then a small learned classifier). No bundled LLM for now | Owner (delegated) |
 
 ## 4. M0-S report format
 
