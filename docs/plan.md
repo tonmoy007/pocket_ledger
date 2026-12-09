@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.4 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.5 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -9,15 +9,34 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | Milestone | State | Blocking item |
 |---|---|---|
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
-| M0-S native spike | Not started. Deferred by the owner until the receipt scanner works | Mac, one physical Android phone, one iPhone, voice recordings |
+| M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
+| M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance and the Home dashboard (2026-12-09). Rest not started | None |
-| M2 voice | Blocked | M0 and M0-S accepted |
-| M4 intelligence + hardening | Blocked | M1 to M3 |
-| Local models (LLM) | Planned (`models.md`), nothing built | A physical Android phone for the spike |
-| M5 to M8 Money Habit Loop (SRS §23) | Specified in SRS v1.4, nothing built | Phase 1 MVP; see the dependency note below |
+| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09). Next: migration 005, then backup, restore and CSV (D-44, D-47), then reports | None |
+| M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
+| M4a recurring and bills foundation | Not started | M1 |
+| M4b intelligence + hardening | Blocked | M1 to M3, M4a |
+| Local models (LLM) | Planned (`models.md`), nothing built. Moved after M6 (D-59) | A 6 GB Android phone for the spike |
+| M5 to M8 Money Habit Loop (SRS §23) | Specified, nothing built | M5: M4a (D-46). M6: M4b |
 
-The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26).
+The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26). On 2026-12-10 the owner adopted the order below, from the architecture review (section 8).
+
+### Order of work (D-43 to D-46, D-59)
+
+| Step | Milestone | Needs | Note |
+|---|---|---|---|
+| 1 | M1-B: migration 005 (D-47, D-48, D-52, `sphere`), encrypted backup and restore, CSV export | Emulator | No real ledger data on a device before backup passes (D-44) |
+| 2 | M1-C: weekly and monthly reports | — | Closes M1 |
+| 3 | M0-S-A (Android spike) and M3 acceptance with real receipts | 4 GB Android phone, 30 receipts | Alongside step 4 |
+| 4 | M4a: recurring entries, detection, SRS §12 review screen, upcoming payments, income cycle, cache | — | Replaces "Phase 1.5" (D-45) |
+| 5 | M5 / H1 on Android | Android phone | Then a sideloaded beta with about five people |
+| 6 | M2 voice on Android | Phone, recordings | After M0-S-A |
+| 7 | M4b: Spending Memory, budgets, Ask Your Money, purge policy, hardening | Android phone | Phase 1 Android release |
+| 8 | iOS track: M0 iOS, M0-S-i, iOS OCR engine, parity | Mac, iPhone | Gates the iOS release only |
+| 9 | M7 / H3 | — | Before H2: makes money on hand correct |
+| 10 | M6 / H2 | — | Needs M4b facts |
+| 11 | LLM spike (llama.rn), then catalog and import, then first calls if they pass the evaluation gate | 6 GB Android phone | D-59 |
+| 12 | M8 / H4 | — | |
 
 ## 2. Milestones
 
@@ -29,7 +48,7 @@ Done on Android: see [`milestones/m0.md`](./milestones/m0.md).
 
 Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --device`, then check the database file header the same way as on Android.
 
-### M0-S — native spike (may run alongside M1)
+### M0-S — native spike, split into M0-S-A (Android) and M0-S-i (iOS) (D-43)
 
 1. One development build per platform with a hidden spike screen. No product code depends on it.
 2. Speech: `whisper.rn` on a bundled 16 kHz WAV, then on a live recording from the expo-audio `AudioStream` API. Record the real sample rate the phone delivers.
@@ -40,6 +59,8 @@ Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --devi
 7. Bengali receipts: the Android APK contains an ML Kit model named `Beng_ctc`, although ML Kit does not list Bengali as supported. Run the Devanagari recognizer on one Bengali receipt and record what comes back. No product claim follows from this until it is measured.
 
 Output: `docs/milestones/m0-s.md` plus the JSON in section 4.
+
+M0-S-A also measures, on the 4 GB reference phone: the SQLCipher export (backup), Home with 20,000 generated entries against the SRS §3 Home budget, a quick llama.rn load (memory as PSS, D-58), battery per 10 voice entries, and APK size per CPU type. M0-S-i runs items 2, 3, 5 and 6 on the iPhone.
 
 ### M1 — core ledger and backup
 
@@ -62,16 +83,17 @@ Opening balance and Home dashboard, built 2026-12-09 (SRS §6.1, §14.2):
 
 Category management, built 2026-12-09 (SRS §5.2, D-32 to D-34): Settings → **Categories** (`src/features/categories/`, rules in `src/domain/category/category.ts`, writes in `src/services/category-service.ts`). Expense and Income tabs; each row shows the icon, the name and how many live entries use it. **New category** (name, used for expenses / income / both, one of 57 icons and 13 colours, live preview). Tap a row to rename, recolour, change the icon or type, **Hide** or **Merge into…**. Pin, and a Reorder mode with up and down buttons. Hidden categories are listed under "Hidden" with **Show again**. Edits, hides and merges offer **Undo** for 8 seconds from the action log. Refusals: a name another live category has (case and spacing ignored), a type change while entries of the dropped type use it (deleted entries count, since undoing their delete brings them back), hiding the last category for income or for expenses, merging into itself, a hidden category or one that cannot take the entries. A merge moves every entry, deleted ones too, bumps their `updated_at` so an edit opened earlier is refused, and its undo moves back only the entries still in the target. Migration 004 adds `sort_order` and `pinned`. Checked: unit and integration tests (26 for the service, including rollback of a merge when its log cannot be written) and `npm run verify`. `.maestro/categories.yaml` (`npm run e2e:categories`) is written but **not yet run**; the screen has not been seen on a phone or in Bangla. Quick picker on the entry form (`src/features/categories/category-picker.tsx`, ranking in `src/domain/category/category-ranking.ts`): "Paid to" now comes before the category. A smart row shows the 3 best categories for the type (pinned first in the user's order, then most used in the last 90 days with use in the last week counting 3 extra, then the user's order; future-dated and deleted entries left out), with the chosen one always visible, and **More (n)** opens a sheet: a search that matches word starts in the shown name, the stored name and a default's name in both languages; a 4-column grid; **Create "…"** from the search text with an icon guessed from English, Bangla or Banglish words; and Manage categories. The best category is pre-selected; an edit keeps a hidden category it already has. Checked: unit tests (ranking, search, icon guesses) and an integration test of the ranking on real SQL. The picker part of `.maestro/categories.yaml` is not yet run. On-device suggestions (slice 3; `src/ai/category/category-suggester.ts`, rules in `src/domain/category/category-suggestion.ts` and `category-keywords.ts`): 300 ms after the payee or description changes, the form asks for up to 3 suggestions, from (1) how this payee's live entries of the same type were filed (matched on `merchant_key`), (2) a naive Bayes word model trained on the newest 2,000 live entries with a payee or description (uniform priors, light smoothing, needs 5 entries and a 60% share), (3) a keyword list in English, Bangla and Banglish. Suggested categories move to the front of the smart row. Only a payee filed the same way at least twice, in 80% or more of its entries, is pre-selected, and only until the user taps a category; editing a saved entry never changes its category. A line under the row says why ("Agora: Groceries, 6 of 6 times before"). No model file, no network, nothing stored beyond the entries themselves. Checked: unit tests (tokenizing Bangla and Banglish, dictionary has each word once, classifier, confidence rules) and integration tests on real SQL (payee spellings, deleted entries and other types ignored, learning from descriptions). Not built: "Always put X in Y?" rules after corrections, weighting corrections more, and suggestions on the receipt review screen.
 
-Order for the rest:
+Order for the rest (D-44, D-47):
 
 1. ~~Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.~~ Built.
 2. ~~Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.~~ Built.
 3. ~~Manual entry, list, search and filters, edit, delete, undo.~~ Built.
 4. ~~Categories management.~~ Built 2026-12-09: screen, quick picker and on-device suggestions (see above).
 5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
-6. Weekly and monthly reports.
-7. CSV export.
-8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI. A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`); the device check is still open.
+6. Migration 005 (D-47): rebuild `transactions` with every planned `source` value and `action_logs` with no entity-type CHECK and a `group_id` (D-48); add `categories.spend_class` (D-52, seeded) and `transactions.sphere`. Keep `rowid` order. Tests: upgrades from versions 1 to 4 with data, `PRAGMA foreign_key_check` and `integrity_check`, row counts.
+7. Encrypted backup and restore (SRS §16.4, D-54). A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`); the `sqlcipher_export` check runs on the emulator first, then on the reference phone. If it fails, stop and redesign before building UI.
+8. CSV export.
+9. Weekly and monthly reports.
 
 New dependencies expected: `expo-sharing`, `expo-document-picker`.
 
@@ -89,19 +111,31 @@ Left before acceptance:
 
 ### Local models (LLM) — planned 2026-12-10
 
-Plan: [`models.md`](./models.md). Order: device spike, then catalog + install screen, then the LLM provider. The spike needs a physical Android phone.
+Plan: [`models.md`](./models.md). Moved after M6 and limited to llama.rn for the first spike (D-59, step 11 above). A model call ships only if it beats the model-free path by 10 points on the repository's evaluation sets. The spike needs a 6 GB Android phone (D-58).
+
+### M4a — recurring and bills foundation (new, D-45)
+
+Everything the habit loop's first phase reads that is not in M1. Built before M5, ahead of the rest of M4 (M4b).
+
+1. Manual recurring entries (SRS §6.5) with one row per due date (D-56): `recurring_occurrences` with UNIQUE (recurring id, due date), states open / paid / skipped / lapsed.
+2. Recurring-payment detection (SRS §9.3 C) and the review screen of SRS §12, which was Phase 1.5.
+3. Upcoming payments (SRS §9.3 D, the Phase 1 part) and the income-cycle detector (SRS §23.3), with the starting parameters in SRS §23.3.
+4. The essentials flag (`categories.spend_class`, D-52) in the category screens.
+5. `ledger_version` and `derived_cache` (D-53), with the Home budget checked on 20,000 generated entries.
 
 ### Money Habit Loop (SRS §23) — specified 2026-12-10, nothing built
 
-Fifteen small habit features in four phases after the MVP: H1 / M5 (today's number, Pocket Check, salary-day pots, bill reminders with one-tap Paid), H2 / M6 (Worth it?, weekly story, own rule, occasion funds, family and giving pots), H3 / M7 (Baki Khata, paste-a-message, 48-hour list, business / household), H4 / M8 (Bazaar Memory, hours of work). H1 needs the M1 ledger plus recurring entries (SRS §23.10). Recurring entries, recurring-payment detection (§9.3 C) and upcoming payments (§9.3 D) are M4 tasks today, and the subscription review screen (§12) is Phase 1.5, so H1 cannot start before those parts of M4 exist. Starting H1 earlier means moving those parts forward: see the architecture review of 2026-12-10.
+Fifteen small habit features in four phases: H1 / M5 (today's number, Pocket Check, salary-day pots, bill reminders with one-tap Paid), H2 / M6 (Worth it?, weekly story, own rule, occasion funds, family and giving pots), H3 / M7 (Baki Khata, paste-a-message, 48-hour list, business / household), H4 / M8 (Bazaar Memory, hours of work).
 
-Rules every habit feature follows: SRS §23.2 and AGENTS.md invariant 11. Model calls come last in each phase (SRS §23.4, §23.10). Reminders are in-app cards until a notification library is approved (SRS §23.7).
+- H1 starts after M4a, on Android, before M4b (D-46). Order inside H1: money places, counts and Pocket Check (with the "Lent / gave on credit" chip) → Bill Diyechi? as cards → Aaj Koto? → pots and Beton Din 60. Then a sideloaded beta with about five people before H2 (risk table).
+- H3 comes before H2 (D-46), because Baki Khata makes money on hand correct for lending and shop credit.
+- Rules every habit feature follows: SRS §23.2 and AGENTS.md invariant 11. Model calls come last in each phase (SRS §23.4, §23.10). Reminders are in-app cards until a notification library is approved (SRS §23.7, D-55).
 
-### M2 — voice, M4 — intelligence and hardening
+### M2 — voice, M4b — intelligence and hardening
 
-As in SRS §17, using the decisions from M0-S.
+As in SRS §17, using the decisions from M0-S. M2 on Android may start after M0-S-A (D-43).
 
-Added to M4 hardening from the M0 release check: remove permissions the product does not need from the Android release build (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`) and confirm with a release build that nothing breaks.
+Added to M4b hardening from the M0 release check: remove permissions the product does not need from the Android release build (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`) and confirm with a release build that nothing breaks.
 
 ## 3. Decision log
 
@@ -112,14 +146,14 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-01 | 2026-12-08 | Expo SDK 58 (React Native 0.88). Fall back to SDK 57 if the spike shows `whisper.rn` or OCR cannot work on 58 | Owner |
 | D-02 | 2026-12-08 | npm is the package manager | Owner |
 | D-03 | 2026-12-08 | iOS builds run on the owner's Mac. No cloud build service | Owner |
-| D-04 | 2026-12-08 | All tables created in M0 | Owner |
+| D-04 | 2026-12-08 | All Phase 1 tables created in M0. Tables for later phases are added by migration in the phase that needs them (amended 2026-12-10, SRS §23.9) | Owner |
 | D-05 | 2026-12-08 | SQLCipher encryption is required, not optional. The app refuses to open without it | Default |
-| D-06 | 2026-12-08 | M1 may start while M0 (iOS) and M0-S are open. M2 and M3 wait for both | Owner |
+| D-06 | 2026-12-08 | M1 may start while M0 (iOS) and M0-S are open. M2 and M3 wait for both. Amended by D-43: M2 on Android waits only for M0-S-A | Owner |
 | D-07 | 2026-12-08 | Balance = opening balance + all income − all expenses to date. Labelled "Net" until an opening balance is set | Owner |
 | D-08 | 2026-12-08 | Passphrase-encrypted backup and restore, built in M1. CSV export stays, with a plaintext warning | Owner |
 | D-09 | 2026-12-08 | Android release builds declare no `INTERNET` permission. iOS OCR engine is evaluated in M0-S | Owner |
 | D-10 | 2026-12-08 | The speech model is bundled or imported from a file, never downloaded (follows from D-09). Which model: after M0-S | Owner |
-| D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5 | Owner |
+| D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5. Amended by D-45: budgets are in M4b; the forecast is replaced by upcoming payments in M4a and Aaj Koto? in M5 | Owner |
 | D-12 | 2026-12-08 | Amounts use South Asian grouping. Latin digits in English, Bengali digits in Bangla | Owner |
 | D-13 | 2026-12-08 | Phase 1 is BDT only. Services reject other currencies | Owner (delegated) |
 | D-14 | 2026-12-08 | Week start follows the device calendar and can be changed in Settings | Owner (delegated) |
@@ -128,7 +162,7 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-17 | 2026-12-08 | No receipt drafts. A receipt row is written only on confirmation | Owner (delegated) |
 | D-18 | 2026-12-08 | Parser confidence is `high` / `medium` / `low`, set by rules. Insights carry evidence, not a confidence score | Owner (delegated) |
 | D-19 | 2026-12-08 | "Banglish" covers mixed speech and Latin-script Bangla. Voice language mode: Auto / Bangla / English, default set by M0-S | Owner (delegated) |
-| D-20 | 2026-12-08 | Manual recurring entries and basic suggestions in M4. The review screen of SRS §12 is Phase 1.5 | Owner (delegated) |
+| D-20 | 2026-12-08 | Manual recurring entries and basic suggestions in M4. The review screen of SRS §12 is Phase 1.5. Amended by D-45: all three are in M4a | Owner (delegated) |
 | D-21 | 2026-12-08 | Receipt images stay unencrypted in private storage, with a "delete after saving" setting. Residual risk accepted for Phase 1 | Owner (delegated) |
 | D-22 | 2026-12-08 | `merchant_key` (migration 002) is the only field used to match merchants | Owner (delegated) |
 | D-23 | 2026-12-08 | Category totals come from `transactions.category_id` only. Receipt line totals are never recomputed | Owner (delegated) |
@@ -151,6 +185,25 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-40 | 2026-12-10 | In the habit loop the model only picks, matches and orders among options the app supplies. It never calculates and never writes user-facing Bangla, because the phones' built-in models do not officially support Bangla; all copy is templated | Default, following D-38 |
 | D-41 | 2026-12-10 | No streaks, badges, peer comparison, loss-framed alerts, SMS inbox reading or contacts access, in any phase (SRS §23.2, §23.11) | Default |
 | D-42 | 2026-12-10 | Bill Diyechi? (SRS §23.5.15): confirmed recurring bills are reminded before they are due; the user's tap on Paid records the entry; the app never marks a bill paid by itself | Owner (feature); default (rules) |
+| D-43 | 2026-12-10 | The native spike is split: M0-S-A (Android) and M0-S-i (iOS). M2 on Android may start after M0-S-A. One 4 GB Android phone is the reference "mid-range" phone for every target | Owner (adopted from the review) |
+| D-44 | 2026-12-10 | Migration 005, encrypted backup and restore, and CSV export are the next M1 work, before reports. No real ledger data goes on any device before backup and restore pass their SRS §16.4 tests | Owner (adopted from the review) |
+| D-45 | 2026-12-10 | New milestone M4a: manual recurring entries, recurring detection, the SRS §12 review screen, upcoming payments, the income-cycle detector, the essentials flag and the derived cache. "Phase 1.5" is retired. The rest of M4 is M4b | Owner (adopted from the review) |
+| D-46 | 2026-12-10 | H1 (M5) starts after M4a and before M4b, on Android. Phase 1 is released on Android first; iOS follows on its own track. H3 (M7) comes before H2 (M6) | Owner (adopted from the review) |
+| D-47 | 2026-12-10 | Migration 005 rebuilds `transactions` once with every planned `source` value (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`) and `action_logs` with no entity-type CHECK (Zod guards it), before any table references `transactions`. CHECK lists on these tables are never widened one feature at a time | Owner (adopted from the review) |
+| D-48 | 2026-12-10 | `action_logs.group_id`: an action that writes several rows is undone as a group, all or nothing, and only while every entity in it still has that group as its newest entry | Owner (adopted from the review) |
+| D-49 | 2026-12-10 | Money on hand = latest count + income − expenses + borrowed + repayments received − lent − repayments made + unpaid shop credit, over the entries after the count (SRS §23.3). Reconcile entries belong to their count. With no count and no opening balance, features that need it say "not enough data yet" | Owner (adopted from the review) |
+| D-50 | 2026-12-10 | Aaj Koto? reserves each bill once (per pot, the larger of its unspent allocation and its linked bills due); a category counts against one pot at most; days until income is at least 1, with an "income later than usual" state | Owner (adopted from the review) |
+| D-51 | 2026-12-10 | Reconcile entries count in totals, balance and budgets, but not in patterns, anomalies, recurring and bill detection, Worth it?, duplicate warnings or the category suggester's training. "Untracked" is a seeded category (`cat_untracked`) that cannot be merged into and is not offered in the manual picker | Owner (adopted from the review) |
+| D-52 | 2026-12-10 | `categories.spend_class`: essential, discretionary or neutral. Housing, Utilities, Healthcare, Education and Family are seeded essential; the user can change any category | Owner (adopted from the review) |
+| D-53 | 2026-12-10 | `ledger_version` (bumped by every write, in the same transaction) and a `derived_cache` table: computed on demand, never on a timer, cleared on a write or a new day, excluded from backups. Home budget in SRS §3 | Owner (adopted from the review) |
+| D-54 | 2026-12-10 | A backup holds every table except a named exclusion list (`installed_models`, `derived_cache`, device-only settings); a CI test fails when a table is in neither list. After a restore, caches and reminder schedules are rebuilt | Owner (adopted from the review) |
+| D-55 | 2026-12-10 | Notification text never shows an amount, a payee or a category, for any bill (SRS §23.7 wins over §23.5.15). H1 ships with in-app cards only; a notification library is a separate dependency decision | Owner (adopted from the review) |
+| D-56 | 2026-12-10 | Bills keep one row per due date (`recurring_occurrences`, unique per bill and date, open / paid / skipped / lapsed). Paid is one guarded update plus the entry, in one transaction; undo and deleting the entry reopen the due date. A matching entry already recorded is offered for linking ("Looks paid on the 4th? Yes / No"), never linked by the app alone. `amount_minor` stays the expected amount; the usual amount is derived | Owner (adopted from the review) |
+| D-57 | 2026-12-10 | Worth it? tags live in a `transaction_tags` table, not on `transactions`, so tagging never conflicts with an open edit or an undo | Owner (adopted from the review) |
+| D-58 | 2026-12-10 | Model memory is measured as PSS including mapped weights. Whisper and the LLM are never loaded together and the LLM is never on the voice path. Installed LLMs need 6 GB of RAM by default. The whole app peaks at 700 MB or less on the 4 GB reference phone (`models.md`) | Owner (adopted from the review) |
+| D-59 | 2026-12-10 | The LLM spike, catalog and import move to after M6, with llama.rn only in the first spike; built-in providers are evaluated again after M6. A model call ships only if it beats the model-free path by 10 points on the repository's evaluation sets | Owner (adopted from the review) |
+| D-60 | 2026-12-10 | An SRS section is frozen when its milestone starts. Later changes go through this decision log and a new SRS version | Owner (adopted from the review) |
+| D-61 | 2026-12-10 | `fast-check` (dev dependency) for property tests, and these CI checks: three time zones, migration upgrades from every shipped version, backup table coverage, query plans without full scans of `transactions`, a wording check on habit-loop copy, and the JavaScript bundle size | Owner (adopted from the review) |
 
 ## 4. M0-S report format
 
@@ -204,6 +257,13 @@ Go / no-go:
 | The SDK 57 fallback gets more expensive with every M1 feature | — | Run M0-S as early as the hardware allows; M1 adds no native code |
 | The receipt parser was shaped on generated layouts and one OCR sample, not on real receipts | First real receipts misread | Collect real receipts early; each misread becomes a parser rule and a test. The review screen already lets the user correct everything |
 | Thermal print, creases and low light make real photos much harder to read than the test photos | Low item or total accuracy on real receipts | Capture guidance, more overlap, retake; the items-against-subtotal check exposes what was missed |
+| Backup is not built while the key lives only on the phone | Data lost after an uninstall, "clear data" or a Keystore fault | D-44: backup before any real data |
+| Spending a schema change on a hot table after other tables reference it | A table rebuild with live foreign keys | D-47: widen once, in migration 005 |
+| An installed LLM does not fit a 4 GB phone (about 560 MB at 512 tokens of context for a 0.6B model, estimated) | M0-S-A or LLM spike measurements | D-58: 6 GB minimum; a smaller model; the model-free path |
+| Home slows down once habit figures are added | Home budget missed at 20,000 entries | D-53 cache, partial indexes, query-plan checks in CI |
+| The habit features do not change behaviour for real users | Beta testers stop using Pocket Check within 3 weeks, or weekly untracked gaps stay above 30% | A sideloaded beta of about five people after H1; cut or redesign before H2 |
+| Notification library brings network code or alarm limits | `aapt2` shows new permissions; reminders late under Doze | D-55: cards first; inexact alarms; a separate decision |
+| The SRS keeps changing during a milestone | Several SRS versions within one milestone | D-60: freeze the section when its milestone starts |
 | Users overlap too little between photos | "Photos did not overlap" warnings | The on-screen guide; if it is common, lower the bar to one long matching row plus the arithmetic check |
 
 ## 6. Open items for the product owner
@@ -211,7 +271,7 @@ Go / no-go:
 Needed now, to accept the receipt scanner:
 
 1. Real English supershop receipts to test with: at least 30, at least 10 of them long. Photos are enough; say whether they may be kept in the repository.
-2. One physical Android phone to run the scanner on.
+2. One physical Android phone with 4 GB of RAM (Helio G85 / G99 or Snapdragon 680 class, Android 12 to 14). It runs the scanner, M0-S-A and every performance target (D-43).
 
 Deferred by the owner until the receipt scanner works:
 
@@ -222,7 +282,8 @@ Whenever convenient:
 
 5. Confirm the application ID `com.tonmoy007.pocketledger` before any store submission.
 6. D-29 to D-31 are defaults; change any of them.
-7. Habit loop: should H1 start before M4, and which local notification library (if any) may be added (SRS §23.7)?
+7. Which local notification library, if any, may be added for the habit loop (SRS §23.7, D-55)? Not needed before H1 ships with cards.
+8. About five people for a sideloaded Android beta after H1.
 
 ## 7. Review of 2026-12-08: what happened to each item
 
@@ -256,3 +317,40 @@ Whenever convenient:
 | 26 | `npm audit` not triaged | 22 moderate, all in test and build tooling; accepted with a re-check rule. `docs/dependencies.md`, "Security advisories" |
 | 27 | Plan existed only in chat | This file |
 | 28 | Gate versus hardware availability | D-06, SRS §17 gate exception |
+
+## 8. Architecture review of 2026-12-10
+
+An independent review, briefed as a local-first mobile and on-device AI architect, read SRS v1.4, this plan, `models.md` and the schema. The owner adopted all of it on 2026-12-10. Full write-up: [PocketLedger plan review](https://claude.ai/artifact/AmTz33m57jm8UjCdm49qR7).
+
+| Finding | Outcome |
+|---|---|
+| H-1 Backup is last in M1 while the key lives only on the phone | D-44 |
+| H-2 Hardware blocks four tracks | D-43; open item 2 |
+| H-3 H1 depends on M4 and on "Phase 1.5" | D-45, D-46; SRS §17 M4a |
+| H-4 CHECK constraints need a table rebuild | D-47 |
+| H-5 Money on hand formula | D-49; SRS §23.3, §23.5.2 |
+| H-6 Aaj Koto? reserves bills twice | D-50; SRS §23.5.1 |
+| H-7 Bills: two sources of truth, Paid not idempotent, auto-link | D-56; SRS §23.5.15 |
+| H-8 No essentials flag | D-52 |
+| H-9 Undo is per entity | D-48 |
+| M-1 Notification contradiction | D-55 |
+| M-2 Model budgets | D-58; `models.md` |
+| M-3 Home speed | D-53; SRS §3 |
+| M-4 Reconcile entries skew analysis | D-51 |
+| M-5 Backup coverage | D-54 |
+| M-6 Worth it? on `transactions` | D-57 |
+| M-7 Undefined parameters | SRS §23.3 starting values |
+| M-8 Card state | SRS §23.9 `loop_card_state` and settings |
+| M-9 Income edited after its split | SRS §23.5.3 |
+| M-10 No users yet | Risk table; open item 8 |
+| M-11 Built-in models reach few phones | D-59 |
+| M-12 Spec churn | D-60 |
+| M-13 LLM work too early | D-59 |
+| L-1 Stale docs | Fixed |
+| L-2 D-04 conflict | D-04 amended |
+| L-3 Weekly budgets allowed by the schema | `database.md` |
+| L-4 Spinner versus silent fallback | `models.md` rule 7 |
+| L-5 Where habit code goes | `architecture.md` |
+| L-6 Hijri dates need an owner and a window | SRS §23.5.4 |
+| L-7 CI runs twice per PR push | `ci.yml`: push runs on `main` only |
+| L-8 Time zones in tests | D-61 |

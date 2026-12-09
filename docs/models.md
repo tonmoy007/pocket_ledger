@@ -23,7 +23,7 @@ These apply to every assistant or "agent" in the app: the category suggester, th
 1. **Deterministic first.** Rules, dictionaries, statistics and reviewed SQL do the work; a model only fills gaps (wording, messy text, intent) and never computes money.
 2. **Works with no model.** Every feature has a model-free path that stays usable (invariant 8). A missing, slow or failing model degrades to it silently.
 3. **One small call, structured output.** One short prompt per user action, a fixed instruction, the fewest records needed (never the whole ledger), and a JSON shape checked with Zod. No multi-step agent loops, no tool calls chosen by the model.
-4. **Budgets.** Answer within 2 s on a 4 GB phone or fall back; under 500 MB extra memory; no work while the app is in the background; nothing runs on a timer.
+4. **Budgets** (D-58). Memory is measured as PSS, including memory-mapped weights. Answer within 2 s with the model already loaded, at most 150 prompt tokens and 16 output tokens, output constrained to the schema (grammar or JSON schema), or fall back. Load the model when the screen that may need it opens, not on the tap. Installed LLMs need 6 GB of RAM by default; the whole app peaks at 700 MB or less on the 4 GB reference phone. Whisper and the LLM are never loaded together, and the LLM is never on the voice path. No work while the app is in the background; nothing runs on a timer.
 5. **Load on demand.** Models load on first use, unload in the background or after 2 minutes idle; one model in memory at a time.
 6. **Prefer the phone's built-in model,** then an imported one, then the model-free path, picked once per session by measured capability, not by device name.
 7. **Cancellable and visible.** A spinner with Cancel after 300 ms; a suggestion always says why. Habit-loop calls are the exception: they run when the card is prepared and fall back to the model-free result without a message (SRS §23.4).
@@ -33,7 +33,9 @@ These apply to every assistant or "agent" in the app: the category suggester, th
 
 Installed models come only from a catalog compiled into the app (`src/ai/models/catalog.ts`): id, capability, provider, official page link, file name, exact size, SHA-256, minimum RAM, minimum free storage, expected peak memory, licence, languages. The app never accepts a model, name or URL that is not in the catalog.
 
-First candidate, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, Apache-2.0). A 1B-class model as a heavier option for phones with 6 GB of RAM or more.
+First candidate, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, Apache-2.0), plus a smaller model of about 250 MB. A 1B-class model as a heavier option for phones with 8 GB of RAM.
+
+Estimates from the 2026-12-10 review, to be measured on the phone: for Qwen3 0.6B Q4, about 560 MB in total at 512 tokens of context and 600 to 750 MB at 2,048; prompt reading 30 to 80 tokens per second and output 8 to 15 tokens per second on a Helio G85 / Snapdragon 680 class phone; a cold load of 1.5 to 4 s. This is why the default minimum is 6 GB of RAM.
 
 ## Install flow
 
@@ -69,12 +71,15 @@ SRS §23.4 narrows the contract for the habit features: the model picks from a s
 
 ## Build order
 
-1. Spike on a physical Android phone: llama.rn with Qwen3 0.6B, and Gemini Nano where the phone has it. Measure load time, speed, peak memory and Bangla quality.
-2. Catalog, device check, import with checksum, `installed_models`, the AI models screen with comparison and confirmation.
-3. LLM provider and its first use, behind the switch.
+After M6 (D-59). Every habit-loop call has a model-free path that is accepted first, so the model only adds value on top.
+
+1. Evaluation sets in the repository (synthetic text): 150 rule phrases, 120 bKash, Nagad and bank messages, 200 receipt lines, 60 pot phrases, in English, Bangla script and Latin Banglish. Run on a desktop with llama.cpp and the same model file, prompt and grammar, by hand or nightly, never per PR.
+2. Spike on a 6 GB Android phone: llama.rn only, with the candidates above. Measure load time, speed, PSS and battery. Built-in providers (Gemini Nano, Apple Foundation Models) are evaluated again after M6: few target phones have them and neither supports Bangla.
+3. Catalog, device check, import with checksum, `installed_models`, the AI models screen with comparison and confirmation.
+4. LLM provider and its first use, behind the switch, only for a call that beats the model-free path by 10 points on its evaluation set.
 
 New dependencies (each needs the checks in AGENTS.md §4 and an entry in `docs/dependencies.md`): `llama.rn`, `expo-device`, `expo-document-picker`; the ML Kit GenAI binding once the spike confirms it.
 
-## Open question
+## Lowest phone
 
-- Lowest phone for the LLM: 4 GB or 6 GB of RAM? The spike's measurements decide the default.
+6 GB of RAM by default (D-58). The spike's measurements can lower it if a model fits the 4 GB budget.

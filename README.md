@@ -1,6 +1,6 @@
 # PocketLedger
 
-Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. After the first release, the Money Habit Loop adds small weekly money habits: one safe-to-spend number for today, a weekly cash count, salary-day pots and bill reminders with one-tap Paid. Product requirements live in [`srs.md`](./srs.md) (v1.4).
+Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. The Money Habit Loop, built in phases from just before the first Android release, adds small weekly money habits: one safe-to-spend number for today, a weekly cash count, salary-day pots and bill reminders with one-tap Paid. Product requirements live in [`srs.md`](./srs.md) (v1.5).
 
 > **Status:** foundation done on Android (iOS build pending). The receipt scanner, including long receipts taken as several photos, is built on Android for English receipts and not yet tested on real receipts. Manual entry, the transaction list, detail with edit, delete and undo, the Home dashboard with opening balance, and category management with on-device suggestions are built. Not built yet: reports, backup and restore, CSV export, voice, Spending Memory, the habit loop and the optional local LLM. See [`docs/plan.md`](./docs/plan.md) and [`docs/milestones/`](./docs/milestones/).
 

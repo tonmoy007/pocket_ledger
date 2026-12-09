@@ -97,8 +97,11 @@ Do not claim a milestone complete when its acceptance criteria are not met. Do n
 - M1: CRUD, dashboard, history, search/filter, reports, undo.
 - M2: prove whisper.rn on both platforms; then offline voice entry.
 - M3: receipt capture, OCR, parsing, review, atomic persistence.
-- M4: Spending Memory, basic financial queries, recurring entries, budgets, security, testing, release hardening.
-- M5 to M8: Money Habit Loop phases H1 to H4 (SRS §17, §23.10).
+- M4a: recurring entries, recurring detection and review, upcoming payments, income cycle, essentials flag.
+- M4b: Spending Memory, budgets, basic financial queries, security, testing, release hardening.
+- M5 to M8: Money Habit Loop phases H1 to H4 (SRS §17, §23.10). H1 may start after M4a, on Android; H3 comes before H2.
+
+The current order of work and its decisions are in `docs/plan.md` (D-43 to D-61).
 
 The speech integration spike is a schedule risk and should be proven early. Bengali-script receipt OCR is out of Phase 1 unless a suitable on-device engine is validated.
 

@@ -44,7 +44,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
 | `action_logs` | Undo / recovery log | `undone_at`; entity types incl. budget/recurring |
 | `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the habit-loop settings of SRS §23 (for example the Pocket Check day and a hand-set next income date). Values are re-validated on read; a bad value falls back to the default |
-| `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6) |
+| `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6). The `period` CHECK also allows `weekly`; the service must refuse it |
 | `recurring_expenses` | Manual or confirmed recurring entries | `merchant_key`; `interval_days` required only for `custom` |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4 |
 
@@ -52,20 +52,22 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 
 ## Planned: Money Habit Loop (SRS §23.9)
 
-Not built. Each table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
+Not built. Migration 005 (M1, D-47) comes first and widens the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
 
 | Phase | Tables and columns |
 |---|---|
-| H1 (M5) | `money_places`, `balance_snapshots`, `pots`, `pot_allocations`, `pot_links`; `recurring_expenses` gains `usual_amount_minor`, `is_variable`, `remind_days_before`, `ended_at`; new `recurring_occurrences` (one row per due date: open / paid / skipped); `transactions.source` values `reconcile` and `recurring` |
-| H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transactions.worth_it` and `worth_it_at`, `story_log`, `habit_rules` |
-| H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash`, `transactions.sphere`, `transactions.source` value `paste` |
+| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`; `ledger_version` setting and `derived_cache` (D-53, not in backups) |
+| H1 (M5) | `money_places`, `balance_snapshots` (`as_of_date`, `counted_at`), `pots`, `pot_allocations` (unique per income and pot), `pot_links` (a category in one pot at most), `loop_card_state`; settings `nextIncomeDate`, `pocketCheckDay`; seeded `cat_untracked` (D-51) |
+| H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
+| H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash` |
 | H4 (M8) | `items`, `item_aliases`, `price_points` |
 | Local models | `installed_models` (`docs/models.md`); never in backups |
 
 Schema facts that shape these migrations:
 
-- `transactions.source` and `action_logs.entity_type` are limited by `CHECK` constraints from migration 001. SQLite cannot alter a `CHECK`, so a new value means rebuilding the table (create, copy, drop, rename, recreate indexes) inside the migration's transaction, keeping `rowid` order because undo relies on it.
-- Undo today covers one entity per action log entry. Habit actions that write several rows (a Pocket Check, a Paid tap, a salary-day split) need their undo designed with them.
+- `transactions.source` and `action_logs.entity_type` are limited by `CHECK` constraints from migration 001. SQLite cannot alter a `CHECK`, so migration 005 rebuilds both tables once (create, copy with `rowid`, drop, rename, recreate the six indexes) inside the migration's transaction, before any table references `transactions` by foreign key. Its tests upgrade databases of versions 1 to 4 with data, then run `PRAGMA foreign_key_check` and `integrity_check` and compare row counts and `rowid` order (undo relies on it).
+- Undo covers one entity per action log entry today. From migration 005, an action that writes several rows (a Pocket Check, a Paid tap, a salary-day split) shares one `group_id` and is undone as a whole (D-48).
+- Backups hold every table except a named exclusion list (`installed_models`, `derived_cache`, device-only settings), checked by a test (D-54).
 
 ## Migrations
 
