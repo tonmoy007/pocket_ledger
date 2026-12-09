@@ -29,7 +29,7 @@ export function DashboardScreen() {
         {t('home.quickActions')}
       </Text>
       <View style={styles.actions}>
-        <Button mode="contained" icon="plus" disabled style={styles.action}>
+        <Button mode="contained" icon="plus" style={styles.action} testID="home-add" onPress={() => router.push('/transaction/new')}>
           {t('home.action.add')}
         </Button>
         <Button mode="contained-tonal" icon="microphone" style={styles.action} onPress={() => router.navigate('/voice')}>

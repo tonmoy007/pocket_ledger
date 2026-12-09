@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { useDatabase } from '@/db/database-provider';
+import { makeSampleEntries } from '@/dev/sample-entries';
+import { toLocalDate } from '@/domain/date/local-date';
 import { languageSchema, themeModeSchema } from '@/domain/settings/settings';
+import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import { useSettingsService } from '@/services/use-services';
+import { useSettingsService, useTransactionServices } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import { systemClock } from '@/utils/clock';
 
 export function SettingsScreen() {
   const { t } = useTranslation();
@@ -108,7 +112,54 @@ export function SettingsScreen() {
           {t('settings.schemaVersion', { version: schemaVersion })}
         </Text>
       </View>
+
+      {__DEV__ ? <DeveloperTools /> : null}
     </ScrollView>
+  );
+}
+
+const SAMPLE_COUNT = 150;
+
+/** Development builds only: fills the ledger with made-up entries to try the list, paging and filters. */
+function DeveloperTools() {
+  const { t, language } = useTranslation();
+  const { transactions, newId } = useTransactionServices();
+  const [state, setState] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
+
+  const addSamples = async () => {
+    setState('working');
+    try {
+      for (const entry of makeSampleEntries(SAMPLE_COUNT, toLocalDate(systemClock()), newId)) {
+        await transactions.addManual(entry);
+      }
+      setState('done');
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      <Text variant="titleMedium" accessibilityRole="header">
+        {t('settings.dev.title')}
+      </Text>
+      <Button
+        mode="outlined"
+        icon="database-plus"
+        loading={state === 'working'}
+        disabled={state === 'working'}
+        testID="settings-dev-sample"
+        onPress={() => void addSamples()}>
+        {t('settings.dev.sample', { n: formatCount(SAMPLE_COUNT, language) })}
+      </Button>
+      {state === 'done' || state === 'failed' ? (
+        <HelperText type={state === 'done' ? 'info' : 'error'} testID="settings-dev-sample-result">
+          {t(state === 'done' ? 'settings.dev.sample.done' : 'settings.dev.sample.failed', {
+            n: formatCount(SAMPLE_COUNT, language),
+          })}
+        </HelperText>
+      ) : null}
+    </View>
   );
 }
 

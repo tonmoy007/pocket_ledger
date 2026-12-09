@@ -1,9 +1,24 @@
-import { isValidLocalDate, makeLocalDate, toLocalDate } from '@/domain/date/local-date';
+import { addDays, isValidLocalDate, makeLocalDate, toLocalDate } from '@/domain/date/local-date';
 import { findReceiptDate } from '@/domain/receipt/parse-date';
 
 const TODAY = '2026-12-08';
 
 describe('local dates', () => {
+  it('moves by whole calendar days across month, year and leap-day boundaries', () => {
+    expect(addDays('2026-12-08', -1)).toBe('2026-12-07');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(addDays('2024-03-01', -1)).toBe('2024-02-29');
+    expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-12-08', 0)).toBe('2026-12-08');
+  });
+
+  it('refuses a date that is not a calendar date, or part of a day', () => {
+    expect(() => addDays('2026-02-30', 1)).toThrow(RangeError);
+    expect(() => addDays('08/12/2026', 1)).toThrow(RangeError);
+    expect(() => addDays('2026-12-08', 0.5)).toThrow(RangeError);
+  });
+
   it('builds only real calendar dates', () => {
     expect(makeLocalDate(2026, 12, 8)).toBe('2026-12-08');
     expect(makeLocalDate(2024, 2, 29)).toBe('2024-02-29');

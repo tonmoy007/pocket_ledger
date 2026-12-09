@@ -1,166 +1,481 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { Button, Divider, Icon, Text, useTheme } from 'react-native-paper';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Button, Divider, FAB, Icon, ProgressBar, Snackbar, Surface, Text, useTheme } from 'react-native-paper';
 
 import { StateView } from '@/components/state-view';
+import type { Category } from '@/domain/category/category';
+import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
+import {
+  NO_FILTER,
+  groupByDay,
+  isFiltered,
+  type DaySection,
+  type TransactionCursor,
+  type TransactionFilter,
+  type TransactionSummary,
+} from '@/domain/transaction/transaction-query';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
+import { systemClock } from '@/utils/clock';
 
-/** Until the full history (search, filters, paging) is built, show the latest entries. */
-const LIST_LIMIT = 200;
+import { TransactionFilters } from './transaction-filters';
 
 const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline' } as const;
+const SEARCH_DELAY_MS = 300;
 
 type ListState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly rows: readonly TransactionListItem[] };
+  | {
+      readonly status: 'ready';
+      /** The filter these rows were loaded for; differs from the current one while a new search runs. */
+      readonly filter: TransactionFilter;
+      readonly items: readonly TransactionListItem[];
+      readonly summary: TransactionSummary;
+      readonly nextCursor: TransactionCursor | null;
+      readonly more: 'idle' | 'loading' | 'failed';
+    };
 
 export function TransactionsScreen() {
   const { t, language } = useTranslation();
   const theme = useTheme();
+  const router = useRouter();
   const ledger = useLedgerService();
-  const [state, setState] = useState<ListState>({ status: 'loading' });
+  const { saved, entry } = useLocalSearchParams<{ saved?: string; entry?: string }>();
+  const [dismissedEntry, setDismissedEntry] = useState<string | null>(null);
+  const savedType = (saved === 'expense' || saved === 'income') && entry !== undefined && entry !== dismissedEntry ? saved : null;
 
-  const load = useCallback(() => {
+  const [filter, setFilter] = useState<TransactionFilter>(NO_FILTER);
+  const [searchText, setSearchText] = useState('');
+  const [categories, setCategories] = useState<readonly Category[]>([]);
+  const [list, setList] = useState<ListState>({ status: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const request = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setFilter((current) => (current.search === searchText ? current : { ...current, search: searchText })),
+      SEARCH_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  useEffect(() => {
     let cancelled = false;
-    ledger.listRecentTransactions(LIST_LIMIT).then(
-      (rows) => {
-        if (!cancelled) setState({ status: 'ready', rows });
+    ledger.listCategories().then(
+      (loaded) => {
+        if (!cancelled) setCategories(loaded);
       },
-      () => {
-        if (!cancelled) setState({ status: 'error' });
-      },
+      () => undefined,
     );
     return () => {
       cancelled = true;
     };
   }, [ledger]);
 
-  // Reload whenever the tab is shown, so a receipt saved a moment ago is listed.
-  useFocusEffect(load);
+  const loadFirst = useCallback(
+    (current: TransactionFilter) => {
+      const token = ++request.current;
+      Promise.all([ledger.listTransactions(current, null), ledger.summarizeTransactions(current)]).then(
+        ([page, summary]) => {
+          if (token !== request.current) return;
+          setList({ status: 'ready', filter: current, items: page.items, summary, nextCursor: page.nextCursor, more: 'idle' });
+          setRefreshing(false);
+        },
+        () => {
+          if (token !== request.current) return;
+          setList({ status: 'error' });
+          setRefreshing(false);
+        },
+      );
+    },
+    [ledger],
+  );
 
-  const retry = () => {
-    setState({ status: 'loading' });
-    load();
+  // Reload when the tab is shown (an entry may have been saved meanwhile) and whenever the filter changes.
+  useFocusEffect(
+    useCallback(() => {
+      loadFirst(filter);
+    }, [loadFirst, filter]),
+  );
+
+  const loadMore = () => {
+    if (list.status !== 'ready' || list.nextCursor === null || list.more === 'loading') return;
+    const token = request.current;
+    const loadedFor = list.filter;
+    setList({ ...list, more: 'loading' });
+    ledger.listTransactions(loadedFor, list.nextCursor).then(
+      (page) => {
+        if (token !== request.current) return;
+        setList((current) =>
+          current.status === 'ready'
+            ? { ...current, items: [...current.items, ...page.items], nextCursor: page.nextCursor, more: 'idle' }
+            : current,
+        );
+      },
+      () => {
+        if (token !== request.current) return;
+        setList((current) => (current.status === 'ready' ? { ...current, more: 'failed' } : current));
+      },
+    );
   };
 
-  if (state.status === 'loading') {
-    return <StateView loading title={t('tabs.transactions')} testID="transactions-screen" />;
-  }
-  if (state.status === 'error') {
-    return (
+  const clearFilters = () => {
+    setSearchText('');
+    setFilter(NO_FILTER);
+  };
+
+  const today = toLocalDate(systemClock());
+  const sections = useMemo(() => (list.status === 'ready' ? groupByDay(list.items) : []), [list]);
+  const pending = list.status === 'ready' && list.filter !== filter;
+  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+
+  let content;
+  if (list.status === 'loading') {
+    content = <StateView loading title={t('tabs.transactions')} />;
+  } else if (list.status === 'error') {
+    content = (
       <StateView
         tone="error"
         icon="alert-circle-outline"
-        testID="transactions-screen"
         title={t('transactions.loadError')}
         action={
-          <Button mode="contained" onPress={retry}>
+          <Button mode="contained" onPress={() => loadFirst(filter)}>
             {t('common.retry')}
           </Button>
         }
       />
     );
-  }
-  if (state.rows.length === 0) {
-    return (
+  } else if (list.items.length === 0 && !isFiltered(list.filter)) {
+    content = <StateView icon="format-list-bulleted" title={t('transactions.empty.title')} body={t('transactions.empty.body')} />;
+  } else if (list.items.length === 0) {
+    content = (
       <StateView
-        icon="format-list-bulleted"
-        testID="transactions-screen"
-        title={t('transactions.empty.title')}
-        body={t('transactions.empty.body')}
+        icon="text-search"
+        testID="transactions-no-match"
+        title={t('transactions.noMatch.title')}
+        body={t('transactions.noMatch.body')}
+        action={
+          <Button mode="contained-tonal" icon="filter-remove-outline" testID="transactions-clear-empty" onPress={clearFilters}>
+            {t('transactions.filter.clear')}
+          </Button>
+        }
+      />
+    );
+  } else {
+    const summary = list.summary;
+    content = (
+      <SectionList<TransactionListItem, DaySection>
+        key={JSON.stringify(list.filter)}
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        testID="transactions-list"
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadFirst(filter);
+            }}
+          />
+        }
+        ListHeaderComponent={<SummaryCard summary={summary} filter={list.filter} money={money} />}
+        renderSectionHeader={({ section }) => <DayHeader section={section} today={today} money={money} />}
+        renderItem={({ item, index, section }) => (
+          <TransactionRow item={item} first={index === 0} last={index === section.data.length - 1} money={money} />
+        )}
+        ListFooterComponent={
+          list.more === 'loading' ? (
+            <ActivityIndicator style={styles.footer} testID="transactions-loading-more" />
+          ) : list.more === 'failed' ? (
+            <View style={styles.footer}>
+              <Text variant="bodySmall" style={[styles.center, { color: theme.colors.error }]}>
+                {t('transactions.loadMore.error')}
+              </Text>
+              <Button onPress={loadMore}>{t('common.retry')}</Button>
+            </View>
+          ) : list.nextCursor === null ? (
+            <Text variant="bodySmall" style={[styles.footer, styles.center, { color: theme.colors.onSurfaceVariant }]} testID="transactions-end">
+              {t(summary.count === 1 ? 'transactions.end.one' : 'transactions.end', { n: formatCount(summary.count, language) })}
+            </Text>
+          ) : undefined
+        }
       />
     );
   }
 
   return (
-    <FlatList
-      style={{ backgroundColor: theme.colors.background }}
-      contentContainerStyle={styles.list}
-      data={state.rows}
-      keyExtractor={(row) => row.id}
-      testID="transactions-screen"
-      ItemSeparatorComponent={Divider}
-      ListFooterComponent={
-        state.rows.length >= LIST_LIMIT ? (
-          <Text variant="bodySmall" style={[styles.footer, { color: theme.colors.onSurfaceVariant }]}>
-            {t('transactions.limit', { n: formatCount(LIST_LIMIT, language) })}
-          </Text>
-        ) : undefined
-      }
-      renderItem={({ item }) => {
-        const category = categoryLabel(
-          { id: item.categoryId, name: item.categoryName, isDefault: item.categoryIsDefault },
-          t,
-          t('transactions.uncategorized'),
-        );
-        const title = item.merchant ?? item.description ?? category;
-        const amount = `${item.type === 'expense' ? '−' : '+'}${formatAmount(item.amountMinor, language, { alwaysShowFraction: true })}`;
-        const details = [formatDate(item.transactionDate, language), category, t(`transactions.source.${item.source}`)];
-        if (item.receiptItemCount > 0) {
-          details.push(t('transactions.items', { n: formatCount(item.receiptItemCount, language) }));
-        }
-        return (
-          <View
-            style={styles.row}
-            accessible
-            accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${details.join(', ')}`}
-            testID={`transaction-${item.source}`}>
-            <View style={[styles.icon, { backgroundColor: item.categoryColor ?? theme.colors.surfaceVariant }]}>
-              <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={20} color="#FFFFFF" />
-            </View>
-            <View style={styles.flex}>
-              <Text variant="bodyLarge" numberOfLines={1}>
-                {title}
-              </Text>
-              <View style={styles.details}>
-                <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
-                <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
-                  {details.join(' · ')}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.amount}>
-              <Text variant="titleMedium" style={styles.tabular}>
-                {amount}
-              </Text>
-              <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                {t(`transactions.type.${item.type}`)}
-              </Text>
-            </View>
+    <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="transactions-screen">
+      <TransactionFilters
+        filter={filter}
+        searchText={searchText}
+        categories={categories}
+        onSearchText={setSearchText}
+        onChange={setFilter}
+        onClear={clearFilters}
+      />
+      <ProgressBar indeterminate visible={pending} style={styles.progress} />
+      <View style={styles.flex}>{content}</View>
+      <FAB
+        icon="plus"
+        label={t('transactions.add')}
+        style={styles.fab}
+        testID="transactions-add"
+        onPress={() => router.push('/transaction/new')}
+      />
+      <Snackbar
+        visible={savedType !== null}
+        duration={4000}
+        wrapperStyle={styles.snackbar}
+        testID="transactions-saved"
+        onDismiss={() => setDismissedEntry(entry ?? null)}>
+        {savedType ? t(`transactions.saved.${savedType}`) : ''}
+      </Snackbar>
+    </View>
+  );
+}
+
+/** Totals of everything the filter matches. Called "Net", never "Balance": there is no opening balance yet. */
+function SummaryCard({
+  summary,
+  filter,
+  money,
+}: {
+  summary: TransactionSummary;
+  filter: TransactionFilter;
+  money: (minor: number) => string;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const period = filter.period;
+  const net = summary.incomeMinor - summary.expenseMinor;
+  const all = [
+    { key: 'spent', label: t('transactions.summary.spent'), value: `−${money(summary.expenseMinor)}`, color: theme.colors.error },
+    { key: 'received', label: t('transactions.summary.received'), value: `+${money(summary.incomeMinor)}`, color: theme.colors.primary },
+    {
+      key: 'net',
+      label: t('transactions.summary.net'),
+      value: `${net > 0 ? '+' : ''}${money(net)}`,
+      color: theme.colors.onSurface,
+    },
+  ];
+  const figures =
+    filter.type === 'expense'
+      ? all.filter((figure) => figure.key === 'spent')
+      : filter.type === 'income'
+        ? all.filter((figure) => figure.key === 'received')
+        : all;
+  return (
+    <Surface mode="flat" elevation={1} style={[styles.summary, { backgroundColor: theme.colors.primaryContainer }]} testID="transactions-summary">
+      <Text variant="labelLarge" style={{ color: theme.colors.onPrimaryContainer }} testID="transactions-summary-count">
+        {`${t(`transactions.period.${period}`)} · ${t(summary.count === 1 ? 'transactions.summary.count.one' : 'transactions.summary.count', {
+          n: formatCount(summary.count, language),
+        })}`}
+      </Text>
+      <View style={styles.figures}>
+        {figures.map((figure) => (
+          <View key={figure.key} style={styles.figure} accessible accessibilityLabel={`${figure.label}, ${figure.value}`}>
+            <Text variant="labelMedium" style={{ color: theme.colors.onPrimaryContainer }}>
+              {figure.label}
+            </Text>
+            <Text
+              variant="titleMedium"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.figureValue, { color: figure.key === 'net' ? theme.colors.onPrimaryContainer : figure.color }]}
+              testID={`transactions-summary-${figure.key}`}>
+              {figure.value}
+            </Text>
           </View>
-        );
-      }}
-    />
+        ))}
+      </View>
+    </Surface>
+  );
+}
+
+function dayLabel(date: LocalDate, today: LocalDate, t: (key: 'transactions.day.today' | 'transactions.day.yesterday') => string, language: 'en' | 'bn'): string {
+  if (date === today) return t('transactions.day.today');
+  if (date === addDays(today, -1)) return t('transactions.day.yesterday');
+  return formatDate(date, language);
+}
+
+function DayHeader({ section, today, money }: { section: DaySection; today: LocalDate; money: (minor: number) => string }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  return (
+    <View style={[styles.dayHeader, { backgroundColor: theme.colors.background }]}>
+      <Text variant="titleSmall" accessibilityRole="header">
+        {dayLabel(section.date, today, t, language)}
+      </Text>
+      <View style={styles.dayTotals}>
+        {section.incomeMinor > 0 ? (
+          <Text variant="labelMedium" style={[styles.tabular, { color: theme.colors.primary }]}>
+            {`+${money(section.incomeMinor)}`}
+          </Text>
+        ) : null}
+        {section.expenseMinor > 0 ? (
+          <Text variant="labelMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+            {`−${money(section.expenseMinor)}`}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function TransactionRow({
+  item,
+  first,
+  last,
+  money,
+}: {
+  item: TransactionListItem;
+  first: boolean;
+  last: boolean;
+  money: (minor: number) => string;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const category = categoryLabel(
+    { id: item.categoryId, name: item.categoryName, isDefault: item.categoryIsDefault },
+    t,
+    t('transactions.uncategorized'),
+  );
+  const title = item.merchant ?? item.description ?? category;
+  const expense = item.type === 'expense';
+  const amount = `${expense ? '−' : '+'}${money(item.amountMinor)}`;
+  const details = [category, t(`transactions.source.${item.source}`)];
+  if (item.receiptItemCount > 0) details.push(t('transactions.items', { n: formatCount(item.receiptItemCount, language) }));
+  if (item.merchant !== null && item.description !== null) details.push(item.description);
+  const tint = item.categoryColor ?? theme.colors.outline;
+
+  return (
+    <View
+      style={[
+        styles.rowCard,
+        { backgroundColor: theme.colors.elevation.level1 },
+        first ? styles.rowFirst : null,
+        last ? styles.rowLast : null,
+      ]}>
+      <View
+        style={styles.row}
+        accessible
+        accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
+        testID={`transaction-${item.source}`}>
+        <View style={[styles.icon, { backgroundColor: `${tint}26` }]}>
+          <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
+        </View>
+        <View style={styles.flex}>
+          <Text variant="bodyLarge" numberOfLines={1} style={styles.title}>
+            {title}
+          </Text>
+          <View style={styles.details}>
+            <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
+            <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
+              {details.join(' · ')}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.amount}>
+          <Text variant="titleMedium" style={[styles.amountText, { color: expense ? theme.colors.error : theme.colors.primary }]}>
+            {amount}
+          </Text>
+          <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t(`transactions.type.${item.type}`)}
+          </Text>
+        </View>
+      </View>
+      {last ? null : <Divider style={styles.divider} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  center: {
+    textAlign: 'center',
+  },
+  progress: {
+    height: 2,
+  },
   list: {
-    paddingVertical: 4,
+    paddingBottom: 112,
+  },
+  summary: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: 20,
+    gap: 12,
+  },
+  figures: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  figure: {
+    flex: 1,
+    gap: 2,
+  },
+  figureValue: {
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  dayHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  dayTotals: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  rowCard: {
+    marginHorizontal: 16,
+  },
+  rowFirst: {
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  rowLast: {
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 12,
+    minHeight: 64,
+  },
+  divider: {
+    marginLeft: 68,
   },
   icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  flex: {
-    flex: 1,
+  title: {
+    fontWeight: '500',
   },
   details: {
     flexDirection: 'row',
@@ -170,11 +485,23 @@ const styles = StyleSheet.create({
   amount: {
     alignItems: 'flex-end',
   },
+  amountText: {
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   tabular: {
     fontVariant: ['tabular-nums'],
   },
   footer: {
-    textAlign: 'center',
-    padding: 16,
+    padding: 24,
+    alignItems: 'center',
+  },
+  fab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+  },
+  snackbar: {
+    bottom: 72,
   },
 });

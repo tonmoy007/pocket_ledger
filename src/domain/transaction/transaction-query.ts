@@ -1,0 +1,152 @@
+import { z } from 'zod';
+
+import { addDays, isValidLocalDate, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { sumMinor } from '@/domain/money/money';
+
+import type { TransactionListItem, TransactionType } from './transaction';
+
+export const PAGE_SIZE = 30;
+export const MAX_PAGE_SIZE = 100;
+export const MAX_SEARCH_LENGTH = 100;
+
+export const PERIOD_PRESETS = ['all', 'last_7_days', 'this_month', 'last_month', 'this_year'] as const;
+export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
+
+/** What the user chose on the list screen. */
+export interface TransactionFilter {
+  readonly type: TransactionType | null;
+  readonly categoryId: string | null;
+  readonly period: PeriodPreset;
+  readonly search: string;
+}
+
+export const NO_FILTER: TransactionFilter = { type: null, categoryId: null, period: 'all', search: '' };
+
+export function isFiltered(filter: TransactionFilter): boolean {
+  return filter.type !== null || filter.categoryId !== null || filter.period !== 'all' || normalizeSearch(filter.search) !== null;
+}
+
+export interface DateRange {
+  readonly from: LocalDate;
+  readonly to: LocalDate;
+}
+
+function parts(date: LocalDate): { year: number; month: number } {
+  return { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
+}
+
+function monthRange(year: number, month: number): DateRange {
+  const from = makeLocalDate(year, month, 1);
+  const to = makeLocalDate(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1);
+  if (from === null || to === null) throw new RangeError('Month outside the supported calendar years');
+  return { from, to: addDays(to, -1) };
+}
+
+/** Calendar dates covered by a preset, both ends included. Whole months include their future days. */
+export function periodRange(period: PeriodPreset, today: LocalDate): DateRange | null {
+  const { year, month } = parts(today);
+  switch (period) {
+    case 'all':
+      return null;
+    case 'last_7_days':
+      return { from: addDays(today, -6), to: today };
+    case 'this_month':
+      return monthRange(year, month);
+    case 'last_month':
+      return month === 1 ? monthRange(year - 1, 12) : monthRange(year, month - 1);
+    case 'this_year':
+      return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };
+    default: {
+      const unknown: never = period;
+      throw new RangeError(`Unknown period ${String(unknown)}`);
+    }
+  }
+}
+
+/** Trimmed, single-spaced, at most MAX_SEARCH_LENGTH characters; null when nothing is left. */
+export function normalizeSearch(text: string): string | null {
+  const cleaned = text.trim().replace(/\s+/g, ' ').slice(0, MAX_SEARCH_LENGTH).trim();
+  return cleaned.length === 0 ? null : cleaned;
+}
+
+const localDate = z.string().refine(isValidLocalDate, 'Not a calendar date');
+
+/** The query the repository runs. Every value reaches SQL as a parameter. */
+export const transactionQuerySchema = z
+  .object({
+    type: z.enum(['income', 'expense']).nullable(),
+    categoryId: z.string().min(1).max(64).nullable(),
+    from: localDate.nullable(),
+    to: localDate.nullable(),
+    search: z.string().min(1).max(MAX_SEARCH_LENGTH).nullable(),
+  })
+  .strict()
+  .refine((query) => query.from === null || query.to === null || query.from <= query.to, {
+    message: 'The range ends before it starts',
+    path: ['to'],
+  });
+
+export type TransactionQuery = z.infer<typeof transactionQuerySchema>;
+
+export const ALL_TRANSACTIONS: TransactionQuery = { type: null, categoryId: null, from: null, to: null, search: null };
+
+export function toQuery(filter: TransactionFilter, today: LocalDate): TransactionQuery {
+  const range = periodRange(filter.period, today);
+  return transactionQuerySchema.parse({
+    type: filter.type,
+    categoryId: filter.categoryId,
+    from: range?.from ?? null,
+    to: range?.to ?? null,
+    search: normalizeSearch(filter.search),
+  });
+}
+
+/** Position after the last row of a page, in the list order (newest date, newest entry, then id). */
+export const transactionCursorSchema = z
+  .object({
+    transactionDate: localDate,
+    createdAt: z.string().min(1).max(40),
+    id: z.string().min(1).max(64),
+  })
+  .strict();
+
+export type TransactionCursor = z.infer<typeof transactionCursorSchema>;
+
+export function cursorAfter(item: TransactionListItem): TransactionCursor {
+  return { transactionDate: item.transactionDate, createdAt: item.createdAt, id: item.id };
+}
+
+export interface TransactionPage {
+  readonly items: readonly TransactionListItem[];
+  /** Null on the last page. */
+  readonly nextCursor: TransactionCursor | null;
+}
+
+export interface TransactionSummary {
+  readonly count: number;
+  readonly expenseMinor: number;
+  readonly incomeMinor: number;
+}
+
+export interface DaySection {
+  readonly date: LocalDate;
+  readonly expenseMinor: number;
+  readonly incomeMinor: number;
+  readonly data: readonly TransactionListItem[];
+}
+
+/** One section per calendar date, in the order the rows arrive (newest first), with that day's totals. */
+export function groupByDay(items: readonly TransactionListItem[]): DaySection[] {
+  const sections: { date: LocalDate; data: TransactionListItem[] }[] = [];
+  for (const item of items) {
+    const last = sections[sections.length - 1];
+    if (last && last.date === item.transactionDate) last.data.push(item);
+    else sections.push({ date: item.transactionDate, data: [item] });
+  }
+  return sections.map((section) => ({
+    date: section.date,
+    data: section.data,
+    expenseMinor: sumMinor(section.data.filter((item) => item.type === 'expense').map((item) => item.amountMinor)),
+    incomeMinor: sumMinor(section.data.filter((item) => item.type === 'income').map((item) => item.amountMinor)),
+  }));
+}

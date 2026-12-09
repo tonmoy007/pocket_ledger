@@ -1,0 +1,201 @@
+# The transaction list: search, type, category and period filters with their totals,
+# then 30 more entries so the list needs a second page, scrolled to the end.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared
+# first. Takes a few minutes. Maestro keeps the screenshots under ~/.maestro/tests/.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# Three entries: groceries today, a ride yesterday, a salary today.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "500"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-cat_groceries"
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Shwapno"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-list"
+    timeout: 10000
+
+- tapOn:
+    id: "transactions-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "120"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-cat_transportation"
+- tapOn:
+    id: "entry-date-yesterday"
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Pathao"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible: "Pathao"
+    timeout: 10000
+
+- tapOn:
+    id: "transactions-add"
+- tapOn:
+    id: "entry-type-income"
+- tapOn:
+    id: "entry-amount"
+- inputText: "50000"
+- hideKeyboard
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Acme Ltd"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible: "Acme Ltd"
+    timeout: 10000
+- assertVisible:
+    id: "transactions-summary-count"
+    text: "All time · 3 entries"
+- assertVisible: "Today"
+- assertVisible: "Yesterday"
+- takeScreenshot: list-1-all
+# The "saved" message goes away by itself and stays away while filtering.
+- extendedWaitUntil:
+    notVisible:
+      id: "transactions-saved"
+    timeout: 10000
+
+# Search.
+- tapOn:
+    id: "transactions-search"
+- inputText: "path"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-count"
+      text: "All time · 1 entry"
+    timeout: 5000
+- assertVisible: "Pathao"
+- assertNotVisible: "Shwapno"
+- assertNotVisible: "Acme Ltd"
+- assertNotVisible:
+    id: "transactions-saved"
+- takeScreenshot: list-2-search
+- tapOn:
+    id: "transactions-filter-clear"
+
+# Type.
+- tapOn:
+    id: "transactions-filter-income"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-count"
+      text: "All time · 1 entry"
+    timeout: 5000
+- assertVisible: "Acme Ltd"
+- assertNotVisible: "Pathao"
+- assertVisible:
+    id: "transactions-summary-received"
+    text: "\\+৳50,000.00"
+- assertNotVisible:
+    id: "transactions-summary-spent"
+- takeScreenshot: list-3-income
+- tapOn:
+    id: "transactions-filter-income"
+
+# Category.
+- tapOn:
+    id: "transactions-filter-category"
+- tapOn:
+    id: "transactions-category-cat_groceries"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-count"
+      text: "All time · 1 entry"
+    timeout: 5000
+- assertVisible: "Shwapno"
+- assertNotVisible: "Pathao"
+- takeScreenshot: list-4-category
+
+# A filter that matches nothing, cleared from the empty state.
+- tapOn:
+    id: "transactions-search"
+- inputText: "nothing like this"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "transactions-no-match"
+    timeout: 5000
+- tapOn:
+    id: "transactions-clear-empty"
+
+# Period.
+- tapOn:
+    id: "transactions-filter-period"
+- tapOn:
+    id: "transactions-period-last_7_days"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-count"
+      text: "Last 7 days · 3 entries"
+    timeout: 5000
+- tapOn:
+    id: "transactions-filter-clear"
+
+# Thirty more entries, so the list has a second page.
+- repeat:
+    times: 30
+    commands:
+      - tapOn:
+          id: "transactions-add"
+      - tapOn:
+          id: "entry-amount"
+      - inputRandomNumber:
+          length: 3
+      - hideKeyboard
+      - tapOn:
+          id: "entry-amount-add-50"
+      - tapOn:
+          id: "entry-save"
+      - runFlow:
+          when:
+            visible:
+              id: "entry-duplicate"
+          commands:
+            - tapOn:
+                id: "entry-duplicate-save"
+      - extendedWaitUntil:
+          visible:
+            id: "transactions-list"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-count"
+      text: "All time · 33 entries"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "transactions-end"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "transactions-end"
+    text: "That is everything: 33 entries."
+- assertVisible: "Pathao"
+- takeScreenshot: list-5-end

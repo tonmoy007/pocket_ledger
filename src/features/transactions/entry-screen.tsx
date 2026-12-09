@@ -1,0 +1,519 @@
+import { usePreventRemove, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Button,
+  Chip,
+  Dialog,
+  HelperText,
+  Icon,
+  IconButton,
+  Portal,
+  SegmentedButtons,
+  Surface,
+  Text,
+  TextInput,
+  useTheme,
+} from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { Category } from '@/domain/category/category';
+import { addDays, toLocalDate } from '@/domain/date/local-date';
+import { formatAmount } from '@/domain/money/money';
+import {
+  ENTRY_TEXT_LIMITS,
+  QUICK_AMOUNTS_MINOR,
+  addToAmount,
+  categoriesFor,
+  emptyEntryForm,
+  evaluateEntry,
+  isEntryDirty,
+  suggestedCategory,
+  toManualEntryInput,
+  withType,
+  type EntryForm,
+  type EntryProblem,
+} from '@/domain/transaction/manual-entry';
+import type { TransactionType } from '@/domain/transaction/transaction';
+import { categoryLabel } from '@/features/receipt/category-label';
+import { formatDate } from '@/localization/format';
+import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { TransactionSaveError } from '@/services/transaction-service';
+import { useLedgerService, useTransactionServices } from '@/services/use-services';
+import { systemClock } from '@/utils/clock';
+
+type CategoriesState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'error' }
+  | { readonly status: 'ready'; readonly categories: readonly Category[] };
+
+type Exit = { readonly kind: 'saved'; readonly type: TransactionType } | { readonly kind: 'discarded' };
+
+/** Manual income or expense entry (SRS §6.2). Nothing is shown as saved before the database write succeeds. */
+export function TransactionEntryScreen() {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const ledger = useLedgerService();
+  const { transactions, newId } = useTransactionServices();
+
+  const today = useMemo(() => toLocalDate(systemClock()), []);
+  const yesterday = useMemo(() => addDays(today, -1), [today]);
+  const [id] = useState(() => newId());
+  const [form, setForm] = useState<EntryForm>(() => emptyEntryForm(today));
+  const [loaded, setLoaded] = useState<CategoriesState>({ status: 'loading' });
+  const [showErrors, setShowErrors] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<TranslationKey | null>(null);
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [exit, setExit] = useState<Exit | null>(null);
+
+  const evaluation = useMemo(() => evaluateEntry(form, today), [form, today]);
+  const categories = loaded.status === 'ready' ? loaded.categories : [];
+  const visible = categoriesFor(form.type, categories);
+
+  const loadCategories = useCallback(() => {
+    let cancelled = false;
+    ledger.listCategories().then(
+      (list) => {
+        if (cancelled) return;
+        setLoaded({ status: 'ready', categories: list });
+        setForm((current) =>
+          current.categoryId === null ? { ...current, categoryId: suggestedCategory(current.type, list) } : current,
+        );
+      },
+      () => {
+        if (!cancelled) setLoaded({ status: 'error' });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ledger]);
+
+  useEffect(loadCategories, [loadCategories]);
+
+  usePreventRemove(exit === null && isEntryDirty(form), () => setConfirmDiscard(true));
+
+  useEffect(() => {
+    if (exit === null) return;
+    router.back();
+    if (exit.kind === 'saved') router.navigate({ pathname: '/transactions', params: { saved: exit.type, entry: id } });
+  }, [exit, router, id]);
+
+  const set = (patch: Partial<EntryForm>) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setSaveError(null);
+  };
+
+  const save = async (duplicateAccepted: boolean) => {
+    setConfirmDuplicate(false);
+    setShowErrors(true);
+    const input = toManualEntryInput(form, evaluation, id);
+    if (input === null) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      if (!duplicateAccepted) {
+        const matches = await transactions.findPossibleDuplicates(input.transactionDate, input.amountMinor, input.type);
+        if (matches.length > 0) {
+          setConfirmDuplicate(true);
+          return;
+        }
+      }
+      await transactions.addManual(input);
+      setExit({ kind: 'saved', type: input.type });
+    } catch (error) {
+      setSaveError(error instanceof TransactionSaveError ? `entry.error.${error.code}` : 'entry.error.save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const amountError = showErrors ? evaluation.errors.get('amount') : undefined;
+  const categoryError = showErrors && evaluation.errors.has('category');
+  const dateInvalid = evaluation.errors.has('date');
+  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="entry-screen">
+        <SegmentedButtons
+          value={form.type}
+          onValueChange={(value) => {
+            if (value === 'expense' || value === 'income') setForm((current) => withType(current, value, categories));
+          }}
+          buttons={[
+            { value: 'expense', label: t('transactions.type.expense'), icon: 'minus-circle-outline', testID: 'entry-type-expense' },
+            { value: 'income', label: t('transactions.type.income'), icon: 'plus-circle-outline', testID: 'entry-type-income' },
+          ]}
+        />
+
+        <AmountField
+          type={form.type}
+          value={form.amount}
+          amountMinor={evaluation.amountMinor}
+          error={amountError}
+          onChange={(amount) => set({ amount })}
+        />
+
+        <View style={styles.section}>
+          <Text variant="titleSmall">{t('entry.category')}</Text>
+          {loaded.status === 'loading' ? (
+            <ActivityIndicator accessibilityLabel={t('entry.category')} />
+          ) : loaded.status === 'error' ? (
+            <View style={styles.inline}>
+              <HelperText type="error">{t('transactions.loadError')}</HelperText>
+              <Button
+                onPress={() => {
+                  setLoaded({ status: 'loading' });
+                  loadCategories();
+                }}>
+                {t('common.retry')}
+              </Button>
+            </View>
+          ) : (
+            <View style={styles.chips}>
+              {visible.map((category) => {
+                const selected = form.categoryId === category.id;
+                return (
+                  <Chip
+                    key={category.id}
+                    icon={selected ? 'check' : category.icon}
+                    mode={selected ? 'flat' : 'outlined'}
+                    selected={selected}
+                    showSelectedOverlay
+                    accessibilityState={{ selected }}
+                    testID={`entry-category-${category.id}`}
+                    onPress={() => set({ categoryId: category.id })}>
+                    {categoryLabel(category, t, category.name)}
+                  </Chip>
+                );
+              })}
+            </View>
+          )}
+          {categoryError ? <HelperText type="error">{t('entry.category.required')}</HelperText> : null}
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.chips}>
+            {[
+              { date: today, label: t('entry.date.today'), testID: 'entry-date-today' },
+              { date: yesterday, label: t('entry.date.yesterday'), testID: 'entry-date-yesterday' },
+            ].map((option) => {
+              const selected = form.date === option.date;
+              return (
+                <Chip
+                  key={option.testID}
+                  icon={selected ? 'check' : 'calendar'}
+                  mode={selected ? 'flat' : 'outlined'}
+                  selected={selected}
+                  showSelectedOverlay
+                  accessibilityState={{ selected }}
+                  testID={option.testID}
+                  onPress={() => set({ date: option.date })}>
+                  {option.label}
+                </Chip>
+              );
+            })}
+          </View>
+          <TextInput
+            mode="outlined"
+            dense
+            label={t('entry.date')}
+            value={form.date}
+            maxLength={10}
+            autoCapitalize="none"
+            keyboardType="numbers-and-punctuation"
+            error={dateInvalid}
+            testID="entry-date"
+            onChangeText={(date) => set({ date })}
+          />
+          {dateInvalid ? (
+            <HelperText type="error" testID="entry-date-error">
+              {t('entry.date.invalid')}
+            </HelperText>
+          ) : evaluation.futureDate ? (
+            <HelperText type="info" testID="entry-date-future">
+              {t('entry.date.future', { date: formatDate(form.date, language) })}
+            </HelperText>
+          ) : (
+            <HelperText type="info">{formatDate(form.date, language)}</HelperText>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <TextInput
+            mode="outlined"
+            dense
+            label={t(form.type === 'expense' ? 'entry.merchant.expense' : 'entry.merchant.income')}
+            value={form.merchant}
+            maxLength={ENTRY_TEXT_LIMITS.merchant}
+            testID="entry-merchant"
+            onChangeText={(merchant) => set({ merchant })}
+          />
+          <TextInput
+            mode="outlined"
+            dense
+            label={t('entry.description')}
+            value={form.description}
+            maxLength={ENTRY_TEXT_LIMITS.description}
+            testID="entry-description"
+            onChangeText={(description) => set({ description })}
+          />
+          <TextInput
+            mode="outlined"
+            dense
+            multiline
+            label={t('entry.notes')}
+            value={form.notes}
+            maxLength={ENTRY_TEXT_LIMITS.notes}
+            testID="entry-notes"
+            onChangeText={(notes) => set({ notes })}
+          />
+        </View>
+      </ScrollView>
+
+      <Surface elevation={2} style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        {saveError ? (
+          <HelperText type="error" testID="entry-save-error">
+            {t(saveError)}
+          </HelperText>
+        ) : null}
+        <Button
+          mode="contained"
+          icon="content-save"
+          contentStyle={styles.saveContent}
+          loading={saving}
+          disabled={saving || loaded.status !== 'ready'}
+          testID="entry-save"
+          onPress={() => void save(false)}>
+          {t('entry.save')}
+        </Button>
+      </Surface>
+
+      <Portal>
+        <Dialog visible={confirmDuplicate} onDismiss={() => setConfirmDuplicate(false)}>
+          <Dialog.Title>{t('entry.duplicate.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium" testID="entry-duplicate">
+              {t('entry.duplicate.body', {
+                amount: evaluation.amountMinor === null ? '' : money(evaluation.amountMinor),
+                date: formatDate(form.date, language),
+              })}
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button testID="entry-duplicate-cancel" onPress={() => setConfirmDuplicate(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button testID="entry-duplicate-save" onPress={() => void save(true)}>
+              {t('entry.duplicate.save')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog visible={confirmDiscard} onDismiss={() => setConfirmDiscard(false)}>
+          <Dialog.Title>{t('entry.discard.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{t('entry.discard.body')}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirmDiscard(false)}>{t('entry.discard.keep')}</Button>
+            <Button
+              textColor={theme.colors.error}
+              testID="entry-discard-confirm"
+              onPress={() => {
+                setConfirmDiscard(false);
+                setExit({ kind: 'discarded' });
+              }}>
+              {t('entry.discard')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </View>
+  );
+}
+
+interface AmountFieldProps {
+  readonly type: TransactionType;
+  readonly value: string;
+  readonly amountMinor: number | null;
+  readonly error: EntryProblem | undefined;
+  readonly onChange: (value: string) => void;
+}
+
+/** The amount comes first and largest. The sign and the type label, not only the colour, say which way it goes. */
+function AmountField({ type, value, amountMinor, error, onChange }: AmountFieldProps) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const input = useRef<ComponentRef<typeof NativeTextInput>>(null);
+  const [focused, setFocused] = useState(false);
+  const accent = type === 'expense' ? theme.colors.error : theme.colors.primary;
+  const onAccent = type === 'expense' ? theme.colors.onError : theme.colors.onPrimary;
+  const sign = type === 'expense' ? '−' : '+';
+  const borderColor = error ? theme.colors.error : focused ? theme.colors.primary : theme.colors.outlineVariant;
+
+  return (
+    <View style={styles.section}>
+      <Pressable
+        accessible={false}
+        style={[styles.amountCard, { backgroundColor: theme.colors.elevation.level1, borderColor }]}
+        onPress={() => input.current?.focus()}>
+        <View style={styles.amountHeader}>
+          <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('entry.amount')}
+          </Text>
+          <View style={[styles.typeBadge, { backgroundColor: accent }]}>
+            <Icon source={type === 'expense' ? 'arrow-top-right' : 'arrow-bottom-left'} size={14} color={onAccent} />
+            <Text variant="labelMedium" style={{ color: onAccent }}>
+              {t(`transactions.type.${type}`)}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.amountRow}>
+          <Text style={[styles.amountSymbol, { color: accent }]} maxFontSizeMultiplier={1.4}>
+            {`${sign}৳`}
+          </Text>
+          <NativeTextInput
+            ref={input}
+            value={value}
+            placeholder="0"
+            placeholderTextColor={theme.colors.outline}
+            keyboardType="decimal-pad"
+            maxLength={16}
+            autoFocus
+            selectionColor={accent}
+            cursorColor={accent}
+            maxFontSizeMultiplier={1.4}
+            accessibilityLabel={t('entry.amount')}
+            style={[styles.amountInput, { color: theme.colors.onSurface }]}
+            testID="entry-amount"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onChangeText={onChange}
+          />
+          {value.length > 0 ? (
+            <IconButton
+              icon="close-circle"
+              size={22}
+              iconColor={theme.colors.onSurfaceVariant}
+              accessibilityLabel={t('entry.amount.clear')}
+              testID="entry-amount-clear"
+              onPress={() => onChange('')}
+            />
+          ) : null}
+        </View>
+
+        {error ? (
+          <Text variant="bodyMedium" style={{ color: theme.colors.error }} accessibilityLiveRegion="polite" testID="entry-amount-error">
+            {t(error === 'required' ? 'entry.amount.required' : 'entry.amount.invalid')}
+          </Text>
+        ) : amountMinor !== null ? (
+          <Text variant="titleMedium" style={[styles.amountPreview, { color: accent }]} testID="entry-amount-preview">
+            {`${sign}${formatAmount(amountMinor, language, { alwaysShowFraction: true })}`}
+          </Text>
+        ) : (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('entry.amount.hint')}
+          </Text>
+        )}
+      </Pressable>
+
+      <View style={styles.chips}>
+        {QUICK_AMOUNTS_MINOR.map((minor) => {
+          const label = formatAmount(minor, language);
+          return (
+            <Chip
+              key={minor}
+              compact
+              icon="plus"
+              mode="outlined"
+              accessibilityLabel={t('entry.amount.quick', { amount: label })}
+              testID={`entry-amount-add-${minor / 100}`}
+              onPress={() => onChange(addToAmount(value, minor))}>
+              {label}
+            </Chip>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  amountCard: {
+    borderWidth: 2,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 4,
+  },
+  amountHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  typeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  amountSymbol: {
+    fontSize: 36,
+    lineHeight: 48,
+    fontWeight: '700',
+  },
+  amountInput: {
+    flex: 1,
+    fontSize: 44,
+    lineHeight: 56,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 4,
+  },
+  amountPreview: {
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  content: {
+    padding: 16,
+    gap: 20,
+  },
+  section: {
+    gap: 8,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  saveContent: {
+    minHeight: 52,
+  },
+});

@@ -1,0 +1,137 @@
+# Adds an expense from Home and an income from the Transactions tab, checks validation,
+# the duplicate warning and the discard question, and finds both entries in the list.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared
+# first. Maestro keeps the screenshots with the run, under ~/.maestro/tests/.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# Expense from Home. Saving with no amount shows what is missing.
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- assertVisible:
+    id: "entry-amount-error"
+- tapOn:
+    id: "entry-amount"
+- inputText: "1,250.50"
+- assertVisible:
+    id: "entry-amount-preview"
+    text: "−৳1,250.50"
+- hideKeyboard
+# Quick amounts add to what was typed, then the clear button empties the field.
+- tapOn:
+    id: "entry-amount-add-100"
+- assertVisible:
+    id: "entry-amount-preview"
+    text: "−৳1,350.50"
+- tapOn:
+    id: "entry-amount-clear"
+- assertVisible:
+    id: "entry-amount-error"
+- tapOn:
+    id: "entry-amount"
+- inputText: "1,250.50"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-cat_groceries"
+- tapOn:
+    id: "entry-date-yesterday"
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Karim Tea Stall"
+- hideKeyboard
+- takeScreenshot: entry-1-expense
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- assertVisible: "Expense saved"
+- assertVisible: "Karim Tea Stall"
+- assertVisible: "−৳1,250.50"
+- assertVisible: ".*Groceries · Entered by hand.*"
+- takeScreenshot: entry-2-list
+
+# Income from the Transactions tab: the category follows the type.
+- tapOn:
+    id: "transactions-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-type-income"
+- assertVisible:
+    id: "entry-category-cat_salary"
+- assertNotVisible:
+    id: "entry-category-cat_food"
+- tapOn:
+    id: "entry-amount"
+- inputText: "50000"
+- hideKeyboard
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Acme Ltd"
+- hideKeyboard
+- takeScreenshot: entry-3-income
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- assertVisible: "Income saved"
+- assertVisible: "Acme Ltd"
+- assertVisible: "\\+৳50,000.00"
+
+# The same income again: warned, and nothing is saved on Cancel.
+- tapOn:
+    id: "transactions-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-type-income"
+- tapOn:
+    id: "entry-amount"
+- inputText: "50000"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "entry-duplicate"
+    timeout: 10000
+- takeScreenshot: entry-4-duplicate
+- tapOn:
+    id: "entry-duplicate-cancel"
+
+# Leaving with something typed asks first.
+- back
+- extendedWaitUntil:
+    visible:
+      id: "entry-discard-confirm"
+    timeout: 5000
+- tapOn:
+    id: "entry-discard-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-screen"
+    timeout: 10000
+- assertVisible: "Acme Ltd"
+- assertVisible: "Karim Tea Stall"

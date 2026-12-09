@@ -24,6 +24,18 @@ export function isValidLocalDate(value: string): value is LocalDate {
   return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3])) === value;
 }
 
+/** The calendar date a number of days later (negative: earlier). Calendar arithmetic, no time zone. */
+export function addDays(date: LocalDate, days: number): LocalDate {
+  const match = LOCAL_DATE.exec(date);
+  if (!match || !isValidLocalDate(date) || !Number.isInteger(days)) {
+    throw new RangeError('addDays needs a calendar date and a whole number of days');
+  }
+  const shifted = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  const result = makeLocalDate(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
+  if (result === null) throw new RangeError('addDays went outside the supported calendar years');
+  return result;
+}
+
 /** The device's local calendar date for an instant. */
 export function toLocalDate(instant: Date): LocalDate {
   return `${pad(instant.getFullYear(), 4)}-${pad(instant.getMonth() + 1, 2)}-${pad(instant.getDate(), 2)}`;

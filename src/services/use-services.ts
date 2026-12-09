@@ -12,6 +12,7 @@ import { expoReceiptImageStore } from './receipt-image-store';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
 import { createSettingsService, type SettingsService } from './settings-service';
+import { createTransactionService, type TransactionService } from './transaction-service';
 
 export function useSettingsService(): SettingsService {
   const { executor } = useDatabase();
@@ -21,6 +22,19 @@ export function useSettingsService(): SettingsService {
 export function useLedgerService(): LedgerService {
   const { executor } = useDatabase();
   return useMemo(() => createLedgerService(executor), [executor]);
+}
+
+export interface TransactionServices {
+  readonly transactions: TransactionService;
+  readonly newId: () => string;
+}
+
+export function useTransactionServices(): TransactionServices {
+  const { executor } = useDatabase();
+  return useMemo(
+    () => ({ transactions: createTransactionService({ db: executor, newId: randomUUID }), newId: randomUUID }),
+    [executor],
+  );
 }
 
 export interface ReceiptServices {

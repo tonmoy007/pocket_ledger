@@ -36,6 +36,8 @@ export interface TransactionListItem {
   readonly receiptId: string | null;
   /** Number of item lines on the linked receipt; 0 without a receipt. */
   readonly receiptItemCount: number;
+  /** UTC ISO timestamp of the first save; orders entries within a day. */
+  readonly createdAt: string;
 }
 
 export interface TransactionMatch {
