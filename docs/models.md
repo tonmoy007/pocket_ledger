@@ -63,6 +63,10 @@ Built-in models skip steps 2, 3, 5 and 6's install, but keep the switch and the 
 
 Every answer is a candidate the user confirms: name and icon ideas for a new category; reading a messy note into a draft entry; typed questions in Ask Your Money (M4), which still computes every figure with reviewed SQL.
 
+## Uses in the Money Habit Loop
+
+SRS §23.4 narrows the contract for the habit features: the model picks from a supplied list, returns indices or positions in supplied text, or orders prepared fact cards. It never does arithmetic, never produces an amount and never writes Bangla or Banglish shown to the user (D-40). Six of the fifteen features have an optional call; each has a model-free path.
+
 ## Build order
 
 1. Spike on a physical Android phone: llama.rn with Qwen3 0.6B, and Gemini Nano where the phone has it. Measure load time, speed, peak memory and Bangla quality.

@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.2 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.4 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -89,6 +89,10 @@ Left before acceptance:
 
 Plan: [`models.md`](./models.md). Order: device spike, then catalog + install screen, then the LLM provider. The spike needs a physical Android phone.
 
+### Money Habit Loop (SRS §23) — specified 2026-12-10, nothing built
+
+Fifteen small habit features in four phases after the MVP: H1 / M5 (today's number, Pocket Check, salary-day pots, bill reminders with one-tap Paid), H2 / M6 (Worth it?, weekly story, own rule, occasion funds, family and giving pots), H3 / M7 (Baki Khata, paste-a-message, 48-hour list, business / household), H4 / M8 (Bazaar Memory, hours of work). H1 needs only the M1 ledger and recurring entries, so it can start before M4 if the owner wants it sooner.
+
 ### M2 — voice, M4 — intelligence and hardening
 
 As in SRS §17, using the decisions from M0-S.
@@ -139,6 +143,10 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-36 | 2026-12-10 | Optional local LLM, built-in (Gemini Nano, Apple Foundation Models) or installed on demand from Settings → AI models: pinned catalog, exact size and SHA-256, device check, resource comparison, user confirmation, off by default (`models.md`) | Owner (feature); default (checks) |
 | D-37 | 2026-12-10 | No text-to-speech | Owner |
 | D-38 | 2026-12-10 | Every AI part (suggester, voice parser, Ask Your Money, Spending Memory, LLM uses) follows the on-device rules in `models.md`: deterministic first, works with no model, one small structured call, latency and memory budgets, built-in phone models preferred | Owner (direction); default (rules) |
+| D-39 | 2026-12-10 | The AI layer is reorganised around a Money Habit Loop (SRS §23): all fourteen researched ideas are specified, in phases H1 to H4 after the MVP | Owner |
+| D-40 | 2026-12-10 | In the habit loop the model only picks, matches and orders among options the app supplies. It never calculates and never writes user-facing Bangla, because the phones' built-in models do not officially support Bangla; all copy is templated | Default, following D-38 |
+| D-41 | 2026-12-10 | No streaks, badges, peer comparison, loss-framed alerts, SMS inbox reading or contacts access, in any phase (SRS §23.2, §23.11) | Default |
+| D-42 | 2026-12-10 | Bill Diyechi? (SRS §23.5.15): confirmed recurring bills are reminded before they are due; the user's tap on Paid records the entry; the app never marks a bill paid by itself | Owner (feature); default (rules) |
 
 ## 4. M0-S report format
 
