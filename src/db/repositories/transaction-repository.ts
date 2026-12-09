@@ -9,9 +9,11 @@ import {
   type TransactionQuery,
   type TransactionSummary,
 } from '@/domain/transaction/transaction-query';
+import type { TransactionChanges, TransactionSnapshot } from '@/domain/transaction/transaction-edit';
 import {
   LEDGER_CURRENCY,
   type NewTransaction,
+  type TransactionDetail,
   type TransactionListItem,
   type TransactionMatch,
   type TransactionSource,
@@ -47,6 +49,26 @@ interface CategoryTotalRow {
   total: number;
 }
 
+interface DetailRow extends ListRow {
+  notes: string | null;
+  updated_at: string;
+}
+
+interface SnapshotRow {
+  id: string;
+  type: TransactionType;
+  amount_minor: number;
+  category_id: string | null;
+  merchant: string | null;
+  description: string | null;
+  notes: string | null;
+  transaction_date: string;
+  source: TransactionSource;
+  receipt_id: string | null;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
 interface SummaryRow {
   n: number;
   expense: number;
@@ -68,6 +90,14 @@ export interface TransactionRepository {
   summarize(query: TransactionQuery): Promise<TransactionSummary>;
   /** Live expenses dated inside the range, summed per category (`transactions.category_id` only, D-23). */
   expenseByCategory(range: DateRange): Promise<CategoryTotal[]>;
+  /** One live transaction with its category, without the receipt. Null when missing or deleted. */
+  findDetail(id: string): Promise<Omit<TransactionDetail, 'receipt'> | null>;
+  /** The stored state of any transaction, deleted or not, for edits and undo. */
+  findSnapshot(id: string): Promise<TransactionSnapshot | null>;
+  /** Writes the editable fields and the merchant key. Call inside a transaction. */
+  update(id: string, changes: TransactionChanges, now: string): Promise<void>;
+  /** Soft-deletes (`deletedAt` set) or restores (`null`) a transaction. */
+  setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
   /** Live transactions with the same date, amount and type: possible duplicates of a new entry. */
   findByDateAndAmount(transactionDate: string, amountMinor: number, type: TransactionType): Promise<TransactionMatch[]>;
 }
@@ -128,6 +158,23 @@ function toListItem(row: ListRow): TransactionListItem {
 function safeTotal(value: number): number {
   if (!Number.isSafeInteger(value)) throw new RangeError('Total is outside the safe integer range');
   return value;
+}
+
+function toSnapshot(row: SnapshotRow): TransactionSnapshot {
+  return {
+    id: row.id,
+    type: row.type,
+    amountMinor: row.amount_minor,
+    categoryId: row.category_id,
+    merchant: row.merchant,
+    description: row.description,
+    notes: row.notes,
+    transactionDate: row.transaction_date,
+    source: row.source,
+    receiptId: row.receipt_id,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+  };
 }
 
 export function createTransactionRepository(db: SqlExecutor): TransactionRepository {
@@ -235,6 +282,56 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         isDefault: row.is_default === 1,
         totalMinor: safeTotal(row.total),
       }));
+    },
+
+    async findDetail(id) {
+      const row = await db.getFirst<DetailRow>(
+        `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.notes, t.transaction_date,
+                t.source, t.receipt_id, t.created_at, t.updated_at,
+                c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+                c.is_default AS category_is_default,
+                (SELECT count(*) FROM receipt_items i WHERE i.receipt_id = t.receipt_id) AS receipt_item_count
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.id = ? AND t.deleted_at IS NULL`,
+        [id],
+      );
+      return row === null ? null : { ...toListItem(row), notes: row.notes, updatedAt: row.updated_at };
+    },
+
+    async findSnapshot(id) {
+      const row = await db.getFirst<SnapshotRow>(
+        `SELECT id, type, amount_minor, category_id, merchant, description, notes, transaction_date, source,
+                receipt_id, updated_at, deleted_at
+           FROM transactions WHERE id = ?`,
+        [id],
+      );
+      return row === null ? null : toSnapshot(row);
+    },
+
+    async update(id, changes, now) {
+      await db.run(
+        `UPDATE transactions
+            SET type = ?, amount_minor = ?, category_id = ?, merchant = ?, merchant_key = ?, description = ?,
+                notes = ?, transaction_date = ?, updated_at = ?
+          WHERE id = ?`,
+        [
+          changes.type,
+          changes.amountMinor,
+          changes.categoryId,
+          changes.merchant,
+          toMerchantKey(changes.merchant),
+          changes.description,
+          changes.notes,
+          changes.transactionDate,
+          now,
+          id,
+        ],
+      );
+    },
+
+    async setDeleted(id, deletedAt, now) {
+      await db.run('UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ?', [deletedAt, now, id]);
     },
 
     async findByDateAndAmount(transactionDate, amountMinor, type) {

@@ -1,4 +1,4 @@
-import { LEDGER_CURRENCY } from '@/domain/transaction/transaction';
+import { LEDGER_CURRENCY, type ReceiptDetail } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -39,6 +39,28 @@ export interface ReceiptRepository {
   exists(id: string): Promise<boolean>;
   /** Writes the receipt, its item lines and its images. Call inside a transaction. */
   insert(receipt: NewReceipt, now: string): Promise<void>;
+  /** The receipt's figures and item lines in printed order, deleted or not. Null when missing. */
+  findDetail(id: string): Promise<ReceiptDetail | null>;
+  /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt along with its expense. */
+  setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
+}
+
+interface ReceiptDetailRow {
+  id: string;
+  merchant: string | null;
+  subtotal_minor: number | null;
+  tax_minor: number | null;
+  discount_minor: number | null;
+  rounding_minor: number | null;
+  total_minor: number | null;
+  part_count: number;
+}
+
+interface ReceiptLineRow {
+  name: string;
+  quantity: number | null;
+  unit_price_minor: number | null;
+  total_minor: number;
 }
 
 export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
@@ -46,6 +68,39 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
     async exists(id) {
       const row = await db.getFirst<{ id: string }>('SELECT id FROM receipts WHERE id = ?', [id]);
       return row !== null;
+    },
+
+    async findDetail(id) {
+      const row = await db.getFirst<ReceiptDetailRow>(
+        `SELECT id, merchant, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor, part_count
+           FROM receipts WHERE id = ?`,
+        [id],
+      );
+      if (row === null) return null;
+      const lines = await db.getAll<ReceiptLineRow>(
+        'SELECT name, quantity, unit_price_minor, total_minor FROM receipt_items WHERE receipt_id = ? ORDER BY line_no',
+        [id],
+      );
+      return {
+        id: row.id,
+        merchant: row.merchant,
+        subtotalMinor: row.subtotal_minor,
+        taxMinor: row.tax_minor,
+        discountMinor: row.discount_minor,
+        roundingMinor: row.rounding_minor,
+        totalMinor: row.total_minor,
+        partCount: row.part_count,
+        items: lines.map((line) => ({
+          name: line.name,
+          quantity: line.quantity,
+          unitPriceMinor: line.unit_price_minor,
+          totalMinor: line.total_minor,
+        })),
+      };
+    },
+
+    async setDeleted(id, deletedAt, now) {
+      await db.run('UPDATE receipts SET deleted_at = ?, updated_at = ? WHERE id = ?', [deletedAt, now, id]);
     },
 
     async insert(receipt, now) {

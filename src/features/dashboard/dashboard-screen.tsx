@@ -145,6 +145,7 @@ export function DashboardScreen() {
                     first={index === 0}
                     last={index === snapshot.recent.length - 1}
                     money={money}
+                    onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
                   />
                 ))}
               </View>
