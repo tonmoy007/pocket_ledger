@@ -17,7 +17,16 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 - Transactions run on the single keyed connection (`BEGIN IMMEDIATE` … `COMMIT`) behind a mutex. **Never use `withExclusiveTransactionAsync`**: it opens a second connection without the SQLCipher key. Inside `transaction(task)`, only use the `tx` executor.
 - Services **persist first, then update the Zustand store**, so the UI never shows an unsaved change as saved.
 - Speech, OCR, and any future LLM output are untrusted candidates. They are validated with Zod and confirmed by the user before a service writes them.
-- Intelligence modules (Spending Memory, Ask Your Money) read confirmed records only and use deterministic SQL/statistics.
+- Intelligence modules (Spending Memory, Ask Your Money) and the habit loop read confirmed records only and use deterministic SQL/statistics.
+
+## Layer roles (SRS §3, v1.4)
+
+| Layer | Does | Where |
+|---|---|---|
+| Capture | Turns typing, speech, receipts and (H3) pasted messages into draft entries the user confirms | `src/features/*`, `src/ai/receipt`, `src/ai/speech` (M2) |
+| Fact engine | Computes every figure from confirmed records with reviewed code | `src/domain`, `src/services`, SQL in `src/db/repositories` |
+| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | planned: pure rules in `src/domain/habit`, services in `src/services`, cards on Home and a Plan section |
+| Optional model | Picks, matches and orders among options the app supplies; never calculates, never writes user-facing Bangla | `src/ai/llm` (planned), rules in [`models.md`](./models.md) |
 
 ## Startup sequence
 
@@ -136,9 +145,19 @@ The app makes no network requests. On Android this is enforced by the operating 
 
 `.maestro/receipt-live-ui.yaml` (`npm run e2e:camera`) walks through the receipt camera without a receipt: live scan start, pause, switching to manual capture and back, and closing, with screenshots. It cannot check the joining; an emulator camera cannot be moved down a receipt.
 
-`.maestro/manual-entry.yaml` (`npm run e2e:entry`) adds an expense from Home and an income from the Transactions tab, and checks validation, quick amounts, the duplicate warning and the discard question. `.maestro/transactions-list.yaml` (`npm run e2e:list`) checks search, type, category and period filters with their totals, then adds 30 more entries and scrolls to the end of the second page. Both clear the app's data. `.maestro/transaction-detail.yaml` (`npm run e2e:detail`) opens an entry, edits and undoes, checks the discard question, deletes and undoes from the list, then deletes for good.
+`.maestro/manual-entry.yaml` (`npm run e2e:entry`) adds an expense from Home and an income from the Transactions tab, and checks validation, quick amounts, the duplicate warning and the discard question. `.maestro/transactions-list.yaml` (`npm run e2e:list`) checks search, type, category and period filters with their totals, then adds 30 more entries and scrolls to the end of the second page. Both clear the app's data. `.maestro/transaction-detail.yaml` (`npm run e2e:detail`) opens an entry, edits and undoes, checks the discard question, deletes and undoes from the list, then deletes for good. `.maestro/home-dashboard.yaml` (`npm run e2e:home`) checks the Home figures and the opening balance; `.maestro/categories.yaml` (`npm run e2e:categories`) checks category management and the quick picker. The detail and categories flows have not been run on a device yet.
 
 Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus handwriting screen may be swallowing the input. `adb shell settings put secure stylus_handwriting_enabled 0` turns it off.
+
+## Money Habit Loop (planned, SRS §23)
+
+Nothing is built. How it fits the layers above:
+
+- Every loop figure (today's number, money on hand, the Pocket Check gap, a bill's usual amount, pot actuals) is a pure function in `src/domain/habit` that takes the records and `today` from the injected `Clock`, returns integer poisha and the records it used, so the explain screen can show the working.
+- Services write through the same pattern as the ledger: Zod check, one SQLite transaction, action log, then the store. A loop card's buttons (Paid, a chip in Pocket Check, confirming a split) are the user's confirmation; nothing is written before the tap.
+- Home shows at most one loop card, chosen by the priority in SRS §23.6. Pots, Baki Khata, wishes and "How am I doing" live in a Plan section reached from Home; the five tabs stay.
+- Reminders are in-app cards until a notification library is approved (SRS §23.7).
+- Optional model calls follow SRS §23.4 and are added last in each phase, behind Settings → AI models.
 
 ## State
 
@@ -155,4 +174,4 @@ Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus han
 | Receipt photo storage | `ReceiptImageStore` in `src/services/receipt-service.ts` | expo-file-system, app document directory |
 | Speech-to-text | `src/ai/speech` (M2) | whisper.rn |
 | Local LLM | `LocalLanguageModel` in `src/ai/llm` (optional; `models.md`) | none yet; built-in Gemini Nano / Apple Foundation Models, else llama.rn with an imported file |
-| Category suggestions | `CategorySuggester` in `src/ai/category` | planned: payee and keyword memory, then a small learned classifier (pure TypeScript) |
+| Category suggestions | `CategorySuggester` in `src/ai/category` | Built: payee memory on `merchant_key`, a naive Bayes word model, then a keyword list (pure TypeScript, no model file) |

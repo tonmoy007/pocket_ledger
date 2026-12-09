@@ -1,14 +1,15 @@
 # PocketLedger
 
-Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. Product requirements live in [`srs.md`](./srs.md).
+Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. The Money Habit Loop, built in phases from just before the first Android release, adds small weekly money habits: one safe-to-spend number for today, a weekly cash count, salary-day pots and bill reminders with one-tap Paid. Product requirements live in [`srs.md`](./srs.md) (v1.5).
 
-> **Status:** foundation done on Android (iOS build pending). The receipt scanner, including long receipts taken as several photos, is built on Android for English receipts and not yet tested on real receipts. See [`docs/plan.md`](./docs/plan.md) and [`docs/milestones/`](./docs/milestones/).
+> **Status:** foundation done on Android (iOS build pending). The receipt scanner, including long receipts taken as several photos, is built on Android for English receipts and not yet tested on real receipts. Manual entry, the transaction list, detail with edit, delete and undo, the Home dashboard with opening balance, and category management with on-device suggestions are built. Not built yet: reports, backup and restore, CSV export, voice, Spending Memory, the habit loop and the optional local LLM. See [`docs/plan.md`](./docs/plan.md) and [`docs/milestones/`](./docs/milestones/).
 
 ## Principles
 
 - All financial data stays on the device. No backend, accounts, cloud sync, telemetry, or external AI APIs. Android release builds declare no network permission.
 - Money is stored as integer poisha (`amount_minor`). No floating-point money arithmetic.
-- Speech and OCR produce *candidates*; nothing is saved without validation and user confirmation.
+- Speech, OCR and any model produce *candidates*; nothing is saved without validation and user confirmation. Models are optional and off by default; every feature works without one.
+- Habits without shame: no streaks, badges, peer comparison or red low-balance numbers. The app never reads SMS or contacts and never sends anything.
 - The ledger database is encrypted with SQLCipher. The app fails closed rather than falling back to plaintext.
 
 ## Stack
@@ -80,6 +81,8 @@ The release build has no `INTERNET` permission, so it cannot reach the network a
 | `npm run e2e:entry` | Maestro: manual expense and income entry, validation, quick amounts, duplicate warning, discard question (clears app data) |
 | `npm run e2e:list` | Maestro: transaction list search, type, category and period filters with totals, then 33 entries paged to the end (clears app data, a few minutes) |
 | `npm run e2e:home` | Maestro: Home shows Net, then Balance after an opening balance is set; today's spending, week/month switch, hiding amounts, categories (clears app data) |
+| `npm run e2e:detail` | Maestro: open an entry, edit and undo, delete and undo (not yet run on a device) |
+| `npm run e2e:categories` | Maestro: category management and the quick picker (not yet run on a device) |
 
 On a development build, Settings → Developer tools → "Add 150 sample entries" fills the ledger with made-up entries for trying the list.
 
@@ -91,6 +94,7 @@ Integration tests execute the real schema and SQL against Node's built-in SQLite
 app/                 Expo Router routes (thin; delegate to src/features)
 src/
   ai/receipt/        Device adapters: OCR (ML Kit), image preparation
+  ai/category/       On-device category suggester (payee memory, word model, keywords; no model file)
   components/        Shared UI (state views, placeholders)
   db/                SQLite executor port, encryption, migrations, seed, repositories
   dev/               Development-build helpers (sample ledger entries)
@@ -116,4 +120,6 @@ docs/                Architecture, database, dependencies, milestone reports
 - [Architecture](./docs/architecture.md)
 - [Database](./docs/database.md)
 - [Dependencies](./docs/dependencies.md)
+- [On-device models and AI rules](./docs/models.md)
 - [M0 report](./docs/milestones/m0.md)
+- [M3 receipt scanner report](./docs/milestones/m3.md)
