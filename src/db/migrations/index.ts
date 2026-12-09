@@ -1,8 +1,9 @@
 import { initialSchema } from './001-initial-schema';
 import { merchantKey } from './002-merchant-key';
 import { receiptParts } from './003-receipt-parts';
+import { categoryOrder } from './004-category-order';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
 
-export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts];
+export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder];

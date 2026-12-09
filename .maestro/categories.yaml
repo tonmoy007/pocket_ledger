@@ -1,0 +1,138 @@
+# Settings -> Categories: create a category, refuse a duplicate name, rename it and undo, pin it,
+# reorder, hide it and undo, merge it into Food and undo.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-categories"
+- extendedWaitUntil:
+    visible:
+      id: "manage-screen"
+    timeout: 10000
+
+# Create.
+- tapOn:
+    id: "manage-new"
+- tapOn:
+    id: "category-editor-name"
+- inputText: "Gym"
+- hideKeyboard
+- tapOn:
+    id: "category-editor-icon-dumbbell"
+- tapOn:
+    id: "category-editor-color-8"
+- tapOn:
+    id: "category-editor-save"
+- extendedWaitUntil:
+    visible: "Gym"
+    timeout: 5000
+- assertVisible: "Not used yet"
+
+# A duplicate name is refused in the form.
+- tapOn:
+    id: "manage-new"
+- tapOn:
+    id: "category-editor-name"
+- inputText: "gym"
+- hideKeyboard
+- tapOn:
+    id: "category-editor-save"
+- assertVisible:
+    id: "category-editor-error"
+- tapOn:
+    id: "category-editor-cancel"
+
+# Pin Food, then move it down and back up.
+- tapOn:
+    id: "manage-pin-cat_food"
+- tapOn:
+    id: "manage-reorder"
+- tapOn:
+    id: "manage-down-cat_food"
+- tapOn:
+    id: "manage-up-cat_food"
+- tapOn:
+    id: "manage-reorder"
+
+# Rename a default and undo.
+- tapOn:
+    id: "manage-row-cat_transportation"
+- tapOn:
+    id: "category-editor-name"
+- eraseText
+- inputText: "Rickshaw and bus"
+- hideKeyboard
+- tapOn:
+    id: "category-editor-save"
+- assertVisible: "Rickshaw and bus"
+- tapOn:
+    id: "manage-undo"
+- extendedWaitUntil:
+    visible: "Transportation"
+    timeout: 5000
+
+# Hide and undo.
+- tapOn:
+    id: "manage-row-cat_family"
+- tapOn:
+    id: "category-editor-hide"
+- assertVisible:
+    id: "manage-hidden"
+- tapOn:
+    id: "manage-undo"
+- extendedWaitUntil:
+    notVisible:
+      id: "manage-hidden"
+    timeout: 5000
+
+# Merge Gym into Food and undo.
+- tapOn:
+    text: "Gym"
+- tapOn:
+    id: "category-editor-merge"
+- tapOn:
+    id: "merge-into-cat_food"
+- assertVisible:
+    id: "manage-hidden"
+- tapOn:
+    id: "manage-undo"
+- extendedWaitUntil:
+    visible: "Gym"
+    timeout: 5000
+- takeScreenshot: categories-done
+
+# Quick picker: find a category by search, then create one from the search text.
+- back
+- back
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "60"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-more"
+- inputText: "gy"
+- tapOn:
+    text: "Gym"
+    index: 1
+- tapOn:
+    id: "entry-category-more"
+- inputText: "Rickshaw"
+- tapOn:
+    id: "category-sheet-create"
+- assertVisible: "Rickshaw"
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible: ".*Rickshaw · Entered by hand.*"
+    timeout: 10000

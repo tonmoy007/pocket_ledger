@@ -1,55 +1,484 @@
-import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, Text, useTheme } from 'react-native-paper';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Card, Icon, IconButton, SegmentedButtons, Surface, Text, useTheme } from 'react-native-paper';
 
+import { StateView } from '@/components/state-view';
+import {
+  DASHBOARD_PERIODS,
+  percentChange,
+  resolveWeekStart,
+  sharePercent,
+  type CategoryBreakdown,
+  type DashboardPeriod,
+} from '@/domain/dashboard/dashboard';
+import { formatAmount } from '@/domain/money/money';
+import { categoryLabel } from '@/features/receipt/category-label';
+import { TransactionRow } from '@/features/transactions/transactions-screen';
+import { getDeviceFirstWeekday } from '@/localization/device-language';
+import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
+import type { DashboardSnapshot } from '@/services/dashboard-service';
+import { useDashboardService } from '@/services/use-services';
+import { useSettingsStore } from '@/stores/settings-store';
+
+import { AnimatedBar, FadeSwap, PressableScale, Reveal } from './motion';
+
+type LoadState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'error' }
+  | { readonly status: 'ready'; readonly snapshot: DashboardSnapshot };
+
+type Money = (minor: number) => string;
+
+const HIDDEN_AMOUNT = '৳ ••••';
 
 /**
- * M0 shell. Summary cards and recent transactions are wired to the ledger in M1;
- * until then the screen shows an honest empty state instead of placeholder figures.
+ * Home (SRS §6.1, §14.2). Built for a quick glance on a busy day: the balance and today's
+ * spending first, the three ways to add an entry within thumb reach, then the period detail.
  */
 export function DashboardScreen() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
+  const dashboard = useDashboardService();
+  const openingBalance = useSettingsStore((state) => state.openingBalance);
+  const weekStartSetting = useSettingsStore((state) => state.weekStart);
+  const [period, setPeriod] = useState<DashboardPeriod>('month');
+  const [hidden, setHidden] = useState(false);
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const request = useRef(0);
+
+  const load = useCallback(() => {
+    const token = ++request.current;
+    const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
+    dashboard.load({ period, openingBalance, weekStart }).then(
+      (snapshot) => {
+        if (token !== request.current) return;
+        setState({ status: 'ready', snapshot });
+        setRefreshing(false);
+      },
+      () => {
+        if (token !== request.current) return;
+        setState({ status: 'error' });
+        setRefreshing(false);
+      },
+    );
+  }, [dashboard, period, openingBalance, weekStartSetting]);
+
+  // Reload when Home is shown (an entry or the opening balance may have changed) and when inputs change.
+  useFocusEffect(load);
+
+  const money: Money = (minor) => (hidden ? HIDDEN_AMOUNT : formatAmount(minor, language, { alwaysShowFraction: true }));
+
+  let body;
+  if (state.status === 'loading') {
+    body = <StateView loading title={t('tabs.home')} />;
+  } else if (state.status === 'error') {
+    body = (
+      <StateView
+        tone="error"
+        icon="alert-circle-outline"
+        title={t('home.loadError')}
+        testID="home-load-error"
+        action={
+          <Button mode="contained" onPress={load}>
+            {t('common.retry')}
+          </Button>
+        }
+      />
+    );
+  } else {
+    const { snapshot } = state;
+    body = (
+      <>
+        <Reveal index={0}>
+          <BalanceCard
+            snapshot={snapshot}
+            money={money}
+            hidden={hidden}
+            onToggleHidden={() => setHidden((value) => !value)}
+            onOpenSettings={() => router.push('/settings')}
+          />
+        </Reveal>
+        <Reveal index={1}>
+          <QuickActions />
+        </Reveal>
+        <Reveal index={2} style={styles.section}>
+          <SegmentedButtons
+            value={period}
+            onValueChange={(value) => {
+              const next = DASHBOARD_PERIODS.find((option) => option === value);
+              if (next !== undefined) setPeriod(next);
+            }}
+            buttons={DASHBOARD_PERIODS.map((option) => ({
+              value: option,
+              label: t(`home.period.${option}`),
+              testID: `home-period-${option}`,
+            }))}
+          />
+          <PeriodCard snapshot={snapshot} period={period} money={money} />
+        </Reveal>
+        {snapshot.hasTransactions ? (
+          <>
+            <Reveal index={3}>
+              <ComparisonCard snapshot={snapshot} period={period} money={money} />
+            </Reveal>
+            <Reveal index={4}>
+              <CategoryCard breakdown={snapshot.categories} money={money} />
+            </Reveal>
+            <Reveal index={5} style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text variant="titleMedium" accessibilityRole="header">
+                  {t('home.recent.title')}
+                </Text>
+                <Button compact icon="chevron-right" contentStyle={styles.reverse} testID="home-see-all" onPress={() => router.navigate('/transactions')}>
+                  {t('home.recent.seeAll')}
+                </Button>
+              </View>
+              <View testID="home-recent">
+                {snapshot.recent.map((item, index) => (
+                  <TransactionRow
+                    key={item.id}
+                    item={item}
+                    first={index === 0}
+                    last={index === snapshot.recent.length - 1}
+                    money={money}
+                    onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
+                  />
+                ))}
+              </View>
+            </Reveal>
+          </>
+        ) : (
+          <Reveal index={3}>
+            <Card mode="contained" testID="home-empty">
+              <Card.Content style={styles.empty}>
+                <Icon source="wallet-outline" size={40} color={theme.colors.primary} />
+                <Text variant="titleMedium">{t('home.empty.title')}</Text>
+                <Text variant="bodyMedium" style={[styles.center, { color: theme.colors.onSurfaceVariant }]}>
+                  {t('home.empty.body')}
+                </Text>
+              </Card.Content>
+            </Card>
+          </Reveal>
+        )}
+      </>
+    );
+  }
 
   return (
     <ScrollView
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic">
+      contentInsetAdjustmentBehavior="automatic"
+      testID="home-screen"
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load();
+          }}
+        />
+      }>
+      {body}
       <View style={styles.offline}>
-        <Icon source="shield-lock-outline" size={18} color={theme.colors.primary} />
-        <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+        <Icon source="shield-lock-outline" size={16} color={theme.colors.onSurfaceVariant} />
+        <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('app.offlineNotice')}
         </Text>
       </View>
-
-      <Text variant="titleMedium" accessibilityRole="header" testID="home-quick-actions">
-        {t('home.quickActions')}
-      </Text>
-      <View style={styles.actions}>
-        <Button mode="contained" icon="plus" style={styles.action} testID="home-add" onPress={() => router.push('/transaction/new')}>
-          {t('home.action.add')}
-        </Button>
-        <Button mode="contained-tonal" icon="microphone" style={styles.action} onPress={() => router.navigate('/voice')}>
-          {t('home.action.voice')}
-        </Button>
-        <Button mode="contained-tonal" icon="line-scan" style={styles.action} onPress={() => router.navigate('/scan')}>
-          {t('home.action.scan')}
-        </Button>
-      </View>
-
-      <Card mode="contained">
-        <Card.Content style={styles.empty}>
-          <Icon source="wallet-outline" size={40} color={theme.colors.primary} />
-          <Text variant="titleMedium">{t('home.empty.title')}</Text>
-          <Text variant="bodyMedium" style={[styles.center, { color: theme.colors.onSurfaceVariant }]}>
-            {t('home.empty.body')}
-          </Text>
-        </Card.Content>
-      </Card>
     </ScrollView>
+  );
+}
+
+function signed(minor: number, money: Money): string {
+  const text = money(minor);
+  return minor > 0 && text !== HIDDEN_AMOUNT ? `+${text}` : text;
+}
+
+/** "Balance" only with an opening balance; otherwise "Net", never "Balance" (SRS §6.1). */
+function BalanceCard({
+  snapshot,
+  money,
+  hidden,
+  onToggleHidden,
+  onOpenSettings,
+}: {
+  snapshot: DashboardSnapshot;
+  money: Money;
+  hidden: boolean;
+  onToggleHidden: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const { balance, todayTotals } = snapshot;
+  const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
+  const value = balance.kind === 'balance' ? money(balance.amountMinor) : signed(balance.amountMinor, money);
+  const spoken = hidden ? t('home.amounts.hidden') : value;
+  const onCard = theme.colors.onPrimary;
+  return (
+    <Surface mode="flat" elevation={2} style={[styles.balance, { backgroundColor: theme.colors.primary }]} testID="home-balance-card">
+      <View style={styles.balanceTop}>
+        <Text variant="labelLarge" style={[styles.flex, { color: onCard }]} testID={`home-balance-label-${balance.kind}`}>
+          {label}
+        </Text>
+        <IconButton
+          icon={hidden ? 'eye-off-outline' : 'eye-outline'}
+          size={20}
+          iconColor={onCard}
+          style={styles.eye}
+          accessibilityLabel={t(hidden ? 'home.amounts.show' : 'home.amounts.hide')}
+          testID="home-toggle-amounts"
+          onPress={onToggleHidden}
+        />
+      </View>
+      <FadeSwap swapKey={value}>
+        <Text
+          variant="displaySmall"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          accessibilityLabel={`${label}, ${spoken}`}
+          style={[styles.balanceValue, { color: onCard }]}
+          testID="home-balance-value">
+          {value}
+        </Text>
+      </FadeSwap>
+      <Text variant="bodySmall" style={{ color: onCard, opacity: 0.85 }}>
+        {balance.kind === 'balance'
+          ? t('home.balance.since', { date: formatDate(balance.since, language) })
+          : t('home.net.body')}
+      </Text>
+      <View style={styles.balanceBottom}>
+        <View style={[styles.pill, { backgroundColor: theme.colors.onPrimary + '26' }]} testID="home-today">
+          <Icon source="calendar-today" size={16} color={onCard} />
+          <Text variant="labelLarge" style={{ color: onCard }}>
+            {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
+          </Text>
+        </View>
+        {balance.kind === 'balance' ? (
+          <IconButton
+            icon="pencil-outline"
+            size={20}
+            iconColor={onCard}
+            style={styles.eye}
+            accessibilityLabel={t('home.balance.edit')}
+            testID="home-opening-balance"
+            onPress={onOpenSettings}
+          />
+        ) : (
+          <Button
+            mode="contained"
+            compact
+            buttonColor={theme.colors.onPrimary}
+            textColor={theme.colors.primary}
+            icon="wallet-plus-outline"
+            testID="home-opening-balance"
+            onPress={onOpenSettings}>
+            {t('home.net.action')}
+          </Button>
+        )}
+      </View>
+    </Surface>
+  );
+}
+
+/** Big, thumb-sized tiles: adding an entry is the most common thing done on Home. */
+function QuickActions() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const actions = [
+    { key: 'add', icon: 'plus', label: t('home.action.add'), primary: true, go: () => router.push('/transaction/new') },
+    { key: 'voice', icon: 'microphone', label: t('home.action.voice'), primary: false, go: () => router.navigate('/voice') },
+    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => router.navigate('/scan') },
+  ] as const;
+  return (
+    <View style={styles.actions} accessibilityLabel={t('home.quickActions')} testID="home-quick-actions">
+      {actions.map((action) => {
+        const background = action.primary ? theme.colors.secondaryContainer : theme.colors.surfaceVariant;
+        const foreground = action.primary ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant;
+        return (
+          <PressableScale
+            key={action.key}
+            style={[styles.tile, { backgroundColor: background }]}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+            testID={`home-${action.key}`}
+            onPress={action.go}>
+            <View style={[styles.tileIcon, { backgroundColor: action.primary ? theme.colors.primary : theme.colors.surface }]}>
+              <Icon source={action.icon} size={24} color={action.primary ? theme.colors.onPrimary : theme.colors.primary} />
+            </View>
+            <Text variant="labelLarge" style={{ color: foreground }} numberOfLines={1}>
+              {action.label}
+            </Text>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Income, expenses and net for the whole selected week or month, labelled with the period. */
+function PeriodCard({ snapshot, period, money }: { snapshot: DashboardSnapshot; period: DashboardPeriod; money: Money }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const { range, totals } = snapshot.period;
+  const net = totals.incomeMinor - totals.expenseMinor;
+  const figures = [
+    { key: 'income', icon: 'arrow-down-circle-outline', label: t('home.income'), value: `+${money(totals.incomeMinor)}`, color: theme.colors.primary },
+    { key: 'expense', icon: 'arrow-up-circle-outline', label: t('home.expenses'), value: `−${money(totals.expenseMinor)}`, color: theme.colors.error },
+    { key: 'net', icon: 'scale-balance', label: t('home.period.net'), value: signed(net, money), color: theme.colors.onSurface },
+  ];
+  // How much of the period's income has gone out; a plain visual next to the written figures.
+  const spentShare = totals.incomeMinor > 0 ? Math.min(100, sharePercent(totals.expenseMinor, totals.incomeMinor)) : totals.expenseMinor > 0 ? 100 : 0;
+  return (
+    <Card mode="contained" testID="home-period-card">
+      <Card.Content style={styles.cardContent}>
+        <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }} testID="home-period-range">
+          {t('home.period.range', { from: formatDate(range.from, language), to: formatDate(range.to, language) })}
+        </Text>
+        <View style={styles.figures}>
+          {figures.map((figure) => (
+            <View key={figure.key} style={styles.figure} accessible accessibilityLabel={`${figure.label}, ${figure.value}`}>
+              <View style={styles.row}>
+                <Icon source={figure.icon} size={16} color={figure.color} />
+                <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {figure.label}
+                </Text>
+              </View>
+              <FadeSwap swapKey={`${period}-${figure.value}`}>
+                <Text
+                  variant="titleMedium"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[styles.figureValue, { color: figure.color }]}
+                  testID={`home-period-${figure.key}`}>
+                  {figure.value}
+                </Text>
+              </FadeSwap>
+            </View>
+          ))}
+        </View>
+        <AnimatedBar percent={spentShare} color={theme.colors.error} track={theme.colors.primary + '40'} />
+      </Card.Content>
+    </Card>
+  );
+}
+
+/** Spending from the start of the period to today, against the same days of the previous one. */
+function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapshot; period: DashboardPeriod; money: Money }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const { ranges, current, previous } = snapshot.comparison;
+  const change = percentChange(current.expenseMinor, previous.expenseMinor);
+  let verdict: string;
+  let icon: string;
+  let tint = theme.colors.onSurfaceVariant;
+  if (change === null) {
+    verdict = t('home.compare.none');
+    icon = 'minus';
+  } else if (change === 0) {
+    verdict = t('home.compare.same');
+    icon = 'equal';
+  } else {
+    verdict = t(change > 0 ? 'home.compare.more' : 'home.compare.less', { percent: formatCount(Math.abs(change), language) });
+    icon = change > 0 ? 'trending-up' : 'trending-down';
+    tint = change > 0 ? theme.colors.error : theme.colors.primary;
+  }
+  return (
+    <Card mode="contained" testID="home-comparison">
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.row}>
+          <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
+            {t('home.compare.title')}
+          </Text>
+          <View style={[styles.verdict, { backgroundColor: tint + '1F' }]}>
+            <Icon source={icon} size={16} color={tint} />
+            <Text variant="labelMedium" style={{ color: tint }} testID="home-comparison-verdict">
+              {verdict}
+            </Text>
+          </View>
+        </View>
+        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} testID="home-comparison-body">
+          {t(period === 'week' ? 'home.compare.week' : 'home.compare.month', {
+            amount: money(current.expenseMinor),
+            from: formatDate(ranges.current.from, language),
+            previous: money(previous.expenseMinor),
+          })}
+        </Text>
+      </Card.Content>
+    </Card>
+  );
+}
+
+/** Expenses of the period by category, largest first; percentages are written out, not only drawn. */
+function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; money: Money }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const rows = breakdown.top.map((item) => ({
+    key: item.categoryId ?? 'none',
+    label: categoryLabel({ id: item.categoryId, name: item.name, isDefault: item.isDefault }, t, t('transactions.uncategorized')),
+    icon: item.icon ?? 'help-circle-outline',
+    color: item.color ?? theme.colors.outline,
+    totalMinor: item.totalMinor,
+  }));
+  if (breakdown.otherMinor > 0) {
+    rows.push({
+      key: 'other',
+      label: t('home.categories.other'),
+      icon: 'dots-horizontal',
+      color: theme.colors.outline,
+      totalMinor: breakdown.otherMinor,
+    });
+  }
+  return (
+    <Card mode="contained" testID="home-categories">
+      <Card.Content style={styles.cardContent}>
+        <Text variant="titleSmall" accessibilityRole="header">
+          {t('home.categories.title')}
+        </Text>
+        {rows.length === 0 ? (
+          <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} testID="home-categories-empty">
+            {t('home.categories.empty')}
+          </Text>
+        ) : (
+          rows.map((row) => {
+            const percent = sharePercent(row.totalMinor, breakdown.totalMinor);
+            const share = t('home.categories.share', { percent: formatCount(percent, language) });
+            return (
+              <View
+                key={row.key}
+                style={styles.categoryRow}
+                accessible
+                accessibilityLabel={`${row.label}, ${money(row.totalMinor)}, ${share}`}
+                testID={`home-category-${row.key}`}>
+                <View style={styles.row}>
+                  <View style={[styles.categoryIcon, { backgroundColor: row.color + '26' }]}>
+                    <Icon source={row.icon} size={18} color={row.color} />
+                  </View>
+                  <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
+                    {row.label}
+                  </Text>
+                  <Text variant="bodyMedium" style={styles.tabular}>
+                    {money(row.totalMinor)}
+                  </Text>
+                  <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
+                    {share}
+                  </Text>
+                </View>
+                <View style={styles.barIndent}>
+                  <AnimatedBar percent={Math.max(percent, 1)} color={row.color} track={theme.colors.surfaceVariant} />
+                </View>
+              </View>
+            );
+          })
+        )}
+      </Card.Content>
+    </Card>
   );
 }
 
@@ -57,19 +486,130 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     gap: 16,
+    paddingBottom: 32,
   },
   offline: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  balance: {
+    padding: 20,
+    paddingTop: 12,
+    borderRadius: 28,
+    gap: 6,
+  },
+  balanceTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  eye: {
+    margin: 0,
+    marginRight: -8,
+  },
+  balanceValue: {
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  balanceBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 8,
+    marginTop: 8,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    gap: 12,
+  },
+  tile: {
+    flex: 1,
+    minHeight: 96,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  tileIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardContent: {
+    gap: 12,
+  },
+  figures: {
+    flexDirection: 'row',
     gap: 8,
   },
-  action: {
-    flexGrow: 1,
+  figure: {
+    flex: 1,
+    gap: 4,
+  },
+  figureValue: {
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  section: {
+    gap: 8,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reverse: {
+    flexDirection: 'row-reverse',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flex: {
+    flex: 1,
+  },
+  verdict: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  categoryRow: {
+    gap: 6,
+  },
+  categoryIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barIndent: {
+    marginLeft: 40,
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
+  },
+  share: {
+    minWidth: 40,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   empty: {
     alignItems: 'center',

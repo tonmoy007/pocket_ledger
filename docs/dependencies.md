@@ -67,6 +67,11 @@ In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermi
 
 Planned for M1, not installed yet: `expo-sharing`, `expo-document-picker` (backup and CSV export, restore).
 
+Planned later, not installed, each needing the checks in AGENTS.md §4 first:
+
+- `llama.rn`, `expo-device`, and the ML Kit GenAI binding once its spike passes: optional local LLM (`docs/models.md`).
+- A local notification library for the habit loop (SRS §23.7). Not decided: until it is, the loop uses in-app cards only. Check that it adds no network code path or `INTERNET` permission to the release build, and what it needs for `POST_NOTIFICATIONS` and alarms.
+
 ## ML Kit telemetry
 
 Checked on 2026-12-08 against Google's own pages ([Android](https://developers.google.com/ml-kit/android-data-disclosure), [iOS](https://developers.google.com/ml-kit/ios-data-disclosure)):

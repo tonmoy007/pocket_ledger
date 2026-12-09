@@ -1,7 +1,9 @@
+import type { CategoryTotal } from '@/domain/dashboard/dashboard';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import {
   ALL_TRANSACTIONS,
   MAX_PAGE_SIZE,
+  type DateRange,
   type TransactionCursor,
   type TransactionPage,
   type TransactionQuery,
@@ -36,6 +38,15 @@ interface ListRow {
   receipt_id: string | null;
   receipt_item_count: number;
   created_at: string;
+}
+
+interface CategoryTotalRow {
+  category_id: string | null;
+  name: string | null;
+  icon: string | null;
+  color: string | null;
+  is_default: number | null;
+  total: number;
 }
 
 interface DetailRow extends ListRow {
@@ -77,6 +88,8 @@ export interface TransactionRepository {
   listPage(query: TransactionQuery, cursor: TransactionCursor | null, limit: number): Promise<TransactionPage>;
   /** Count and integer totals of every live transaction matching the query. */
   summarize(query: TransactionQuery): Promise<TransactionSummary>;
+  /** Live expenses dated inside the range, summed per category (`transactions.category_id` only, D-23). */
+  expenseByCategory(range: DateRange): Promise<CategoryTotal[]>;
   /** One live transaction with its category, without the receipt. Null when missing or deleted. */
   findDetail(id: string): Promise<Omit<TransactionDetail, 'receipt'> | null>;
   /** The stored state of any transaction, deleted or not, for edits and undo. */
@@ -248,6 +261,27 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         expenseMinor: safeTotal(row?.expense ?? 0),
         incomeMinor: safeTotal(row?.income ?? 0),
       };
+    },
+
+    async expenseByCategory(range) {
+      const rows = await db.getAll<CategoryTotalRow>(
+        `SELECT t.category_id, c.name, c.icon, c.color, c.is_default, SUM(t.amount_minor) AS total
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.deleted_at IS NULL AND t.type = 'expense'
+            AND t.transaction_date >= ? AND t.transaction_date <= ?
+          GROUP BY t.category_id
+          ORDER BY total DESC, t.category_id`,
+        [range.from, range.to],
+      );
+      return rows.map((row) => ({
+        categoryId: row.category_id,
+        name: row.name,
+        icon: row.icon,
+        color: row.color,
+        isDefault: row.is_default === 1,
+        totalMinor: safeTotal(row.total),
+      }));
     },
 
     async findDetail(id) {

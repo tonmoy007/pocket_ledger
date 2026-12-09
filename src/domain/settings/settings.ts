@@ -1,22 +1,48 @@
 import { z } from 'zod';
 
+import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+
 export const languageSchema = z.enum(['en', 'bn']);
 export const themeModeSchema = z.enum(['system', 'light', 'dark']);
+/** `device` follows the phone's calendar (SRS §6.4, D-14). */
+export const weekStartSchema = z.enum(['device', 'saturday', 'sunday', 'monday']);
+
+/**
+ * What the user had on a calendar date (SRS §6.1, D-25). Signed integer poisha: an overdrawn
+ * account starts below zero. Transactions dated before `date` are history and do not move the balance.
+ */
+export const openingBalanceSchema = z
+  .object({
+    amountMinor: z.number().int().min(-MAX_AMOUNT_MINOR).max(MAX_AMOUNT_MINOR),
+    date: z.string().refine(isValidLocalDate, 'Not a calendar date'),
+  })
+  .strict();
 
 export type Language = z.infer<typeof languageSchema>;
 export type ThemeMode = z.infer<typeof themeModeSchema>;
+export type WeekStart = z.infer<typeof weekStartSchema>;
+export interface OpeningBalance {
+  readonly amountMinor: number;
+  readonly date: LocalDate;
+}
 
 export interface AppSettings {
   readonly language: Language;
   readonly themeMode: ThemeMode;
   /** When true, receipt photos are not kept once the receipt is saved. */
   readonly deleteReceiptImagesAfterSave: boolean;
+  /** Null until the user sets one; the Home card then says "Net", never "Balance". */
+  readonly openingBalance: OpeningBalance | null;
+  readonly weekStart: WeekStart;
 }
 
 export const SETTING_SCHEMAS = {
   language: languageSchema,
   themeMode: themeModeSchema,
   deleteReceiptImagesAfterSave: z.boolean(),
+  openingBalance: openingBalanceSchema.nullable(),
+  weekStart: weekStartSchema,
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -25,17 +51,30 @@ export function isSettingKey(key: string): key is SettingKey {
   return Object.prototype.hasOwnProperty.call(SETTING_SCHEMAS, key);
 }
 
+function pick<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : fallback;
+}
+
 /**
  * Merges stored values over defaults. Stored values are untrusted: anything that
  * fails validation falls back to the default for that key.
  */
 export function resolveSettings(stored: Readonly<Record<string, unknown>>, defaults: AppSettings): AppSettings {
-  const language = languageSchema.safeParse(stored.language);
-  const themeMode = themeModeSchema.safeParse(stored.themeMode);
-  const deleteImages = SETTING_SCHEMAS.deleteReceiptImagesAfterSave.safeParse(stored.deleteReceiptImagesAfterSave);
   return {
-    language: language.success ? language.data : defaults.language,
-    themeMode: themeMode.success ? themeMode.data : defaults.themeMode,
-    deleteReceiptImagesAfterSave: deleteImages.success ? deleteImages.data : defaults.deleteReceiptImagesAfterSave,
+    language: pick(SETTING_SCHEMAS.language, stored.language, defaults.language),
+    themeMode: pick(SETTING_SCHEMAS.themeMode, stored.themeMode, defaults.themeMode),
+    deleteReceiptImagesAfterSave: pick(
+      SETTING_SCHEMAS.deleteReceiptImagesAfterSave,
+      stored.deleteReceiptImagesAfterSave,
+      defaults.deleteReceiptImagesAfterSave,
+    ),
+    openingBalance: pick(SETTING_SCHEMAS.openingBalance, stored.openingBalance, defaults.openingBalance),
+    weekStart: pick(SETTING_SCHEMAS.weekStart, stored.weekStart, defaults.weekStart),
   };
+}
+
+/** Settings before the user changes anything. Only the language depends on the device. */
+export function defaultSettings(language: Language): AppSettings {
+  return { language, themeMode: 'system', deleteReceiptImagesAfterSave: false, openingBalance: null, weekStart: 'device' };
 }

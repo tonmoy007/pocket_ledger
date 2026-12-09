@@ -7,6 +7,10 @@ import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
+
+import { createCategoryService, type CategoryService } from './category-service';
+import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { expoReceiptImageStore } from './receipt-image-store';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
@@ -22,6 +26,22 @@ export function useSettingsService(): SettingsService {
 export function useLedgerService(): LedgerService {
   const { executor } = useDatabase();
   return useMemo(() => createLedgerService(executor), [executor]);
+}
+
+export function useCategoryService(): CategoryService {
+  const { executor } = useDatabase();
+  return useMemo(() => createCategoryService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+/** A fresh suggester per screen, so each entry form learns from everything saved before it opened. */
+export function useCategorySuggester(): CategorySuggester {
+  const { executor } = useDatabase();
+  return useMemo(() => createCategorySuggester(executor), [executor]);
+}
+
+export function useDashboardService(): DashboardService {
+  const { executor } = useDatabase();
+  return useMemo(() => createDashboardService(executor), [executor]);
 }
 
 export interface TransactionServices {

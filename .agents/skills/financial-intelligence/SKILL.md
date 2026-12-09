@@ -65,6 +65,14 @@ The UI should be able to explain why an insight appeared.
 ## Performance
 Use incremental aggregation or cached summaries only when correctness can be preserved. Invalidate caches after transaction changes, deletion, restore, category edits, or timezone changes affecting periods.
 
+## Money Habit Loop (SRS §23)
+Spending Memory supplies the verified facts the habit loop shows: the weekly story's candidate facts, recurring bills for Bill Diyechi?, upcoming payments and the income cycle for Aaj Koto?. The same rules hold there:
+- Every figure is computed from confirmed records by reviewed code, in integer poisha, and opens its working in one tap.
+- Below the minimum history, say "not enough data yet" and what is needed.
+- Next expected income for irregular earners is cautious (75th percentile of gaps, 25th percentile of amounts), never the average. A hand-set date wins.
+- Essentials (health, rent, education, family support, giving) are never questioned or offered for a rule.
+- A model may only pick or order facts the code already computed (SRS §23.4).
+
 ## Testing
 Use synthetic and fixture datasets with known expected results. Test sparse history, outliers, refunds, deleted records, category changes, date boundaries, and recurring patterns with variable amounts.
 

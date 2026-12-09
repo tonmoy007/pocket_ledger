@@ -1,6 +1,6 @@
 # Database
 
-SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **3**.
+SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **4**.
 
 ## Conventions
 
@@ -37,18 +37,37 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 
 | Table | Purpose | Notes beyond SRS §5 |
 |---|---|---|
-| `categories` | Default + custom categories | `updated_at`, `deleted_at` |
+| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned` |
 | `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`; CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
 | `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
 | `action_logs` | Undo / recovery log | `undone_at`; entity types incl. budget/recurring |
-| `settings` | Key → JSON value (allowlisted keys) | Planned keys: opening balance, week start, speech language mode |
-| `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6) |
+| `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the habit-loop settings of SRS §23 (for example the Pocket Check day and a hand-set next income date). Values are re-validated on read; a bad value falls back to the default |
+| `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6). The `period` CHECK also allows `weekly`; the service must refuse it |
 | `recurring_expenses` | Manual or confirmed recurring entries | `merchant_key`; `interval_days` required only for `custom` |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4 |
 
 Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
+
+## Planned: Money Habit Loop (SRS §23.9)
+
+Not built. Migration 005 (M1, D-47) comes first and widens the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
+
+| Phase | Tables and columns |
+|---|---|
+| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`; `ledger_version` setting and `derived_cache` (D-53, not in backups) |
+| H1 (M5) | `money_places`, `balance_snapshots` (`as_of_date`, `counted_at`), `pots`, `pot_allocations` (unique per income and pot), `pot_links` (a category in one pot at most), `loop_card_state`; settings `nextIncomeDate`, `pocketCheckDay`; seeded `cat_untracked` (D-51) |
+| H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
+| H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash` |
+| H4 (M8) | `items`, `item_aliases`, `price_points` |
+| Local models | `installed_models` (`docs/models.md`); never in backups |
+
+Schema facts that shape these migrations:
+
+- `transactions.source` and `action_logs.entity_type` are limited by `CHECK` constraints from migration 001. SQLite cannot alter a `CHECK`, so migration 005 rebuilds both tables once (create, copy with `rowid`, drop, rename, recreate the six indexes) inside the migration's transaction, before any table references `transactions` by foreign key. Its tests upgrade databases of versions 1 to 4 with data, then run `PRAGMA foreign_key_check` and `integrity_check` and compare row counts and `rowid` order (undo relies on it).
+- Undo covers one entity per action log entry today. From migration 005, an action that writes several rows (a Pocket Check, a Paid tap, a salary-day split) shares one `group_id` and is undone as a whole (D-48).
+- Backups hold every table except a named exclusion list (`installed_models`, `derived_cache`, device-only settings), checked by a test (D-54).
 
 ## Migrations
 
@@ -57,6 +76,7 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 | 1 | `001-initial-schema.ts` | All nine tables, constraints, indexes |
 | 2 | `002-merchant-key.ts` | `merchant_key` on `transactions` and `recurring_expenses`, with indexes |
 | 3 | `003-receipt-parts.ts` | `receipt_images` table; `part_count` and `rounding_minor` on `receipts` |
+| 4 | `004-category-order.ts` | `sort_order` (existing rows keep their order) and `pinned` on `categories` |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -108,6 +128,21 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 - `listPage(query, cursor, limit)`: live rows (`deleted_at IS NULL`) matching the query, `ORDER BY transaction_date DESC, created_at DESC, id DESC`, one extra row fetched to know whether another page exists. The cursor is the last row's `(transaction_date, created_at, id)`.
 - `summarize(query)`: `count(*)` and integer `SUM`s of expense and income amounts for the same `WHERE` clause. Totals outside the safe-integer range throw instead of losing precision.
 - The query (`transactionQuerySchema`) holds type, category id, a `from`/`to` date range and a search text of at most 100 characters. No SQL text ever comes from the user.
+
+## Home dashboard
+
+`createDashboardService(db).load({ period, openingBalance, weekStart })` (`src/services/dashboard-service.ts`) runs only reviewed queries through `transaction-repository.ts`: `summarize` over fixed date ranges (balance from the opening date, or every date, up to today; today; the whole period; the comparison windows) and `expenseByCategory(range)`, which groups live expenses on `transactions.category_id` (D-23). Every value is a parameter and every total is checked to be a safe integer.
+
+## Managing categories (SRS §5.2)
+
+`createCategoryService({ db, newId })` (`src/services/category-service.ts`). Every write is one database transaction with an `action_logs` entry (`entity_type = 'category'`).
+
+- `create`: `newCategoryInputSchema` (name NFKC-normalized, spaces collapsed, 1 to 40 characters; icon and colour from `category-style.ts`). Idempotent on the id. Refuses a name a live category already has (`NAME_TAKEN`, compared with `categoryNameKey`).
+- `update`: optimistic on `updated_at` (`CHANGED_ELSEWHERE`). A default may keep its seeded icon and colour; a new one must come from the set. A type change is refused while entries of the dropped type use it, deleted ones included (`TYPE_IN_USE`), or when it would leave no category for income or expenses (`LAST_OF_TYPE`).
+- `hide` / `unhide`: set and clear `deleted_at`. Entries keep the category and still count in totals (D-23).
+- `merge(from, to)`: moves every transaction of `from` (deleted ones too) to `to` and bumps their `updated_at`, hides `from`; the log's `next` holds `mergedInto` and the moved ids. `to` must be live and accept every type `from` does.
+- `undo`: like transactions, only the newest log entry of the category, and only while the row is exactly what the action left. A merge's undo moves back only the entries still under the target.
+- `reorder(ids)` writes `sort_order` for the given ids in the slots they already hold; it does not touch `updated_at`. `setPinned` does.
 
 ## Backup and restore (M1, SRS §16.4)
 
