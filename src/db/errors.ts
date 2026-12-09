@@ -23,6 +23,34 @@ export class DatabaseInitError extends Error {
   }
 }
 
+export type BackupErrorCode =
+  /** Export: the target file already exists. */
+  | 'TARGET_EXISTS'
+  | 'PASSPHRASE_INVALID'
+  | 'EXPORT_FAILED'
+  | 'FILE_MISSING'
+  /** The passphrase is wrong or the first page is damaged. SQLCipher cannot tell these apart. */
+  | 'CANNOT_OPEN'
+  /** A page failed its HMAC: the file was changed or damaged after it was written. */
+  | 'TAMPERED'
+  | 'CORRUPT'
+  | 'NOT_A_BACKUP'
+  | 'SCHEMA_TOO_NEW'
+  | 'SCHEMA_MISMATCH'
+  | 'FOREIGN_KEYS'
+  | 'RESTORE_FAILED';
+
+/** Backup and restore failures. Messages never contain the passphrase, paths or ledger data. */
+export class BackupError extends Error {
+  readonly code: BackupErrorCode;
+
+  constructor(code: BackupErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'BackupError';
+    this.code = code;
+  }
+}
+
 export function isDatabaseInitError(error: unknown): error is DatabaseInitError {
   return error instanceof DatabaseInitError;
 }

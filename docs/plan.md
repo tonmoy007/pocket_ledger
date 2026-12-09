@@ -56,7 +56,7 @@ Order for the rest:
 5. Opening balance and dashboard summaries (SRS §6.1).
 6. Weekly and monthly reports.
 7. CSV export.
-8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI.
+8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI. Off-device feasibility and a prototype: [`milestones/m1-backup-feasibility.md`](./milestones/m1-backup-feasibility.md) (works on the vendored SQLCipher 4.17; device checks still to do).
 
 New dependencies expected: `expo-sharing`, `expo-document-picker`.
 

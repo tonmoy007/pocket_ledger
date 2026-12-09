@@ -55,6 +55,7 @@
     "test": "jest",
     "test:unit": "jest tests/unit",
     "test:integration": "jest tests/integration",
+    "test:sqlcipher": "sh scripts/sqlcipher-test/build.sh && jest tests/integration/encrypted-backup.test.ts",
     "doctor": "expo-doctor",
     "verify": "npm run typecheck && npm run lint && npm test",
     "e2e:smoke": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/smoke.yaml",
