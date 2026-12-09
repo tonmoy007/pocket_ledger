@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-08 · **Requirements:** [`srs.md`](../srs.md) v1.4 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.4 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -14,6 +14,8 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance and the Home dashboard (2026-12-09). Rest not started | None |
 | M2 voice | Blocked | M0 and M0-S accepted |
 | M4 intelligence + hardening | Blocked | M1 to M3 |
+| Local models (LLM) | Planned (`models.md`), nothing built | A physical Android phone for the spike |
+| M5 to M8 Money Habit Loop (SRS §23) | Specified in SRS v1.4, nothing built | Phase 1 MVP; see the dependency note below |
 
 The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26).
 
@@ -62,14 +64,14 @@ Category management, built 2026-12-09 (SRS §5.2, D-32 to D-34): Settings → **
 
 Order for the rest:
 
-1. Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.
-2. Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.
-3. Manual entry, list, search and filters, edit, delete, undo.
-4. Categories management. Screen built 2026-12-09 (see below); quick picker and on-device suggestions next.
+1. ~~Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.~~ Built.
+2. ~~Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.~~ Built.
+3. ~~Manual entry, list, search and filters, edit, delete, undo.~~ Built.
+4. ~~Categories management.~~ Built 2026-12-09: screen, quick picker and on-device suggestions (see above).
 5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
 6. Weekly and monthly reports.
 7. CSV export.
-8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI.
+8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI. A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`); the device check is still open.
 
 New dependencies expected: `expo-sharing`, `expo-document-picker`.
 
@@ -91,7 +93,9 @@ Plan: [`models.md`](./models.md). Order: device spike, then catalog + install sc
 
 ### Money Habit Loop (SRS §23) — specified 2026-12-10, nothing built
 
-Fifteen small habit features in four phases after the MVP: H1 / M5 (today's number, Pocket Check, salary-day pots, bill reminders with one-tap Paid), H2 / M6 (Worth it?, weekly story, own rule, occasion funds, family and giving pots), H3 / M7 (Baki Khata, paste-a-message, 48-hour list, business / household), H4 / M8 (Bazaar Memory, hours of work). H1 needs only the M1 ledger and recurring entries, so it can start before M4 if the owner wants it sooner.
+Fifteen small habit features in four phases after the MVP: H1 / M5 (today's number, Pocket Check, salary-day pots, bill reminders with one-tap Paid), H2 / M6 (Worth it?, weekly story, own rule, occasion funds, family and giving pots), H3 / M7 (Baki Khata, paste-a-message, 48-hour list, business / household), H4 / M8 (Bazaar Memory, hours of work). H1 needs the M1 ledger plus recurring entries (SRS §23.10). Recurring entries, recurring-payment detection (§9.3 C) and upcoming payments (§9.3 D) are M4 tasks today, and the subscription review screen (§12) is Phase 1.5, so H1 cannot start before those parts of M4 exist. Starting H1 earlier means moving those parts forward: see the architecture review of 2026-12-10.
+
+Rules every habit feature follows: SRS §23.2 and AGENTS.md invariant 11. Model calls come last in each phase (SRS §23.4, §23.10). Reminders are in-app cards until a notification library is approved (SRS §23.7).
 
 ### M2 — voice, M4 — intelligence and hardening
 
@@ -218,6 +222,7 @@ Whenever convenient:
 
 5. Confirm the application ID `com.tonmoy007.pocketledger` before any store submission.
 6. D-29 to D-31 are defaults; change any of them.
+7. Habit loop: should H1 start before M4, and which local notification library (if any) may be added (SRS §23.7)?
 
 ## 7. Review of 2026-12-08: what happened to each item
 

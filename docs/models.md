@@ -26,7 +26,7 @@ These apply to every assistant or "agent" in the app: the category suggester, th
 4. **Budgets.** Answer within 2 s on a 4 GB phone or fall back; under 500 MB extra memory; no work while the app is in the background; nothing runs on a timer.
 5. **Load on demand.** Models load on first use, unload in the background or after 2 minutes idle; one model in memory at a time.
 6. **Prefer the phone's built-in model,** then an imported one, then the model-free path, picked once per session by measured capability, not by device name.
-7. **Cancellable and visible.** A spinner with Cancel after 300 ms; a suggestion always says why.
+7. **Cancellable and visible.** A spinner with Cancel after 300 ms; a suggestion always says why. Habit-loop calls are the exception: they run when the card is prepared and fall back to the model-free result without a message (SRS §23.4).
 8. **Private.** Nothing leaves the phone; prompts and answers are not logged or stored beyond what the user saves.
 
 ## Catalog
@@ -65,7 +65,7 @@ Every answer is a candidate the user confirms: name and icon ideas for a new cat
 
 ## Uses in the Money Habit Loop
 
-SRS §23.4 narrows the contract for the habit features: the model picks from a supplied list, returns indices or positions in supplied text, or orders prepared fact cards. It never does arithmetic, never produces an amount and never writes Bangla or Banglish shown to the user (D-40). Six of the fifteen features have an optional call; each has a model-free path.
+SRS §23.4 narrows the contract for the habit features: the model picks from a supplied list, returns indices or positions in supplied text, or orders prepared fact cards. It never does arithmetic, never produces an amount and never writes Bangla or Banglish shown to the user (D-40). Six of the fifteen features have an optional call; each has a model-free path. The six calls and their output shapes are listed in SRS §23.4: Beton Din 60 (`{pot_id}`), Bazaar Memory (`{item_id}` or `unknown`), Baki Khata (`{tone}`), Shaptahik Golpo (`{order: [i, j, k]}`), Nijer Niyom (`{category_id, rule_type}`) and Paste-a-Message (`{kind, counterparty_span, amount_span}`). An index, id or span that is not in what the app supplied is rejected. Model calls are added last in each phase, after the model-free path is accepted (SRS §23.10).
 
 ## Build order
 
