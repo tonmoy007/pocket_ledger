@@ -40,3 +40,19 @@ export function addDays(date: LocalDate, days: number): LocalDate {
 export function toLocalDate(instant: Date): LocalDate {
   return `${pad(instant.getFullYear(), 4)}-${pad(instant.getMonth() + 1, 2)}-${pad(instant.getDate(), 2)}`;
 }
+
+function utcDay(date: LocalDate): number {
+  const match = LOCAL_DATE.exec(date);
+  if (!match || !isValidLocalDate(date)) throw new RangeError('Not a calendar date');
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86_400_000;
+}
+
+/** Whole days from `from` to `to` (negative when `to` is earlier). */
+export function daysBetween(from: LocalDate, to: LocalDate): number {
+  return utcDay(to) - utcDay(from);
+}
+
+/** 0 = Sunday … 6 = Saturday, for a calendar date. */
+export function dayOfWeek(date: LocalDate): number {
+  return ((utcDay(date) % 7) + 7 + 4) % 7;
+}

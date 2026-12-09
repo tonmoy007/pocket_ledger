@@ -1,29 +1,44 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
 import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
-import { resolveSettings } from '@/domain/settings/settings';
-import { createSettingsService } from '@/services/settings-service';
+import { evaluateOpeningBalance, openingBalanceForm } from '@/domain/settings/opening-balance-form';
+import { defaultSettings, resolveSettings } from '@/domain/settings/settings';
+import { OpeningBalanceError, createSettingsService } from '@/services/settings-service';
 import { useSettingsStore } from '@/stores/settings-store';
 
-const DEFAULTS = { language: 'en', themeMode: 'system', deleteReceiptImagesAfterSave: false } as const;
+const DEFAULTS = defaultSettings('en');
+const NOW = new Date(2026, 11, 9, 10, 0, 0);
 
 describe('resolveSettings', () => {
   it('uses valid stored values', () => {
-    expect(resolveSettings({ language: 'bn', themeMode: 'dark', deleteReceiptImagesAfterSave: true }, DEFAULTS)).toEqual({
+    const stored = {
       language: 'bn',
       themeMode: 'dark',
       deleteReceiptImagesAfterSave: true,
-    });
+      openingBalance: { amountMinor: -25_050, date: '2026-12-01' },
+      weekStart: 'saturday',
+    };
+    expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });
 
   it('falls back per key for invalid or missing values', () => {
     expect(resolveSettings({ language: 'fr', themeMode: 42, deleteReceiptImagesAfterSave: 'yes' }, DEFAULTS)).toEqual(DEFAULTS);
+    for (const openingBalance of [
+      { amountMinor: 1.5, date: '2026-12-01' },
+      { amountMinor: 100, date: '2026-02-30' },
+      { amountMinor: 100, date: '2026-12-01', extra: true },
+      { amountMinor: 100_000_000_000, date: '2026-12-01' },
+      '100',
+    ]) {
+      expect(resolveSettings({ openingBalance }, DEFAULTS).openingBalance).toBeNull();
+    }
+    expect(resolveSettings({ weekStart: 'friday' }, DEFAULTS).weekStart).toBe('device');
     expect(resolveSettings({}, DEFAULTS)).toEqual(DEFAULTS);
   });
 });
 
 describe('settings service', () => {
   beforeEach(() => {
-    useSettingsStore.setState({ language: 'en', themeMode: 'system', deleteReceiptImagesAfterSave: false, hydrated: false });
+    useSettingsStore.setState({ ...defaultSettings('en'), hydrated: false });
   });
 
   function repository(overrides: Partial<SettingsRepository> = {}): SettingsRepository {
@@ -44,6 +59,83 @@ describe('settings service', () => {
     const working = createSettingsService(repository());
     await working.setLanguage('bn');
     expect(useSettingsStore.getState().language).toBe('bn');
+  });
+});
+
+describe('opening balance setting', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ ...defaultSettings('en'), hydrated: true });
+  });
+
+  function recordingRepository(writes: unknown[][]): SettingsRepository {
+    return {
+      readAll: async () => ({}),
+      write: async (key, value) => {
+        writes.push([key, value]);
+      },
+    };
+  }
+
+  it('saves, then shows, a valid opening balance; zero and negative amounts are allowed', async () => {
+    const writes: unknown[][] = [];
+    const service = createSettingsService(recordingRepository(writes), useSettingsStore, () => NOW);
+    for (const amountMinor of [500_000, 0, -1_250]) {
+      await service.setOpeningBalance({ amountMinor, date: '2026-12-09' });
+      expect(useSettingsStore.getState().openingBalance).toEqual({ amountMinor, date: '2026-12-09' });
+    }
+    await service.setOpeningBalance(null);
+    expect(useSettingsStore.getState().openingBalance).toBeNull();
+    expect(writes[writes.length - 1]).toEqual(['openingBalance', null]);
+  });
+
+  it('refuses a date after today or an invalid value, and writes nothing', async () => {
+    const writes: unknown[][] = [];
+    const service = createSettingsService(recordingRepository(writes), useSettingsStore, () => NOW);
+    await expect(service.setOpeningBalance({ amountMinor: 100, date: '2026-12-10' })).rejects.toEqual(
+      new OpeningBalanceError('future_date'),
+    );
+    await expect(service.setOpeningBalance({ amountMinor: 10.5, date: '2026-12-01' })).rejects.toBeInstanceOf(
+      OpeningBalanceError,
+    );
+    await expect(service.setOpeningBalance({ amountMinor: 100, date: '9 Dec' })).rejects.toBeInstanceOf(OpeningBalanceError);
+    expect(writes).toEqual([]);
+    expect(useSettingsStore.getState().openingBalance).toBeNull();
+  });
+
+  it('keeps the old value when the write fails', async () => {
+    const service = createSettingsService(
+      { readAll: async () => ({}), write: () => Promise.reject(new Error('disk full')) },
+      useSettingsStore,
+      () => NOW,
+    );
+    await expect(service.setOpeningBalance({ amountMinor: 100, date: '2026-12-01' })).rejects.toThrow('disk full');
+    await expect(service.setWeekStart('monday')).rejects.toThrow('disk full');
+    expect(useSettingsStore.getState()).toMatchObject({ openingBalance: null, weekStart: 'device' });
+  });
+
+  it('evaluates the form: amounts as typed, dates up to today', () => {
+    const today = '2026-12-09';
+    expect(openingBalanceForm(null, today)).toEqual({ amount: '', date: today });
+    expect(openingBalanceForm({ amountMinor: -500_050, date: '2026-11-30' }, today)).toEqual({
+      amount: '-5000.50',
+      date: '2026-11-30',
+    });
+    expect(evaluateOpeningBalance({ amount: '৳ ১,২০,০০০.৫০', date: today }, today)).toEqual({
+      ok: true,
+      value: { amountMinor: 12_000_050, date: today },
+    });
+    expect(evaluateOpeningBalance({ amount: '0', date: ' 2026-01-01 ' }, today)).toEqual({
+      ok: true,
+      value: { amountMinor: 0, date: '2026-01-01' },
+    });
+    const problems = (amount: string, date: string) => {
+      const result = evaluateOpeningBalance({ amount, date }, today);
+      return result.ok ? [] : [...result.problems].sort();
+    };
+    expect(problems('', today)).toEqual(['amount_invalid']);
+    expect(problems('12.345', today)).toEqual(['amount_invalid']);
+    expect(problems('100', '2026-12-10')).toEqual(['date_future']);
+    expect(problems('abc', '2026-13-01')).toEqual(['amount_invalid', 'date_invalid']);
   });
 });
 

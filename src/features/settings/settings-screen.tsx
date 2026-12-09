@@ -5,12 +5,14 @@ import { Button, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } fr
 import { useDatabase } from '@/db/database-provider';
 import { makeSampleEntries } from '@/dev/sample-entries';
 import { toLocalDate } from '@/domain/date/local-date';
-import { languageSchema, themeModeSchema } from '@/domain/settings/settings';
+import { languageSchema, themeModeSchema, weekStartSchema } from '@/domain/settings/settings';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useSettingsService, useTransactionServices } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 import { systemClock } from '@/utils/clock';
+
+import { OpeningBalanceSection } from './opening-balance-section';
 
 export function SettingsScreen() {
   const { t } = useTranslation();
@@ -20,6 +22,7 @@ export function SettingsScreen() {
   const language = useSettingsStore((state) => state.language);
   const themeMode = useSettingsStore((state) => state.themeMode);
   const deleteReceiptImages = useSettingsStore((state) => state.deleteReceiptImagesAfterSave);
+  const weekStart = useSettingsStore((state) => state.weekStart);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const persist = (task: Promise<void>) => {
@@ -65,6 +68,29 @@ export function SettingsScreen() {
             { value: 'dark', label: t('settings.theme.dark') },
           ]}
         />
+      </View>
+
+      <OpeningBalanceSection />
+
+      <View style={styles.section}>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t('settings.weekStart')}
+        </Text>
+        <SegmentedButtons
+          value={weekStart}
+          onValueChange={(value) => {
+            const parsed = weekStartSchema.safeParse(value);
+            if (parsed.success) persist(settingsService.setWeekStart(parsed.data));
+          }}
+          buttons={weekStartSchema.options.map((option) => ({
+            value: option,
+            label: t(`settings.weekStart.${option}`),
+            testID: `settings-week-start-${option}`,
+          }))}
+        />
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('settings.weekStart.body')}
+        </Text>
       </View>
 
       <View style={styles.section}>

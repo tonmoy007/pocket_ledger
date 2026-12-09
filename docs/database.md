@@ -43,7 +43,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
 | `action_logs` | Undo / recovery log | `undone_at`; entity types incl. budget/recurring |
-| `settings` | Key → JSON value (allowlisted keys) | Planned keys: opening balance, week start, speech language mode |
+| `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`). Planned: speech language mode. Values are re-validated on read; a bad value falls back to the default |
 | `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6) |
 | `recurring_expenses` | Manual or confirmed recurring entries | `merchant_key`; `interval_days` required only for `custom` |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4 |
@@ -108,6 +108,10 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 - `listPage(query, cursor, limit)`: live rows (`deleted_at IS NULL`) matching the query, `ORDER BY transaction_date DESC, created_at DESC, id DESC`, one extra row fetched to know whether another page exists. The cursor is the last row's `(transaction_date, created_at, id)`.
 - `summarize(query)`: `count(*)` and integer `SUM`s of expense and income amounts for the same `WHERE` clause. Totals outside the safe-integer range throw instead of losing precision.
 - The query (`transactionQuerySchema`) holds type, category id, a `from`/`to` date range and a search text of at most 100 characters. No SQL text ever comes from the user.
+
+## Home dashboard
+
+`createDashboardService(db).load({ period, openingBalance, weekStart })` (`src/services/dashboard-service.ts`) runs only reviewed queries through `transaction-repository.ts`: `summarize` over fixed date ranges (balance from the opening date, or every date, up to today; today; the whole period; the comparison windows) and `expenseByCategory(range)`, which groups live expenses on `transactions.category_id` (D-23). Every value is a parameter and every total is checked to be a safe integer.
 
 ## Backup and restore (M1, SRS §16.4)
 

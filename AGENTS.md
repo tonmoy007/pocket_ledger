@@ -33,6 +33,7 @@ npx expo prebuild --platform ios && npm run ios             # macOS only
 npm run e2e:smoke                                           # Maestro smoke flow against an installed release build
 npm run e2e:receipt                                         # Maestro: scan a long receipt from 3 test photos (Android 13+)
 npm run e2e:camera | npm run e2e:entry | npm run e2e:list   # Maestro: receipt camera UI, manual entry, transaction list + paging
+npm run e2e:home                                            # Maestro: Home dashboard and opening balance
 ```
 
 Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. Make sure no other `cmake` comes earlier on `PATH`.
