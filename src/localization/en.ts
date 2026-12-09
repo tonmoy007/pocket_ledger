@@ -409,6 +409,12 @@ export const en = {
   'category.undo.hidden': '{name} hidden',
   'category.undo.merged': 'Merged {n} entries into {target}',
   'category.saved': 'Category added',
+  'picker.more': 'More',
+  'picker.more.count': 'More ({n})',
+  'picker.search': 'Search or type a new name',
+  'picker.create': 'Create “{name}”',
+  'picker.noMatch': 'No category matches. Create it above.',
+  'picker.manage': 'Manage categories',
 } as const;
 
 export type TranslationKey = keyof typeof en;

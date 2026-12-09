@@ -411,4 +411,10 @@ export const bn: Dictionary = {
   'category.undo.hidden': '{name} লুকানো হয়েছে',
   'category.undo.merged': '{n}টি লেনদেন {target}-এ একত্র হয়েছে',
   'category.saved': 'ক্যাটাগরি যোগ হয়েছে',
+  'picker.more': 'আরও',
+  'picker.more.count': 'আরও ({n})',
+  'picker.search': 'খুঁজুন বা নতুন নাম লিখুন',
+  'picker.create': '“{name}” তৈরি করুন',
+  'picker.noMatch': 'কোনো ক্যাটাগরি মেলেনি। উপরে তৈরি করুন।',
+  'picker.manage': 'ক্যাটাগরি সাজান',
 };

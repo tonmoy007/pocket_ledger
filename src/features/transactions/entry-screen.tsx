@@ -1,4 +1,4 @@
-import { usePreventRemove, useRouter } from 'expo-router';
+import { useFocusEffect, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -18,14 +18,15 @@ import {
 } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Category } from '@/domain/category/category';
+import { normalizeCategoryName, type Category } from '@/domain/category/category';
+import { guessIcon } from '@/domain/category/category-ranking';
+import { CATEGORY_COLORS } from '@/domain/category/category-style';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
   ENTRY_TEXT_LIMITS,
   QUICK_AMOUNTS_MINOR,
   addToAmount,
-  categoriesFor,
   emptyEntryForm,
   evaluateEntry,
   isEntryDirty,
@@ -43,23 +44,26 @@ import {
   needsDuplicateCheck,
   toEditInput,
 } from '@/domain/transaction/transaction-edit';
-import { categoryLabel } from '@/features/receipt/category-label';
+import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
 import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { CategoryError } from '@/services/category-service';
 import { TransactionSaveError } from '@/services/transaction-service';
-import { useLedgerService, useTransactionServices } from '@/services/use-services';
+import { useCategoryService, useLedgerService, useTransactionServices } from '@/services/use-services';
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
 type CategoriesState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly categories: readonly Category[] };
+  | {
+      readonly status: 'ready';
+      readonly categories: readonly Category[];
+      /** Categories that fit each type, best first for the picker. */
+      readonly ranked: Readonly<Record<TransactionType, readonly Category[]>>;
+    };
 
-type Exit =
-  | { readonly kind: 'saved'; readonly type: TransactionType }
-  | { readonly kind: 'edited' }
-  | { readonly kind: 'discarded' };
+type Exit = { readonly kind: 'saved'; readonly type: TransactionType } | { readonly kind: 'edited' } | { readonly kind: 'discarded' };
 
 const NOTHING_LOCKED = lockedFields('manual');
 
@@ -78,6 +82,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const ledger = useLedgerService();
+  const categoryService = useCategoryService();
   const { transactions, newId } = useTransactionServices();
   const offerUndo = useUndoStore((state) => state.offer);
 
@@ -97,16 +102,36 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
 
   const evaluation = useMemo(() => evaluateEntry(form, today), [form, today]);
   const categories = loaded.status === 'ready' ? loaded.categories : [];
-  const visible = categoriesFor(form.type, categories);
+  const ranked = useMemo(() => {
+    const best = loaded.status === 'ready' ? loaded.ranked[form.type] : [];
+    // An entry filed under a hidden category still shows it, so editing other fields keeps it.
+    if (editing?.categoryId == null || editing.categoryName === null || form.categoryId !== editing.categoryId) return best;
+    if (best.some((category) => category.id === editing.categoryId)) return best;
+    const kept: Category = {
+      id: editing.categoryId,
+      name: editing.categoryName,
+      icon: editing.categoryIcon ?? 'dots-horizontal-circle',
+      color: editing.categoryColor ?? '#6C757D',
+      type: editing.type,
+      isDefault: editing.categoryIsDefault,
+      pinned: false,
+    };
+    return [kept, ...best];
+  }, [loaded, form.type, form.categoryId, editing]);
 
   const loadCategories = useCallback(() => {
     let cancelled = false;
-    ledger.listCategories().then(
-      (list) => {
+    Promise.all([ledger.listCategories(), ledger.rankCategories('expense'), ledger.rankCategories('income')]).then(
+      ([list, expense, income]) => {
         if (cancelled) return;
-        setLoaded({ status: 'ready', categories: list });
+        const best = { expense, income };
+        setLoaded({ status: 'ready', categories: list, ranked: best });
+        // Pre-select the best category. A new entry also drops a choice that was hidden meanwhile;
+        // an edit keeps its category even when hidden, since the service allows keeping it.
         setForm((current) =>
-          current.categoryId === null ? { ...current, categoryId: suggestedCategory(current.type, list) } : current,
+          current.categoryId !== null && (editing !== undefined || list.some((category) => category.id === current.categoryId))
+            ? current
+            : { ...current, categoryId: best[current.type][0]?.id ?? suggestedCategory(current.type, list) },
         );
       },
       () => {
@@ -116,9 +141,32 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     return () => {
       cancelled = true;
     };
-  }, [ledger]);
+  }, [ledger, editing]);
 
-  useEffect(loadCategories, [loadCategories]);
+  // Reloads on return from managing categories, so a new or renamed one shows at once.
+  useFocusEffect(loadCategories);
+
+  const createCategory = async (name: string): Promise<CreateCategoryOutcome> => {
+    const id = newId();
+    const icon = guessIcon(name) ?? (form.type === 'income' ? 'cash' : 'shopping');
+    const color = CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
+    try {
+      await categoryService.create({ id, name, icon, color, type: form.type });
+      const created = { id, name: normalizeCategoryName(name), icon, color, type: form.type, isDefault: false, pinned: false };
+      setLoaded((current) =>
+        current.status !== 'ready'
+          ? current
+          : {
+              status: 'ready',
+              categories: [...current.categories, created],
+              ranked: { ...current.ranked, [form.type]: [...current.ranked[form.type], created] },
+            },
+      );
+      return { ok: true, category: created };
+    } catch (error) {
+      return { ok: false, message: t(error instanceof CategoryError ? `category.error.${error.code}` : 'category.error.failed') };
+    }
+  };
 
   const dirty = editing ? hasEntryChanged(form, initial) : isEntryDirty(form);
   usePreventRemove(exit === null && dirty, () => setConfirmDiscard(true));
@@ -189,7 +237,13 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         <SegmentedButtons
           value={form.type}
           onValueChange={(value) => {
-            if (value === 'expense' || value === 'income') setForm((current) => withType(current, value, categories));
+            if (value !== 'expense' && value !== 'income') return;
+            setForm((current) => {
+              const next = withType(current, value, categories);
+              // A category that no longer fits is replaced by the best one for the new type.
+              const best = loaded.status === 'ready' ? loaded.ranked[value][0]?.id : undefined;
+              return next.categoryId === current.categoryId || best === undefined ? next : { ...next, categoryId: best };
+            });
           }}
           buttons={[
             {
@@ -219,6 +273,19 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           onChange={(amount) => set({ amount })}
         />
 
+        {/* Paid to comes before the category, so the category can be suggested from it. */}
+        <View style={styles.section}>
+          <TextInput
+            mode="outlined"
+            dense
+            label={t(form.type === 'expense' ? 'entry.merchant.expense' : 'entry.merchant.income')}
+            value={form.merchant}
+            maxLength={ENTRY_TEXT_LIMITS.merchant}
+            testID="entry-merchant"
+            onChangeText={(merchant) => set({ merchant })}
+          />
+        </View>
+
         <View style={styles.section}>
           <Text variant="titleSmall">{t('entry.category')}</Text>
           {loaded.status === 'loading' ? (
@@ -235,24 +302,13 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
               </Button>
             </View>
           ) : (
-            <View style={styles.chips}>
-              {visible.map((category) => {
-                const selected = form.categoryId === category.id;
-                return (
-                  <Chip
-                    key={category.id}
-                    icon={selected ? 'check' : category.icon}
-                    mode={selected ? 'flat' : 'outlined'}
-                    selected={selected}
-                    showSelectedOverlay
-                    accessibilityState={{ selected }}
-                    testID={`entry-category-${category.id}`}
-                    onPress={() => set({ categoryId: category.id })}>
-                    {categoryLabel(category, t, category.name)}
-                  </Chip>
-                );
-              })}
-            </View>
+            <CategoryPicker
+              categories={ranked}
+              selectedId={form.categoryId}
+              onSelect={(categoryId) => set({ categoryId })}
+              onCreate={createCategory}
+              onManage={() => router.push('/settings/categories')}
+            />
           )}
           {categoryError ? <HelperText type="error">{t('entry.category.required')}</HelperText> : null}
         </View>
@@ -307,15 +363,6 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         </View>
 
         <View style={styles.section}>
-          <TextInput
-            mode="outlined"
-            dense
-            label={t(form.type === 'expense' ? 'entry.merchant.expense' : 'entry.merchant.income')}
-            value={form.merchant}
-            maxLength={ENTRY_TEXT_LIMITS.merchant}
-            testID="entry-merchant"
-            onChangeText={(merchant) => set({ merchant })}
-          />
           <TextInput
             mode="outlined"
             dense
