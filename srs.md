@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.2  
-**Status:** Developer handoff — Phase 1 MVP (amended 2026-12-09; see Appendix A)  
+**Version:** 1.4  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -23,11 +23,14 @@ The application should help users:
 - Understand spending patterns and recurring expenses.
 - Ask questions about their financial history.
 - Monitor budgets, income, expenses, and upcoming payments.
+- Build better money habits through a short weekly loop: plan money when it arrives, see one honest number each day, check cash once a week, and reflect for twenty seconds (§23).
 - Keep all personal financial information on their own device.
 
 ## Core product principle
 
 **Don't just track where your money went. Understand where it's going next.**
+
+The habit principle, added in version 1.4: **the app earns its place by changing what the user does next, in seconds, without shame.**
 
 ## Product differentiators
 
@@ -37,6 +40,7 @@ The application should help users:
 4. Ask Your Money — natural-language financial queries.
 5. Privacy-first, local-only financial data processing.
 6. Simple UX designed for fast, everyday use.
+7. Money Habit Loop — small, evidence-based habits for cash-heavy, irregular-income life in Bangladesh (§23).
 
 ---
 
@@ -62,6 +66,8 @@ The application should help users:
 | Localization | Bangla and English UI | P0 |
 | Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
 | Local models | Settings → AI models: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
+
+The Money Habit Loop (§23) is not part of Phase 1. It is built after the MVP in phases H1 to H4 (milestones M5 to M8, §17).
 
 P0 features are required for the first usable release. P1 features should be architected from the beginning and implemented after the core transaction workflows are stable.
 
@@ -89,6 +95,9 @@ The speech recognizer may return Bengali script, Latin script, or a mix for the 
 - Cash-flow forecasting (Phase 1.5; see §9.3 D).
 - CSV import.
 - Network requests by the app, including model downloads.
+- The Money Habit Loop (§23), built after Phase 1.
+
+Never in scope, in any phase: reading the SMS inbox, contacts access, sending messages on the user's behalf, comparison with other users, and streaks or badges (§23.2, §23.11).
 
 These exclusions are deliberate to keep the first release small, private, and achievable.
 
@@ -158,6 +167,15 @@ Use a hybrid architecture:
 - Optional local LLM integration through a replaceable interface.
 
 Models beyond the speech model are installed on demand from Settings → AI models, off by default (`docs/models.md`). The local LLM is not a Phase 1 dependency. It must never directly write transactions or independently determine financial totals.
+
+Role of each layer, from version 1.4:
+
+| Layer | Does | Sections |
+|---|---|---|
+| Capture | Turns speech, receipts and pasted messages into draft entries the user confirms | §7, §8, §23.5.12 |
+| Fact engine | Computes every figure from confirmed records with reviewed code | §9, §10 |
+| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment | §23 |
+| Optional model | Picks, matches and orders among options the app supplies. It never calculates and never writes user-facing Bangla | §23.4, `docs/models.md` |
 
 ---
 
@@ -380,7 +398,7 @@ Store relevant user-confirmed actions for undo and recovery.
 | insight_dismissals | Insight cards the user dismissed (§9.4) |
 | receipt_images | One row per kept photo of a receipt, in top-to-bottom order (§8.7) |
 
-Column-level detail is in `docs/database.md`.
+Column-level detail is in `docs/database.md`. The tables and columns planned for the Money Habit Loop are listed in §23.9.
 
 ## Database requirements
 
@@ -501,6 +519,8 @@ Support configurable frequencies:
 - Custom interval.
 
 Phase 1 (M4) provides manual recurring configuration and the basic suggestions of §9.3 C. The richer review screen in §12 is Phase 1.5.
+
+Reminders before a bill is due and one-tap recording when it is paid are specified in §23.5.15 (phase H1).
 
 ## 6.6 Budgets
 
@@ -874,6 +894,8 @@ It analyzes confirmed transactions to understand:
 
 The system should produce understandable and actionable insights rather than overwhelming users with charts.
 
+Spending Memory is the fact engine for the Money Habit Loop (§23): the weekly story, Worth it? summaries and occasion funds show its facts. It reports; §23 decides when a fact is worth the user's attention.
+
 ## 9.2 Example insights
 
 - "You've spent ৳2,400 on restaurants this week. That's 35% more than your weekly average."
@@ -991,6 +1013,8 @@ Add a dedicated section to the dashboard containing:
 
 Keep insight cards dismissible. Avoid excessive notifications.
 
+Insight wording follows the design rules of §23.2: no shaming, no loss framing, essentials never questioned.
+
 ---
 
 # 10. Ask Your Money — Natural-Language Financial Queries
@@ -1092,6 +1116,8 @@ The simulator should:
 
 Never write a hypothetical purchase into the real transaction ledger unless the user explicitly confirms a real transaction.
 
+The 48-Ghonta List (§23.5.10) is the everyday entry point to the simulator.
+
 ---
 
 # 12. Subscription and Forgotten Expense Detection
@@ -1126,6 +1152,8 @@ Allow the user to:
 - Create a recurring expense.
 
 The system must distinguish observed history from predicted future payments.
+
+A confirmed bill or subscription is then reminded and recorded through Bill Diyechi? (§23.5.15), which also runs the quarterly "Still using it?" check.
 
 ---
 
@@ -1186,6 +1214,8 @@ Settings should be accessible from the dashboard/profile area.
 
 Ask Your Money lives on the Reports tab (§10.1).
 
+The Money Habit Loop adds a Plan section reached from Home (§23.6). The five destinations do not change.
+
 ## 14.2 Dashboard layout
 
 Recommended order:
@@ -1196,6 +1226,8 @@ Recommended order:
 4. Spending Memory insight.
 5. Category breakdown.
 6. Recent transactions.
+
+Once the Money Habit Loop is built, today's number sits at the top and one loop card follows the quick actions (§23.6).
 
 ## 14.3 Voice screen
 
@@ -1233,6 +1265,8 @@ Must include:
 - Provide undo for supported destructive actions.
 - Never hide uncertainty behind confident AI wording.
 - Make offline availability clear.
+- Every habit action takes 60 seconds or less and can be skipped at no cost (§23.2).
+- No shaming, streaks, badges or comparison with other people (§23.2).
 
 ---
 
@@ -1520,6 +1554,76 @@ Acceptance:
 - Local-only behavior is verified.
 - Core workflows work on both platforms.
 
+## M5 — Habit loop H1: the daily loop
+
+**After the Phase 1 release.**
+
+Tasks:
+
+- Money places and balance snapshots; money on hand.
+- Income cycle detection, with a hand-set next income date.
+- Pots, allocations and pot links; Beton Din 60.
+- Aaj Koto? on Home with its explanation screen.
+- Pocket Check with the reconcile source and the Untracked category.
+- Bill Diyechi?: due dates per recurring entry, Home card, Paid / different amount / Not this time, linking of already-recorded payments.
+
+Acceptance:
+
+- Every figure opens its working and source records in one tap.
+- Allocations always sum to the income; all money is integer poisha.
+- With under 14 days of history, Aaj Koto? shows "not enough data yet".
+- A skipped or dismissed card changes no data.
+- Paid records exactly one entry per due date, with Undo; a payment already recorded is linked, not duplicated; no bill is ever marked paid without the user's tap.
+- All copy exists in `en` and `bn` and passes the §23.2 wording rules.
+- Everything works with every model switch off.
+
+## M6 — Habit loop H2: reflection and preparation
+
+Tasks:
+
+- Worth it? tagging and category summaries.
+- Shaptahik Golpo from Spending Memory facts; fact scoring; `story_log`.
+- Nijer Niyom with rolling-count check-in.
+- Occasion table, Eid Tohobil, family and giving pots.
+- How am I doing screen.
+- Optional model call for the weekly story order and for rule text, behind the AI models switch.
+
+Acceptance:
+
+- A story shows only facts that meet §9.3 E, and none in a week with fewer than three.
+- Essentials are never offered for Worth it? or for a rule.
+- Occasions are off until the user turns one on; dates are editable.
+- A model answer that fails validation or takes over 2 s falls back silently, and the result is still correct.
+
+## M7 — Habit loop H3: the real flows of money
+
+Tasks:
+
+- Baki Khata: parties, lending, borrowing, shop credit, repayments, reminder templates.
+- Paste-a-Message with provider templates and the duplicate hash.
+- 48-Ghonta List, linked to the What-If simulator.
+- Dokan / Ghor sphere and filters.
+
+Acceptance:
+
+- Lending and borrowing never count as expense or income; money on hand stays correct through a full lend and repay cycle.
+- The app holds no SMS or contacts permission and reads the clipboard only on the Paste button.
+- A pasted amount is accepted only if it appears in the text; the raw text is not stored or logged.
+- A wish never appears in any total.
+
+## M8 — Habit loop H4: price and time
+
+Tasks:
+
+- Items, aliases and price points from receipt items; Bazaar Memory card and item history.
+- Koto Ghonta? as an opt-in setting.
+- Optional model call for item matching.
+
+Acceptance:
+
+- A price claim appears only for a user-confirmed item with 3 or more observations in the same unit.
+- Koto Ghonta? is off by default and never shown on essentials.
+
 **Gate exception (v1.1):** M1 may run while M0's iOS build and M0-S are still open, because M1 adds no native code. M2 may not start until M0 and M0-S are accepted.
 
 **Gate exception (v1.2):** By owner instruction (2026-12-08) the receipt scanner (M3) is built first, on Android, for English receipts, together with the parts of M1 it needs (money and date handling, saving an expense, a basic transaction list). M3 is still not accepted until its criteria are met on real receipts and physical devices, and iOS receipt reading waits for the OCR engine decision.
@@ -1549,6 +1653,8 @@ Test:
 - Anomaly detection.
 - Recurring payment detection.
 - Financial query specification validation.
+- Habit loop (§23): today's number including thin-data and negative cases, income cycle detection for regular and irregular income, allocation sums, Pocket Check gap, bill due dates, usual amount, variable-bill detection and linking of already-recorded payments, occasion targets, rule check-in counts, IOU balances, pasted-message templates, unit-price comparison.
+- Habit loop model contract (§23.4): out-of-range indices, unknown ids, spans outside the text and invalid schemas are rejected and fall back.
 
 ## 18.2 Integration tests
 
@@ -1563,6 +1669,7 @@ Test:
 - Duplicate prevention.
 - Backup and restore.
 - Financial analytics.
+- Habit loop tables: migrations, backup and restore with pots, snapshots, IOUs and wishes present, and money on hand across reconcile, lend and repay.
 
 ## 18.3 Device tests
 
@@ -1757,13 +1864,352 @@ To protect delivery time and reduce technical risk, follow this exact order:
 
 The application must remain useful even if speech recognition, OCR, or optional local AI is unavailable.
 
-**Final product definition:** PocketLedger is a private, offline-first personal finance application that combines conventional expense tracking with multilingual voice entry, receipt intelligence, and Spending Memory. Its intelligence layer helps users understand spending patterns and upcoming expenses without sending their financial data to external services.
+**Final product definition:** PocketLedger is a private, offline-first personal finance application that combines conventional expense tracking with multilingual voice entry, receipt intelligence, and Spending Memory. Its intelligence layer helps users understand spending patterns and upcoming expenses without sending their financial data to external services. After the MVP, the Money Habit Loop (§23) turns that understanding into small weekly habits.
 
 **First coding-agent task:** Inspect the repository, establish the Expo/React Native development environment, and complete M0. Before building any voice or receipt feature, prove that `whisper.rn` can run offline on both target platforms.
 
 ---
 
+# 23. Money Habit Loop
+
+**Added in version 1.4. Built after the Phase 1 MVP, in phases H1 to H4 (§23.10).**
+
+## 23.1 Purpose
+
+Sections 9 to 13 make the app an analyst: it reports on money already spent. This section makes it a habit: a short weekly loop of cue, action, reward and reflection that helps people notice their money, plan it before it blurs, and get ready for the costs they can see coming.
+
+The loop:
+
+| Stage | When | Feature | What the user does | Time |
+|---|---|---|---|---|
+| Plan | Income is saved | Beton Din 60 (§23.5.3) | Confirms a pre-filled split into labelled pots | 60 s |
+| Cue | Every morning | Aaj Koto? (§23.5.1) | Glances at one safe-to-spend number | 2 s |
+| Action | Once a week | Pocket Check (§23.5.2) | Types cash and wallet balances; the app finds untracked money | 20 s |
+| Reward | Next morning | Worth it? (§23.5.5) | Taps yes or no on up to three purchases | 5 s |
+| Reflection | End of the week | Shaptahik Golpo (§23.5.8) | Reads three true facts and picks one small rule | 20 s |
+| Keep up | A bill is due | Bill Diyechi? (§23.5.15) | Taps Paid; the entry is recorded | 3 s |
+| Prepare | 12 weeks before an occasion | Eid Tohobil (§23.5.4) | Accepts a weekly amount learned from last year | 10 s |
+
+Spending Memory (§9) and Ask Your Money (§10) stay as they are. They supply the verified facts the loop shows.
+
+## 23.2 Design rules
+
+These rules apply to every feature in this section. They come from the behavioural evidence summarised in §23.11.
+
+1. **Structure over wording.** A feature must change what the user does or sees at a decision point: a label, a plan made in advance, a lump sum made visible. A clever sentence alone is not a feature.
+2. **Seconds, not sessions.** Every loop action finishes in 60 seconds or less with one hand. Each has a skip that costs nothing.
+3. **Pre-filled.** The app proposes; the user adjusts and confirms. Nothing is saved without confirmation (AGENTS.md invariant 3).
+4. **No shame.** No red numbers for a low balance, no "you lost", no regret totals in taka on Home, no comparison with other people. Words such as "untracked" are used, never "missing" or "wasted".
+5. **No fragile streaks.** Progress is a rolling count ("5 of the last 7 days"), never a streak that breaks. There are no badges.
+6. **Essentials are exempt.** Health, rent, education, family support and giving are never questioned, reframed or offered for a rule.
+7. **Honest numbers.** Every figure follows invariant 6: computed by reviewed code from confirmed records, traceable in one tap, and labelled as an estimate when it is one. Below the minimum history a feature says "not enough data yet".
+8. **Opt-in for anything personal.** Occasions, family and giving pots, business mode and hours-of-work framing are off until the user turns them on. Nothing is assumed from religion, family or job.
+9. **Pots are labels.** The app never claims money was moved, saved or locked. A pot is a plan the user made, shown next to what actually happened.
+10. **Works with no model.** Rule 2 of `docs/models.md`. Nine of the fifteen features use no model at all.
+
+## 23.3 Shared foundations
+
+Phase H1 adds four things the other features build on.
+
+| Concept | Meaning |
+|---|---|
+| Income event | A confirmed income transaction. Its dates and amounts give the user's income cycle. No new table: read from `transactions` where `type = income` |
+| Money place | Where money is held: cash, bKash, Nagad, bank, other. A short user-editable list. Not an account ledger; transactions are not assigned to a place in H1 |
+| Balance snapshot | What the user counted in each money place on a date (§23.5.2) |
+| Pot | A label for planned money: bills, family, an occasion, giving, personal. An allocation gives a pot an amount from one income event |
+
+**Money on hand** = the latest balance snapshot total + income − expenses confirmed since that snapshot. Before the first snapshot it is the balance of §6.1, and features that need it say so.
+
+**Next expected income** for regular earners is the usual pay day found from at least 3 income events of similar amount at a monthly or weekly interval. For irregular earners it is a cautious estimate: the 75th percentile of the gaps between past income events (a long gap), with the 25th percentile of amounts where an amount is needed. The average is never used. The user can set the next income date by hand, and a hand-set date always wins.
+
+## 23.4 Model contract for this section
+
+The rules of `docs/models.md` apply in full. This section adds a narrower contract, because the phone's built-in models do not officially support Bangla (checked December 2026) and small models are unreliable at arithmetic and at free-form JSON.
+
+| The model may | The model may never |
+|---|---|
+| Pick one option from a list the app supplies (a pot, an item, a category, a tone) | Do arithmetic or produce a total, percentage, date or count |
+| Return indices or character positions into text the app supplied | Produce a taka figure. Amounts come from the number parser (§7.4) or from stored records |
+| Order or select fact cards the app already computed | Write Bangla or Banglish text shown to the user |
+| Map a short phrase to a fixed schema of enums and ids | Give advice, explain why, or reason over several steps |
+
+- All user-facing text in this section comes from localisation templates in `en` and `bn` (invariant 9). Model output is never shown as prose.
+- Output schemas contain only enums, ids, indices and booleans. Each is validated with Zod; an invalid, slow or missing answer falls back to the model-free path without a message.
+- An index or id returned by the model must exist in the list it was given. A character span must lie inside the supplied text.
+- At most one model call per user action.
+
+Model use across the fifteen features:
+
+| Feature | Model call | Model-free path |
+|---|---|---|
+| Beton Din 60 | Optional: map a spoken or typed phrase to `{pot_id}`; the amount comes from the number parser | Sliders and the amount keypad |
+| Bazaar Memory | Match a receipt line to `{item_id}` from a shortlist, or `unknown` | Alias dictionary and fuzzy match, confirmed once by the user |
+| Baki Khata | Pick `{tone: warm, neutral, brief}` for a templated reminder | The user picks the tone |
+| Shaptahik Golpo | Return `{order: [i, j, k]}` choosing three of the prepared facts | Top three by score |
+| Nijer Niyom | Map free text to `{category_id, rule_type}`; the cap comes from the number parser | A three-field picker |
+| Paste-a-Message | For an unknown format, return `{kind, counterparty_span, amount_span}` as positions in the pasted text | Provider templates, then manual entry |
+| The other nine | None | Not applicable |
+
+## 23.5 Features
+
+Each feature lists its phase, the moment it appears, what it computes, its data and its guardrails. Example wording is illustrative; final copy is written with the `design:ux-copy` rules and localised.
+
+### 23.5.1 Aaj Koto? (today's number). Phase H1
+
+One honest number for today, built for irregular income.
+
+- **Moment:** top of Home, first glance of the day. "Aaj ৳420 porjonto. Bhara ৳9,000 alada rakha ache."
+- **Computation:** today's allowance = (money on hand at the start of the day − recurring payments due before the next expected income − unspent pot allocations) ÷ days until the next expected income, in integer poisha, rounded down to ৳10. The number shown is that allowance minus today's confirmed discretionary spending.
+- **Thin data:** fewer than 14 days of history or no income event shows "not enough data yet" and what is needed. Between 14 and 60 days, or for irregular income, it shows a range, or "at your usual pace this lasts about 11 days".
+- **Explain:** one tap opens the working: each term, its source records and the assumed next income date, which the user can change.
+- **Guardrails:** always labelled an estimate. Never red. A zero or negative result reads "Bills and pots are covered first. Nothing spare until [date]" and offers to review pots. It is separate from the balance of §6.1 and never labelled a balance.
+- **Data:** none beyond §23.3.
+
+### 23.5.2 Pocket Check. Phase H1
+
+A weekly cash count that finds the money that went unrecorded. This is what keeps every other number true where most spending is cash.
+
+- **Moment:** a card on Home on the user's chosen day (default Friday evening), and from Settings at any time.
+- **Flow:** the user types what is in each money place ("Cash ৳1,350, bKash ৳2,100"). The app shows "৳640 went untracked this week" with one-tap chips for the user's most common small categories (for example cha-nasta, rickshaw, baki shodh) and "Don't know".
+- **Computation:** gap = previous snapshot total + income − expenses since then − current snapshot total. A chip creates one expense for the gap, or for the part the user assigns, dated today, with `source = reconcile`. "Don't know" creates it in an "Untracked" category. A negative gap (more money than expected) is offered as income or as "money I forgot to count", never saved silently.
+- **Guardrails:** skipping changes nothing and shows no reminder until the next week. The first check only sets the baseline. A gap above 50% of the week's logged spending asks the user to recheck the count before saving.
+- **Data:** `money_places`, `balance_snapshots`, a `reconcile` value for `transactions.source`.
+
+### 23.5.3 Beton Din 60 (salary-day 60 seconds). Phase H1
+
+The moment money arrives, it is split into labelled pots before it blurs into one balance.
+
+- **Moment:** right after an income transaction is confirmed, for amounts at or above the user's usual income. Smaller incomes show a quiet "Plan this?" link instead.
+- **Flow:** one screen, pre-filled: "Bhara + bill ৳14,500 · Barite ৳5,000 · Eid tohobil ৳1,500 · Nijer ৳9,000". The user adjusts with sliders or the keypad and confirms, or taps "Same as last time".
+- **Computation:** bills pre-fill from recurring entries due before the next income (§6.5); other pots from the last allocation, scaled to the new amount. Allocations must sum to the income exactly; the remainder goes to the personal pot.
+- **During the cycle:** each pot shows planned against actual, using the pot's linked categories or recurring entries. Actual spending is read from transactions; a pot never changes a transaction.
+- **Guardrails:** dismissing the screen is allowed and remembered for that income. No pot is created without the user. The copy never says money was saved or moved.
+- **Data:** `pots`, `pot_allocations`, `pot_links`.
+
+### 23.5.4 Eid Tohobil (seasonal funds). Phase H2
+
+The app remembers what Eid, Qurbani, school admission and Pohela Boishakh cost and starts a fund in time.
+
+- **Moment:** a card about 12 weeks before an occasion the user has turned on. "Last Qurbani cost you ৳38,200. ৳3,200 a week from now covers it."
+- **Computation:** last year's cost = spending above the user's baseline in a window around last year's date, shown with its transactions so the user can remove any. Weekly amount = target ÷ weeks left, rounded up to ৳50. With under a year of history the user types a target.
+- **Calendar:** a bundled table of occasion dates for the next 10 years (Hijri dates as published estimates, Bangla calendar, common school-fee months). Dates the user edits win. No network lookup.
+- **Flow:** one tap creates a pot of kind `occasion` with a target and date; Beton Din 60 then includes it.
+- **Guardrails:** every occasion is off by default, renameable, and offered only as a neutral list at first use. Users can add their own (a wedding, a trip, Durga Puja, Christmas).
+- **Data:** `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`.
+
+### 23.5.5 Worth it? (Thik chhilo?). Phase H2
+
+One tap of hindsight on yesterday's spending builds a personal map of what money actually buys the user.
+
+- **Moment:** a small card next morning, or inside the weekly story. Up to three discretionary purchases from the day before, each with two buttons.
+- **After 8 tags in a category:** "Restaurant: 4 of 9 felt worth it. Boi: 6 of 6." Shown on the category page and as a candidate fact for the weekly story.
+- **Selection:** discretionary categories only (rule 6), largest first, at most three a day, never the same merchant twice in a row.
+- **Guardrails:** the summary leads with what was worth it. No taka total of "not worth it" spending appears on Home. The card can be turned off in Settings. Untagged is a normal state, not a gap.
+- **Data:** `transactions.worth_it` (null, 1, 0) and `worth_it_at`.
+
+### 23.5.6 Bazaar Memory. Phase H4
+
+The user's own inflation, per item, from their own receipts.
+
+- **Moment:** after a receipt is saved. "Dim (dozen): ৳150, up from ৳132 in October. Peyaj is down." An item page shows a small price history.
+- **Computation:** unit price = line total ÷ quantity from `receipt_items`, compared as monthly medians. A claim needs 3 or more observations in the same unit and a user-confirmed item match.
+- **Matching:** a raw line ("DESHI PEYAJ 1KG") is matched to a known item by alias dictionary and fuzzy match, or by the model call of §23.4. The first match of each alias is confirmed by the user and then remembered.
+- **Why:** with prices rising faster than wages, it separates "I bought more" from "it cost more".
+- **Guardrails:** no claim on an unconfirmed match. Pack-size changes are treated as a new unit. Works on English receipts first (§8.5).
+- **Data:** `items`, `item_aliases`, `price_points`.
+
+### 23.5.7 Baki Khata. Phase H3
+
+Who owes whom, including the tab at the mudi dokan.
+
+- **Moment:** a "Lent / Borrowed / Shop credit" choice on the entry form. "Rafiq ke ৳2,000 dhar" or "dokane baki ৳380". Later a quiet card: "Rafiq, ৳2,000, 6 weeks".
+- **Computation:** a running balance per party, with age. Lending and borrowing are not expenses or income; they move money on hand and are shown separately in reports. A repayment closes or reduces the balance. Shop credit becomes an expense on the day of purchase and a payable until settled.
+- **Reminder:** "Copy a polite reminder" puts a templated message on the clipboard in the chosen tone. The user pastes it into any messenger.
+- **Guardrails:** no contacts permission; names are typed. The app never sends anything. Parties are included in the encrypted backup and never in logs (invariant 10). Cards about people the user owes are shown only to help plan, with no urgency wording.
+- **Data:** `parties`, `iou_entries`.
+
+### 23.5.8 Shaptahik Golpo (weekly story). Phase H2
+
+Three true facts, then one choice for next week.
+
+- **Moment:** a card on the user's chosen day (default Friday afternoon). Three swipeable cards, then "Pick one for next week" (§23.5.9).
+- **Computation:** Spending Memory (§9.3) produces 8 to 12 candidate facts with verified figures and evidence. Each gets a score from size of change, novelty against the last four stories, and whether it is something the user can act on. Three are shown.
+- **Model:** chooses and orders three of the candidates (§23.4). Without a model, the top three by score.
+- **Guardrails:** at least one of the three is positive or neutral when one exists. A week with fewer than three facts above the threshold shows no story. Facts follow §9.3 E.
+- **Data:** `story_log`.
+
+### 23.5.9 Nijer Niyom (my own rule). Phase H2
+
+One if-then rule the user writes for themselves, for one week.
+
+- **Moment:** at the end of the weekly story, or from Home. "Jodi office-er pore cha-er dokane jai, tahole ৳30-er beshi na."
+- **Rule types:** a cap per purchase, a cap per day or week for a category or merchant, or no-spend days for a category. One active rule at a time; it ends after 7 days.
+- **Check-in:** "5 of the last 7 days", evaluated from confirmed transactions. At the end: keep it for another week, change it, or drop it.
+- **Guardrails:** rule 5 and rule 6 of §23.2. A missed day gets no message. "Start fresh" is always available.
+- **Data:** `habit_rules`.
+
+### 23.5.10 48-Ghonta List. Phase H3
+
+Park the want, not the money.
+
+- **Moment:** "Thinking of buying" on the add button. "Headphone ৳3,500" goes on a list with an optional note to self.
+- **Two days later:** a card: "Still want it? That is 8 days of Aaj Koto, or the whole Eid fund." Buttons: Bought it (opens the entry form pre-filled), Not now, Remove.
+- **Computation:** equivalents come from the user's own daily number and pots. This is the entry point for the What-If simulator (§11), which shows the effect on budgets.
+- **Guardrails:** a wish is never a transaction (invariant 6: hypotheticals stay separate). No reminder after the first.
+- **Data:** `wishes`.
+
+### 23.5.11 Barir Taka and Zakat earmarks. Phase H2
+
+Money for family and for giving gets its own protected label.
+
+- **Moment:** in Beton Din 60, and a monthly card: "Barite ৳5,000: pathano hoyeche?" with Done / Not yet.
+- **Computation:** pots of kind `family` and `giving`. Done links the pot to the matching transaction if one exists, or offers to add it.
+- **Zakat:** a giving pot with a target the user types. The app gives no religious ruling and has no nisab table. An optional helper multiplies an amount the user enters by 2.5%.
+- **Guardrails:** off by default. Suggested only when the user's own transactions already show a regular family transfer or donation.
+- **Data:** reuses `pots`.
+
+### 23.5.12 Paste-a-Message entry. Phase H3
+
+A pasted bKash, Nagad or bank confirmation fills in the entry.
+
+- **Moment:** a Paste button on the entry form, pressed by the user after copying the message.
+- **Computation:** provider templates extract amount, counterparty, fee, date and kind (payment, send money, cash out, received). The amount must appear in the pasted text exactly as extracted. The result is a draft on the normal review form.
+- **Model:** only for a format no template matches, returning positions in the text (§23.4).
+- **Guardrails:** no SMS permission, no reading of the inbox, no clipboard access except on the button press. The pasted text is discarded after parsing and never logged. The transaction reference is stored only as a hash, to warn about the same message pasted twice. Templates change with app releases.
+- **Data:** `transactions.source = paste`, `transactions.external_ref_hash`.
+
+### 23.5.13 Dokan / Ghor split. Phase H3
+
+One switch keeps business money and household money apart, for shopkeepers, drivers, tutors and freelancers.
+
+- **Moment:** turned on in Settings or at onboarding ("I also track a small business"). The entry form then shows a Ghor / Dokan toggle, defaulting to the last used.
+- **Computation:** every total, report and query can be filtered by sphere. A weekly line: "Dokan theke ghore nilen ৳6,200" from transfers marked as drawings.
+- **Guardrails:** hidden entirely unless turned on. Aaj Koto? uses household money only. This is not accounting software: no stock, no profit statement.
+- **Data:** `transactions.sphere` (household, business; default household).
+
+### 23.5.14 Koto Ghonta? (hours of work). Phase H4
+
+A price shown as hours of the user's own work.
+
+- **Moment:** opt-in. On wishes and on discretionary purchases above a threshold the user sets: "৳3,500 = about 2 din-er kaj".
+- **Computation:** amount ÷ an hourly or daily rate the user types, or one derived from confirmed income and working days the user enters.
+- **Guardrails:** off by default. Never on essentials (rule 6). No research trial supports this framing, so it stays a preference, not a default.
+- **Data:** two `settings` values.
+
+### 23.5.15 Bill Diyechi? (bill paid?). Phase H1
+
+The app finds regular bills and subscriptions, reminds the user before each is due, and records the payment in one tap when the user says it is paid.
+
+- **Finding them:** recurring-payment detection (§9.3 C, §12) proposes bills from the user's history: same `merchant_key` or category, similar amount, a steady interval, at least 3 occurrences. "This looks like your internet bill, about ৳1,200 around the 5th. Track it?" Nothing is tracked until the user confirms, and the user can add a bill by hand (§6.5).
+- **Moment:** a card on Home from 3 days before the due date (the lead time is a setting per bill), and an optional local notification (§23.7). "Internet bill, about ৳1,200, due Thursday."
+- **Paid:** the card has three buttons.
+  - **Paid** records an expense with the bill's usual amount, category and payee, dated today, with `source = recurring`, and shows an 8-second Undo. The tap is the user's confirmation (invariant 3).
+  - **Paid, different amount** opens the amount keypad first. It is the default button for bills marked as variable (electricity, gas, mobile top-up), where the usual amount is only a suggestion.
+  - **Not this time** marks that due date as skipped. No entry is made.
+- **Already recorded:** if a confirmed transaction matching the bill (payee or category, amount within the bill's usual range, within 5 days of the due date) already exists, the app links it and shows "Looks paid on the 4th" instead of asking. It never creates a second entry; the duplicate warning of §5 still applies.
+- **Overdue:** an open bill stays as a quiet line under Upcoming with its age. One reminder on the due date, one 3 days later, then none.
+- **Computation:** the usual amount is the median of the last 6 payments; a bill is variable when those payments differ by more than 10%. The next due date follows the confirmed frequency. Open and upcoming bills feed Aaj Koto? (§23.5.1) and Beton Din 60 (§23.5.3).
+- **Subscriptions check:** once a quarter the Plan section lists confirmed subscriptions with their yearly cost ("Netflix: ৳800 a month, ৳9,600 a year") and a "Still using it?" Yes / No. No only marks the bill as ended in the app; the app cannot cancel anything and says so.
+- **Model:** none. Detection is statistics; wording is templated.
+- **Guardrails:** the app never pays, never marks a bill paid by itself, and never records an entry without the tap. Reminder text on the lock screen carries no amount or payee unless the user allows it for that bill.
+- **Evidence:** reminders naming a specific obligation work where generic ones do not (Karlan et al., §23.11); one-tap recording removes the main reason recurring spending goes unlogged.
+- **Data:** `recurring_expenses` gains `usual_amount_minor`, `is_variable`, `remind_days_before`, `ended_at`; new `recurring_occurrences` (recurring id, due date, state open / paid / skipped, transaction id); `transactions.source` value `recurring`.
+
+## 23.6 Home and navigation
+
+- Home order becomes: today's number (when available), balance and period selector, quick actions, one loop card, Spending Memory insight, category breakdown, recent transactions (§14.2).
+- At most one loop card is shown at a time. Priority: a bill due or overdue, Beton Din 60, Pocket Check, weekly story, occasion fund, Worth it?, then others. A dismissed card does not return that day.
+- Pots, Baki Khata, wishes and "How am I doing" live under a Plan section reached from Home. The five primary destinations of §14.1 do not change.
+- Motion follows the owner's direction: quick, clean transitions, reduce-motion respected.
+
+## 23.7 Reminders
+
+- Loop cards appear in the app when it is opened. This is the default and needs no permission.
+- Local notifications are optional and off by default: at most two a week (Pocket Check and the weekly story), plus bill reminders (§23.5.15) and occasion and pot reminders the user sets. They are scheduled on the device and need no network. The text never contains an amount, a name or a category, because it shows on the lock screen.
+- Adding a notification library is a dependency decision under AGENTS.md §4. Until then, cards only.
+
+## 23.8 How am I doing
+
+A private screen with five signals, computed on the device and shown only to the user. Nothing is collected (invariant 1).
+
+1. Coverage: the Pocket Check gap as a share of weekly spending.
+2. Planning: share of income events split into pots within 24 hours.
+3. Preparedness: share of an occasion target planned four weeks before its date.
+4. Worth-it rate: share of tagged discretionary spending marked worth it.
+5. Runway: days of spending covered at the lowest point of each income cycle.
+
+Each shows a trend over the last 8 weeks or 3 cycles, with no score, grade or comparison with other people.
+
+## 23.9 Data
+
+New tables and columns, added by migration in the phase that first needs them. Column-level detail goes in `docs/database.md` when each is built. Amounts are integer poisha (`*_minor`). All of it is in the encrypted database and the backup.
+
+| Table or column | Phase | Purpose |
+|---|---|---|
+| `money_places` | H1 | Cash, bKash, Nagad, bank, other; user-editable |
+| `balance_snapshots` | H1 | Counted amount per money place and date |
+| `pots` | H1 | Label, kind (bills, family, giving, occasion, personal, custom), optional target and date |
+| `pot_allocations` | H1 | Amount from one income transaction to one pot |
+| `pot_links` | H1 | Categories or recurring entries whose spending counts against a pot |
+| `transactions.source` | H1, H3 | New values `reconcile`, `recurring`, `paste` |
+| `recurring_expenses` columns, `recurring_occurrences` | H1 | Bill Diyechi?: usual amount, variable flag, reminder lead time, and one row per due date |
+| `occasions` | H2 | Bundled and user occasions with dates |
+| `transactions.worth_it`, `worth_it_at` | H2 | Worth it? tag |
+| `story_log` | H2 | Facts shown each week and the rule chosen |
+| `habit_rules` | H2 | The user's weekly rule |
+| `parties`, `iou_entries` | H3 | People and shops; lent, borrowed, shop credit, repayments |
+| `wishes` | H3 | 48-hour list |
+| `transactions.external_ref_hash` | H3 | Duplicate warning for pasted messages |
+| `transactions.sphere` | H3 | Household or business |
+| `items`, `item_aliases`, `price_points` | H4 | Bazaar Memory |
+
+## 23.10 Phases
+
+The habit layer follows the Phase 1 MVP. Each phase is usable on its own and has its own acceptance in §17.
+
+| Phase | Milestone | Features | Depends on |
+|---|---|---|---|
+| H1: the daily loop | M5 | Aaj Koto?, Pocket Check, Beton Din 60, Bill Diyechi?, pots and money places | M1 (ledger), recurring entries (§6.5) |
+| H2: reflection and preparation | M6 | Worth it?, Shaptahik Golpo, Nijer Niyom, Eid Tohobil, Barir Taka and Zakat, How am I doing | H1, Spending Memory (M4) |
+| H3: the real flows of money | M7 | Baki Khata, Paste-a-Message, 48-Ghonta List, Dokan / Ghor | H1 |
+| H4: price and time | M8 | Bazaar Memory, Koto Ghonta? | Receipt items (M3), H3 for wishes |
+
+Model calls are added last in each phase, behind the Settings → AI models switch, after the model-free path is accepted.
+
+## 23.11 Evidence basis
+
+Researched 2026-12-09. Effects of nudges on money behaviour are small once publication bias is corrected (Maier et al., PNAS 2022), so the design relies on mechanisms with field evidence and treats the rest as low-cost experiments.
+
+| Mechanism | Evidence | Used in |
+|---|---|---|
+| Labelled money | Dupas and Robinson (Kenya): a labelled box raised health saving; a lock added nothing. Soman and Cheema (India): partitioned envelopes raised saving | Pots, Beton Din 60, Barir Taka |
+| Deciding before money arrives | Ashraf, Karlan and Yin (SEED); Thaler and Benartzi (Save More Tomorrow) | Beton Din 60, Eid Tohobil |
+| Goal-specific reminders | Karlan, McConnell, Mullainathan and Zinman: reminders naming the goal worked, generic ones did not | Eid Tohobil, Bill Diyechi?, pot reminders |
+| Daily reframing | Hershfield, Shu and Benartzi | Aaj Koto? |
+| Opportunity-cost reminder | Frederick et al. (lab only) | 48-Ghonta List |
+| Rules of thumb | Drexler, Fischer and Schoar: simple rules beat accounting training | Dokan / Ghor, Nijer Niyom |
+| Broken streaks harm engagement | Silverman and Barasch | Design rule 5 |
+| Person-to-person flows dominate | Hrishipara financial diaries; Portfolios of the Poor | Baki Khata, Pocket Check |
+| No trial found | Regret tagging; hours-of-work framing | Worth it?, Koto Ghonta? (kept small and optional) |
+
+Rejected, and not to be added without a new decision: daily logging streaks and badges, virtual round-ups, a chatty or roasting persona, peer comparison, loss-framed alerts, automatic SMS reading, and a shared mess meal-rate splitter (it needs several users and sync).
+
+---
+
 # Appendix A — Revision history
+
+## 1.4 — 2026-12-10
+
+The owner asked for the AI layer to be revamped around ideas that make people care about their spending and outcomes and improve their money habits, using small on-device models. Fourteen ideas were researched and the owner chose to specify all of them, in phases. The owner added a fifteenth: find regular bills and subscriptions, remind the user to pay, and record the payment when the user says it is paid.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §23 (new) | Money Habit Loop: design rules, shared foundations, model contract, fifteen features, reminders, data, phases H1 to H4, evidence basis | Owner (all fourteen researched ideas, phased, plus Bill Diyechi?); design by the development team |
+| §6.5, §12, §23.5.15 | Bill Diyechi?: reminders for confirmed recurring bills; "Paid" records the entry in one tap; each due date is tracked as paid, skipped or open | Owner (feature); default (rules) |
+| §1, §2.1, §2.2 | Habit principle and differentiator; the loop is outside Phase 1; SMS reading, contacts, sending messages, peer comparison, streaks and badges are never in scope | Owner (direction); default (exclusions) |
+| §3 | Layer roles: capture, fact engine, habit loop, optional model. The model picks, matches and orders only | Default, following D-38 |
+| §9, §11, §14 | Spending Memory feeds the loop; 48-Ghonta List leads into the simulator; Home and navigation notes | Default |
+| §17, §18 | Milestones M5 to M8 with acceptance; habit loop tests | Default |
 
 ## 1.3 amendment — 2026-12-10
 
