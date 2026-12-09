@@ -3,7 +3,9 @@ import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { Category } from '@/domain/category/category';
-import { toLocalDate } from '@/domain/date/local-date';
+import { rankCategories, USAGE_WINDOW_DAYS } from '@/domain/category/category-ranking';
+import { fitsType } from '@/domain/category/category';
+import { addDays, toLocalDate } from '@/domain/date/local-date';
 import {
   PAGE_SIZE,
   toQuery,
@@ -13,7 +15,7 @@ import {
   type TransactionPage,
   type TransactionSummary,
 } from '@/domain/transaction/transaction-query';
-import type { TransactionDetail, TransactionListItem } from '@/domain/transaction/transaction';
+import type { TransactionDetail, TransactionListItem, TransactionType } from '@/domain/transaction/transaction';
 import { systemClock, type Clock } from '@/utils/clock';
 
 /** Read access to the ledger for screens. Writes go through the feature services. */
@@ -29,6 +31,11 @@ export interface LedgerService {
   listExpenseCategories(): Promise<Category[]>;
   /** Every category that is not deleted, income and expense alike. */
   listCategories(): Promise<Category[]>;
+  /**
+   * Live categories that fit `type`, best first for the picker: pinned, then most used in the
+   * last 90 days (future-dated entries left out), then the user's order.
+   */
+  rankCategories(type: TransactionType): Promise<Category[]>;
 }
 
 export function createLedgerService(db: SqlExecutor, clock: Clock = systemClock): LedgerService {
@@ -51,6 +58,16 @@ export function createLedgerService(db: SqlExecutor, clock: Clock = systemClock)
       return { ...transaction, receipt };
     },
     listCategories: () => createCategoryRepository(db).listActive(),
+    async rankCategories(type) {
+      const repository = createCategoryRepository(db);
+      const to = today();
+      const [categories, usage] = await Promise.all([repository.listActive(), repository.usage(type, addDays(to, -USAGE_WINDOW_DAYS), to)]);
+      return rankCategories(
+        categories.filter((category) => fitsType(category.type, type)),
+        usage,
+        to,
+      );
+    },
     async listExpenseCategories() {
       const categories = await createCategoryRepository(db).listActive();
       return categories.filter((category) => category.type !== 'income');

@@ -109,3 +109,30 @@ appId: com.tonmoy007.pocketledger
     visible: "Gym"
     timeout: 5000
 - takeScreenshot: categories-done
+
+# Quick picker: find a category by search, then create one from the search text.
+- back
+- back
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "60"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-more"
+- inputText: "gy"
+- tapOn:
+    text: "Gym"
+    index: 1
+- tapOn:
+    id: "entry-category-more"
+- inputText: "Rickshaw"
+- tapOn:
+    id: "category-sheet-create"
+- assertVisible: "Rickshaw"
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible: ".*Rickshaw · Entered by hand.*"
+    timeout: 10000

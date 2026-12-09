@@ -27,10 +27,12 @@ export const CATEGORY_NAME_MAX = 40;
 
 const categoryTypeSchema = z.enum(['income', 'expense', 'both']);
 
-const nameSchema = z
-  .string()
-  .transform((value) => value.normalize('NFKC').replace(/\s+/g, ' ').trim())
-  .pipe(z.string().min(1).max(CATEGORY_NAME_MAX));
+/** A name as stored: width-folded, spaces collapsed and trimmed. */
+export function normalizeCategoryName(name: string): string {
+  return name.normalize('NFKC').replace(/\s+/g, ' ').trim();
+}
+
+const nameSchema = z.string().transform(normalizeCategoryName).pipe(z.string().min(1).max(CATEGORY_NAME_MAX));
 
 const iconSchema = z.string().refine((value) => (CATEGORY_ICONS as readonly string[]).includes(value), 'Unknown icon');
 const colorSchema = z.string().refine((value) => (CATEGORY_COLORS as readonly string[]).includes(value), 'Unknown colour');
@@ -92,7 +94,7 @@ export type CategoryActionResult = z.infer<typeof categoryActionResultSchema>;
 
 /** Key for comparing names: case, width and spacing do not make two names different. */
 export function categoryNameKey(name: string): string {
-  return name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('en');
+  return normalizeCategoryName(name).toLocaleLowerCase('en');
 }
 
 const DEFAULT_NAMES: ReadonlyMap<string, string> = new Map(DEFAULT_CATEGORIES.map((category) => [category.id, category.name]));

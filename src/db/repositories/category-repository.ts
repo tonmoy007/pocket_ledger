@@ -1,4 +1,5 @@
 import type { Category, CategorySnapshot, ManagedCategory } from '@/domain/category/category';
+import type { CategoryUsage } from '@/domain/category/category-ranking';
 import type { CategoryType } from '@/domain/category/default-categories';
 
 import type { SqlExecutor } from '../sql-executor';
@@ -81,6 +82,8 @@ export interface CategoryRepository {
   countTransactionsByType(id: string): Promise<{ income: number; expense: number }>;
   /** Ids of every transaction under this category, deleted ones included. */
   listTransactionIds(id: string): Promise<string[]>;
+  /** Live entries of `type` per category dated `from`..`to` (inclusive), for ranking the picker. */
+  usage(type: 'income' | 'expense', from: string, to: string): Promise<CategoryUsage[]>;
   /** Files the given transactions under `to`, only where they are still under `from`. Returns how many moved. */
   moveTransactions(ids: readonly string[], from: string, to: string, now: string): Promise<number>;
 }
@@ -170,6 +173,18 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
     async listTransactionIds(id) {
       const rows = await db.getAll<{ id: string }>('SELECT id FROM transactions WHERE category_id = ? ORDER BY rowid', [id]);
       return rows.map((row) => row.id);
+    },
+
+    async usage(type, from, to) {
+      const rows = await db.getAll<{ category_id: string; uses: number; last_used: string }>(
+        `SELECT category_id, COUNT(*) AS uses, MAX(transaction_date) AS last_used
+           FROM transactions
+          WHERE deleted_at IS NULL AND type = ? AND category_id IS NOT NULL
+            AND transaction_date >= ? AND transaction_date <= ?
+          GROUP BY category_id`,
+        [type, from, to],
+      );
+      return rows.map((row) => ({ categoryId: row.category_id, uses: row.uses, lastUsed: row.last_used }));
     },
 
     async moveTransactions(ids, from, to, now) {

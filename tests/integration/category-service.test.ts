@@ -351,3 +351,37 @@ describe('migration 004', () => {
     db.close();
   });
 });
+
+describe('ledger: ranking categories for the picker', () => {
+  it('ranks by live use of that type in the last 90 days, leaving out deleted and future entries', async () => {
+    const db = createTestDatabase();
+    await configureConnection(db.executor);
+    let tick = 0;
+    const clock = () => new Date(START + 1000 * tick++);
+    await initializeSchema(db.executor, clock);
+    let n = 0;
+    const transactions = createTransactionService({ db: db.executor, newId: () => `log-${++n}`, clock });
+    const ledger = createLedgerService(db.executor, clock);
+
+    await transactions.addManual(entry('t1', { categoryId: 'cat_shopping' }));
+    await transactions.addManual(entry('t2', { categoryId: 'cat_shopping', transactionDate: '2026-12-01' }));
+    await transactions.addManual(entry('t3', { categoryId: 'cat_healthcare', transactionDate: '2026-12-08' }));
+    await transactions.addManual(entry('t4', { categoryId: 'cat_education', transactionDate: '2026-06-01' })); // too old
+    await transactions.addManual(entry('t5', { categoryId: 'cat_family', transactionDate: '2026-12-20' })); // future
+    await transactions.addManual(entry('t6', { categoryId: 'cat_housing' }));
+    const deleted = await ledger.getTransaction('t6');
+    if (deleted === null) throw new Error('missing');
+    await transactions.delete('t6', deleted.updatedAt);
+    await transactions.addManual(entry('t7', { type: 'income', categoryId: 'cat_other' }));
+
+    const expense = (await ledger.rankCategories('expense')).map((category) => category.id);
+    expect(expense.slice(0, 3)).toEqual(['cat_shopping', 'cat_healthcare', 'cat_food']);
+    expect(expense).toContain('cat_other');
+    expect(expense).not.toContain('cat_salary');
+    expect(expense.indexOf('cat_education')).toBeGreaterThan(expense.indexOf('cat_food'));
+
+    const income = (await ledger.rankCategories('income')).map((category) => category.id);
+    expect(income).toEqual(['cat_other', 'cat_salary', 'cat_freelance']);
+    db.close();
+  });
+});
