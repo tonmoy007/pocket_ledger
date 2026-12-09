@@ -1,36 +1,38 @@
-# On-demand local models (LLM and TTS)
+# On-demand local models (LLM)
 
-**Status:** planned 2026-12-10, nothing built. Owner asked for it (D-36). How files reach the phone is D-35: option A below is the working assumption until the owner confirms. Full discussion: the "On-demand local models" plan doc linked from the project thread.
+**Status:** planned 2026-12-10, nothing built. The owner asked for on-demand model activation (D-36) and chose to keep the offline promise (D-35): the app never downloads a model itself. Text-to-speech was considered and dropped by the owner (D-37).
 
 ## What it adds
 
-Settings → **AI models**: one card per capability (local assistant / LLM, read aloud / TTS, voice entry / speech to text). Each has a switch, off by default. With every switch off the app behaves exactly as today (AGENTS.md invariant 8).
+Settings → **AI models**: one card per capability (local assistant / LLM; voice entry / speech to text when M2 lands). Each has a switch, off by default. With every switch off the app behaves exactly as today (AGENTS.md invariant 8).
 
-## Providers and catalog
+## Providers
 
-| Capability | Interface | Runtime |
+| Capability | Interface | Providers, in order of preference |
 |---|---|---|
+| LLM | `LocalLanguageModel` (`src/ai/llm`) | 1. Built-in: Gemini Nano through the ML Kit GenAI APIs (Android system service AICore; recent flagship phones; runs offline; Bangla support not stated). Apple's on-device Foundation Models on iOS (`@react-native-ai/apple`, in preview; Bangla not listed). 2. Installed: llama.rn with a GGUF file from the catalog |
 | Speech to text | `SpeechRecognizer` (`src/ai/speech`) | whisper.rn (M2) |
-| LLM | `LocalLanguageModel` (`src/ai/llm`) | llama.rn, GGUF files |
-| Text to speech | `SpeechSynthesizer` (`src/ai/tts`) | the phone's own TTS voice (no file), or a sherpa-onnx VITS voice |
+| Category suggestions | `CategorySuggester` (`src/ai/category`) | Pure TypeScript from the user's entries, always on, no file |
 
-Built-in models need no file and are preferred where they handle the language: Gemini Nano through the ML Kit GenAI APIs (Android system service AICore, recent flagship phones, runs offline; Bangla support not stated), Apple's on-device Foundation Models (iOS, Apple Intelligence devices, via `@react-native-ai/apple`, in preview; Bangla not listed), and the phone's own TTS voice. Order per capability: built-in, else installed, else off.
+A built-in model is used only if it handles the language in use; otherwise an installed model; otherwise the feature stays off. LM Link (LM Studio on another computer over Tailscale) is not planned: it needs the network.
 
-LM Link (LM Studio on the user's computer over Tailscale) is not planned: it needs the network and a second machine, which conflicts with SRS §2.2.
+## Catalog
 
-Models come only from a catalog compiled into the app (`src/ai/models/catalog.ts`): id, capability, provider, official page link, file name, exact size, SHA-256, minimum RAM, minimum free storage, expected peak memory, licence, languages. The app never accepts a model, name or URL that is not in the catalog.
+Installed models come only from a catalog compiled into the app (`src/ai/models/catalog.ts`): id, capability, provider, official page link, file name, exact size, SHA-256, minimum RAM, minimum free storage, expected peak memory, licence, languages. The app never accepts a model, name or URL that is not in the catalog.
 
-First candidates, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, Apache-2.0); one Bangla TTS voice (licence to check: Meta MMS voices are CC-BY-NC).
+First candidate, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, Apache-2.0). A 1B-class model as a heavier option for phones with 6 GB of RAM or more.
 
 ## Install flow
 
 1. Device check before any file: total RAM, free storage, CPU architecture, OS version against the catalog minimums. "Too heavy" disables Install and says why.
-2. Get the file. **Option A (working assumption):** "Open download page" hands the official link to the browser (no `INTERNET` permission needed by the app), then "Choose downloaded file" opens the document picker. Option B (in-app download) needs an SRS change first.
-3. Verify size, then SHA-256 while copying into private app storage. A mismatch deletes the copy.
-4. Comparison card: model size vs free storage before and after, peak memory vs device RAM, estimated speed, battery note, licence, languages, what turns on.
+2. Get the file: "Open download page" hands the official link to the phone's browser, which downloads it. The app itself makes no request and keeps no `INTERNET` permission. Then "Choose downloaded file" opens the document picker.
+3. Verify size, then SHA-256 while copying into private app storage. A mismatch deletes the copy and says the file is not the expected one.
+4. Comparison card: model size against free storage before and after, peak memory against the phone's RAM, estimated speed, a battery note, licence, languages, and what turns on.
 5. The user taps **Install**. Nothing is copied or loaded before that.
-6. A 10-second check loads the model and runs one short prompt or sentence: load time, tokens per second, peak memory are stored and shown. A failure leaves it installed but off.
-7. Activate: the model loads on first use and unloads in the background or after 2 minutes idle. One active model per capability.
+6. A 10-second check loads the model and runs one short prompt: load time, tokens per second and peak memory are stored and shown. A failure leaves it installed but off.
+7. Activate: the model loads on first use and unloads in the background or after 2 minutes idle. One active model per capability. **Remove** asks first and frees the storage at once.
+
+Built-in models skip steps 2, 3, 5 and 6's install, but keep the switch and the device check.
 
 ## Data
 
@@ -44,18 +46,18 @@ First candidates, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, 
 - No prompt, answer, amount or payee is logged (invariant 10).
 - Nothing is bundled, so the 200 MB store size target is untouched.
 
+## First uses of the LLM
+
+Every answer is a candidate the user confirms: name and icon ideas for a new category; reading a messy note into a draft entry; typed questions in Ask Your Money (M4), which still computes every figure with reviewed SQL.
+
 ## Build order
 
-1. Spike on a physical Android phone: llama.rn with Qwen3 0.6B and one Bangla TTS voice. Measure load, speed, peak memory, Bangla quality.
+1. Spike on a physical Android phone: llama.rn with Qwen3 0.6B, and Gemini Nano where the phone has it. Measure load time, speed, peak memory and Bangla quality.
 2. Catalog, device check, import with checksum, `installed_models`, the AI models screen with comparison and confirmation.
-3. LLM provider and its first use (category name and icon ideas), behind the switch.
-4. TTS provider: phone voice first, then the sherpa-onnx voice.
-5. Option B only: an in-app downloader, after the SRS change.
+3. LLM provider and its first use, behind the switch.
 
-New dependencies (each needs the checks in AGENTS.md §4 and an entry in `docs/dependencies.md`): `llama.rn`, a sherpa-onnx React Native binding, `expo-device`, `expo-document-picker`.
+New dependencies (each needs the checks in AGENTS.md §4 and an entry in `docs/dependencies.md`): `llama.rn`, `expo-device`, `expo-document-picker`; the ML Kit GenAI binding once the spike confirms it.
 
-## Open questions for the owner
+## Open question
 
-- D-35: option A, B (in-app download) or C (separate installer app)?
-- Is TTS Phase 1 or Phase 1.5?
-- Lowest phone for the LLM: 4 GB or 6 GB RAM?
+- Lowest phone for the LLM: 4 GB or 6 GB of RAM? The spike's measurements decide the default.
