@@ -4,7 +4,7 @@ import type { ReceiptCandidate } from './build-candidate';
 import { parseReceipt } from './parse-receipt';
 import { MAX_RECEIPT_PARTS } from './receipt-input';
 import { reconcileReceipt } from './reconcile';
-import { groupRows } from './rows';
+import { groupRows, withPart } from './rows';
 import { MAX_OVERLAP_ROWS, normalizeRowText, stitchRows } from './stitch';
 import type { OcrPage, ReceiptRow, StitchJoin, StitchJoinStatus } from './types';
 
@@ -25,12 +25,15 @@ export interface ScanProgress {
 
 export interface ScanFrame {
   readonly id: string;
+  /** Number given to the frame when it was read; rows carry it as their part until the scan ends. */
+  readonly seq: number;
   readonly firstRow: number;
   readonly lastRow: number;
 }
 
 export interface PendingFrame {
   readonly id: string;
+  readonly seq: number;
   readonly rows: readonly ReceiptRow[];
 }
 
@@ -41,6 +44,8 @@ export interface ScanSessionState {
   readonly frames: readonly ScanFrame[];
   readonly gapRows: readonly number[];
   readonly pending: PendingFrame | null;
+  /** Frames read so far, readable or not. */
+  readonly framesRead: number;
   readonly misses: number;
   readonly verdict: FrameVerdict | null;
   readonly hint: ScanHint;
@@ -57,6 +62,7 @@ export function startScanSession(today: LocalDate, maxParts: number = MAX_RECEIP
     frames: [],
     gapRows: [],
     pending: null,
+    framesRead: 0,
     misses: 0,
     verdict: null,
     hint: 'start_at_top',
@@ -139,17 +145,19 @@ function stay(state: ScanSessionState): ScanSessionState {
   return { ...state, pending: null, misses: 0, verdict: 'nothing_new', hint: state.progress.ready ? 'ready' : 'move_down' };
 }
 
-export function addFrame(state: ScanSessionState, frameId: string, page: OcrPage): ScanSessionState {
-  if (state.verdict === 'full') return state;
+export function addFrame(current: ScanSessionState, frameId: string, page: OcrPage): ScanSessionState {
+  if (current.verdict === 'full') return current;
 
-  const frameRows = groupRows(page);
+  const seq = current.framesRead;
+  const state = { ...current, framesRead: seq + 1 };
+  const frameRows = groupRows(page, seq);
   const readable = frameRows.filter((row) => normalizeRowText(row.text).length >= MIN_ROW_CHARS).length;
   if (readable < MIN_READABLE_ROWS) {
     return { ...state, verdict: 'unreadable', hint: state.rows.length === 0 ? 'start_at_top' : 'hold_steady' };
   }
 
   if (state.rows.length === 0) {
-    return grow(state, { id: frameId, firstRow: 0, lastRow: frameRows.length - 1 }, frameRows, state.gapRows, 'started');
+    return grow(state, { id: frameId, seq, firstRow: 0, lastRow: frameRows.length - 1 }, frameRows, state.gapRows, 'started');
   }
 
   const segmentStart = state.gapRows[state.gapRows.length - 1] ?? 0;
@@ -158,7 +166,7 @@ export function addFrame(state: ScanSessionState, frameId: string, page: OcrPage
   if (status === 'matched') {
     const rows = [...state.rows.slice(0, segmentStart), ...stitched.rows];
     if (rows.length <= state.rows.length) return stay(state);
-    const frame = { id: frameId, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
+    const frame = { id: frameId, seq, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
     return grow(state, frame, rows, state.gapRows, 'extended');
   }
   if (status === 'contained' || overlapsScannedRows(state.rows, frameRows)) return stay(state);
@@ -166,7 +174,7 @@ export function addFrame(state: ScanSessionState, frameId: string, page: OcrPage
   const misses = state.misses + 1;
   return {
     ...state,
-    pending: { id: frameId, rows: frameRows },
+    pending: { id: frameId, seq, rows: frameRows },
     misses,
     verdict: 'gap',
     hint: misses >= MISSES_BEFORE_GO_BACK ? 'go_back_up' : 'hold_steady',
@@ -178,7 +186,7 @@ export function acceptGap(state: ScanSessionState): ScanSessionState {
   if (pending === null || state.verdict === 'full') return state;
   const firstRow = state.rows.length;
   const rows = [...state.rows, ...pending.rows];
-  return grow(state, { id: pending.id, firstRow, lastRow: rows.length - 1 }, rows, [...state.gapRows, firstRow], 'extended');
+  return grow(state, { id: pending.id, seq: pending.seq, firstRow, lastRow: rows.length - 1 }, rows, [...state.gapRows, firstRow], 'extended');
 }
 
 export function keptFrameIds(state: ScanSessionState): string[] {
@@ -203,12 +211,21 @@ export function toCandidate(state: ScanSessionState): ReceiptCandidate {
       overlapRows: forced ? 0 : Math.max(0, upper.lastRow - frame.firstRow + 1),
     });
   });
+  // Rows carry the number of the frame they were read from; turn it into the kept photo's
+  // position. A row read from a frame that was not kept loses its place on a photo.
+  const position = new Map(state.frames.map((frame, index) => [frame.seq, index]));
+  const rows = state.rows.map((row) => {
+    if (!row.origin) return row;
+    const part = position.get(row.origin.part);
+    if (part === undefined) return { cells: row.cells, text: row.text };
+    return withPart([row], part)[0] ?? row;
+  });
   return {
     partCount: state.frames.length,
     partOrder: state.frames.map((_, index) => index),
-    rows: state.rows,
+    rows,
     joins,
-    parsed: parseReceipt(state.rows, { today: state.today }),
-    rawText: state.rows.map((row) => row.text).join('\n'),
+    parsed: parseReceipt(rows, { today: state.today }),
+    rawText: rows.map((row) => row.text).join('\n'),
   };
 }

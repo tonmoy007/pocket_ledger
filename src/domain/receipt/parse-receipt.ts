@@ -368,6 +368,29 @@ function findDate(rows: readonly ReceiptRow[], today: LocalDate): string | null 
   return null;
 }
 
+/** Bengali script, if an engine ever returns it. */
+const BENGALI_SCRIPT = /[\u0980-\u09FF]/;
+const LATIN_LETTERS = /[a-z]/gi;
+const VOWELS = /[aeiouy]/gi;
+/** A word that mixes letters with symbols inside it ("S/IG", "ar|T"), as Latin OCR does with other scripts. */
+const BROKEN_WORD = /[a-z][^a-z0-9\s.,'&()-]+[a-z]/i;
+const MIN_LETTERS_TO_JUDGE = 6;
+const MAX_VOWEL_SHARE = 0.12;
+
+/**
+ * True when an item name looks like a non-Latin script (most likely Bangla) that the Latin
+ * reader turned into letters: Bengali characters, almost no vowels, or several words broken
+ * by symbols. A heuristic to tune on real receipts; it only ever marks a line for review.
+ */
+export function looksLikeOtherScript(name: string): boolean {
+  if (BENGALI_SCRIPT.test(name)) return true;
+  const letters = (name.match(LATIN_LETTERS) ?? []).length;
+  if (letters < MIN_LETTERS_TO_JUDGE) return false;
+  const vowels = (name.match(VOWELS) ?? []).length;
+  if (vowels / letters < MAX_VOWEL_SHARE) return true;
+  return name.split(/\s+/).filter((word) => BROKEN_WORD.test(word)).length >= 2;
+}
+
 const SUMMARY_KINDS: ReadonlySet<RowKind> = new Set(['count', 'subtotal', 'rounding', 'tax', 'total_strong', 'total_bare']);
 
 export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
@@ -416,7 +439,18 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
   }
 
   const items: ParsedItem[] = [];
+  const itemRows: number[][] = [];
   const unreadRows: string[] = [];
+  let otherScriptRows = 0;
+  const pushItem = (item: ParsedItem, from: number[]) => {
+    if (looksLikeOtherScript(item.name)) {
+      otherScriptRows += 1;
+      items.push({ ...item, needsReview: true });
+    } else {
+      items.push(item);
+    }
+    itemRows.push(from);
+  };
 
   for (let index = itemsStart; index < itemsEnd; index++) {
     const row = rows[index];
@@ -430,7 +464,7 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
       // Two-line layout: the name on one row, quantity, price and amount on the next.
       const combined = readItem(nextTail, row.text.split(/\s+/));
       if (combined) {
-        items.push(combined);
+        pushItem(combined, [index, index + 1]);
         index += 1;
         continue;
       }
@@ -439,9 +473,9 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
     const item = readItem(tail, undefined, stripSerial);
     if (item) {
       if (kinds[index] === 'discount') {
-        items.push({ ...item, totalMinor: -Math.abs(item.totalMinor), quantity: null, unitPriceMinor: null, needsReview: true });
+        pushItem({ ...item, totalMinor: -Math.abs(item.totalMinor), quantity: null, unitPriceMinor: null, needsReview: true }, [index]);
       } else {
-        items.push(item);
+        pushItem(item, [index]);
       }
       continue;
     }
@@ -544,5 +578,7 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
     roundingMinor,
     totalMinor,
     unreadRows,
+    itemRows,
+    otherScriptRows,
   };
 }

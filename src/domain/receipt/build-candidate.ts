@@ -1,7 +1,7 @@
 import type { LocalDate } from '@/domain/date/local-date';
 
 import { parseReceipt } from './parse-receipt';
-import { groupRows } from './rows';
+import { groupRows, withPart } from './rows';
 import { orderParts, stitchRows } from './stitch';
 import type { OcrPage, ParsedReceipt, ReceiptRow, StitchJoin } from './types';
 
@@ -34,9 +34,10 @@ export function buildReceiptCandidate(
   today: LocalDate,
   options: CandidateOptions = {},
 ): ReceiptCandidate {
-  const grouped = pages.map(groupRows);
+  const grouped = pages.map((page) => groupRows(page));
   const partOrder = options.reorder === true ? orderParts(grouped) : grouped.map((_, index) => index);
-  const stitched = stitchRows(partOrder.map((index) => grouped[index] ?? []));
+  // Photos are kept in this order, so a row's part is its photo's position in it.
+  const stitched = stitchRows(partOrder.map((index, position) => withPart(grouped[index] ?? [], position)));
   return {
     partCount: pages.length,
     partOrder,

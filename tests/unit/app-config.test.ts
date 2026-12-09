@@ -43,6 +43,11 @@ describe('app.json native configuration', () => {
     }
   });
 
+  it('blocks the activity-recognition permission that expo-sensors would add', () => {
+    expect(appConfig.expo.android.blockedPermissions).toContain('android.permission.ACTIVITY_RECOGNITION');
+    expect(options('expo-sensors').motionPermission).toBe(false);
+  });
+
   // Passing `false` to these plugins does not just skip a permission: it strips CAMERA or
   // RECORD_AUDIO from the whole app, which silently breaks receipt scanning or voice entry.
   it.each([
