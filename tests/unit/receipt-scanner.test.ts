@@ -1,4 +1,5 @@
-import { createReceiptScanner, type ImagePreparer, type OcrProvider } from '@/services/receipt-scanner';
+import type { OcrPage } from '@/domain/receipt/types';
+import { createReceiptScanner, type ImagePreparer, type OcrProvider, type TemporaryFiles } from '@/services/receipt-scanner';
 
 import { makeReceipt, photograph } from '../helpers/receipt-fixture';
 
@@ -87,5 +88,189 @@ describe('receipt scanner', () => {
     const outcome = await createReceiptScanner({ ocr: ocr(), preparer: failing, clock }).scan(['a.jpg']);
     expect(outcome.failure).toBe('error');
     expect(outcome.images).toEqual([]);
+  });
+});
+
+describe('live receipt scan', () => {
+  const receipt = makeReceipt({ itemCount: 30 });
+  const printed = receipt.printed;
+  const panPages: OcrPage[] = [];
+  for (let from = 0; ; from += 6) {
+    const to = Math.min(printed.length, from + 20);
+    panPages.push(photograph(printed, { from, to }));
+    if (to === printed.length) break;
+  }
+
+  interface Harness {
+    readonly provider: OcrProvider & { readonly calls: string[] };
+    readonly stats: { maxInFlight: number };
+    readonly files: TemporaryFiles & { readonly discarded: string[] };
+  }
+
+  function harness(pages: Readonly<Record<string, OcrPage>>): Harness {
+    const calls: string[] = [];
+    const stats = { maxInFlight: 0 };
+    let inFlight = 0;
+    const provider: OcrProvider & { readonly calls: string[] } = {
+      id: 'fake',
+      available: true,
+      calls,
+      recognize: async (image) => {
+        calls.push(image.uri);
+        inFlight += 1;
+        stats.maxInFlight = Math.max(stats.maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        const page = pages[image.uri.replace(/\.prepared$/, '')];
+        if (!page) throw new Error('no such page');
+        return page;
+      },
+    };
+    const discarded: string[] = [];
+    const files = {
+      discarded,
+      discard: async (uris: readonly string[]) => {
+        discarded.push(...uris);
+      },
+    };
+    return { provider, stats, files };
+  }
+
+  const byName = (pages: readonly OcrPage[]): Record<string, OcrPage> =>
+    Object.fromEntries(pages.map((page, index) => [`p${index + 1}.jpg`, page]));
+  const names = (count: number) => Array.from({ length: count }, (_, index) => `p${index + 1}.jpg`);
+
+  it('reads a pan one photo at a time and keeps only the photos that cover the receipt', async () => {
+    const { provider, stats, files } = harness(byName(panPages));
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    const steps = await Promise.all(names(panPages.length).map((name) => live.add(name)));
+    const outcome = await live.finish();
+
+    expect(stats.maxInFlight).toBe(1);
+    expect(provider.calls).toEqual(names(panPages.length).map((name) => `${name}.prepared`));
+    expect(steps.map((next) => next.failure)).toEqual(panPages.map(() => 'none'));
+    expect(steps.map((next) => next.session.verdict)).toEqual(['started', ...panPages.slice(1).map(() => 'extended')]);
+    expect(outcome.failure).toBe('none');
+    expect(outcome.candidate.parsed.items).toHaveLength(30);
+    expect(outcome.candidate.parsed.totalMinor).toBe(receipt.totalMinor);
+    expect(outcome.candidate.partCount).toBe(outcome.images.length);
+    expect(outcome.images.length).toBeLessThan(panPages.length);
+
+    const kept = outcome.images.map((image) => image.uri);
+    const everything = names(panPages.length).flatMap((name) => [name, `${name}.prepared`]);
+    expect(kept.some((uri) => files.discarded.includes(uri))).toBe(false);
+    expect([...files.discarded, ...kept].sort()).toEqual(everything.sort());
+  });
+
+  it('keeps a frame that did not join until the next one, and can append it on request', async () => {
+    const pages = { 'top.jpg': photograph(printed, { from: 0, to: 20 }), 'low.jpg': photograph(printed, { from: 26 }) };
+    const { provider, files } = harness(pages);
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    await live.add('top.jpg');
+    const missed = await live.add('low.jpg');
+    expect(missed.session).toMatchObject({ verdict: 'gap', hint: 'hold_steady' });
+    expect(files.discarded).not.toContain('low.jpg.prepared');
+
+    const joined = await live.continuePastGap();
+    expect(joined.verdict).toBe('extended');
+    const outcome = await live.finish();
+    expect(outcome.images.map((image) => image.uri)).toEqual(['top.jpg.prepared', 'low.jpg.prepared']);
+    expect(outcome.candidate.joins).toEqual([{ upperPart: 1, lowerPart: 2, status: 'no_overlap', overlapRows: 0 }]);
+  });
+
+  it('drops a frame that did not join once a later one does', async () => {
+    const pages = {
+      'a.jpg': photograph(printed, { from: 0, to: 20 }),
+      'b.jpg': photograph(printed, { from: 30, to: 50 }),
+      'c.jpg': photograph(printed, { from: 15, to: 35 }),
+    };
+    const { provider, files } = harness(pages);
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    for (const name of ['a.jpg', 'b.jpg', 'c.jpg']) await live.add(name);
+    expect(files.discarded).toContain('b.jpg.prepared');
+    expect(live.session.pending).toBeNull();
+  });
+
+  it('skips a photo that cannot be prepared or read, and keeps going', async () => {
+    const pages = { 'a.jpg': photograph(printed, { from: 0, to: 20 }), 'c.jpg': photograph(printed, { from: 15, to: 35 }) };
+    const { provider, files } = harness(pages);
+    const flaky: ImagePreparer = {
+      prepare: async (uri) => {
+        if (uri === 'bad.jpg') throw new Error('decode failed');
+        return preparer.prepare(uri);
+      },
+    };
+    const live = createReceiptScanner({ ocr: provider, preparer: flaky, clock }).startLive(files);
+
+    await live.add('a.jpg');
+    const bad = await live.add('bad.jpg');
+    const unreadable = await live.add('missing.jpg');
+    const good = await live.add('c.jpg');
+
+    expect(bad.failure).toBe('error');
+    expect(unreadable.failure).toBe('error');
+    expect(files.discarded).toEqual(expect.arrayContaining(['bad.jpg', 'missing.jpg', 'missing.jpg.prepared']));
+    expect(good).toMatchObject({ failure: 'none', session: { verdict: 'extended' } });
+  });
+
+  it('survives temporary files that cannot be deleted', async () => {
+    const { provider } = harness(byName(panPages));
+    const files: TemporaryFiles = { discard: () => Promise.reject(new Error('disk')) };
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    await expect(live.add('p1.jpg')).resolves.toMatchObject({ failure: 'none' });
+    await expect(live.add('p2.jpg')).resolves.toMatchObject({ failure: 'none' });
+    await expect(live.finish()).resolves.toMatchObject({ failure: 'none' });
+  });
+
+  it('does not call an engine that is unavailable, and keeps no photos', async () => {
+    const recognize = jest.fn();
+    const { files } = harness({});
+    const live = createReceiptScanner({ ocr: { id: 'none', available: false, recognize }, preparer, clock }).startLive(files);
+
+    const step = await live.add('a.jpg');
+    const outcome = await live.finish();
+    expect(step.failure).toBe('unavailable');
+    expect(recognize).not.toHaveBeenCalled();
+    expect(files.discarded).toEqual(['a.jpg']);
+    expect(outcome).toMatchObject({ failure: 'unavailable', images: [] });
+  });
+
+  it('reports no text when finished before anything was read', async () => {
+    const { provider, files } = harness({});
+    const outcome = await createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files).finish();
+    expect(outcome).toMatchObject({ failure: 'no_text', images: [] });
+    expect(outcome.candidate.rows).toEqual([]);
+  });
+
+  it('hands the photos over once: finishing again gives the same outcome, later photos are discarded', async () => {
+    const { provider, files } = harness(byName(panPages));
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+    await live.add('p1.jpg');
+
+    const first = await live.finish();
+    const late = await live.add('p2.jpg');
+    await live.abandon();
+
+    expect(await live.finish()).toBe(first);
+    expect(late.failure).toBe('closed');
+    expect(files.discarded).toEqual(['p1.jpg', 'p2.jpg']);
+    expect(first.images.map((image) => image.uri)).toEqual(['p1.jpg.prepared']);
+  });
+
+  it('removes every temporary photo when abandoned', async () => {
+    const pages = { 'a.jpg': photograph(printed, { from: 0, to: 20 }), 'b.jpg': photograph(printed, { from: 30, to: 50 }) };
+    const { provider, files } = harness(pages);
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    await live.add('a.jpg');
+    await live.add('b.jpg');
+    await live.abandon();
+
+    expect(files.discarded.sort()).toEqual(['a.jpg', 'a.jpg.prepared', 'b.jpg', 'b.jpg.prepared']);
+    await expect(live.continuePastGap()).resolves.toMatchObject({ verdict: 'gap' });
   });
 });
