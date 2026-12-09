@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
 **Version:** 1.2  
-**Status:** Developer handoff — Phase 1 MVP (amended 2026-12-08; see Appendix A)  
+**Status:** Developer handoff — Phase 1 MVP (amended 2026-12-09; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -814,10 +814,26 @@ Supershop receipts are routinely too long for one photo: held far enough away to
 
 ### Capture
 
+Live scan (default where text can be read on the device):
+
+- The user points the camera at the top of the receipt, taps Start, and moves the phone slowly down. Photos are taken and read automatically, one at a time; the user does not press a shutter.
+- The screen shows one hint at a time: hold the top in view, move down, hold steady, go back up (lines were skipped), photo limit reached. It also shows how many lines and items have been read and whether the total was found.
+- A frame that shares no trusted rows with what was read is not added. After two such frames in a row the user is asked to move back up. "Continue anyway" adds the last such frame as a reported gap (see "When joining fails").
+- When the total has been read and the numbers add up, the review opens by itself. Done opens it at any time once something was read. Scanning can be paused and resumed.
+- Only the fewest photos that together show every row are kept, up to 8. If a ninth would be needed, scanning stops and the user is asked to tap Done.
+- A scan started below the top of the receipt misses the header; the review shows those fields as missing.
+
+Manual capture (where text cannot be read on the device yet, or when the user chooses it):
+
 - The user photographs the receipt in parts, from top to bottom, without leaving the camera screen. Up to 8 photos.
 - Each photo after the first must begin with the last 2 to 3 printed lines of the photo before it. The camera screen says so and shows the end of the previous photo as a guide.
 - The last photo can be removed and retaken.
+
+Gallery:
+
 - From the gallery, the user selects all the photos of one receipt at once. They may be selected in any order.
+
+Native document scanners (ML Kit Document Scanner, VisionKit) were considered and rejected for Android on 2026-12-09: the ML Kit scanner downloads its UI and models through Google Play services at first use, which breaks the no-download rule, and a four-corner page scanner does not help with one tall receipt.
 
 ### Joining
 
@@ -827,6 +843,7 @@ Supershop receipts are routinely too long for one photo: held far enough away to
 - An overlap is accepted only when at least two rows with real text match in sequence. Separator lines and a single matching row are not enough, because identical rows are common on receipts.
 - Of the shared rows, the upper photo's are kept for the first half and the lower photo's for the second half, because rows at the edge of a photo are the ones most often cut off or blurred.
 - For gallery selections the top-to-bottom order is worked out from the shared rows. Camera photos are kept in the order they were taken.
+- In the live scan each frame is joined to the rows read so far by the same rule. A frame that lies wholly inside what was already read adds nothing. After a gap the user accepted, frames are joined only below it, never across it.
 
 ### When joining fails
 
@@ -1746,6 +1763,15 @@ The application must remain useful even if speech recognition, OCR, or optional 
 ---
 
 # Appendix A — Revision history
+
+## 1.2 amendment — 2026-12-09
+
+The owner found taking overlapping photos by hand too fiddly and asked for a scanner-like experience.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §8.7 | Live scan: photos taken and joined automatically while the phone moves down the receipt; hints; continue past a gap; review opens when the numbers add up. Manual capture kept for iOS and on request | Owner (approach and auto-open); design by the development team |
+| §8.7 | Native document scanners rejected for Android (runtime download through Google Play services) | Owner |
 
 ## 1.2 — 2026-12-08
 

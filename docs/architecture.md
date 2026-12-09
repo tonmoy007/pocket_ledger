@@ -36,18 +36,29 @@ Any failure renders a localized error screen with retry. There is no plaintext f
 ## Receipt scanning
 
 ```text
-camera (1 to 8 photos) or gallery selection
-        │  photo URIs
+live scan: camera captures by itself while the phone moves down the receipt
+        │  one photo URI at a time
         ▼
-ReceiptScanner (src/services/receipt-scanner.ts)
+ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
   ├─ ImagePreparer   src/ai/receipt/image-preparer.ts    upright, width ≤ 1600, JPEG
   ├─ OcrProvider     src/ai/receipt/ocr-provider.ts      ML Kit on Android; none on iOS yet
-  └─ buildReceiptCandidate (src/domain/receipt, pure)
+  └─ ScanSession (src/domain/receipt/scan-session.ts, pure)
         ├─ groupRows      rows.ts          fragments → printed rows, tilt corrected
-        ├─ orderParts     stitch.ts        top-to-bottom order of gallery photos
-        ├─ stitchRows     stitch.ts        join photos on the rows they share
+        ├─ stitchRows     stitch.ts        join each frame to the rows so far
+        ├─ verdict + hint                  started / extended / nothing_new / gap / unreadable / full
+        ├─ cover                           fewest frames (≤ 8) that show every row
+        └─ ready                           total read and reconcile says the numbers add up
+        │  ScanOutcome (candidate + covering photos), held in memory only
+        ▼
+
+manual capture (1 to 8 photos) or gallery selection
+        │  photo URIs
+        ▼
+ReceiptScanner.scan
+  └─ buildReceiptCandidate (src/domain/receipt, pure)
+        ├─ groupRows, orderParts (gallery only), stitchRows
         └─ parseReceipt   parse-receipt.ts merchant, date, items, totals
-        │  ScanOutcome (candidate + prepared photos), held in memory only
+        │  ScanOutcome
         ▼
 Review screen (src/features/receipt/review-screen.tsx)
   ├─ review-form.ts   form text ⇄ integers, validation
@@ -61,6 +72,8 @@ ReceiptService.save (src/services/receipt-service.ts)
 
 - Everything under `src/domain/receipt` is pure and tested without a device. The three adapters (OCR, image preparation, image storage) are the only device-specific parts.
 - A long receipt is joined as **text**, not as images: each photo is read on its own and consecutive photos are matched on the printed rows they share. See SRS §8.7 for the rules.
+- The live scan is the default where text can be read (Android). The camera screen (`src/features/receipt/capture-screen.tsx`) captures about once a second after the user taps Start; `LiveScan` reads one photo at a time and the pure `ScanSession` decides what each frame adds. A frame that does not join is never appended silently: the hint asks the user to go back up, and "Continue anyway" appends it as a reported gap. The review opens by itself once the total is read and the numbers add up; Done opens it at any time. Manual capture remains for iOS (no engine yet) and on request.
+- `LiveScan` owns the photos it is given: originals are deleted once prepared, frames that are no longer needed as soon as the session drops them, and everything on abandon. Only the covering photos are handed to the review.
 - The parser reads English receipts only. It never fills in a value it did not read: unread fields stay empty and rows with an amount that it could not read as an item are listed for the user.
 - The scan lives in `useReceiptScanStore` (memory only). A session number makes a late result of an abandoned scan harmless. Nothing is written to the database before the user saves.
 - Temporary files: the photos as taken are deleted once prepared; the prepared copies are deleted on save or discard.
@@ -79,6 +92,8 @@ The app makes no network requests. On Android this is enforced by the operating 
 `.maestro/smoke.yaml` (run with `npm run e2e:smoke` against an installed **release** build) launches the app, opens every tab, opens Settings and checks that the database reports verified encryption. Elements are found by `testID`, so the flow works in both languages. Give every new screen and primary action a stable `testID`.
 
 `.maestro/receipt-scan.yaml` (`npm run e2e:receipt`) pushes three synthetic photos of one long receipt to the device, selects them in the system photo picker, waits for the review to report that the numbers add up, saves, and finds the expense in the transaction list. It needs Android 13 or later and clears the app's data.
+
+`.maestro/receipt-live-ui.yaml` (`npm run e2e:camera`) walks through the receipt camera without a receipt: live scan start, pause, switching to manual capture and back, and closing, with screenshots. It cannot check the joining; an emulator camera cannot be moved down a receipt.
 
 ## State
 
