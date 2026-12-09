@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import appConfig from '../../app.json';
 
 type PluginEntry = string | [string, Record<string, unknown>?];
@@ -18,6 +21,26 @@ describe('app.json native configuration', () => {
 
   it('removes the network permission from Android release builds', () => {
     expect(plugins).toContain('./plugins/with-release-network-block');
+  });
+
+  it('keeps the ML Kit Document Scanner (a Play services download) out of Android builds', () => {
+    expect(plugins).toContain('./plugins/with-no-document-scanner');
+    const plugin = readFileSync(join(__dirname, '../../plugins/with-no-document-scanner.js'), 'utf8');
+    expect(plugin).toContain("'expo.camera.document-scanner-enabled'");
+    expect(plugin).toContain("value: 'false'");
+  });
+
+  it('bundles only the ML Kit scripts the app uses (patched in patches/)', () => {
+    const root = join(__dirname, '../../node_modules/@react-native-ml-kit/text-recognition');
+    const gradle = readFileSync(join(root, 'android/build.gradle'), 'utf8');
+    const podspec = readFileSync(join(root, 'RNMLKitTextRecognition.podspec'), 'utf8');
+    expect(gradle).toContain("com.google.mlkit:text-recognition:16.0.1");
+    // The play-services variant would download its model at first use.
+    expect(gradle).not.toContain('play-services-mlkit-text-recognition');
+    for (const script of ['chinese', 'japanese', 'korean']) {
+      expect(gradle).not.toContain(`text-recognition-${script}`);
+      expect(podspec.toLowerCase()).not.toContain(`textrecognition${script}`);
+    }
   });
 
   // Passing `false` to these plugins does not just skip a permission: it strips CAMERA or

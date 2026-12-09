@@ -76,7 +76,8 @@
           "microphonePermission": "PocketLedger uses the microphone only when you tap the mic to record an expense. Audio is processed on this device and never uploaded."
         }
       ],
-      "./plugins/with-release-network-block"
+      "./plugins/with-release-network-block",
+      "./plugins/with-no-document-scanner"
     ],
     "experiments": {
       "typedRoutes": true,
