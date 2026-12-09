@@ -14,6 +14,10 @@ Settings → **AI models**: one card per capability (local assistant / LLM, read
 | LLM | `LocalLanguageModel` (`src/ai/llm`) | llama.rn, GGUF files |
 | Text to speech | `SpeechSynthesizer` (`src/ai/tts`) | the phone's own TTS voice (no file), or a sherpa-onnx VITS voice |
 
+Built-in models need no file and are preferred where they handle the language: Gemini Nano through the ML Kit GenAI APIs (Android system service AICore, recent flagship phones, runs offline; Bangla support not stated), Apple's on-device Foundation Models (iOS, Apple Intelligence devices, via `@react-native-ai/apple`, in preview; Bangla not listed), and the phone's own TTS voice. Order per capability: built-in, else installed, else off.
+
+LM Link (LM Studio on the user's computer over Tailscale) is not planned: it needs the network and a second machine, which conflicts with SRS §2.2.
+
 Models come only from a catalog compiled into the app (`src/ai/models/catalog.ts`): id, capability, provider, official page link, file name, exact size, SHA-256, minimum RAM, minimum free storage, expected peak memory, licence, languages. The app never accepts a model, name or URL that is not in the catalog.
 
 First candidates, to be measured in the spike: Qwen3 0.6B Q4_K_M (about 484 MB, Apache-2.0); one Bangla TTS voice (licence to check: Meta MMS voices are CC-BY-NC).
