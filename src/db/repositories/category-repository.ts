@@ -1,5 +1,6 @@
 import type { Category, CategorySnapshot, ManagedCategory } from '@/domain/category/category';
 import type { CategoryUsage } from '@/domain/category/category-ranking';
+import type { TrainingEntry } from '@/domain/category/category-suggestion';
 import type { CategoryType } from '@/domain/category/default-categories';
 
 import type { SqlExecutor } from '../sql-executor';
@@ -84,6 +85,10 @@ export interface CategoryRepository {
   listTransactionIds(id: string): Promise<string[]>;
   /** Live entries of `type` per category dated `from`..`to` (inclusive), for ranking the picker. */
   usage(type: 'income' | 'expense', from: string, to: string): Promise<CategoryUsage[]>;
+  /** Live entries of `type` from this payee, per category. */
+  payeeCounts(merchantKey: string, type: 'income' | 'expense'): Promise<{ categoryId: string; count: number }[]>;
+  /** The newest live entries of `type` that have a payee or description, as training data. */
+  trainingEntries(type: 'income' | 'expense', limit: number): Promise<TrainingEntry[]>;
   /** Files the given transactions under `to`, only where they are still under `from`. Returns how many moved. */
   moveTransactions(ids: readonly string[], from: string, to: string, now: string): Promise<number>;
 }
@@ -185,6 +190,28 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
         [type, from, to],
       );
       return rows.map((row) => ({ categoryId: row.category_id, uses: row.uses, lastUsed: row.last_used }));
+    },
+
+    async payeeCounts(merchantKey, type) {
+      const rows = await db.getAll<{ category_id: string; count: number }>(
+        `SELECT category_id, COUNT(*) AS count FROM transactions
+          WHERE deleted_at IS NULL AND merchant_key = ? AND type = ? AND category_id IS NOT NULL
+          GROUP BY category_id`,
+        [merchantKey, type],
+      );
+      return rows.map((row) => ({ categoryId: row.category_id, count: row.count }));
+    },
+
+    async trainingEntries(type, limit) {
+      const rows = await db.getAll<{ category_id: string; merchant: string | null; description: string | null }>(
+        `SELECT category_id, merchant, description FROM transactions
+          WHERE deleted_at IS NULL AND type = ? AND category_id IS NOT NULL
+            AND (merchant IS NOT NULL OR description IS NOT NULL)
+          ORDER BY transaction_date DESC, created_at DESC
+          LIMIT ?`,
+        [type, limit],
+      );
+      return rows.map((row) => ({ categoryId: row.category_id, merchant: row.merchant, description: row.description }));
     },
 
     async moveTransactions(ids, from, to, now) {

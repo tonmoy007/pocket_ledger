@@ -7,6 +7,8 @@ import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
+
 import { createCategoryService, type CategoryService } from './category-service';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
@@ -29,6 +31,12 @@ export function useLedgerService(): LedgerService {
 export function useCategoryService(): CategoryService {
   const { executor } = useDatabase();
   return useMemo(() => createCategoryService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+/** A fresh suggester per screen, so each entry form learns from everything saved before it opened. */
+export function useCategorySuggester(): CategorySuggester {
+  const { executor } = useDatabase();
+  return useMemo(() => createCategorySuggester(executor), [executor]);
 }
 
 export function useDashboardService(): DashboardService {
