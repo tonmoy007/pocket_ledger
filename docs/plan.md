@@ -11,7 +11,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
 | M0-S native spike | Not started. Deferred by the owner until the receipt scanner works | Mac, one physical Android phone, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built (what the scanner needed). Rest not started | None |
+| M1 core ledger + backup | Partly built: what the scanner needed, plus manual entry (2026-12-09). Rest not started | None |
 | M2 voice | Blocked | M0 and M0-S accepted |
 | M4 intelligence + hardening | Blocked | M1 to M3 |
 
@@ -42,6 +42,10 @@ Output: `docs/milestones/m0-s.md` plus the JSON in section 4.
 ### M1 — core ledger and backup
 
 Already built for the receipt scanner: poisha parsing and formatting, calendar dates, the transaction, category and receipt repositories, saving an expense with its action log, the duplicate check, and a read-only transaction list (latest 200).
+
+Manual entry, built 2026-12-09 (SRS §6.2): the **Add** button on Home and on the Transactions tab opens `src/features/transactions/entry-screen.tsx`. Expense or income, a large amount field with quick amounts (৳50, ৳100, ৳500, ৳1,000) and a clear button, categories that fit the type (Food or Salary suggested), Today / Yesterday or a typed date (a future date is allowed and pointed out), paid to / received from, description and notes. Form rules in `src/domain/transaction/manual-entry.ts`; `TransactionService.addManual` validates with Zod and writes the entry and its action log in one transaction, safe to retry. Duplicate warning on the same date, amount and type, whatever the source. Leaving with something typed asks first. After saving, the Transactions tab shows the entry with "Expense saved" or "Income saved". Checked: unit and integration tests, and `npm run e2e:entry` (64 steps) on the release build on the emulator, plus Bangla in a debug build. Not built yet: edit, delete and undo, the transaction detail screen, the dashboard figures.
+
+Transaction list, built 2026-12-09 (SRS §6.3): search on merchant and description; filters for type, category and period (all time, last 7 days, this month, last month, this year); a totals card for everything the filter matches (spent, received, and "Net", never "Balance"); entries grouped by day with each day's totals; pages of 30 loaded as the user scrolls, keyset-paged on (date, created time, id) so nothing is skipped or repeated; pull to refresh. Query rules in `src/domain/transaction/transaction-query.ts`; SQL only in `transaction-repository.ts`, every value a parameter, `%` and `_` in the search matched literally. Development builds have Settings → Developer tools → "Add 150 sample entries" (`src/dev/sample-entries.ts`) for trying it. Checked: unit and integration tests (paging with page sizes 1 to 100, ties within a millisecond, filters against the expected rows and totals, Bangla search, deleted rows left out), `npm run e2e:list` on the release build (filters, then 33 entries scrolled to the end over two pages), and 151 sample entries on a debug build in English and Bangla. Not built yet: a custom date range, filtering by source, the dashboard.
 
 Order for the rest:
 

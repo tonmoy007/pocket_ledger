@@ -84,6 +84,23 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 
 `findPossibleDuplicates(date, total)` lists live expenses with the same date and amount so the screen can warn before saving.
 
+## Saving a manual entry
+
+`createTransactionService(...).addManual(input)` (`src/services/transaction-service.ts`):
+
+1. Validates the entry with `manualEntryInputSchema` (Zod, strict): positive integer poisha up to `MAX_AMOUNT_MINOR`, a calendar date (a future date is allowed: it counts in its own period, SRS §6.1), a category id, trimmed optional texts.
+2. In **one** transaction: returns `already_saved` if the id exists (the screen makes the id once, so a retry cannot write twice); checks that the category is live and fits the type (`income`, `expense` or `both`); inserts one `transactions` row (`source = 'manual'`, `merchant_key` set in the same statement) and an `action_logs` entry.
+
+`findPossibleDuplicates(date, amount, type)` lists live entries with the same date, amount and type, whatever their source.
+
+## Reading the transaction list
+
+`transaction-repository.ts`:
+
+- `listPage(query, cursor, limit)`: live rows (`deleted_at IS NULL`) matching the query, `ORDER BY transaction_date DESC, created_at DESC, id DESC`, one extra row fetched to know whether another page exists. The cursor is the last row's `(transaction_date, created_at, id)`.
+- `summarize(query)`: `count(*)` and integer `SUM`s of expense and income amounts for the same `WHERE` clause. Totals outside the safe-integer range throw instead of losing precision.
+- The query (`transactionQuerySchema`) holds type, category id, a `from`/`to` date range and a search text of at most 100 characters. No SQL text ever comes from the user.
+
 ## Backup and restore (M1, SRS §16.4)
 
 Not built yet. Requirements are in SRS §16.4. Intended mechanism, to be proven on both platforms before it is relied on:

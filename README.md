@@ -26,7 +26,7 @@ Full inventory with versions and licenses: [`docs/dependencies.md`](./docs/depen
 | Android SDK | API 36+, NDK auto-installed by Gradle | `ANDROID_HOME` must be set |
 | Android SDK CMake | 3.22.1 (`sdkmanager "cmake;3.22.1"`) | CMake ≥ 4 rejects `expo-sqlite`'s `cmake_minimum_required(3.4.1)`; make sure no other `cmake` earlier on `PATH` shadows it |
 | Xcode + CocoaPods | as required by Expo SDK 58 | iOS builds run on macOS only |
-| Maestro CLI | 2.x (needs Java 17+) | Only for `npm run e2e:smoke` |
+| Maestro CLI | 2.x (needs Java 17+) | Only for the `npm run e2e:*` flows |
 
 Expo Go is **not** supported: SQLCipher, whisper.rn, and ML Kit require a development build.
 
@@ -76,6 +76,11 @@ The release build has no `INTERNET` permission, so it cannot reach the network a
 | `npm run doctor` | `expo-doctor` dependency checks |
 | `npm run e2e:smoke` | Maestro smoke flow against an installed **release** build |
 | `npm run e2e:receipt` | Maestro: pushes three test photos of one long receipt, scans, saves and checks the list (Android 13+, clears app data) |
+| `npm run e2e:camera` | Maestro: receipt camera without a receipt (live scan start, pause, manual capture and back), with screenshots |
+| `npm run e2e:entry` | Maestro: manual expense and income entry, validation, quick amounts, duplicate warning, discard question (clears app data) |
+| `npm run e2e:list` | Maestro: transaction list search, type, category and period filters with totals, then 33 entries paged to the end (clears app data, a few minutes) |
+
+On a development build, Settings → Developer tools → "Add 150 sample entries" fills the ledger with made-up entries for trying the list.
 
 Integration tests execute the real schema and SQL against Node's built-in SQLite (`node:sqlite`) through the same `SqlExecutor` port used on device.
 
@@ -87,7 +92,8 @@ src/
   ai/receipt/        Device adapters: OCR (ML Kit), image preparation
   components/        Shared UI (state views, placeholders)
   db/                SQLite executor port, encryption, migrations, seed, repositories
-  domain/            Business types and rules: money, dates, receipts (rows, stitch, parse, reconcile), ...
+  dev/               Development-build helpers (sample ledger entries)
+  domain/            Business types and rules: money, dates, receipts (rows, stitch, parse, reconcile, scan session), transactions (manual entry, list queries), ...
   features/          Screen implementations per feature
   localization/      en / bn dictionaries and translate()
   services/          Application services (write-then-update-store)
@@ -96,7 +102,7 @@ src/
   utils/             Clock and small helpers
 tests/
   unit/              Pure logic
-  integration/       SQLite schema, migrations, repositories, receipt saving
+  integration/       SQLite schema, migrations, repositories, receipt and manual-entry saving, list paging and filters
   fixtures/          Synthetic receipt photos and the OCR text read from them
 scripts/             Test-receipt generator and device push script
 docs/                Architecture, database, dependencies, milestone reports

@@ -78,6 +78,27 @@ ReceiptService.save (src/services/receipt-service.ts)
 - The scan lives in `useReceiptScanStore` (memory only). A session number makes a late result of an abandoned scan harmless. Nothing is written to the database before the user saves.
 - Temporary files: the photos as taken are deleted once prepared; the prepared copies are deleted on save or discard.
 
+## Ledger: manual entry and the transaction list
+
+```text
+Entry screen (src/features/transactions/entry-screen.tsx)
+  └─ manual-entry.ts (pure)       form text → integers, checks, quick amounts, categories per type
+        │  ManualEntryInput (id made when the screen opens)
+        ▼
+TransactionService.addManual (src/services/transaction-service.ts)
+  └─ Zod check → one SQLite transaction: transactions row (source = 'manual') + action log
+
+Transactions tab (src/features/transactions/transactions-screen.tsx, transaction-filters.tsx)
+  └─ LedgerService.listTransactions / summarizeTransactions (src/services/ledger-service.ts)
+        ├─ transaction-query.ts (pure)   filter → validated query: type, category, date range, search
+        └─ transaction-repository.ts     listPage (keyset cursor), summarize (count, integer totals)
+```
+
+- The list is ordered by date, then save time, then id, all descending, and paged with a cursor on those three values (30 rows a page). A row saved between two pages cannot be skipped or repeated, which offset paging cannot promise.
+- Filters become fixed SQL fragments chosen in code; every value is a parameter. The search uses `LIKE … ESCAPE '\'` on merchant and description with `%`, `_` and `\` escaped.
+- The totals card sums all matching rows in SQL, not only the loaded pages, and is labelled "Net" (SRS §6.1: no "Balance" before an opening balance exists).
+- After a save, the entry screen returns to the Transactions tab with the type and the new entry's id as route parameters. The tab shows "Expense saved" or "Income saved" once per id.
+
 ## Network
 
 The app makes no network requests. On Android this is enforced by the operating system in release builds:
@@ -94,6 +115,10 @@ The app makes no network requests. On Android this is enforced by the operating 
 `.maestro/receipt-scan.yaml` (`npm run e2e:receipt`) pushes three synthetic photos of one long receipt to the device, selects them in the system photo picker, waits for the review to report that the numbers add up, saves, and finds the expense in the transaction list. It needs Android 13 or later and clears the app's data.
 
 `.maestro/receipt-live-ui.yaml` (`npm run e2e:camera`) walks through the receipt camera without a receipt: live scan start, pause, switching to manual capture and back, and closing, with screenshots. It cannot check the joining; an emulator camera cannot be moved down a receipt.
+
+`.maestro/manual-entry.yaml` (`npm run e2e:entry`) adds an expense from Home and an income from the Transactions tab, and checks validation, quick amounts, the duplicate warning and the discard question. `.maestro/transactions-list.yaml` (`npm run e2e:list`) checks search, type, category and period filters with their totals, then adds 30 more entries and scrolls to the end of the second page. Both clear the app's data.
+
+Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus handwriting screen may be swallowing the input. `adb shell settings put secure stylus_handwriting_enabled 0` turns it off.
 
 ## State
 
