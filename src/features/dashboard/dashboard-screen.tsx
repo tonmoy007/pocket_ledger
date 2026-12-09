@@ -14,6 +14,7 @@ import {
 } from '@/domain/dashboard/dashboard';
 import { formatAmount } from '@/domain/money/money';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
@@ -169,6 +170,7 @@ export function DashboardScreen() {
   }
 
   return (
+    <View style={styles.fill}>
     <ScrollView
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.content}
@@ -191,6 +193,9 @@ export function DashboardScreen() {
         </Text>
       </View>
     </ScrollView>
+    {/* A receipt scanned from the Scan tile closes back onto Home. */}
+    <ReceiptSavedSnackbar onChanged={load} />
+    </View>
   );
 }
 
@@ -294,7 +299,7 @@ function QuickActions() {
   const actions = [
     { key: 'add', icon: 'plus', label: t('home.action.add'), primary: true, go: () => router.push('/transaction/new') },
     { key: 'voice', icon: 'microphone', label: t('home.action.voice'), primary: false, go: () => router.navigate('/voice') },
-    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => router.navigate('/scan') },
+    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => router.push('/receipt/capture') },
   ] as const;
   return (
     <View style={styles.actions} accessibilityLabel={t('home.quickActions')} testID="home-quick-actions">
@@ -483,6 +488,9 @@ function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; mone
 }
 
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   content: {
     padding: 16,
     gap: 16,

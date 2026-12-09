@@ -48,6 +48,11 @@ describe('app.json native configuration', () => {
     expect(options('expo-sensors').motionPermission).toBe(false);
   });
 
+  it('adds the "Scan receipt" launcher shortcut through the app deep link', () => {
+    expect(plugins).toContain('./plugins/with-scan-shortcut');
+    expect(appConfig.expo.scheme).toBe('pocketledger');
+  });
+
   // Passing `false` to these plugins does not just skip a permission: it strips CAMERA or
   // RECORD_AUDIO from the whole app, which silently breaks receipt scanning or voice entry.
   it.each([

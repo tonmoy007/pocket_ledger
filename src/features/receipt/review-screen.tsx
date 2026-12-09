@@ -1,5 +1,6 @@
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { usePreventRemove, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {
   Button,
@@ -12,18 +13,21 @@ import {
   List,
   Modal,
   Portal,
+  Snackbar,
   Surface,
   Text,
   TextInput,
   TouchableRipple,
   useTheme,
 } from 'react-native-paper';
+import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
-import { toLocalDate } from '@/domain/date/local-date';
-import { formatAmount } from '@/domain/money/money';
+import type { CategorySuggestion } from '@/domain/category/category-suggestion';
+import { makeLocalDate, toLocalDate } from '@/domain/date/local-date';
+import { formatAmount, formatAmountForInput } from '@/domain/money/money';
 import {
   emptyItemDraft,
   evaluateForm,
@@ -34,18 +38,26 @@ import {
   type ItemDraft,
   type ReviewForm,
 } from '@/domain/receipt/review-form';
+import { dateOptions, itemsNeedingAttention, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
+import type { RowOrigin } from '@/domain/receipt/types';
+import { suggestionText } from '@/features/categories/suggestion-text';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { PreparedImage, ScanOutcome } from '@/services/receipt-scanner';
 import { ReceiptSaveError } from '@/services/receipt-service';
-import { useLedgerService, useReceiptServices } from '@/services/use-services';
+import { useCategorySuggester, useLedgerService, useReceiptServices } from '@/services/use-services';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { systemClock } from '@/utils/clock';
 
 import { categoryLabel } from './category-label';
+import { RowCrop } from './row-crop';
 import { useScanFlow } from './use-scan-flow';
 
 const PREFERRED_CATEGORY = 'cat_groceries';
+/** Up to this many lines are shown open; longer receipts fold the lines that read cleanly. */
+const OPEN_ITEM_LIMIT = 8;
+const SUGGEST_DELAY_MS = 300;
+const UNDO_MS = 6000;
 
 /**
  * Review of a scanned receipt. Shows progress while the photos are read, then the form.
@@ -90,12 +102,26 @@ export function ReceiptReviewScreen() {
   return <ReviewFormView key={session} outcome={outcome} />;
 }
 
+type Money = (minor: number) => string;
+
+interface Editing {
+  readonly draft: ItemDraft;
+  readonly isNew: boolean;
+}
+
+interface UndoOffer {
+  readonly message: TranslationKey;
+  readonly previous: ReviewForm;
+}
+
 function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const flow = useScanFlow();
   const ledger = useLedgerService();
+  const suggester = useCategorySuggester();
   const { receipts, newId } = useReceiptServices();
   const parsed = outcome.candidate.parsed;
 
@@ -106,17 +132,54 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     imageIds: outcome.images.map(() => newId()),
   }));
   const [form, setForm] = useState<ReviewForm>(() => formFromParsed(parsed, { today, categoryId: null, newId }));
+  // Where each read line sits on its photo, by item id. Lines added by hand have none.
+  const [sources] = useState(() => {
+    const rows = outcome.candidate.rows;
+    const map = new Map<string, RowOrigin>();
+    form.items.forEach((item, index) => {
+      const rowIndexes = parsed.itemRows[index] ?? [];
+      const origins = rowIndexes.flatMap((row) => rows[row]?.origin ?? []);
+      const first = origins[0];
+      const last = origins[origins.length - 1];
+      if (!first || !last || first.part !== last.part) {
+        if (first) map.set(item.id, first);
+        return;
+      }
+      map.set(item.id, {
+        part: first.part,
+        box: {
+          left: Math.min(first.box.left, last.box.left),
+          top: Math.min(first.box.top, last.box.top),
+          right: Math.max(first.box.right, last.box.right),
+          bottom: Math.max(first.box.bottom, last.box.bottom),
+        },
+      });
+    });
+    return map;
+  });
   const [categories, setCategories] = useState<readonly Category[]>([]);
-  const [editing, setEditing] = useState<{ draft: ItemDraft; isNew: boolean } | null>(null);
+  const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
+  const categoryTouched = useRef(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [viewing, setViewing] = useState<PreparedImage | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
+  const [showAllItems, setShowAllItems] = useState(form.items.length <= OPEN_ITEM_LIMIT);
+  const [showAmounts, setShowAmounts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [duplicates, setDuplicates] = useState(0);
+  const [undo, setUndo] = useState<UndoOffer | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
 
   const evaluation = useMemo(() => evaluateForm(form, today), [form, today]);
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const attention = useMemo(() => itemsNeedingAttention(form, evaluation), [form, evaluation]);
+  const dateWasRead = parsed.receiptDate !== null && form.date === parsed.receiptDate;
+  const readiness = readyToSave(form, evaluation, { dateWasRead: parsed.receiptDate !== null });
+  const fixes = useMemo(() => suggestFixes(evaluation), [evaluation]);
+  const money: Money = (minor) => formatAmount(minor, language, { alwaysShowFraction: true });
   const count = (value: number) => formatCount(value, language);
+  const amountsInvalid = (['subtotal', 'tax', 'discount', 'rounding'] as const).some((field) => evaluation.errors.has(field));
 
   useEffect(() => {
     let cancelled = false;
@@ -134,6 +197,44 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     };
   }, [ledger]);
 
+  // Category from how this shop was filed before (and the words in its name), as on the entry form.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      suggester.suggest({ type: 'expense', merchant: form.merchant, description: '' }).then(
+        (found) => {
+          if (cancelled) return;
+          const best = found[0] ?? null;
+          setSuggestion(best);
+          if (best && best.confidence === 'high' && !categoryTouched.current) {
+            setForm((current) => ({ ...current, categoryId: best.categoryId }));
+          }
+        },
+        () => undefined,
+      );
+    }, SUGGEST_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.merchant, suggester]);
+
+  // Warn about a likely duplicate before the tap, not after it.
+  const checkTotal = evaluation.errors.has('date') ? null : evaluation.totalMinor;
+  useEffect(() => {
+    let cancelled = false;
+    if (checkTotal === null) return;
+    receipts.findPossibleDuplicates(form.date, checkTotal).then(
+      (matches) => {
+        if (!cancelled) setDuplicates(matches.length);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [form.date, checkTotal, receipts]);
+
   // A scanned receipt is always worth a question before it is thrown away. Saving and
   // discarding end the scan, which unmounts this form and so lifts the block.
   usePreventRemove(true, () => setConfirmDiscard(true));
@@ -143,12 +244,17 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     setSaveError(null);
   };
 
+  /** A change the user can take back from the snackbar: removing a line or applying a fix. */
+  const change = (next: ReviewForm, message: TranslationKey) => {
+    setUndo({ message, previous: form });
+    setForm(next);
+    setSaveError(null);
+  };
+
   const discard = () => {
     setConfirmDiscard(false);
     flow.abandon();
   };
-
-  const keepEditing = () => setConfirmDiscard(false);
 
   const save = async (duplicateAccepted: boolean) => {
     setConfirmDuplicate(false);
@@ -166,7 +272,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           return;
         }
       }
-      await receipts.save({
+      const result = await receipts.save({
         receiptId: ids.receiptId,
         transactionId: ids.transactionId,
         merchant: form.merchant,
@@ -187,9 +293,13 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           height: image.height,
         })),
       });
-      // Only now is the expense on the ledger. Ending the scan closes this screen, and the
-      // Scan tab then shows the transaction list.
-      useReceiptScanStore.getState().finishSaved();
+      // Only now is the expense on the ledger. Ending the scan closes this screen; the screen
+      // underneath offers Undo.
+      useReceiptScanStore
+        .getState()
+        .finishSaved(
+          result.savedAt === null ? null : { transactionId: result.transactionId, totalMinor: evaluation.totalMinor, savedAt: result.savedAt },
+        );
     } catch (error) {
       setSaveError(error instanceof ReceiptSaveError ? `review.error.${error.code}` : 'review.error.save');
     } finally {
@@ -197,15 +307,59 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     }
   };
 
-  const commitItem = (draft: ItemDraft, isNew: boolean) => {
+  const commitItem = (draft: ItemDraft, isNew: boolean): ReviewForm => {
     const reviewed = { ...draft, needsReview: false };
-    set({ items: isNew ? [...form.items, reviewed] : form.items.map((item) => (item.id === draft.id ? reviewed : item)) });
-    setEditing(null);
+    const items = isNew ? [...form.items, reviewed] : form.items.map((item) => (item.id === draft.id ? reviewed : item));
+    const next = { ...form, items };
+    set({ items });
+    return next;
   };
 
   const removeItem = (id: string) => {
-    set({ items: form.items.filter((item) => item.id !== id) });
+    change({ ...form, items: form.items.filter((item) => item.id !== id) }, 'review.undo.removed');
     setEditing(null);
+  };
+
+  const applyFix = (fix: QuickFix) => {
+    switch (fix.kind) {
+      case 'remove_line':
+        change({ ...form, items: form.items.filter((item) => item.id !== fix.itemId) }, 'review.undo.removed');
+        return;
+      case 'use_product':
+        change(
+          {
+            ...form,
+            items: form.items.map((item) =>
+              item.id === fix.itemId ? { ...item, total: formatAmountForInput(fix.toMinor), needsReview: false } : item,
+            ),
+          },
+          'review.undo.fixed',
+        );
+        return;
+      case 'add_line':
+        // The amount is known; the name only the user can read off the paper.
+        setEditing({ draft: { ...emptyItemDraft(newId()), total: formatAmountForInput(fix.amountMinor) }, isNew: true });
+        return;
+      default: {
+        const unreachable: never = fix;
+        return unreachable;
+      }
+    }
+  };
+
+  /** Saves the line being edited, then opens the next one that needs a look, if any. */
+  const nextFlagged = (draft: ItemDraft) => {
+    const next = commitItem(draft, false);
+    const remaining = itemsNeedingAttention(next, evaluateForm(next, today)).filter((item) => item.id !== draft.id);
+    const after = remaining.find((item) => next.items.indexOf(item) > next.items.findIndex((entry) => entry.id === draft.id)) ?? remaining[0];
+    setEditing(after ? { draft: after, isNew: false } : null);
+  };
+
+  const onPickDate = (event: DateTimePickerEvent, picked?: Date) => {
+    setPickingDate(false);
+    if (event.type !== 'set' || !picked) return;
+    const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
+    if (date) set({ date });
   };
 
   const failureKey: TranslationKey | null =
@@ -217,15 +371,154 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           ? 'scan.unavailable'
           : null;
   const dateUntouched = parsed.receiptDate === null && outcome.failure === 'none' && form.date === today;
+  const selectedCategory = categories.find((category) => category.id === form.categoryId);
+  const suggestedCategory = suggestion ? categories.find((category) => category.id === suggestion.categoryId) : undefined;
+  // The chosen category first, then the suggestion, then the rest in the user's order.
+  const orderedCategories = [
+    ...(selectedCategory ? [selectedCategory] : []),
+    ...(suggestedCategory && suggestedCategory !== selectedCategory ? [suggestedCategory] : []),
+    ...categories.filter((category) => category !== selectedCategory && category !== suggestedCategory),
+  ];
+  const cleanCount = form.items.length - attention.length;
+  const imageFor = (origin: RowOrigin | undefined) => (origin ? outcome.images[origin.part] : undefined);
+  const editingSource = editing ? sources.get(editing.draft.id) : undefined;
+  const editingImage = imageFor(editingSource);
+  const saveHint: TranslationKey | null =
+    evaluation.errors.has('total')
+      ? 'review.save.needsTotal'
+      : evaluation.invalidItemIds.size > 0
+        ? 'review.save.needsLines'
+        : evaluation.errors.size > 0
+          ? 'review.error.INVALID_INPUT'
+          : null;
+  const amountsLine = [
+    evaluation.subtotalMinor !== null ? `${t('review.subtotal')} ${money(evaluation.subtotalMinor)}` : null,
+    evaluation.taxMinor !== null ? `${t('review.tax')} ${money(evaluation.taxMinor)}` : null,
+    evaluation.discountMinor !== null ? `${t('review.discount')} ${money(evaluation.discountMinor)}` : null,
+    evaluation.roundingMinor !== null ? `${t('review.rounding')} ${money(evaluation.roundingMinor)}` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+
+  const itemRow = (item: ItemDraft, index: number) => (
+    <View key={item.id}>
+      {index > 0 ? <Divider /> : null}
+      <ItemRow
+        item={item}
+        invalid={evaluation.invalidItemIds.has(item.id)}
+        hasSource={imageFor(sources.get(item.id)) !== undefined}
+        money={money}
+        onPress={() => setEditing({ draft: item, isNew: false })}
+      />
+    </View>
+  );
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="review-screen">
-        {failureKey ? (
-          <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" />
-        ) : (
-          <ReconcileNotice evaluation={evaluation} money={money} />
-        )}
+        {failureKey ? <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" /> : null}
+
+        <Animated.View entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}>
+          <Surface mode="flat" elevation={1} style={styles.summary} testID="review-summary">
+            <AmountInput
+              label={t('review.total')}
+              field="total"
+              value={form.total}
+              evaluation={evaluation}
+              prominent
+              onChange={(total) => set({ total })}
+            />
+            {failureKey ? null : <ReconcileLine evaluation={evaluation} money={money} ready={readiness.ready} />}
+
+            <TextInput
+              mode="outlined"
+              dense
+              label={t('review.merchant')}
+              value={form.merchant}
+              maxLength={120}
+              testID="review-merchant"
+              onChangeText={(merchant) => set({ merchant })}
+            />
+
+            <View style={styles.field}>
+              <Text variant="labelLarge">{t('review.date.label')}</Text>
+              <View style={styles.wrapRow}>
+                {dateOptions(parsed.receiptDate, today).map((option) => {
+                  const selected = form.date === option.date;
+                  return (
+                    <Chip
+                      key={option.kind}
+                      icon={selected ? 'check' : option.kind === 'receipt' ? 'receipt-text-outline' : 'calendar'}
+                      selected={selected}
+                      showSelectedOverlay
+                      mode={selected ? 'flat' : 'outlined'}
+                      accessibilityState={{ selected }}
+                      testID={`review-date-${option.kind}`}
+                      onPress={() => set({ date: option.date })}>
+                      {option.kind === 'receipt' ? formatDate(option.date, language) : t(`review.date.${option.kind}`)}
+                    </Chip>
+                  );
+                })}
+                <Chip icon="calendar-search" mode="outlined" testID="review-date-pick" onPress={() => setPickingDate(true)}>
+                  {t('review.date.pick')}
+                </Chip>
+              </View>
+              {evaluation.errors.has('date') ? (
+                <HelperText type="error" testID="review-date-error">
+                  {t('review.date.invalid')}
+                </HelperText>
+              ) : dateUntouched ? (
+                <HelperText type="info" testID="review-date-not-found">
+                  {t('review.date.notFound')}
+                </HelperText>
+              ) : (
+                <HelperText type="info" testID="review-date">
+                  {dateWasRead ? t('review.date.read', { date: formatDate(form.date, language) }) : formatDate(form.date, language)}
+                </HelperText>
+              )}
+            </View>
+
+            <View style={styles.field}>
+              <Text variant="labelLarge">{t('review.category')}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                {orderedCategories.map((category) => {
+                  const selected = form.categoryId === category.id;
+                  return (
+                    <Chip
+                      key={category.id}
+                      // The check mark, not the colour, is what marks the chosen category.
+                      icon={selected ? 'check' : category.icon}
+                      mode={selected ? 'flat' : 'outlined'}
+                      selected={selected}
+                      showSelectedOverlay
+                      accessibilityState={{ selected }}
+                      testID={`review-category-${category.id}`}
+                      onPress={() => {
+                        categoryTouched.current = true;
+                        set({ categoryId: category.id });
+                      }}>
+                      {categoryLabel(category, t, category.name)}
+                    </Chip>
+                  );
+                })}
+              </ScrollView>
+              {suggestion && suggestedCategory ? (
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="review-category-reason">
+                  {suggestionText(suggestion, categoryLabel(suggestedCategory, t, suggestedCategory.name), form.merchant.trim(), t, language)}
+                </Text>
+              ) : null}
+            </View>
+          </Surface>
+        </Animated.View>
+
+        {duplicates > 0 && checkTotal !== null ? (
+          <Notice
+            icon="content-duplicate"
+            tone="info"
+            testID="review-duplicate-notice"
+            title={t('review.duplicate.inline', { amount: money(checkTotal), date: formatDate(form.date, language) })}
+          />
+        ) : null}
 
         {outcome.candidate.joins
           .filter((join) => join.status !== 'matched')
@@ -241,6 +534,119 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               })}
             />
           ))}
+
+        {parsed.otherScriptRows > 0 ? (
+          <Notice icon="translate" tone="info" testID="review-other-script" title={t('review.otherScript', { n: count(parsed.otherScriptRows) })} />
+        ) : null}
+
+        {fixes.length > 0 ? (
+          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.section} testID="review-fixes">
+            <Text variant="titleSmall">{t('review.fixes.title')}</Text>
+            {fixes.map((fix) => (
+              <FixButton key={fix.kind === 'add_line' ? 'add' : `${fix.kind}-${fix.itemId}`} fix={fix} form={form} money={money} onApply={() => applyFix(fix)} />
+            ))}
+          </Animated.View>
+        ) : null}
+
+        {attention.length > 0 ? (
+          <View style={styles.section}>
+            <Text variant="titleSmall" testID="review-attention">
+              {t('review.attention', { n: count(attention.length) })}
+            </Text>
+            <Surface mode="flat" elevation={1} style={styles.items}>
+              {attention.map(itemRow)}
+            </Surface>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <TouchableRipple
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAllItems }}
+            testID="review-items-toggle"
+            onPress={() => setShowAllItems((value) => !value)}>
+            <View style={styles.rowBetween}>
+              <View style={styles.flex}>
+                <Text variant="titleSmall" testID="review-item-count">
+                  {attention.length > 0 && cleanCount > 0
+                    ? t('review.items.clean', { n: count(cleanCount) })
+                    : t('review.items', { n: count(form.items.length) })}
+                </Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="review-items-sum">
+                  {t('review.items.sum', { sum: money(evaluation.reconcile.itemsSumMinor) })}
+                </Text>
+              </View>
+              <Icon source={showAllItems ? 'chevron-up' : 'chevron-down'} size={24} />
+            </View>
+          </TouchableRipple>
+          {showAllItems ? (
+            form.items.length === 0 ? (
+              <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('review.items.empty')}
+              </Text>
+            ) : (
+              <Surface mode="flat" elevation={1} style={styles.items}>
+                {form.items.filter((item) => attention.length === 0 || !attention.includes(item)).map(itemRow)}
+              </Surface>
+            )
+          ) : null}
+          <Button
+            mode="text"
+            icon="plus"
+            style={styles.addItem}
+            testID="review-add-item"
+            onPress={() => setEditing({ draft: emptyItemDraft(newId()), isNew: true })}>
+            {t('review.items.add')}
+          </Button>
+        </View>
+
+        <View style={styles.section}>
+          <TouchableRipple
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAmounts || amountsInvalid }}
+            testID="review-amounts-toggle"
+            onPress={() => setShowAmounts((value) => !value)}>
+            <View style={styles.rowBetween}>
+              <View style={styles.flex}>
+                <Text variant="titleSmall">{t('review.amounts')}</Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {amountsLine.length > 0 ? amountsLine : t('review.amounts.none')}
+                </Text>
+              </View>
+              <Icon source={showAmounts || amountsInvalid ? 'chevron-up' : 'chevron-down'} size={24} />
+            </View>
+          </TouchableRipple>
+          {showAmounts || amountsInvalid ? (
+            <>
+              <AmountInput label={t('review.subtotal')} field="subtotal" value={form.subtotal} evaluation={evaluation} onChange={(subtotal) => set({ subtotal })} />
+              <AmountInput label={t('review.tax')} field="tax" value={form.tax} evaluation={evaluation} onChange={(tax) => set({ tax })} />
+              <AmountInput label={t('review.discount')} field="discount" value={form.discount} evaluation={evaluation} onChange={(discount) => set({ discount })} />
+              <AmountInput label={t('review.rounding')} field="rounding" value={form.rounding} evaluation={evaluation} signed onChange={(rounding) => set({ rounding })} />
+            </>
+          ) : null}
+        </View>
+
+        {parsed.unreadRows.length > 0 ? (
+          <View style={styles.section}>
+            <Text variant="titleSmall" testID="review-unread">
+              {t('review.unread', { n: count(parsed.unreadRows.length) })}
+            </Text>
+            {parsed.unreadRows.map((row, index) => (
+              <View key={`${index}-${row}`} style={styles.unreadRow}>
+                <Text variant="bodySmall" style={[styles.mono, styles.flex]} selectable>
+                  {row}
+                </Text>
+                <Button
+                  compact
+                  icon="plus"
+                  testID={`review-unread-add-${index}`}
+                  onPress={() => setEditing({ draft: { ...emptyItemDraft(newId()), name: row }, isNew: true })}>
+                  {t('review.unread.add')}
+                </Button>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {outcome.images.length > 0 ? (
           <View style={styles.section}>
@@ -261,121 +667,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           </View>
         ) : null}
 
-        <View style={styles.section}>
-          <TextInput
-            mode="outlined"
-            dense
-            label={t('review.merchant')}
-            value={form.merchant}
-            maxLength={120}
-            testID="review-merchant"
-            onChangeText={(merchant) => set({ merchant })}
-          />
-          <TextInput
-            mode="outlined"
-            dense
-            label={t('review.date')}
-            value={form.date}
-            maxLength={10}
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            error={evaluation.errors.has('date')}
-            testID="review-date"
-            onChangeText={(date) => set({ date })}
-          />
-          {evaluation.errors.has('date') ? (
-            <HelperText type="error">{t('review.date.invalid')}</HelperText>
-          ) : dateUntouched ? (
-            <HelperText type="info" testID="review-date-not-found">
-              {t('review.date.notFound')}
-            </HelperText>
-          ) : (
-            <HelperText type="info">{formatDate(form.date, language)}</HelperText>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <Text variant="titleSmall">{t('review.category')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {categories.map((category) => {
-              const selected = form.categoryId === category.id;
-              return (
-                <Chip
-                  key={category.id}
-                  // The check mark, not the colour, is what marks the chosen category.
-                  icon={selected ? 'check' : category.icon}
-                  mode={selected ? 'flat' : 'outlined'}
-                  selected={selected}
-                  showSelectedOverlay
-                  accessibilityState={{ selected }}
-                  testID={`review-category-${category.id}`}
-                  onPress={() => set({ categoryId: category.id })}>
-                  {categoryLabel(category, t, category.name)}
-                </Chip>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.rowBetween}>
-            <Text variant="titleSmall" testID="review-item-count">
-              {t('review.items', { n: count(form.items.length) })}
-            </Text>
-            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="review-items-sum">
-              {t('review.items.sum', { sum: money(evaluation.reconcile.itemsSumMinor) })}
-            </Text>
-          </View>
-          {form.items.length === 0 ? (
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-              {t('review.items.empty')}
-            </Text>
-          ) : (
-            <Surface mode="flat" elevation={1} style={styles.items}>
-              {form.items.map((item, index) => (
-                <View key={item.id}>
-                  {index > 0 ? <Divider /> : null}
-                  <ItemRow
-                    item={item}
-                    invalid={evaluation.invalidItemIds.has(item.id)}
-                    money={money}
-                    onPress={() => setEditing({ draft: item, isNew: false })}
-                  />
-                </View>
-              ))}
-            </Surface>
-          )}
-          <Button
-            mode="text"
-            icon="plus"
-            style={styles.addItem}
-            testID="review-add-item"
-            onPress={() => setEditing({ draft: emptyItemDraft(newId()), isNew: true })}>
-            {t('review.items.add')}
-          </Button>
-        </View>
-
-        <View style={styles.section}>
-          <AmountInput label={t('review.subtotal')} field="subtotal" value={form.subtotal} evaluation={evaluation} onChange={(subtotal) => set({ subtotal })} />
-          <AmountInput label={t('review.tax')} field="tax" value={form.tax} evaluation={evaluation} onChange={(tax) => set({ tax })} />
-          <AmountInput label={t('review.discount')} field="discount" value={form.discount} evaluation={evaluation} onChange={(discount) => set({ discount })} />
-          <AmountInput label={t('review.rounding')} field="rounding" value={form.rounding} evaluation={evaluation} signed onChange={(rounding) => set({ rounding })} />
-          <AmountInput label={t('review.total')} field="total" value={form.total} evaluation={evaluation} prominent onChange={(total) => set({ total })} />
-        </View>
-
-        {parsed.unreadRows.length > 0 ? (
-          <View style={styles.section}>
-            <Text variant="titleSmall" testID="review-unread">
-              {t('review.unread', { n: count(parsed.unreadRows.length) })}
-            </Text>
-            {parsed.unreadRows.map((row, index) => (
-              <Text key={`${index}-${row}`} variant="bodySmall" style={styles.mono} selectable>
-                {row}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-
         {outcome.candidate.rawText.length > 0 ? (
           <List.Accordion title={t('review.rawText')} left={(props) => <List.Icon {...props} icon="text-box-outline" />} testID="review-raw-text">
             <Text variant="bodySmall" style={[styles.mono, styles.rawText]} selectable>
@@ -386,34 +677,44 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       </ScrollView>
 
       <Surface elevation={2} style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <HelperText type="error" visible={saveError !== null} testID="review-save-error">
-          {saveError ? t(saveError) : ''}
+        <HelperText type={saveError ? 'error' : 'info'} visible={saveError !== null || saveHint !== null} testID="review-save-error">
+          {saveError ? t(saveError) : saveHint ? t(saveHint) : ''}
         </HelperText>
         <View style={styles.footerActions}>
-          <Button mode="outlined" disabled={saving} testID="review-retake" onPress={() => setConfirmDiscard(true)}>
-            {t('review.retake')}
+          <Button mode="text" disabled={saving} testID="review-retake" onPress={() => setConfirmDiscard(true)}>
+            {t('review.discard')}
           </Button>
           <Button
             mode="contained"
-            icon="content-save"
+            icon={readiness.ready ? 'check-all' : 'content-save'}
             style={styles.flex}
+            contentStyle={styles.saveContent}
             loading={saving}
-            disabled={saving}
+            disabled={saving || !evaluation.canSave}
             testID="review-save"
             onPress={() => void save(false)}>
-            {t('review.save')}
+            {t(readiness.ready ? 'review.save.ready' : 'review.save')}
           </Button>
         </View>
       </Surface>
 
+      {pickingDate ? (
+        <DateTimePicker
+          value={new Date(`${form.date}T12:00:00`)}
+          mode="date"
+          maximumDate={new Date(`${today}T12:00:00`)}
+          onChange={onPickDate}
+        />
+      ) : null}
+
       <Portal>
-        <Dialog visible={confirmDiscard} onDismiss={keepEditing}>
+        <Dialog visible={confirmDiscard} onDismiss={() => setConfirmDiscard(false)}>
           <Dialog.Title>{t('review.discard.title')}</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">{t('review.discard.body')}</Text>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={keepEditing}>{t('review.discard.keep')}</Button>
+            <Button onPress={() => setConfirmDiscard(false)}>{t('review.discard.keep')}</Button>
             <Button textColor={theme.colors.error} testID="review-discard-confirm" onPress={discard}>
               {t('review.discard')}
             </Button>
@@ -439,18 +740,46 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         </Dialog>
 
         {editing ? (
-          <ItemDialog
+          <ItemSheet
             key={editing.draft.id}
             initial={editing.draft}
             isNew={editing.isNew}
+            crop={editingImage && editingSource ? { image: editingImage, origin: editingSource } : null}
+            cropWidth={screenWidth - 32}
+            hasNext={!editing.isNew && attention.some((item) => item.id !== editing.draft.id)}
             onCancel={() => setEditing(null)}
-            onDone={(draft) => commitItem(draft, editing.isNew)}
+            onDone={(draft) => {
+              commitItem(draft, editing.isNew);
+              setEditing(null);
+            }}
+            onNext={nextFlagged}
             onRemove={() => removeItem(editing.draft.id)}
           />
         ) : null}
 
         <PhotoViewer image={viewing} onClose={() => setViewing(null)} />
       </Portal>
+
+      <Snackbar
+        visible={undo !== null}
+        duration={UNDO_MS}
+        wrapperStyle={[styles.snackbar, { bottom: insets.bottom + 96 }]}
+        testID="review-undo"
+        action={
+          undo
+            ? {
+                label: t('undo.action'),
+                testID: 'review-undo-action',
+                onPress: () => {
+                  setForm(undo.previous);
+                  setUndo(null);
+                },
+              }
+            : undefined
+        }
+        onDismiss={() => setUndo(null)}>
+        {undo ? t(undo.message) : ''}
+      </Snackbar>
     </View>
   );
 }
@@ -491,8 +820,8 @@ function Notice({
   );
 }
 
-/** Says whether the receipt's numbers agree, with the figures. It never offers to change one. */
-function ReconcileNotice({ evaluation, money }: { evaluation: FormEvaluation; money: (minor: number) => string }) {
+/** Says whether the receipt's numbers agree, with the figures. It never changes one by itself. */
+function ReconcileLine({ evaluation, money, ready }: { evaluation: FormEvaluation; money: Money; ready: boolean }) {
   const { t } = useTranslation();
   const { reconcile } = evaluation;
 
@@ -509,7 +838,15 @@ function ReconcileNotice({ evaluation, money }: { evaluation: FormEvaluation; mo
   }
   if (reconcile.status === 'matched') {
     const rule = reconcile.total.rule === 'tax_included' ? 'review.status.matched.tax_included' : 'review.status.matched.tax_added';
-    return <Notice icon="check-circle-outline" tone="ok" testID="review-status-matched" title={t('review.status.matched')} lines={[t(rule)]} />;
+    return (
+      <Notice
+        icon={ready ? 'check-decagram' : 'check-circle-outline'}
+        tone="ok"
+        testID="review-status-matched"
+        title={t(ready ? 'review.status.ready' : 'review.status.matched')}
+        lines={[t(rule)]}
+      />
+    );
   }
 
   const lines: string[] = [];
@@ -528,15 +865,40 @@ function ReconcileNotice({ evaluation, money }: { evaluation: FormEvaluation; mo
   return <Notice icon="alert-outline" tone="error" testID="review-status-mismatch" title={t('review.status.mismatch')} lines={lines} />;
 }
 
+function FixButton({ fix, form, money, onApply }: { fix: QuickFix; form: ReviewForm; money: Money; onApply: () => void }) {
+  const { t } = useTranslation();
+  const name = (id: string) => form.items.find((item) => item.id === id)?.name.trim() || '—';
+  const label =
+    fix.kind === 'remove_line'
+      ? t(fix.repeated ? 'review.fix.removeRepeat' : 'review.fix.remove', { name: name(fix.itemId), amount: money(fix.amountMinor) })
+      : fix.kind === 'use_product'
+        ? t('review.fix.useProduct', { name: name(fix.itemId), from: money(fix.fromMinor), to: money(fix.toMinor) })
+        : t('review.fix.add', { amount: money(fix.amountMinor) });
+  const icon = fix.kind === 'remove_line' ? 'minus-circle-outline' : fix.kind === 'use_product' ? 'calculator-variant-outline' : 'plus-circle-outline';
+  return (
+    <Button
+      mode="outlined"
+      icon={icon}
+      contentStyle={styles.fixContent}
+      labelStyle={styles.fixLabel}
+      testID={`review-fix-${fix.kind}`}
+      onPress={onApply}>
+      {label}
+    </Button>
+  );
+}
+
 function ItemRow({
   item,
   invalid,
+  hasSource,
   money,
   onPress,
 }: {
   item: ItemDraft;
   invalid: boolean;
-  money: (minor: number) => string;
+  hasSource: boolean;
+  money: Money;
   onPress: () => void;
 }) {
   const { t } = useTranslation();
@@ -549,9 +911,14 @@ function ItemRow({
         ? `× ${item.quantity}`
         : null;
   const flag = invalid ? t('review.item.incomplete') : item.needsReview ? t('review.item.check') : null;
+  const amount = values ? money(values.totalMinor) : item.total;
 
   return (
-    <TouchableRipple accessibilityRole="button" accessibilityHint={t('review.item.edit')} onPress={onPress}>
+    <TouchableRipple
+      accessibilityRole="button"
+      accessibilityLabel={[item.name.trim() || '—', amount, flag].filter(Boolean).join(', ')}
+      accessibilityHint={t('review.item.edit')}
+      onPress={onPress}>
       <View style={styles.itemRow}>
         <View style={styles.flex}>
           <Text variant="bodyMedium" numberOfLines={2}>
@@ -572,9 +939,9 @@ function ItemRow({
           ) : null}
         </View>
         <Text variant="bodyMedium" style={styles.itemAmount}>
-          {values ? money(values.totalMinor) : item.total}
+          {amount}
         </Text>
-        <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} />
+        <Icon source={hasSource && (flag !== null) ? 'image-search-outline' : 'chevron-right'} size={18} color={theme.colors.onSurfaceVariant} />
       </View>
     </TouchableRipple>
   );
@@ -623,113 +990,168 @@ function AmountInput({
   );
 }
 
-function ItemDialog({
+/**
+ * Edits one line in a sheet at the bottom of the screen, under the strip of the photo the line
+ * was read from. "Next" saves it and opens the next line that needs a look.
+ */
+function ItemSheet({
   initial,
   isNew,
+  crop,
+  cropWidth,
+  hasNext,
   onCancel,
   onDone,
+  onNext,
   onRemove,
 }: {
   initial: ItemDraft;
   isNew: boolean;
+  crop: { image: PreparedImage; origin: RowOrigin } | null;
+  cropWidth: number;
+  hasNext: boolean;
   onCancel: () => void;
   onDone: (draft: ItemDraft) => void;
+  onNext: (draft: ItemDraft) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(initial);
   const [showError, setShowError] = useState(false);
   const valid = readItemDraft(draft) !== null;
+  const submit = (then: (value: ItemDraft) => void) => (valid ? then(draft) : setShowError(true));
 
   return (
-    <Dialog visible onDismiss={onCancel}>
-      <Dialog.Title>{t(isNew ? 'review.item.new' : 'review.item.edit')}</Dialog.Title>
-      <Dialog.Content style={styles.dialogFields}>
-        <TextInput
-          mode="outlined"
-          dense
-          label={t('review.item.name')}
-          value={draft.name}
-          maxLength={200}
-          autoFocus={isNew}
-          testID="item-name"
-          onChangeText={(name) => setDraft({ ...draft, name })}
-        />
-        <View style={styles.dialogRow}>
-          <TextInput
-            mode="outlined"
-            dense
-            style={styles.flex}
-            label={t('review.item.quantity')}
-            value={draft.quantity}
-            maxLength={10}
-            keyboardType="decimal-pad"
-            onChangeText={(quantity) => setDraft({ ...draft, quantity })}
-          />
-          <TextInput
-            mode="outlined"
-            dense
-            style={styles.flex}
-            label={t('review.item.unitPrice')}
-            value={draft.unitPrice}
-            maxLength={16}
-            keyboardType="decimal-pad"
-            onChangeText={(unitPrice) => setDraft({ ...draft, unitPrice })}
-          />
+    <Modal
+      visible
+      onDismiss={onCancel}
+      style={styles.sheetHost}
+      contentContainerStyle={[styles.sheet, { backgroundColor: theme.colors.surface, paddingBottom: insets.bottom + 12 }]}>
+      <View style={styles.sheetHeader}>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t(isNew ? 'review.item.new' : 'review.item.edit')}
+        </Text>
+        <IconButton icon="close" accessibilityLabel={t('common.close')} onPress={onCancel} />
+      </View>
+      {crop ? (
+        <View style={styles.field} testID="item-source">
+          <RowCrop image={crop.image} box={crop.origin.box} width={cropWidth} outline={theme.colors.primary} />
+          <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('review.item.source')}
+          </Text>
         </View>
+      ) : null}
+      <TextInput
+        mode="outlined"
+        dense
+        label={t('review.item.name')}
+        value={draft.name}
+        maxLength={200}
+        autoFocus={isNew && draft.name.length === 0}
+        testID="item-name"
+        onChangeText={(name) => setDraft({ ...draft, name })}
+      />
+      <View style={styles.dialogRow}>
         <TextInput
           mode="outlined"
           dense
-          label={t('review.item.total')}
-          value={draft.total}
-          maxLength={16}
-          keyboardType="numbers-and-punctuation"
-          left={<TextInput.Affix text="৳" />}
-          testID="item-total"
-          onChangeText={(total) => setDraft({ ...draft, total })}
+          style={styles.flex}
+          label={t('review.item.quantity')}
+          value={draft.quantity}
+          maxLength={10}
+          keyboardType="decimal-pad"
+          onChangeText={(quantity) => setDraft({ ...draft, quantity })}
         />
-        <HelperText type="error" visible={showError && !valid}>
-          {t('review.item.invalid')}
-        </HelperText>
-      </Dialog.Content>
-      <Dialog.Actions>
+        <TextInput
+          mode="outlined"
+          dense
+          style={styles.flex}
+          label={t('review.item.unitPrice')}
+          value={draft.unitPrice}
+          maxLength={16}
+          keyboardType="decimal-pad"
+          onChangeText={(unitPrice) => setDraft({ ...draft, unitPrice })}
+        />
+      </View>
+      <TextInput
+        mode="outlined"
+        dense
+        label={t('review.item.total')}
+        value={draft.total}
+        maxLength={16}
+        keyboardType="numbers-and-punctuation"
+        left={<TextInput.Affix text="৳" />}
+        testID="item-total"
+        onChangeText={(total) => setDraft({ ...draft, total })}
+      />
+      <HelperText type="error" visible={showError && !valid}>
+        {t('review.item.invalid')}
+      </HelperText>
+      <View style={styles.sheetActions}>
         {isNew ? null : (
-          <Button textColor={theme.colors.error} testID="item-remove" onPress={onRemove}>
+          <Button textColor={theme.colors.error} icon="delete-outline" testID="item-remove" onPress={onRemove}>
             {t('review.item.delete')}
           </Button>
         )}
         <View style={styles.flex} />
-        <Button onPress={onCancel}>{t('common.cancel')}</Button>
-        <Button testID="item-done" onPress={() => (valid ? onDone(draft) : setShowError(true))}>
+        {hasNext ? (
+          <Button mode="outlined" icon="arrow-right" testID="item-next" onPress={() => submit(onNext)}>
+            {t('review.item.next')}
+          </Button>
+        ) : null}
+        <Button mode="contained" testID="item-done" onPress={() => submit(onDone)}>
           {t('review.item.save')}
         </Button>
-      </Dialog.Actions>
-    </Dialog>
+      </View>
+    </Modal>
   );
 }
 
+const ZOOM_STEPS = [1, 2, 3] as const;
+
+/** A photo of the receipt, with zoom steps for small thermal print (no gesture library needed). */
 function PhotoViewer({ image, onClose }: { image: PreparedImage | null; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
+  const [zoom, setZoom] = useState(0);
   const frameWidth = width - 32;
+  const scale = ZOOM_STEPS[zoom] ?? 1;
+  const imageWidth = frameWidth * scale;
+  const close = () => {
+    setZoom(0);
+    onClose();
+  };
   return (
     <Modal
       visible={image !== null}
-      onDismiss={onClose}
+      onDismiss={close}
       contentContainerStyle={[styles.viewer, { backgroundColor: theme.colors.surface, maxHeight: height * 0.85 }]}>
       {image ? (
         <>
           <View style={styles.viewerBar}>
-            <IconButton icon="close" accessibilityLabel={t('common.close')} onPress={onClose} />
+            <IconButton icon="magnify-minus-outline" disabled={zoom === 0} accessibilityLabel={t('review.photo.zoomOut')} onPress={() => setZoom((value) => Math.max(0, value - 1))} />
+            <Text variant="labelLarge">{`${formatCount(scale, language)}×`}</Text>
+            <IconButton
+              icon="magnify-plus-outline"
+              disabled={zoom === ZOOM_STEPS.length - 1}
+              accessibilityLabel={t('review.photo.zoomIn')}
+              testID="photo-zoom-in"
+              onPress={() => setZoom((value) => Math.min(ZOOM_STEPS.length - 1, value + 1))}
+            />
+            <View style={styles.flex} />
+            <IconButton icon="close" accessibilityLabel={t('common.close')} onPress={close} />
           </View>
           <ScrollView>
-            <Image
-              source={{ uri: image.uri }}
-              accessibilityIgnoresInvertColors
-              style={{ width: frameWidth, height: (frameWidth * image.height) / Math.max(1, image.width) }}
-            />
+            <ScrollView horizontal>
+              <Image
+                source={{ uri: image.uri }}
+                accessibilityIgnoresInvertColors
+                style={{ width: imageWidth, height: (imageWidth * image.height) / Math.max(1, image.width) }}
+              />
+            </ScrollView>
           </ScrollView>
         </>
       ) : null}
@@ -748,14 +1170,28 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 16,
   },
+  summary: {
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+  },
+  field: {
+    gap: 6,
+  },
+  wrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   section: {
     gap: 8,
   },
   rowBetween: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    minHeight: 48,
   },
   notice: {
     flexDirection: 'row',
@@ -802,8 +1238,22 @@ const styles = StyleSheet.create({
   addItem: {
     alignSelf: 'flex-start',
   },
+  unreadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fixContent: {
+    justifyContent: 'flex-start',
+    minHeight: 48,
+  },
+  fixLabel: {
+    textAlign: 'left',
+    flexShrink: 1,
+  },
   total: {
-    fontSize: 22,
+    fontSize: 28,
+    fontVariant: ['tabular-nums'],
   },
   mono: {
     fontFamily: 'monospace',
@@ -818,13 +1268,35 @@ const styles = StyleSheet.create({
   },
   footerActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
-  dialogFields: {
-    gap: 8,
+  saveContent: {
+    minHeight: 52,
   },
   dialogRow: {
     flexDirection: 'row',
+    gap: 8,
+  },
+  sheetHost: {
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    marginTop: 'auto',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    gap: 8,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   viewer: {
@@ -833,6 +1305,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   viewerBar: {
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  snackbar: {
+    position: 'absolute',
   },
 });

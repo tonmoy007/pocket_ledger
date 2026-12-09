@@ -2,10 +2,23 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityIndicator, Button, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
+import { ActivityIndicator, Button, Chip, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
+import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
+import {
+  INITIAL_LIGHT,
+  addLightSample,
+  choosePictureSize,
+  isMovingTooFast,
+  isSteady,
+  nextShownHint,
+  shouldSuggestLight,
+  showHint,
+  type LightState,
+  type ShownHint,
+} from '@/domain/receipt/live-capture';
 import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
 import type { ScanHint, ScanSessionState } from '@/domain/receipt/scan-session';
 import { formatCount } from '@/localization/format';
@@ -13,6 +26,8 @@ import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
 import { darkTheme } from '@/theme/theme';
 
+import { announce, confirm, tick, warn, watchMotion, type MotionWatch } from './feedback';
+import { ScanRibbon } from './scan-ribbon';
 import { useScanFlow } from './use-scan-flow';
 
 interface CapturedPhoto {
@@ -22,15 +37,24 @@ interface CapturedPhoto {
 }
 
 type CaptureMode = 'live' | 'manual';
-type LivePhase = 'aiming' | 'scanning' | 'paused' | 'finishing';
+type LivePhase = 'scanning' | 'paused' | 'found' | 'finishing';
 type HintTone = 'normal' | 'warning' | 'success';
 
 /** Share of the preview that shows the end of the previous photo as a guide. */
 const OVERLAP_GUIDE = 0.2;
-const CAPTURE_PAUSE_MS = 350;
+/** A short breath between frames, so the camera and the screen keep up. */
+const LOOP_YIELD_MS = 60;
+/** Waiting longer than this for a steady moment takes the frame anyway. */
+const MAX_STEADY_WAIT_MS = 1200;
+const STEADY_POLL_MS = 40;
+/** After the total is found, the review opens this long later unless the user keeps scanning. */
+const AUTO_OPEN_MS = 600;
 const MAX_CAPTURE_FAILURES = 3;
+const LIVE_QUALITY = 0.7;
 const SCRIM = 'rgba(0, 0, 0, 0.55)';
 const ON_SCRIM = '#FFFFFF';
+const AMBER = '#FFB020';
+const CAP = '#FFE600';
 
 const HINT_KEYS: Readonly<Record<ScanHint, TranslationKey>> = {
   start_at_top: 'capture.live.hint.start_at_top',
@@ -61,10 +85,18 @@ const HINT_TONES: Readonly<Record<ScanHint, HintTone>> = {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** EXIF BrightnessValue when the camera reports it (APEX units), else null. */
+function brightnessOf(exif: unknown): number | null {
+  if (typeof exif !== 'object' || exif === null) return null;
+  const value = (exif as Record<string, unknown>).BrightnessValue;
+  const number = typeof value === 'string' ? Number(value) : value;
+  return typeof number === 'number' && Number.isFinite(number) ? number : null;
+}
+
 /**
- * Camera for receipts. Where text can be read on the device, the receipt is scanned
- * automatically while the user moves the phone down it; otherwise, or on request, the user
- * takes the photos by hand, each beginning with the last lines of the one before.
+ * Camera for receipts. Where text can be read on the device, scanning starts as soon as the
+ * camera is ready: the user points at the top of the receipt and moves the phone down. Otherwise,
+ * or on request, the user takes the photos by hand, each beginning with the last lines of the one before.
  */
 export function ReceiptCaptureScreen() {
   const { t } = useTranslation();
@@ -77,6 +109,7 @@ export function ReceiptCaptureScreen() {
   const cameraRef = useRef<CameraView>(null);
   const [mode, setMode] = useState<CaptureMode>(ocrAvailable ? 'live' : 'manual');
   const [cameraReady, setCameraReady] = useState(false);
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
   const [torch, setTorch] = useState(false);
   const [mountFailed, setMountFailed] = useState(false);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
@@ -88,6 +121,15 @@ export function ReceiptCaptureScreen() {
       void requestPermission();
     }
   }, [permission, requestPermission]);
+
+  const onCameraReady = () => {
+    setCameraReady(true);
+    // A full-size photo takes longer to take, shrink and read than the text needs.
+    cameraRef.current
+      ?.getAvailablePictureSizesAsync()
+      .then((sizes) => setPictureSize(choosePictureSize(sizes) ?? undefined))
+      .catch(() => undefined);
+  };
 
   const chooseFromGallery = async () => {
     setNotice(null);
@@ -145,7 +187,12 @@ export function ReceiptCaptureScreen() {
     );
   }
 
-  const camera: CameraState = { ready: cameraReady, torch, onToggleTorch: () => setTorch((value) => !value) };
+  const camera: CameraState = {
+    ready: cameraReady,
+    torch,
+    onToggleTorch: () => setTorch((value) => !value),
+    onTorchOn: () => setTorch(true),
+  };
 
   return (
     <View style={styles.screen} testID="capture-screen">
@@ -157,7 +204,8 @@ export function ReceiptCaptureScreen() {
         active={focused}
         enableTorch={torch}
         animateShutter={mode === 'manual'}
-        onCameraReady={() => setCameraReady(true)}
+        {...(pictureSize ? { pictureSize } : {})}
+        onCameraReady={onCameraReady}
         onMountError={() => setMountFailed(true)}
       />
       {mode === 'live' ? (
@@ -173,6 +221,7 @@ interface CameraState {
   readonly ready: boolean;
   readonly torch: boolean;
   readonly onToggleTorch: () => void;
+  readonly onTorchOn: () => void;
 }
 
 interface CameraChromeProps {
@@ -200,32 +249,36 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
       {overlay}
 
       <View style={[styles.top, { paddingTop: insets.top }]}>
-        <IconButton
-          icon="close"
-          iconColor={ON_SCRIM}
-          containerColor={SCRIM}
-          accessibilityLabel={t('common.close')}
-          testID="capture-close"
-          onPress={() => router.back()}
-        />
-        <View
+        <View style={styles.topIcons}>
+          <IconButton
+            icon="close"
+            iconColor={ON_SCRIM}
+            containerColor={SCRIM}
+            accessibilityLabel={t('common.close')}
+            testID="capture-close"
+            onPress={() => router.back()}
+          />
+          <IconButton
+            icon={camera.torch ? 'flashlight' : 'flashlight-off'}
+            iconColor={ON_SCRIM}
+            containerColor={SCRIM}
+            accessibilityLabel={t(camera.torch ? 'capture.torch.off' : 'capture.torch.on')}
+            testID="capture-torch"
+            onPress={camera.onToggleTorch}
+          />
+        </View>
+        {/* The hint has its own row, so a long Bangla hint can wrap without squeezing the buttons. */}
+        <Animated.View
+          key={hint}
+          entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)}
           style={[styles.hint, { backgroundColor: hintColors.backgroundColor }]}
-          accessibilityLiveRegion="polite"
           accessible
           testID="capture-hint">
           <Icon source={hintIcon} size={20} color={hintColors.color} />
-          <Text variant="labelLarge" style={[styles.hintText, { color: hintColors.color }]}>
+          <Text variant="labelLarge" maxFontSizeMultiplier={1.6} numberOfLines={3} style={[styles.hintText, { color: hintColors.color }]}>
             {hint}
           </Text>
-        </View>
-        <IconButton
-          icon={camera.torch ? 'flashlight' : 'flashlight-off'}
-          iconColor={ON_SCRIM}
-          containerColor={SCRIM}
-          accessibilityLabel={t(camera.torch ? 'capture.torch.off' : 'capture.torch.on')}
-          testID="capture-torch"
-          onPress={camera.onToggleTorch}
-        />
+        </Animated.View>
       </View>
 
       {/* The controls sit on the camera image, so they always use the dark palette. */}
@@ -245,15 +298,22 @@ interface LiveCaptureProps {
 function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
   const { t, language } = useTranslation();
   const focused = useIsFocused();
+  const { height: screenHeight } = useWindowDimensions();
   const { review } = useScanFlow();
   const { scanner, images } = useReceiptServices();
   const [scan] = useState(() => scanner.startLive(images));
   const cameraReady = camera.ready;
-  const busy = useRef(false);
   const handedOver = useRef(false);
+  const keepScanning = useRef(false);
+  const [kept, setKept] = useState(false);
+  const motion = useRef<MotionWatch | null>(null);
   const [session, setSession] = useState<ScanSessionState>(scan.session);
-  const [phase, setPhase] = useState<LivePhase>('aiming');
-  const [working, setWorking] = useState(false);
+  // Scanning starts by itself: the first readable frame is the top of the receipt.
+  const [phase, setPhase] = useState<LivePhase>('scanning');
+  const [shown, setShown] = useState<ShownHint>(() => showHint('start_at_top', Date.now()));
+  const [light, setLight] = useState<LightState>(INITIAL_LIGHT);
+  const [tooFast, setTooFast] = useState(false);
+  const [missKey, setMissKey] = useState(0);
   const [problem, setProblem] = useState<TranslationKey | null>(null);
 
   useEffect(
@@ -270,52 +330,90 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
     review(await scan.finish());
   }, [review, scan]);
 
+  // The gyroscope runs only while frames are being taken.
+  useEffect(() => {
+    if (phase !== 'scanning' || !focused) return;
+    const watch = watchMotion();
+    motion.current = watch;
+    return () => {
+      watch.stop();
+      motion.current = null;
+      setTooFast(false);
+    };
+  }, [phase, focused]);
+
   useEffect(() => {
     if (phase !== 'scanning' || !focused || !cameraReady) return;
     let cancelled = false;
     let failures = 0;
 
+    const waitUntilSteady = async () => {
+      const watch = motion.current;
+      if (!watch || !(await watch.available)) return;
+      const from = Date.now();
+      while (!cancelled && !isSteady(watch.current(), Date.now()) && Date.now() - from < MAX_STEADY_WAIT_MS) {
+        setTooFast(isMovingTooFast(watch.current(), Date.now()));
+        await wait(STEADY_POLL_MS);
+      }
+      setTooFast(false);
+    };
+
     const loop = async () => {
       while (!cancelled) {
         const view = cameraRef.current;
-        if (busy.current || !view) {
-          await wait(CAPTURE_PAUSE_MS);
+        if (!view) {
+          await wait(LOOP_YIELD_MS);
           continue;
         }
-        busy.current = true;
-        setWorking(true);
+        await waitUntilSteady();
+        if (cancelled) return;
+        let picture: { uri: string; exif?: unknown };
         try {
-          let uri: string;
-          try {
-            uri = (await view.takePictureAsync({ quality: 0.85, shutterSound: false })).uri;
-            failures = 0;
-          } catch {
-            failures += 1;
-            if (failures >= MAX_CAPTURE_FAILURES && !cancelled) {
-              setProblem('capture.failed');
-              setPhase('paused');
-              return;
-            }
-            await wait(CAPTURE_PAUSE_MS);
-            continue;
-          }
-          const step = await scan.add(uri);
-          setSession(step.session);
-          if (step.failure === 'unavailable') {
-            setProblem('scan.unavailable');
+          picture = await view.takePictureAsync({ quality: LIVE_QUALITY, shutterSound: false, exif: true });
+          failures = 0;
+        } catch {
+          failures += 1;
+          if (failures >= MAX_CAPTURE_FAILURES && !cancelled) {
+            setProblem('capture.failed');
             setPhase('paused');
             return;
           }
-          if (step.failure === 'closed') return;
-          if (step.session.hint === 'ready') {
-            void finish();
-            return;
-          }
-        } finally {
-          busy.current = false;
-          setWorking(false);
+          await wait(LOOP_YIELD_MS);
+          continue;
         }
-        await wait(CAPTURE_PAUSE_MS);
+        const step = await scan.add(picture.uri);
+        const next = step.session;
+        setSession(next);
+        if (step.failure === 'unavailable') {
+          setProblem('scan.unavailable');
+          setPhase('paused');
+          return;
+        }
+        if (step.failure === 'closed') return;
+        if (step.failure === 'none') {
+          const now = Date.now();
+          setShown((current) => nextShownHint(current, next.hint, now));
+          setLight((current) => addLightSample(current, { readable: next.verdict !== 'unreadable', brightness: brightnessOf(picture.exif) }));
+          if (next.verdict === 'started') {
+            tick();
+            announce(t('capture.live.announce.started'), true);
+          } else if (next.verdict === 'extended') {
+            tick();
+          } else if (next.verdict === 'gap') {
+            setMissKey((key) => key + 1);
+            if (next.hint === 'go_back_up') {
+              warn();
+              announce(t('capture.live.hint.go_back_up'));
+            }
+          }
+        }
+        if (next.hint === 'ready' && !keepScanning.current) {
+          confirm();
+          announce(t('capture.live.announce.found'), true);
+          setPhase('found');
+          return;
+        }
+        await wait(LOOP_YIELD_MS);
       }
     };
 
@@ -323,50 +421,85 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
     return () => {
       cancelled = true;
     };
-  }, [phase, focused, cameraReady, cameraRef, scan, finish]);
+  }, [phase, focused, cameraReady, cameraRef, scan, t]);
+
+  // A short "got it" moment before the review slides in; Keep scanning cancels it.
+  useEffect(() => {
+    if (phase !== 'found') return;
+    const timer = setTimeout(() => void finish(), AUTO_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [phase, finish]);
 
   const continueAnyway = async () => {
     const next = await scan.continuePastGap();
     setSession(next);
-    if (next.hint === 'ready') void finish();
+    setShown((current) => nextShownHint(current, next.hint, Date.now()));
+    if (next.hint === 'ready' && !keepScanning.current) setPhase('found');
+  };
+
+  const keepGoing = () => {
+    keepScanning.current = true;
+    setKept(true);
+    setShown(showHint('move_down', Date.now()));
+    setPhase('scanning');
   };
 
   const max = formatCount(MAX_RECEIPT_PARTS, language);
   const started = session.rows.length > 0;
   const finishing = phase === 'finishing';
-  const hint =
-    phase === 'aiming'
-      ? t('capture.live.aim')
-      : phase === 'paused'
-        ? t(problem ?? 'capture.live.paused')
+  const calm = shown.shown === 'move_down' || shown.shown === 'hold_steady';
+  const hintKey: TranslationKey =
+    phase === 'paused'
+      ? (problem ?? 'capture.live.paused')
+      : phase === 'found'
+        ? 'capture.live.hint.ready'
         : finishing
-          ? t('capture.live.finishing')
-          : t(HINT_KEYS[session.hint], { max });
-  const hintIcon = phase === 'aiming' ? 'arrow-collapse-up' : phase === 'paused' ? 'pause-circle' : HINT_ICONS[session.hint];
-  const hintTone: HintTone = phase === 'scanning' ? HINT_TONES[session.hint] : problem && phase === 'paused' ? 'warning' : 'normal';
+          ? 'capture.live.finishing'
+          : tooFast && calm
+            ? 'capture.live.hint.too_fast'
+            : kept && shown.shown === 'ready'
+              ? 'capture.live.hint.ready_kept'
+              : HINT_KEYS[shown.shown];
+  const hintIcon =
+    phase === 'paused' ? 'pause-circle' : phase === 'found' || finishing ? 'check-circle' : tooFast && calm ? 'speedometer-slow' : HINT_ICONS[shown.shown];
+  const hintTone: HintTone =
+    phase === 'found' || finishing
+      ? 'success'
+      : phase === 'scanning'
+        ? HINT_TONES[shown.shown]
+        : problem && phase === 'paused'
+          ? 'warning'
+          : 'normal';
   const canContinue = phase === 'scanning' && session.hint === 'go_back_up' && session.pending !== null;
+  const suggestLight = phase === 'scanning' && shouldSuggestLight(light, camera.torch);
 
   const toggle = () => {
     setProblem(null);
     setPhase((current) => (current === 'scanning' ? 'paused' : 'scanning'));
   };
 
+  const ribbonHeight = Math.round(screenHeight * 0.42);
+  const ribbon = (
+    <View style={[styles.ribbon, { top: Math.round(screenHeight * 0.26) }]} pointerEvents="none">
+      <ScanRibbon
+        height={ribbonHeight}
+        rowCount={session.rows.length}
+        gapRows={session.gapRows}
+        totalFound={session.progress.totalFound}
+        missKey={missKey}
+        colors={{ track: 'rgba(255, 255, 255, 0.25)', fill: ON_SCRIM, gap: AMBER, cap: CAP }}
+      />
+    </View>
+  );
+
   return (
-    <CameraChrome
-      camera={camera}
-      hint={hint}
-      hintIcon={hintIcon}
-      hintTone={hintTone}
-      overlay={<View style={styles.frameGuide} pointerEvents="none" />}>
-      <View style={styles.status} accessibilityLiveRegion="polite">
-        {working || finishing ? <ActivityIndicator size={16} color={ON_SCRIM} /> : null}
+    <CameraChrome camera={camera} hint={t(hintKey, { max })} hintIcon={hintIcon} hintTone={hintTone} overlay={ribbon}>
+      <View style={styles.status}>
+        {finishing ? <ActivityIndicator size={16} color={ON_SCRIM} /> : null}
         {started ? (
           <>
             <Text variant="labelLarge" style={styles.onScrim} testID="capture-live-progress">
-              {t('capture.live.progress', {
-                lines: formatCount(session.progress.rowCount, language),
-                items: formatCount(session.progress.itemCount, language),
-              })}
+              {t('capture.live.items', { items: formatCount(session.progress.itemCount, language) })}
             </Text>
             <Text variant="labelLarge" style={styles.onScrim} testID="capture-live-total">
               {t(session.progress.totalFound ? 'capture.live.total.found' : 'capture.live.total.missing')}
@@ -375,37 +508,39 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
         ) : null}
       </View>
 
+      {suggestLight ? (
+        <Animated.View entering={FadeIn.reduceMotion(ReduceMotion.System)} exiting={FadeOut.reduceMotion(ReduceMotion.System)}>
+          <Chip icon="flashlight" testID="capture-light" onPress={camera.onTorchOn}>
+            {t('capture.live.light')}
+          </Chip>
+        </Animated.View>
+      ) : null}
+
       {canContinue ? (
         <Button mode="contained-tonal" icon="debug-step-over" testID="capture-continue" onPress={continueAnyway}>
           {t('capture.live.continue')}
         </Button>
       ) : null}
 
+      {phase === 'found' ? (
+        <Button mode="contained-tonal" icon="arrow-down" testID="capture-keep-scanning" onPress={keepGoing}>
+          {t('capture.live.keep')}
+        </Button>
+      ) : null}
+
       <View style={styles.controls}>
         <View style={styles.side} />
-        {phase === 'aiming' ? (
-          <Button
-            mode="contained"
-            icon="play"
-            disabled={!cameraReady}
-            contentStyle={styles.startContent}
-            testID="capture-start"
-            onPress={toggle}>
-            {t('capture.live.start')}
-          </Button>
-        ) : (
-          <IconButton
-            icon={phase === 'scanning' ? 'pause' : 'play'}
-            size={44}
-            mode="contained"
-            containerColor={darkTheme.colors.primary}
-            iconColor={darkTheme.colors.onPrimary}
-            disabled={finishing}
-            accessibilityLabel={t(phase === 'scanning' ? 'capture.live.pause' : 'capture.live.resume')}
-            testID="capture-pause"
-            onPress={toggle}
-          />
-        )}
+        <IconButton
+          icon={phase === 'paused' ? 'play' : 'pause'}
+          size={44}
+          mode="contained"
+          containerColor={darkTheme.colors.primary}
+          iconColor={darkTheme.colors.onPrimary}
+          disabled={finishing || phase === 'found'}
+          accessibilityLabel={t(phase === 'paused' ? 'capture.live.resume' : 'capture.live.pause')}
+          testID="capture-pause"
+          onPress={toggle}
+        />
         <View style={[styles.side, styles.sideEnd]}>
           <Button mode="contained" disabled={!started || finishing} testID="capture-done" onPress={() => void finish()}>
             {t('capture.done')}
@@ -413,7 +548,7 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
         </View>
       </View>
 
-      {phase === 'aiming' ? (
+      {!started && phase === 'scanning' ? (
         <Button mode="text" icon="camera" textColor={ON_SCRIM} testID="capture-mode-manual" onPress={onManual}>
           {t('capture.mode.manual')}
         </Button>
@@ -563,13 +698,16 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 4,
+    gap: 4,
+  },
+  topIcons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   hint: {
-    flex: 1,
+    alignSelf: 'center',
+    maxWidth: '92%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -586,16 +724,9 @@ const styles = StyleSheet.create({
     color: ON_SCRIM,
     textAlign: 'center',
   },
-  frameGuide: {
+  ribbon: {
     position: 'absolute',
-    top: '18%',
-    bottom: '26%',
-    left: '6%',
-    right: '6%',
-    borderWidth: 2,
-    borderRadius: 12,
-    borderColor: 'rgba(255, 255, 255, 0.6)',
-    borderStyle: 'dashed',
+    right: 14,
   },
   guide: {
     position: 'absolute',
@@ -652,10 +783,6 @@ const styles = StyleSheet.create({
   },
   sideEnd: {
     alignItems: 'flex-end',
-  },
-  startContent: {
-    minHeight: 52,
-    paddingHorizontal: 16,
   },
   stateActions: {
     gap: 8,
