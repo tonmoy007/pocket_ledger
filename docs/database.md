@@ -37,7 +37,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 
 | Table | Purpose | Notes beyond SRS §5 |
 |---|---|---|
-| `categories` | Default + custom categories | `updated_at`, `deleted_at` |
+| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned` |
 | `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`; CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
 | `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
@@ -57,6 +57,7 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 | 1 | `001-initial-schema.ts` | All nine tables, constraints, indexes |
 | 2 | `002-merchant-key.ts` | `merchant_key` on `transactions` and `recurring_expenses`, with indexes |
 | 3 | `003-receipt-parts.ts` | `receipt_images` table; `part_count` and `rounding_minor` on `receipts` |
+| 4 | `004-category-order.ts` | `sort_order` (existing rows keep their order) and `pinned` on `categories` |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -112,6 +113,17 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 ## Home dashboard
 
 `createDashboardService(db).load({ period, openingBalance, weekStart })` (`src/services/dashboard-service.ts`) runs only reviewed queries through `transaction-repository.ts`: `summarize` over fixed date ranges (balance from the opening date, or every date, up to today; today; the whole period; the comparison windows) and `expenseByCategory(range)`, which groups live expenses on `transactions.category_id` (D-23). Every value is a parameter and every total is checked to be a safe integer.
+
+## Managing categories (SRS §5.2)
+
+`createCategoryService({ db, newId })` (`src/services/category-service.ts`). Every write is one database transaction with an `action_logs` entry (`entity_type = 'category'`).
+
+- `create`: `newCategoryInputSchema` (name NFKC-normalized, spaces collapsed, 1 to 40 characters; icon and colour from `category-style.ts`). Idempotent on the id. Refuses a name a live category already has (`NAME_TAKEN`, compared with `categoryNameKey`).
+- `update`: optimistic on `updated_at` (`CHANGED_ELSEWHERE`). A default may keep its seeded icon and colour; a new one must come from the set. A type change is refused while entries of the dropped type use it, deleted ones included (`TYPE_IN_USE`), or when it would leave no category for income or expenses (`LAST_OF_TYPE`).
+- `hide` / `unhide`: set and clear `deleted_at`. Entries keep the category and still count in totals (D-23).
+- `merge(from, to)`: moves every transaction of `from` (deleted ones too) to `to` and bumps their `updated_at`, hides `from`; the log's `next` holds `mergedInto` and the moved ids. `to` must be live and accept every type `from` does.
+- `undo`: like transactions, only the newest log entry of the category, and only while the row is exactly what the action left. A merge's undo moves back only the entries still under the target.
+- `reorder(ids)` writes `sort_order` for the given ids in the slots they already hold; it does not touch `updated_at`. `setPinned` does.
 
 ## Backup and restore (M1, SRS §16.4)
 

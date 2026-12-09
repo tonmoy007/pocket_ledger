@@ -15,7 +15,7 @@ import {
 } from '@/domain/transaction/manual-entry';
 
 const TODAY = '2026-12-08';
-const CATEGORIES: Category[] = DEFAULT_CATEGORIES.map((category) => ({ ...category, isDefault: true }));
+const CATEGORIES: Category[] = DEFAULT_CATEGORIES.map((category) => ({ ...category, isDefault: true, pinned: false }));
 
 const form = (overrides: Partial<EntryForm> = {}): EntryForm => ({
   ...emptyEntryForm(TODAY),

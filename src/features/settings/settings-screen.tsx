@@ -1,6 +1,7 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { useDatabase } from '@/db/database-provider';
 import { makeSampleEntries } from '@/dev/sample-entries';
@@ -24,6 +25,7 @@ export function SettingsScreen() {
   const deleteReceiptImages = useSettingsStore((state) => state.deleteReceiptImagesAfterSave);
   const weekStart = useSettingsStore((state) => state.weekStart);
   const [saveFailed, setSaveFailed] = useState(false);
+  const router = useRouter();
 
   const persist = (task: Promise<void>) => {
     setSaveFailed(false);
@@ -35,6 +37,16 @@ export function SettingsScreen() {
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic">
+      <List.Item
+        title={t('settings.categories')}
+        description={t('settings.categories.body')}
+        left={(props) => <List.Icon {...props} icon="shape-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-categories"
+        onPress={() => router.push('/settings/categories')}
+      />
+
       <View style={styles.section}>
         <Text variant="titleMedium" accessibilityRole="header">
           {t('settings.language')}
@@ -204,5 +216,8 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  link: {
+    borderRadius: 16,
   },
 });
