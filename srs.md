@@ -61,6 +61,7 @@ The application should help users:
 | Data management | Passphrase-encrypted backup and restore, CSV export (§16.4) | P0 |
 | Localization | Bangla and English UI | P0 |
 | Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
+| Local models | Settings → AI models: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
 
 P0 features are required for the first usable release. P1 features should be architected from the beginning and implemented after the core transaction workflows are stable.
 
@@ -129,7 +130,7 @@ Use established libraries wherever possible. Avoid building custom native infras
 7. Verify all native package compatibility, maintenance status, licensing, and build requirements before implementation.
 8. Phase 1 ships on one fixed Expo SDK. The native spike (M0-S) decides between SDK 58 and the SDK 57 fallback before any voice or OCR feature work.
 9. Android release builds must not declare the `INTERNET` permission. Debug builds keep it for the development server only and must never be used for privacy verification.
-10. The speech model is bundled with the app or imported by the user from a file. The app never downloads it.
+10. Models (speech, and the optional local LLM) are bundled with the app or imported by the user from a file, after the checks in `docs/models.md`: catalog entry, exact size and SHA-256, a device check and the user's confirmation. The app never downloads them itself; it may open the model's official page in the phone's browser.
 11. ML Kit Text Recognition sends usage analytics to Google (device model, app ID, per-install ID, timings, image size; not receipt content), per Google's data-disclosure pages. That conflicts with §16.1. On Android the missing network permission is the control. On iOS, evaluate Apple's on-device text recognition in M0-S; ML Kit may ship on iOS only if the product owner accepts and discloses the analytics.
 
 ### Non-functional targets
@@ -156,7 +157,7 @@ Use a hybrid architecture:
 - Statistical calculations for financial insights.
 - Optional local LLM integration through a replaceable interface.
 
-The local LLM is not a Phase 1 dependency. It must never directly write transactions or independently determine financial totals.
+Models beyond the speech model are installed on demand from Settings → AI models, off by default (`docs/models.md`). The local LLM is not a Phase 1 dependency. It must never directly write transactions or independently determine financial totals.
 
 ---
 
@@ -1763,6 +1764,16 @@ The application must remain useful even if speech recognition, OCR, or optional 
 ---
 
 # Appendix A — Revision history
+
+## 1.3 amendment — 2026-12-10
+
+The owner asked for model providers with on-demand activation of LLM features, a check of the model and the phone's capacity, a comparison of resource use before installing, and the user's confirmation. The owner kept the offline promise and dropped text-to-speech.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §2.1 | New row: local models (LLM), P1, off by default | Owner |
+| §3 constraint 10 | Widened from the speech model to every model; catalog, checksum, device check and confirmation required | Owner (feature); default (checks) |
+| §2.2, §3 constraint 9 | Unchanged: the browser downloads, the app imports; no `INTERNET` permission (D-35) | Owner |
 
 ## 1.2 amendment — 2026-12-09
 

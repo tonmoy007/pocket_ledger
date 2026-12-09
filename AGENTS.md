@@ -8,7 +8,7 @@ Instructions for coding agents working in this repository. Read this file first,
 |---|---|---|
 | 1 | Explicit user instructions in the current session | Overrides everything below |
 | 2 | [`srs.md`](./srs.md) (v1.2; changes listed in its Appendix A) | Product scope, requirements, milestones, acceptance criteria |
-| 3 | This file + `docs/` ([plan and decision log](./docs/plan.md), [architecture](./docs/architecture.md), [database](./docs/database.md), [dependencies](./docs/dependencies.md), [milestone reports](./docs/milestones/)) | Decisions already made in this repo |
+| 3 | This file + `docs/` ([plan and decision log](./docs/plan.md), [architecture](./docs/architecture.md), [database](./docs/database.md), [dependencies](./docs/dependencies.md), [local models](./docs/models.md), [milestone reports](./docs/milestones/)) | Decisions already made in this repo |
 | 4 | `.agents/skills/*/SKILL.md` | Domain guidance and checklists |
 | 5 | Installed package types/docs (`node_modules`, lockfile), then upstream docs | API facts. Never invent APIs; verify against the installed version |
 
@@ -40,7 +40,7 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 
 ## 3. Non-negotiable invariants
 
-1. **Local-only.** No backend, accounts, cloud sync, telemetry, analytics, or external AI APIs. The app makes no network requests at all: Android release builds declare no `INTERNET` permission, and nothing (including the speech model) is downloaded at runtime.
+1. **Local-only.** No backend, accounts, cloud sync, telemetry, analytics, or external AI APIs. The app makes no network requests at all: Android release builds declare no `INTERNET` permission, and the app downloads nothing at runtime. Models are bundled or imported from a file the user picked, and only after the catalog, checksum, device check and confirmation in `docs/models.md`.
 2. **Money** is integer poisha (`*_minor`). No floating-point money arithmetic anywhere.
 3. **AI output is untrusted.** Speech/OCR/LLM produce *candidates* → Zod validation → user confirmation → service → repository. They never write directly.
 4. **No arbitrary SQL.** Only allowlisted, parameterized, reviewed queries. No SQL from an LLM or user text.
@@ -48,6 +48,7 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 6. **Insights and answers** are deterministic and traceable to confirmed, non-deleted records. Keep actuals, estimates, and hypotheticals visibly separate.
 7. **Fail closed on encryption.** Never fall back to plaintext. Never delete user data automatically.
 8. **Core manual entry and history must keep working** when speech, OCR, or models are unavailable.
+   Every AI feature is built for the phone: deterministic first, one small structured model call at most, built-in phone models preferred, within the budgets in `docs/models.md` ("On-device rules").
 9. **Every user-facing string is localized** in both `en` and `bn`.
 10. **Never log** amounts, merchants, transcripts, OCR text, images, query content, or key material.
 

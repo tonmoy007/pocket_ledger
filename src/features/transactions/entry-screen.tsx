@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { guessIcon } from '@/domain/category/category-ranking';
+import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
@@ -45,11 +46,13 @@ import {
   toEditInput,
 } from '@/domain/transaction/transaction-edit';
 import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
+import { suggestionText } from '@/features/categories/suggestion-text';
+import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { CategoryError } from '@/services/category-service';
 import { TransactionSaveError } from '@/services/transaction-service';
-import { useCategoryService, useLedgerService, useTransactionServices } from '@/services/use-services';
+import { useCategoryService, useCategorySuggester, useLedgerService, useTransactionServices } from '@/services/use-services';
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
@@ -66,6 +69,8 @@ type CategoriesState =
 type Exit = { readonly kind: 'saved'; readonly type: TransactionType } | { readonly kind: 'edited' } | { readonly kind: 'discarded' };
 
 const NOTHING_LOCKED = lockedFields('manual');
+/** Long enough not to re-suggest on every key press, short enough to feel live. */
+const SUGGEST_DELAY_MS = 300;
 
 interface TransactionEntryScreenProps {
   /** A saved transaction to edit. Without it the screen makes a new manual entry. */
@@ -99,11 +104,46 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [exit, setExit] = useState<Exit | null>(null);
+  const suggester = useCategorySuggester();
+  const [suggestions, setSuggestions] = useState<readonly CategorySuggestion[]>([]);
+  // Once the user picks a category (or is editing a saved one), suggestions never change it.
+  const [categoryTouched, setCategoryTouched] = useState(editing !== undefined);
+
+  // Suggest from the payee and description a moment after typing stops.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      suggester.suggest({ type: form.type, merchant: form.merchant, description: form.description }).then(
+        (found) => {
+          if (cancelled) return;
+          setSuggestions(found);
+          const top = found[0];
+          if (!categoryTouched && top !== undefined && top.confidence === 'high') {
+            setForm((current) => (current.type === form.type ? { ...current, categoryId: top.categoryId } : current));
+          }
+        },
+        () => {
+          // Suggestions are optional; the picker keeps working without them.
+          if (!cancelled) setSuggestions([]);
+        },
+      );
+    }, SUGGEST_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [suggester, form.type, form.merchant, form.description, categoryTouched]);
 
   const evaluation = useMemo(() => evaluateEntry(form, today), [form, today]);
   const categories = loaded.status === 'ready' ? loaded.categories : [];
   const ranked = useMemo(() => {
-    const best = loaded.status === 'ready' ? loaded.ranked[form.type] : [];
+    const usual = loaded.status === 'ready' ? loaded.ranked[form.type] : [];
+    // Suggestions for what was typed go first, in their order; the usual ranking follows.
+    const suggestedIds = suggestions.map((suggestion) => suggestion.categoryId);
+    const best = [
+      ...suggestedIds.flatMap((id) => usual.filter((category) => category.id === id)),
+      ...usual.filter((category) => !suggestedIds.includes(category.id)),
+    ];
     // An entry filed under a hidden category still shows it, so editing other fields keeps it.
     if (editing?.categoryId == null || editing.categoryName === null || form.categoryId !== editing.categoryId) return best;
     if (best.some((category) => category.id === editing.categoryId)) return best;
@@ -117,7 +157,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
       pinned: false,
     };
     return [kept, ...best];
-  }, [loaded, form.type, form.categoryId, editing]);
+  }, [loaded, form.type, form.categoryId, editing, suggestions]);
 
   const loadCategories = useCallback(() => {
     let cancelled = false;
@@ -217,6 +257,13 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     }
   };
 
+  const topSuggestion = categoryTouched ? undefined : suggestions[0];
+  const hinted = topSuggestion === undefined ? undefined : ranked.find((category) => category.id === topSuggestion.categoryId);
+  const suggestionHint =
+    topSuggestion === undefined || hinted === undefined
+      ? null
+      : suggestionText(topSuggestion, categoryLabel(hinted, t, hinted.name), form.merchant.trim(), t, language);
+
   const amountError = showErrors ? evaluation.errors.get('amount') : undefined;
   const categoryError = showErrors && evaluation.errors.has('category');
   const dateInvalid = evaluation.errors.has('date');
@@ -305,7 +352,11 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             <CategoryPicker
               categories={ranked}
               selectedId={form.categoryId}
-              onSelect={(categoryId) => set({ categoryId })}
+              onSelect={(categoryId) => {
+                setCategoryTouched(true);
+                set({ categoryId });
+              }}
+              hint={suggestionHint}
               onCreate={createCategory}
               onManage={() => router.push('/settings/categories')}
             />
