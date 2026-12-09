@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.5 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.6 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -11,7 +11,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
 | M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
 | M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
-| M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
+| M3 receipt scanner | **Built on Android for English receipts, long receipts included; scanner polish session built (D-63 to D-68). Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
 | M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09). Next: session 1 (migration 005, backup, restore and CSV, D-44, D-47), then session 2 (reports) | None |
 | M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
 | M4a recurring and bills foundation | Not started | M1 |
@@ -113,7 +113,8 @@ Left before acceptance:
 2. The camera on a physical phone: focus, lighting, the overlap guide, eight photos in a row, memory on a low-end phone.
 3. ML Kit telemetry on a phone with Google Play services (M0-S). On the emulator the upload attempt is blocked by the missing network permission.
 4. iOS: build, and the OCR engine decision.
-5. A receipt detail screen (items and photos of a saved receipt), edit and delete with undo. These arrive with M1's transaction detail.
+5. Receipt photos on the detail screen (session 2). Edit and delete with undo arrived with M1's transaction detail.
+6. The scanner polish session (D-63 to D-68) on the phone day: time from opening the camera to the review, photos per receipt, how often a scan has to go back up, the APK size saved by dropping three ML Kit scripts, and a short test with about five people (open the scanner, scan, save) watching for where they hesitate.
 
 ### Local models (LLM) — planned 2026-12-10
 
@@ -211,6 +212,12 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-60 | 2026-12-10 | An SRS section is frozen when its milestone starts. Later changes go through this decision log and a new SRS version | Owner (adopted from the review) |
 | D-61 | 2026-12-10 | `fast-check` (dev dependency) for property tests, and these CI checks: three time zones, migration upgrades from every shipped version, backup table coverage, query plans without full scans of `transactions`, a wording check on habit-loop copy, and the JavaScript bundle size | Owner (adopted from the review) |
 | D-62 | 2026-12-10 | The remaining work is grouped into seven build sessions and two hardware days (section 1). Each session ships as one pull request or a few stacked ones; `ledger_version` moves into migration 005 | Owner |
+| D-63 | 2026-12-09 | Android builds set `expo.camera.document-scanner-enabled=false` (`plugins/with-no-document-scanner.js`), so the Play-services document scanner, which downloads at first use, is not linked. ML Kit text recognition is patched (`patch-package`) to bundle Latin and Devanagari only; Chinese, Japanese and Korean are removed | Owner (scanner polish session, option A) |
+| D-64 | 2026-12-09 | The live scan starts when the camera is ready, with no Start step. A Home tile and an Android launcher shortcut (`pocketledger://receipt/capture`) open the camera directly | Owner (option A); default (detail) |
+| D-65 | 2026-12-09 | Capture waits for the phone to be steady (`expo-sensors` gyroscope, 0.3 rad/s for 150 ms, at most 1.2 s) and uses a picture size with a short side of 1080 to 1600 pixels at quality 0.7, instead of full resolution. `ACTIVITY_RECOGNITION`, which `expo-sensors` would add, is blocked; the gyroscope needs no permission | Owner (option A); default (values, to be tuned on the phone day) |
+| D-66 | 2026-12-09 | The review leads with a ready state, the lines that need a look and fixes proven from the numbers; fixes and saves are undoable and nothing is changed without a tap. After saving, the user stays where the scan started, with an 8-second Undo | Owner (option A); default (detail) |
+| D-67 | 2026-12-09 | Until Bengali OCR exists, item names that look like misread Bengali are marked for review | Owner (option A); default (rule) |
+| D-68 | 2026-12-09 | New dependencies `expo-haptics`, `expo-sensors`, `@react-native-community/datetimepicker` (SDK 58 versions) and the development tool `patch-package` | Owner (option A) |
 
 ## 4. M0-S report format
 

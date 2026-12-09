@@ -23,6 +23,9 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-camera | 58.0.14 | MIT | Receipt capture, several photos per receipt | ✓ |
 | expo-image-picker | 58.0.10 | MIT | Choosing receipt photos from the gallery (system photo picker on Android 13+) | ✓ |
 | expo-image-manipulator | 58.0.16 | MIT | Upright, resized JPEG before OCR | ✓ |
+| expo-haptics | 58.0.8 | MIT | Short vibrations in the live scan (D-65). Adds the normal `VIBRATE` permission | ✓ |
+| expo-sensors | 58.0.5 | MIT | Gyroscope for the steadiness gate (D-65). `motionPermission: false`; `ACTIVITY_RECOGNITION` blocked in `app.json` | ✓ |
+| @react-native-community/datetimepicker | 9.2.1 | MIT | Receipt date picker in the review (D-66) | ✓ |
 | expo-asset | 58.0.21 | MIT | Required peer of expo-audio; bundled model assets | ✓ |
 | whisper.rn | 0.7.4 | MIT | Offline speech-to-text (M2) | ✓ (whisper.cpp) |
 | @react-native-ml-kit/text-recognition | 2.0.0 | MIT (wrapper) | Receipt OCR (M3) | ✓ |
@@ -42,6 +45,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | @types/react | 19.3.3 | MIT |
 | eslint | 9.39.5 | MIT |
 | eslint-config-expo | 58.0.4 | MIT |
+| patch-package | 8.0.1 | MIT |
 
 ## Bundled native components and models (non-npm licenses)
 
@@ -50,7 +54,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | SQLCipher (community) | expo-sqlite (`useSQLCipher`) | BSD-style (Zetetic) | Attribution required in app notices. |
 | whisper.cpp / ggml | whisper.rn | MIT | |
 | Whisper model weights | to be selected in M0 spike | MIT (OpenAI) | Size/language benchmark pending. |
-| Google ML Kit Text Recognition v2 | @react-native-ml-kit/text-recognition | Google ML Kit Terms (proprietary) | Latin script only. Sends usage analytics to Google; see "ML Kit telemetry" below. |
+| Google ML Kit Text Recognition v2 | @react-native-ml-kit/text-recognition | Google ML Kit Terms (proprietary) | Latin used for receipts; Devanagari also bundled for the M0-S Bengali check. Chinese, Japanese and Korean removed by the patch (D-63). Sends usage analytics to Google; see "ML Kit telemetry" below. |
 
 ## Tooling outside npm
 
@@ -59,11 +63,17 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | Maestro CLI | 2.13.0 | Apache-2.0 | `npm run e2e:smoke`. Installed per machine in `~/.maestro`. The script sets `MAESTRO_CLI_NO_ANALYTICS=true` |
 | Android SDK CMake | 3.22.1 | BSD-3-Clause | Native builds |
 
-Local config plugin: `plugins/with-release-network-block.js` (removes `INTERNET` from the Android release manifest).
+Local config plugins:
+
+- `plugins/with-release-network-block.js` removes `INTERNET` from the Android release manifest.
+- `plugins/with-no-document-scanner.js` sets `expo.camera.document-scanner-enabled=false`. Without it `expo-camera` 58 links `play-services-mlkit-document-scanner`, which downloads its UI and models through Google Play services (D-63).
+- `plugins/with-scan-shortcut.js` adds the Android launcher shortcut "Scan receipt" (D-64).
 
 ### Permission options in `app.json`
 
 In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermission: false` does not just leave a permission out: it adds a manifest rule that **removes** `CAMERA` or `RECORD_AUDIO` from the whole app, including for `expo-camera` and `expo-audio`. That happened once here and silently disabled the camera. The three plugins therefore all get the same explanation strings, and `tests/unit/app-config.test.ts` fails if any of them is set to `false`.
+
+`patch-package` runs on `postinstall` and applies `patches/@react-native-ml-kit+text-recognition+2.0.0.patch` (D-63). Upgrading the ML Kit wrapper means redoing the patch; `tests/unit/app-config.test.ts` fails if the patch is not applied.
 
 Planned for M1, not installed yet: `expo-sharing`, `expo-document-picker` (backup and CSV export, restore).
 
@@ -84,7 +94,7 @@ Consequences (SRS §3, constraints 9 and 11):
 
 - **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Observed on an emulator on 2026-12-08 with the release build: recognition works; ML Kit queues `FIREBASE_ML_SDK` events in the app's storage and schedules an upload to `https://firebaselogging.googleapis.com/v0cc/log/batch`; the upload fails with `SecurityException: Permission denied (missing INTERNET permission?)`. Still to check on a physical phone with Google Play services (M0-S).
 - **iOS:** there is no such permission. The engine is undecided until M0-S.
-- The wrapper also links the Chinese, Devanagari, Japanese and Korean recognizers, which add size. Remove them in M3 if the size target is at risk.
+- The wrapper linked the Chinese, Devanagari, Japanese and Korean recognizers, about 16 MB per ABI in all. Since 2026-12-09 a patch removes Chinese, Japanese and Korean (D-63); the size saved is still to be measured on a native build.
 
 ## Security advisories
 

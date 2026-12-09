@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.5  
-**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; see Appendix A)  
+**Version:** 1.6  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -133,7 +133,7 @@ Use established libraries wherever possible. Avoid building custom native infras
 1. Use Expo development builds, not Expo Go, because native speech and OCR integrations require native modules.
 2. Start with a small `whisper.rn` integration spike on both Android and iOS before implementing any voice feature (M0-S, §17).
 3. Benchmark multilingual Whisper model variants on representative low- and mid-range devices.
-4. ML Kit Text Recognition v2 does not support Bengali script. Phase 1 receipt OCR must therefore prioritize English/Latin-script receipts.
+4. ML Kit Text Recognition v2 does not support Bengali script. Phase 1 receipt OCR must therefore prioritize English/Latin-script receipts. Android builds bundle only the Latin recognizer and the Devanagari one (kept for the M0-S Bengali check), and turn off the Play-services document scanner that `expo-camera` links by default, because it downloads its models at first use (D-63).
 5. Bengali-script receipt OCR is a separate research and implementation task. Evaluate Tesseract or PaddleOCR through actual mobile device benchmarks before selecting an implementation.
 6. Avoid adding Drizzle ORM in the MVP. Use SQLite repositories and prepared statements directly to reduce dependency and integration overhead.
 7. Verify all native package compatibility, maintenance status, licensing, and build requirements before implementation.
@@ -816,6 +816,16 @@ The user must be able to:
 
 Leaving the review without saving asks for confirmation, because a long receipt takes effort to capture. Before saving, apply the duplicate warning from the database requirements in §5.
 
+The review is built for a busy day (D-66):
+
+- The top shows the total, whether the numbers add up, the shop, the date and the category. When everything adds up, the date was read and nothing needs a look, the save button says "Looks right, save"; the user can save without opening anything else.
+- Lines that need a look are listed first, with the count. Each one opens with the strip of the photo it was read from, and "Next to check" moves to the following one. The full item list is folded away on long receipts.
+- When the items do not match the subtotal, the review offers fixes it can prove from the numbers: remove a line that is repeated or whose amount equals the difference, add a line for the difference, or use quantity × unit price where that closes the gap. A fix is applied only when the user taps it, and can be undone. Nothing is changed by the app on its own.
+- The date is chosen from chips (the date read, today, yesterday) or a date picker; the review says when the date was not read.
+- Categories are shown as chips with the suggestion first and its reason. A high-confidence suggestion is preselected until the user taps another chip.
+- The duplicate warning is shown inline in the review, not only as a dialog on save.
+- After saving, the app goes back to where the scan started and shows "Receipt saved" with Undo for 8 seconds. Undo deletes the entry by the same rules as §6 delete.
+
 ## 8.5 Language scope
 
 Phase 1 reads receipts printed in English (Latin script). This is the owner's priority (2026-12-08), and the selected ML Kit text recognition does not support Bengali script. The parser's keywords, date formats and number formats are those of English retail receipts in Bangladesh. The app says so on the Scan screen.
@@ -823,6 +833,8 @@ Phase 1 reads receipts printed in English (Latin script). This is the owner's pr
 Do not advertise full Bengali receipt OCR support until a Bengali OCR engine has been evaluated on actual supermarket receipts and representative devices.
 
 Keep the OCR provider behind an abstraction so another engine can be added without rewriting receipt workflows.
+
+Until Bengali OCR exists, a line whose name looks like Bengali script misread as Latin (Bengali letters, very few vowels, or words broken by symbols) is marked for review, and the review says that lines printed in Bangla may be misread. Bangla digits are read as digits (D-67).
 
 ## 8.6 Receipt images and OCR privacy
 
@@ -841,10 +853,12 @@ Supershop receipts are routinely too long for one photo: held far enough away to
 
 Live scan (default where text can be read on the device):
 
-- The user points the camera at the top of the receipt, taps Start, and moves the phone slowly down. Photos are taken and read automatically, one at a time; the user does not press a shutter.
-- The screen shows one hint at a time: hold the top in view, move down, hold steady, go back up (lines were skipped), photo limit reached. It also shows how many lines and items have been read and whether the total was found.
+- Scanning starts as soon as the camera is ready, from the Scan tab, the Home tile or the launcher shortcut "Scan receipt"; there is no Start button (D-64). The user points at the top of the receipt and moves the phone slowly down. Photos are taken and read automatically, one at a time; the user does not press a shutter.
+- A photo is taken only when the phone has been steady for a moment (gyroscope; up to 1.2 s wait), at a size picked for reading rather than the camera's full resolution (short side 1080 to 1600 pixels) (D-65).
+- The screen shows one hint at a time: hold the top in view, move down, slow down, hold steady, go back up (lines were skipped), photo limit reached. A calm hint changes only after it has held for two frames or 0.8 s, so the text does not flicker; urgent hints show at once. A ribbon grows down the side of the screen as rows are read, with notches where lines were skipped and a mark when the total is found. A short vibration confirms each joined photo and warns on a skip. Screen readers hear the important changes, at most every 3 seconds.
+- When the light is too low for three frames in a row and the torch is off, the screen offers to turn it on.
 - A frame that shares no trusted rows with what was read is not added. After two such frames in a row the user is asked to move back up. "Continue anyway" adds the last such frame as a reported gap (see "When joining fails").
-- When the total has been read and the numbers add up, the review opens by itself. Done opens it at any time once something was read. Scanning can be paused and resumed.
+- When the total has been read and the numbers add up, the screen says so and the review opens by itself after 0.6 s unless the user taps "Keep scanning". Done opens it at any time once something was read. Scanning can be paused and resumed.
 - Only the fewest photos that together show every row are kept, up to 8. If a ninth would be needed, scanning stops and the user is asked to tap Done.
 - A scan started below the top of the receipt misses the header; the review shows those fields as missing.
 
@@ -2261,6 +2275,17 @@ Rejected, and not to be added without a new decision: daily logging streaks and 
 ---
 
 # Appendix A — Revision history
+
+## 1.6 — 2026-12-09
+
+The owner asked for research on making receipt scanning smoother, then chose to build recommendations 1 to 11 in one session. Decisions D-63 to D-68 in `docs/plan.md` hold the details.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §3 constraint 4 | Only the Latin and Devanagari recognizers are bundled; the Play-services document scanner is switched off | Owner (session pick); default (detail) |
+| §8.7 | Scanning starts by itself; steadiness gate and capture size; hint hold, ribbon, haptics, throttled announcements; light prompt; 0.6 s before the review opens, with Keep scanning; launcher shortcut | Owner (session pick); default (detail) |
+| §8.4 | Ready state and one-tap save; needs-a-look list with the photo strip; quick fixes on tap with undo; date chips and picker; category chips; inline duplicate notice; save with Undo instead of leaving for the list | Owner (session pick); default (detail) |
+| §8.5 | Lines that look like misread Bengali are marked; Bangla digits are read | Owner (session pick); default (detail) |
 
 ## 1.5 — 2026-12-10
 
