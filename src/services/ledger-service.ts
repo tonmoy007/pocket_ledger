@@ -1,4 +1,5 @@
 import { createCategoryRepository } from '@/db/repositories/category-repository';
+import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { Category } from '@/domain/category/category';
@@ -12,7 +13,7 @@ import {
   type TransactionPage,
   type TransactionSummary,
 } from '@/domain/transaction/transaction-query';
-import type { TransactionListItem } from '@/domain/transaction/transaction';
+import type { TransactionDetail, TransactionListItem } from '@/domain/transaction/transaction';
 import { systemClock, type Clock } from '@/utils/clock';
 
 /** Read access to the ledger for screens. Writes go through the feature services. */
@@ -22,6 +23,8 @@ export interface LedgerService {
   listTransactions(filter: TransactionFilter, cursor: TransactionCursor | null): Promise<TransactionPage>;
   /** Count and totals of everything the filter matches, not only the loaded pages. */
   summarizeTransactions(filter: TransactionFilter): Promise<TransactionSummary>;
+  /** One live transaction with its receipt lines. Null when it does not exist or was deleted. */
+  getTransaction(id: string): Promise<TransactionDetail | null>;
   /** Categories an expense can be filed under. */
   listExpenseCategories(): Promise<Category[]>;
   /** Every category that is not deleted, income and expense alike. */
@@ -40,6 +43,12 @@ export function createLedgerService(db: SqlExecutor, clock: Clock = systemClock)
     },
     async summarizeTransactions(filter) {
       return createTransactionRepository(db).summarize(toQuery(filter, today()));
+    },
+    async getTransaction(id) {
+      const transaction = await createTransactionRepository(db).findDetail(id);
+      if (transaction === null) return null;
+      const receipt = transaction.receiptId === null ? null : await createReceiptRepository(db).findDetail(transaction.receiptId);
+      return { ...transaction, receipt };
     },
     listCategories: () => createCategoryRepository(db).listActive(),
     async listExpenseCategories() {

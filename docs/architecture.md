@@ -99,6 +99,26 @@ Transactions tab (src/features/transactions/transactions-screen.tsx, transaction
 - The totals card sums all matching rows in SQL, not only the loaded pages, and is labelled "Net" (SRS §6.1: no "Balance" before an opening balance exists).
 - After a save, the entry screen returns to the Transactions tab with the type and the new entry's id as route parameters. The tab shows "Expense saved" or "Income saved" once per id.
 
+## Ledger: detail, edit, delete and undo
+
+```text
+List row ──tap──▶ Detail screen (app/transaction/[id]/index.tsx → detail-screen.tsx)
+                    ├─ LedgerService.getTransaction   live row + category + receipt lines and figures
+                    ├─ Edit ──▶ edit-screen.tsx → the entry form with `editing` (entry-screen.tsx)
+                    │            └─ TransactionService.update(input with expectedUpdatedAt)
+                    └─ Delete ─▶ TransactionService.delete(id, expectedUpdatedAt)
+                                   │ returns undoId (the action log id)
+                                   ▼
+                    undo-store (Zustand) ─▶ UndoSnackbar on whichever screen is in front
+                                   └─ TransactionService.undo(undoId)
+```
+
+- Edit and delete name the `updated_at` the screen loaded. If the row changed since, the service refuses (`CHANGED_ELSEWHERE`) rather than overwrite the newer state.
+- A receipt entry keeps the total, date and type confirmed on the receipt (`lockedFields` in `transaction-edit.ts`); category, paid to, description and notes stay editable. The form shows the locked fields with a lock and a note; the service refuses a change to them (`LOCKED_FIELD`) whatever the screen sends.
+- Deleting a receipt entry soft-deletes its receipt in the same transaction; undo restores both. Item lines and photos are never touched.
+- Undo restores the state saved in the action log (`previous_data`), checked with `transactionSnapshotSchema` first. It is refused (`NOT_LATEST`) when anything happened to the transaction after the action, and (`CANNOT_UNDO`) when the row no longer matches the log, so an undo can never wipe out a later change. A successful undo marks the entry `undone_at` and writes a `restore` entry.
+- The snackbar is offered only after the write succeeded, stays 8 seconds, and follows the user from the detail screen back to the list. Delete has no confirmation dialog: undo is the safety net (SRS §6.3, mobile-ui-ux "undo for supported deletion actions").
+
 ## Network
 
 The app makes no network requests. On Android this is enforced by the operating system in release builds:
@@ -116,7 +136,7 @@ The app makes no network requests. On Android this is enforced by the operating 
 
 `.maestro/receipt-live-ui.yaml` (`npm run e2e:camera`) walks through the receipt camera without a receipt: live scan start, pause, switching to manual capture and back, and closing, with screenshots. It cannot check the joining; an emulator camera cannot be moved down a receipt.
 
-`.maestro/manual-entry.yaml` (`npm run e2e:entry`) adds an expense from Home and an income from the Transactions tab, and checks validation, quick amounts, the duplicate warning and the discard question. `.maestro/transactions-list.yaml` (`npm run e2e:list`) checks search, type, category and period filters with their totals, then adds 30 more entries and scrolls to the end of the second page. Both clear the app's data.
+`.maestro/manual-entry.yaml` (`npm run e2e:entry`) adds an expense from Home and an income from the Transactions tab, and checks validation, quick amounts, the duplicate warning and the discard question. `.maestro/transactions-list.yaml` (`npm run e2e:list`) checks search, type, category and period filters with their totals, then adds 30 more entries and scrolls to the end of the second page. Both clear the app's data. `.maestro/transaction-detail.yaml` (`npm run e2e:detail`) opens an entry, edits and undoes, checks the discard question, deletes and undoes from the list, then deletes for good.
 
 Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus handwriting screen may be swallowing the input. `adb shell settings put secure stylus_handwriting_enabled 0` turns it off.
 
