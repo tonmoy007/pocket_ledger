@@ -1,13 +1,37 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
-import { resolveSettings, type AppSettings, type Language, type ThemeMode } from '@/domain/settings/settings';
+import { toLocalDate } from '@/domain/date/local-date';
+import {
+  defaultSettings,
+  openingBalanceSchema,
+  resolveSettings,
+  type AppSettings,
+  type Language,
+  type OpeningBalance,
+  type ThemeMode,
+  type WeekStart,
+} from '@/domain/settings/settings';
 import { getDeviceLanguage } from '@/localization/device-language';
 import { useSettingsStore } from '@/stores/settings-store';
+import { systemClock, type Clock } from '@/utils/clock';
 
 export interface SettingsService {
   load(): Promise<AppSettings>;
   setLanguage(language: Language): Promise<void>;
   setThemeMode(themeMode: ThemeMode): Promise<void>;
   setDeleteReceiptImagesAfterSave(enabled: boolean): Promise<void>;
+  /**
+   * Sets or clears (null) the opening balance. Throws `OpeningBalanceError` for an invalid
+   * amount or date, or a date after today: a balance cannot be known for a day still to come.
+   */
+  setOpeningBalance(value: OpeningBalance | null): Promise<void>;
+  setWeekStart(weekStart: WeekStart): Promise<void>;
+}
+
+export class OpeningBalanceError extends Error {
+  constructor(readonly code: 'invalid' | 'future_date') {
+    super(code === 'invalid' ? 'Opening balance is not valid' : 'Opening balance date is after today');
+    this.name = 'OpeningBalanceError';
+  }
 }
 
 type SettingsStoreApi = Pick<typeof useSettingsStore, 'getState'>;
@@ -15,15 +39,12 @@ type SettingsStoreApi = Pick<typeof useSettingsStore, 'getState'>;
 export function createSettingsService(
   repository: SettingsRepository,
   store: SettingsStoreApi = useSettingsStore,
+  clock: Clock = systemClock,
 ): SettingsService {
   return {
     async load() {
       const stored = await repository.readAll();
-      const settings = resolveSettings(stored, {
-        language: getDeviceLanguage(),
-        themeMode: 'system',
-        deleteReceiptImagesAfterSave: false,
-      });
+      const settings = resolveSettings(stored, defaultSettings(getDeviceLanguage()));
       store.getState().hydrate(settings);
       return settings;
     },
@@ -39,6 +60,21 @@ export function createSettingsService(
     async setDeleteReceiptImagesAfterSave(enabled) {
       await repository.write('deleteReceiptImagesAfterSave', enabled);
       store.getState().apply({ deleteReceiptImagesAfterSave: enabled });
+    },
+    async setOpeningBalance(value) {
+      let openingBalance: OpeningBalance | null = null;
+      if (value !== null) {
+        const parsed = openingBalanceSchema.safeParse(value);
+        if (!parsed.success) throw new OpeningBalanceError('invalid');
+        if (parsed.data.date > toLocalDate(clock())) throw new OpeningBalanceError('future_date');
+        openingBalance = parsed.data;
+      }
+      await repository.write('openingBalance', openingBalance);
+      store.getState().apply({ openingBalance });
+    },
+    async setWeekStart(weekStart) {
+      await repository.write('weekStart', weekStart);
+      store.getState().apply({ weekStart });
     },
   };
 }

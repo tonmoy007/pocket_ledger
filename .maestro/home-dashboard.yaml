@@ -1,0 +1,114 @@
+# Home: "Net" until an opening balance is set, then "Balance"; today's spending, the period
+# switch, hiding amounts, and the category breakdown.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared
+# first. Maestro keeps the screenshots with the run, under ~/.maestro/tests/.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- assertVisible:
+    id: "home-empty"
+- assertVisible:
+    id: "home-balance-value"
+    text: "৳0.00"
+- takeScreenshot: home-1-empty
+
+# An income and an expense dated today.
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-type-income"
+- tapOn:
+    id: "entry-amount"
+- inputText: "20000"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- tapOn:
+    id: "transactions-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount"
+- inputText: "450"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- tapOn:
+    id: "tab-home"
+
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: "\\+৳19,550.00"
+    timeout: 10000
+- assertVisible:
+    id: "home-today"
+- assertVisible: "Spent today: ৳450.00"
+- assertVisible:
+    id: "home-category-cat_food"
+- assertVisible:
+    id: "home-period-expense"
+    text: "−৳450.00"
+- tapOn:
+    id: "home-period-week"
+- assertVisible:
+    id: "home-period-expense"
+    text: "−৳450.00"
+- takeScreenshot: home-2-net
+
+# Hide and show amounts.
+- tapOn:
+    id: "home-toggle-amounts"
+- assertVisible:
+    id: "home-balance-value"
+    text: "৳ ••••"
+- tapOn:
+    id: "home-toggle-amounts"
+
+# Opening balance of 5,000 today: the card now says Balance and adds today's entries.
+- tapOn:
+    id: "home-opening-balance"
+- extendedWaitUntil:
+    visible:
+      id: "settings-opening-balance-edit"
+    timeout: 10000
+- tapOn:
+    id: "settings-opening-balance-edit"
+- tapOn:
+    id: "settings-opening-balance-amount"
+- inputText: "5000"
+- hideKeyboard
+- tapOn:
+    id: "settings-opening-balance-save"
+- assertVisible:
+    id: "settings-opening-balance-value"
+- takeScreenshot: home-3-settings
+- back
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-balance"
+    timeout: 10000
+- assertVisible:
+    id: "home-balance-value"
+    text: "৳24,550.00"
+- takeScreenshot: home-4-balance

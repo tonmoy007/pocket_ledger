@@ -79,6 +79,7 @@ The release build has no `INTERNET` permission, so it cannot reach the network a
 | `npm run e2e:camera` | Maestro: receipt camera without a receipt (live scan start, pause, manual capture and back), with screenshots |
 | `npm run e2e:entry` | Maestro: manual expense and income entry, validation, quick amounts, duplicate warning, discard question (clears app data) |
 | `npm run e2e:list` | Maestro: transaction list search, type, category and period filters with totals, then 33 entries paged to the end (clears app data, a few minutes) |
+| `npm run e2e:home` | Maestro: Home shows Net, then Balance after an opening balance is set; today's spending, week/month switch, hiding amounts, categories (clears app data) |
 
 On a development build, Settings → Developer tools → "Add 150 sample entries" fills the ledger with made-up entries for trying the list.
 

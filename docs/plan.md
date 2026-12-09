@@ -11,7 +11,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
 | M0-S native spike | Not started. Deferred by the owner until the receipt scanner works | Mac, one physical Android phone, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built: what the scanner needed, plus manual entry (2026-12-09). Rest not started | None |
+| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, opening balance and the Home dashboard (2026-12-09). Rest not started | None |
 | M2 voice | Blocked | M0 and M0-S accepted |
 | M4 intelligence + hardening | Blocked | M1 to M3 |
 
@@ -47,13 +47,22 @@ Manual entry, built 2026-12-09 (SRS §6.2): the **Add** button on Home and on th
 
 Transaction list, built 2026-12-09 (SRS §6.3): search on merchant and description; filters for type, category and period (all time, last 7 days, this month, last month, this year); a totals card for everything the filter matches (spent, received, and "Net", never "Balance"); entries grouped by day with each day's totals; pages of 30 loaded as the user scrolls, keyset-paged on (date, created time, id) so nothing is skipped or repeated; pull to refresh. Query rules in `src/domain/transaction/transaction-query.ts`; SQL only in `transaction-repository.ts`, every value a parameter, `%` and `_` in the search matched literally. Development builds have Settings → Developer tools → "Add 150 sample entries" (`src/dev/sample-entries.ts`) for trying it. Checked: unit and integration tests (paging with page sizes 1 to 100, ties within a millisecond, filters against the expected rows and totals, Bangla search, deleted rows left out), `npm run e2e:list` on the release build (filters, then 33 entries scrolled to the end over two pages), and 151 sample entries on a debug build in English and Bangla. Not built yet: a custom date range, filtering by source, the dashboard.
 
+Opening balance and Home dashboard, built 2026-12-09 (SRS §6.1, §14.2):
+
+- **Opening balance** in Settings: a signed amount (a minus sign for money owed) and the date it was true on, default today, never after today. Stored as the `openingBalance` setting; can be changed or removed. Form rules in `src/domain/settings/opening-balance-form.ts`; `SettingsService.setOpeningBalance` validates, refuses a future date, writes, then updates the store.
+- **Week start** in Settings: Phone (device calendar via `expo-localization`), Saturday, Sunday or Monday (D-14). Stored as `weekStart`.
+- **Home** (`src/features/dashboard/`, data from `src/services/dashboard-service.ts`, rules in `src/domain/dashboard/dashboard.ts`): a balance card labelled "Balance" (opening balance + income − expenses from the opening date to today) or "Net" (income − expenses over every date to today) until an opening balance is set; future-dated entries never count in it. Under it, what was spent today, and an eye button that hides every amount on the screen (not saved). Then three large tiles for Add, Voice and Scan; a This week / This month switch with income, expenses and net for the whole period (future-dated entries included, as the SRS says) and a bar of how much of the income went out; "Spending so far" from the start of the period to today against the same days of the previous one (31 March is compared with 1–28 February); expenses by category (top 5, the rest summed, percentages written out); the 5 latest entries with "See all". Loading, error with retry, empty ledger, pull to refresh, reload on focus.
+- **Motion** (`src/features/dashboard/motion.tsx`, Reanimated, already a dependency): sections slide in once, staggered; changed figures cross-fade; bars grow; tiles dip under the finger. All follow the system reduce-motion setting and carry nothing the text does not say.
+- Checked: unit tests (week and month ranges for every week start, month ends and leap years, the comparison window, Balance versus Net, overflow, the breakdown, form and setting validation), integration tests on real SQL (opening date cut-off, future and deleted entries left out, period and category totals, today's totals, recent entries), `npm run verify`. Written but **not run** here: `npm run e2e:home` (`.maestro/home-dashboard.yaml`); no device or emulator build was made, so the screen has not been seen on a phone yet.
+- Not built: Spending Memory insights on Home (M4), a custom period, tapping a category to open the filtered list.
+
 Order for the rest:
 
 1. Money and date domain: poisha parsing and formatting (SRS §15), calendar-date utilities, week start.
 2. Transaction domain, validation (BDT only), repository (writes `merchant_key`), service.
 3. Manual entry, list, search and filters, edit, delete, undo.
 4. Categories management.
-5. Opening balance and dashboard summaries (SRS §6.1).
+5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
 6. Weekly and monthly reports.
 7. CSV export.
 8. Encrypted backup and restore (SRS §16.4). First step is a device check that the SQLCipher export works; if it does not, stop and redesign before building UI.

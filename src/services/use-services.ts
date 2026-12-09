@@ -7,6 +7,7 @@ import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { expoReceiptImageStore } from './receipt-image-store';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
@@ -22,6 +23,11 @@ export function useSettingsService(): SettingsService {
 export function useLedgerService(): LedgerService {
   const { executor } = useDatabase();
   return useMemo(() => createLedgerService(executor), [executor]);
+}
+
+export function useDashboardService(): DashboardService {
+  const { executor } = useDatabase();
+  return useMemo(() => createDashboardService(executor), [executor]);
 }
 
 export interface TransactionServices {

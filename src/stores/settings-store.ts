@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { AppSettings } from '@/domain/settings/settings';
+import { defaultSettings, type AppSettings } from '@/domain/settings/settings';
 import { getDeviceLanguage } from '@/localization/device-language';
 
 interface SettingsState extends AppSettings {
@@ -14,9 +14,7 @@ interface SettingsState extends AppSettings {
  * writes to SQLite first and only then updates this store.
  */
 export const useSettingsStore = create<SettingsState>()((set) => ({
-  language: getDeviceLanguage(),
-  themeMode: 'system',
-  deleteReceiptImagesAfterSave: false,
+  ...defaultSettings(getDeviceLanguage()),
   hydrated: false,
   hydrate: (settings) => set({ ...settings, hydrated: true }),
   apply: (patch) => set(patch),

@@ -245,7 +245,7 @@ export function TransactionsScreen() {
   );
 }
 
-/** Totals of everything the filter matches. Called "Net", never "Balance": there is no opening balance yet. */
+/** Totals of everything the filter matches. Called "Net", never "Balance": a filtered total is not a balance. */
 function SummaryCard({
   summary,
   filter,
@@ -333,7 +333,7 @@ function DayHeader({ section, today, money }: { section: DaySection; today: Loca
   );
 }
 
-function TransactionRow({
+export function TransactionRow({
   item,
   first,
   last,
