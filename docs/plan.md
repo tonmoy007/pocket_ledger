@@ -138,6 +138,7 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-35 | 2026-12-10 | The offline promise stays: model files reach the phone through the browser and a file import. The app keeps no `INTERNET` permission. In-app download and a separate installer app were rejected | Owner |
 | D-36 | 2026-12-10 | Optional local LLM, built-in (Gemini Nano, Apple Foundation Models) or installed on demand from Settings → AI models: pinned catalog, exact size and SHA-256, device check, resource comparison, user confirmation, off by default (`models.md`) | Owner (feature); default (checks) |
 | D-37 | 2026-12-10 | No text-to-speech | Owner |
+| D-38 | 2026-12-10 | Every AI part (suggester, voice parser, Ask Your Money, Spending Memory, LLM uses) follows the on-device rules in `models.md`: deterministic first, works with no model, one small structured call, latency and memory budgets, built-in phone models preferred | Owner (direction); default (rules) |
 
 ## 4. M0-S report format
 

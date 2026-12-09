@@ -48,6 +48,7 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 6. **Insights and answers** are deterministic and traceable to confirmed, non-deleted records. Keep actuals, estimates, and hypotheticals visibly separate.
 7. **Fail closed on encryption.** Never fall back to plaintext. Never delete user data automatically.
 8. **Core manual entry and history must keep working** when speech, OCR, or models are unavailable.
+   Every AI feature is built for the phone: deterministic first, one small structured model call at most, built-in phone models preferred, within the budgets in `docs/models.md` ("On-device rules").
 9. **Every user-facing string is localized** in both `en` and `bn`.
 10. **Never log** amounts, merchants, transcripts, OCR text, images, query content, or key material.
 

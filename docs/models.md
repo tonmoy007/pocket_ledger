@@ -16,6 +16,19 @@ Settings → **AI models**: one card per capability (local assistant / LLM; voic
 
 A built-in model is used only if it handles the language in use; otherwise an installed model; otherwise the feature stays off. LM Link (LM Studio on another computer over Tailscale) is not planned: it needs the network.
 
+## On-device rules for every AI part
+
+These apply to every assistant or "agent" in the app: the category suggester, the voice parser (M2), Ask Your Money (M4), Spending Memory (M4) and any LLM use. Built-in phone models (Gemini Nano, Apple Foundation Models) are the first choice wherever they handle the language (D-38).
+
+1. **Deterministic first.** Rules, dictionaries, statistics and reviewed SQL do the work; a model only fills gaps (wording, messy text, intent) and never computes money.
+2. **Works with no model.** Every feature has a model-free path that stays usable (invariant 8). A missing, slow or failing model degrades to it silently.
+3. **One small call, structured output.** One short prompt per user action, a fixed instruction, the fewest records needed (never the whole ledger), and a JSON shape checked with Zod. No multi-step agent loops, no tool calls chosen by the model.
+4. **Budgets.** Answer within 2 s on a 4 GB phone or fall back; under 500 MB extra memory; no work while the app is in the background; nothing runs on a timer.
+5. **Load on demand.** Models load on first use, unload in the background or after 2 minutes idle; one model in memory at a time.
+6. **Prefer the phone's built-in model,** then an imported one, then the model-free path, picked once per session by measured capability, not by device name.
+7. **Cancellable and visible.** A spinner with Cancel after 300 ms; a suggestion always says why.
+8. **Private.** Nothing leaves the phone; prompts and answers are not logged or stored beyond what the user saves.
+
 ## Catalog
 
 Installed models come only from a catalog compiled into the app (`src/ai/models/catalog.ts`): id, capability, provider, official page link, file name, exact size, SHA-256, minimum RAM, minimum free storage, expected peak memory, licence, languages. The app never accepts a model, name or URL that is not in the catalog.
