@@ -12,31 +12,37 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
 | M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included. Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09). Next: migration 005, then backup, restore and CSV (D-44, D-47), then reports | None |
+| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09). Next: session 1 (migration 005, backup, restore and CSV, D-44, D-47), then session 2 (reports) | None |
 | M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
 | M4a recurring and bills foundation | Not started | M1 |
 | M4b intelligence + hardening | Blocked | M1 to M3, M4a |
 | Local models (LLM) | Planned (`models.md`), nothing built. Moved after M6 (D-59) | A 6 GB Android phone for the spike |
 | M5 to M8 Money Habit Loop (SRS §23) | Specified, nothing built | M5: M4a (D-46). M6: M4b |
 
-The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26). On 2026-12-10 the owner adopted the order below, from the architecture review (section 8).
+The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26). On 2026-12-10 the owner adopted the order below, from the architecture review (section 8); the same day it was grouped into sessions (D-62).
 
-### Order of work (D-43 to D-46, D-59)
+### Order of work (D-43 to D-46, D-59), batched into sessions (D-62)
 
-| Step | Milestone | Needs | Note |
+Later on 2026-12-10 the owner asked for fewer, larger working sessions. The order below is the same as the one adopted on 2026-12-10, grouped into seven build sessions and two hardware days. Each build session ships as one pull request, or a few stacked ones, and ends with its Maestro flows run on the emulator. The owner says which session starts next.
+
+**Build sessions (no physical phone needed)**
+
+| Session | Contains | Unblocks | Needs a device for |
 |---|---|---|---|
-| 1 | M1-B: migration 005 (D-47, D-48, D-52, `sphere`), encrypted backup and restore, CSV export | Emulator | No real ledger data on a device before backup passes (D-44) |
-| 2 | M1-C: weekly and monthly reports | — | Closes M1 |
-| 3 | M0-S-A (Android spike) and M3 acceptance with real receipts | 4 GB Android phone, 30 receipts | Alongside step 4 |
-| 4 | M4a: recurring entries, detection, SRS §12 review screen, upcoming payments, income cycle, cache | — | Replaces "Phase 1.5" (D-45) |
-| 5 | M5 / H1 on Android | Android phone | Then a sideloaded beta with about five people |
-| 6 | M2 voice on Android | Phone, recordings | After M0-S-A |
-| 7 | M4b: Spending Memory, budgets, Ask Your Money, purge policy, hardening | Android phone | Phase 1 Android release |
-| 8 | iOS track: M0 iOS, M0-S-i, iOS OCR engine, parity | Mac, iPhone | Gates the iOS release only |
-| 9 | M7 / H3 | — | Before H2: makes money on hand correct |
-| 10 | M6 / H2 | — | Needs M4b facts |
-| 11 | LLM spike (llama.rn), then catalog and import, then first calls if they pass the evaluation gate | 6 GB Android phone | D-59 |
-| 12 | M8 / H4 | — | |
+| 1. Safe ledger (M1-B) | Migration 005 (D-47, D-48, D-52, `sphere`) with `ledger_version` (D-53) added in the same migration; encrypted backup and restore, built from the prototype on draft PR 3 (SRS §16.4, D-54); CSV export; the CI test that fails when a table is neither backed up nor on the exclusion list | Real ledger data on a device (D-44) | The `sqlcipher_export` check on the emulator; the reference phone repeats it on the phone day |
+| 2. Close M1 (M1-C) | Weekly and monthly reports; `derived_cache` (D-53) with the Home budget checked on 20,000 generated entries; the M1 leftovers: custom date range, filter by source, tap a category to open the filtered list, receipt photos on the detail screen; run the unrun flows (`e2e:detail`, `e2e:home`, `e2e:categories`, picker) and look at the screens in Bangla | M4a | Emulator only |
+| 3. Recurring and bills (M4a, D-45) | Manual recurring entries with `recurring_occurrences` (D-56); recurring detection and the SRS §12 review screen; upcoming payments; the income-cycle detector (SRS §23.3); the essentials flag in the category screens (D-52) | H1 | Emulator only |
+| 4. Habit loop H1 (M5, D-46) | Money places, counts and Pocket Check (with "Lent / gave on credit"); Bill Diyechi? cards; Aaj Koto?; pots and Beton Din 60; a sideloaded beta APK | The beta with about five people (open item 8), then H2 and H3 | A phone for the beta |
+| 5. Phase 1 Android release (M4b) | Spending Memory, budgets, Ask Your Money, the purge policy, hardening (drop unused Android permissions) | Phase 1 release on Android | The reference phone for the SRS §3 targets |
+| 6. Habit loop H3, then H2 (M7, M6) | H3 first (Baki Khata, paste-a-message, 48-hour list, business / household), then H2 (Worth it?, weekly story, own rule, occasion funds, family and giving pots). Two stacked pull requests | M8 | Emulator only |
+| 7. Local LLM and H4 (D-59, M8) | llama.rn spike, catalog and import, first calls only if they pass the evaluation gate; then Bazaar Memory and hours of work | — | A 6 GB Android phone |
+
+**Hardware days (the owner's hardware sets the date)**
+
+| Day | Contains | When |
+|---|---|---|
+| Phone day | M0-S-A (Android spike), M3 acceptance with 30 real receipts, the backup check and Home speed on the 4 GB reference phone. Followed by a voice session: **M2 on Android**, which slots in before session 5 | When the 4 GB phone and the receipts arrive (open items 1 and 2); any time after session 1 |
+| Mac and iPhone day | The iOS track: M0 iOS, M0-S-i, the iOS OCR engine, parity | Gates the iOS release only |
 
 ## 2. Milestones
 
@@ -204,6 +210,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-59 | 2026-12-10 | The LLM spike, catalog and import move to after M6, with llama.rn only in the first spike; built-in providers are evaluated again after M6. A model call ships only if it beats the model-free path by 10 points on the repository's evaluation sets | Owner (adopted from the review) |
 | D-60 | 2026-12-10 | An SRS section is frozen when its milestone starts. Later changes go through this decision log and a new SRS version | Owner (adopted from the review) |
 | D-61 | 2026-12-10 | `fast-check` (dev dependency) for property tests, and these CI checks: three time zones, migration upgrades from every shipped version, backup table coverage, query plans without full scans of `transactions`, a wording check on habit-loop copy, and the JavaScript bundle size | Owner (adopted from the review) |
+| D-62 | 2026-12-10 | The remaining work is grouped into seven build sessions and two hardware days (section 1). Each session ships as one pull request or a few stacked ones; `ledger_version` moves into migration 005 | Owner |
 
 ## 4. M0-S report format
 
