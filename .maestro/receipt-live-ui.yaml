@@ -1,0 +1,89 @@
+# Walks through the receipt camera without a receipt: the live scan's start, pause and
+# resume, switching to manual capture and back, and closing. It cannot check the joining
+# itself; an emulator camera cannot be moved down a receipt.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared
+# first. Maestro keeps the screenshots with the run, under ~/.maestro/tests/.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "tab-scan"
+- assertVisible:
+    id: "scan-camera"
+- assertVisible:
+    id: "scan-gallery"
+- takeScreenshot: live-ui-1-scan-tab
+- tapOn:
+    id: "scan-camera"
+# First use: the system asks for the camera.
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+- extendedWaitUntil:
+    visible:
+      id: "capture-start"
+    timeout: 20000
+- assertVisible:
+    id: "capture-mode-manual"
+- assertNotVisible:
+    id: "capture-pause"
+- takeScreenshot: live-ui-2-aiming
+- tapOn:
+    id: "capture-start"
+- extendedWaitUntil:
+    visible:
+      id: "capture-pause"
+    timeout: 5000
+- assertNotVisible:
+    id: "capture-mode-manual"
+# Let a few automatic captures run.
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: live-ui-3-scanning
+- tapOn:
+    id: "capture-pause"
+- extendedWaitUntil:
+    visible: "Paused.*"
+    timeout: 10000
+- takeScreenshot: live-ui-4-paused
+- tapOn:
+    id: "capture-close"
+- extendedWaitUntil:
+    visible:
+      id: "scan-screen"
+    timeout: 10000
+- tapOn:
+    id: "scan-camera"
+- extendedWaitUntil:
+    visible:
+      id: "capture-mode-manual"
+    timeout: 20000
+- tapOn:
+    id: "capture-mode-manual"
+- extendedWaitUntil:
+    visible:
+      id: "capture-shutter"
+    timeout: 10000
+- assertVisible:
+    id: "capture-undo"
+- assertVisible:
+    id: "capture-mode-auto"
+- takeScreenshot: live-ui-5-manual
+- tapOn:
+    id: "capture-mode-auto"
+- extendedWaitUntil:
+    visible:
+      id: "capture-start"
+    timeout: 10000
+- tapOn:
+    id: "capture-close"
+- assertVisible:
+    id: "scan-screen"

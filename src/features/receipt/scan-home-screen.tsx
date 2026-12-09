@@ -54,36 +54,57 @@ export function ScanHomeScreen() {
       <View style={styles.actions}>
         <Button
           mode="contained"
-          icon="camera"
+          icon="line-scan"
           testID="scan-camera"
           contentStyle={styles.primaryAction}
+          labelStyle={styles.primaryLabel}
           onPress={() => router.push('/receipt/capture')}>
           {t('scan.camera')}
         </Button>
         <Button
-          mode="contained-tonal"
+          mode="text"
           icon="image-multiple"
           testID="scan-gallery"
-          contentStyle={styles.primaryAction}
           loading={picking}
           disabled={picking}
           onPress={pick}>
           {t('scan.gallery')}
         </Button>
-        <HelperText type="error" visible={notice !== null} testID="scan-notice">
-          {notice ? t(notice, { max }) : ''}
-        </HelperText>
+        {notice ? (
+          <HelperText type="error" visible testID="scan-notice">
+            {t(notice, { max })}
+          </HelperText>
+        ) : null}
       </View>
 
-      <Card mode="contained">
-        <Card.Content style={styles.card}>
-          <View style={styles.cardTitle}>
-            <Icon source="receipt-text-outline" size={22} color={theme.colors.primary} />
-            <Text variant="titleMedium">{t('scan.long.title')}</Text>
-          </View>
-          <Text variant="bodyMedium">{t('scan.long.body', { max })}</Text>
-        </Card.Content>
-      </Card>
+      {ocrAvailable ? (
+        <Card mode="contained">
+          <Card.Content style={styles.card}>
+            <View style={styles.cardTitle}>
+              <Icon source="gesture-swipe-down" size={22} color={theme.colors.primary} />
+              <Text variant="titleMedium" accessibilityRole="header">
+                {t('scan.how.title')}
+              </Text>
+            </View>
+            {(['scan.how.step1', 'scan.how.step2', 'scan.how.step3'] as const).map((key, index) => (
+              <View key={key} style={styles.step}>
+                <View style={[styles.stepNumber, { backgroundColor: theme.colors.primary }]}>
+                  <Text variant="labelLarge" style={{ color: theme.colors.onPrimary }}>
+                    {formatCount(index + 1, language)}
+                  </Text>
+                </View>
+                <Text variant="bodyMedium" style={styles.stepText}>
+                  {t(key)}
+                </Text>
+              </View>
+            ))}
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              <Text variant="titleSmall">{t('scan.long.title')} </Text>
+              {t('scan.long.body')}
+            </Text>
+          </Card.Content>
+        </Card>
+      ) : null}
 
       <Card mode="outlined">
         <Card.Content style={styles.card}>
@@ -95,6 +116,9 @@ export function ScanHomeScreen() {
         </Card.Content>
       </Card>
 
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        {t('scan.gallery.hint', { max })}
+      </Text>
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
         {t('scan.bengaliLimitation')}
       </Text>
@@ -122,7 +146,27 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryAction: {
-    minHeight: 52,
+    minHeight: 64,
+  },
+  primaryLabel: {
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  stepNumber: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: {
+    flex: 1,
+    paddingTop: 3,
   },
   card: {
     gap: 8,

@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 
 import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
+import type { ScanOutcome } from '@/services/receipt-scanner';
 import { useReceiptServices } from '@/services/use-services';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 
@@ -17,6 +18,8 @@ interface ScanFlow {
   start(photoUris: readonly string[], options: { reorder: boolean; from: 'tab' | 'camera' }): void;
   /** Lets the user choose receipt photos, then starts the scan. */
   pickFromGallery(from: 'tab' | 'camera'): Promise<GalleryResult>;
+  /** Opens the review on a scan that was already read, replacing the camera. */
+  review(outcome: ScanOutcome): void;
   /** Drops the scan in progress or under review, with its temporary photos. */
   abandon(): void;
 }
@@ -69,6 +72,15 @@ export function useScanFlow(): ScanFlow {
     [images, start],
   );
 
+  const review = useCallback<ScanFlow['review']>(
+    (outcome) => {
+      const store = useReceiptScanStore.getState();
+      store.complete(store.begin(outcome.images.length), outcome);
+      router.replace('/receipt/review');
+    },
+    [router],
+  );
+
   const abandon = useCallback(() => {
     const store = useReceiptScanStore.getState();
     const temporary = store.outcome?.images.map((image) => image.uri) ?? [];
@@ -76,5 +88,5 @@ export function useScanFlow(): ScanFlow {
     void images.discard(temporary);
   }, [images]);
 
-  return { start, pickFromGallery, abandon };
+  return { start, pickFromGallery, review, abandon };
 }

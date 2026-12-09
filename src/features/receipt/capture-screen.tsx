@@ -1,12 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Button, IconButton, Text, ThemeProvider } from 'react-native-paper';
+import { ActivityIndicator, Button, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
 import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
+import type { ScanHint, ScanSessionState } from '@/domain/receipt/scan-session';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
@@ -20,35 +21,65 @@ interface CapturedPhoto {
   readonly height: number;
 }
 
+type CaptureMode = 'live' | 'manual';
+type LivePhase = 'aiming' | 'scanning' | 'paused' | 'finishing';
+type HintTone = 'normal' | 'warning' | 'success';
+
 /** Share of the preview that shows the end of the previous photo as a guide. */
 const OVERLAP_GUIDE = 0.2;
+const CAPTURE_PAUSE_MS = 350;
+const MAX_CAPTURE_FAILURES = 3;
 const SCRIM = 'rgba(0, 0, 0, 0.55)';
 const ON_SCRIM = '#FFFFFF';
 
+const HINT_KEYS: Readonly<Record<ScanHint, TranslationKey>> = {
+  start_at_top: 'capture.live.hint.start_at_top',
+  move_down: 'capture.live.hint.move_down',
+  go_back_up: 'capture.live.hint.go_back_up',
+  hold_steady: 'capture.live.hint.hold_steady',
+  ready: 'capture.live.hint.ready',
+  full: 'capture.live.hint.full',
+};
+
+const HINT_ICONS: Readonly<Record<ScanHint, string>> = {
+  start_at_top: 'arrow-collapse-up',
+  move_down: 'arrow-down-bold',
+  go_back_up: 'arrow-up-bold',
+  hold_steady: 'hand-back-right',
+  ready: 'check-circle',
+  full: 'alert-circle',
+};
+
+const HINT_TONES: Readonly<Record<ScanHint, HintTone>> = {
+  start_at_top: 'normal',
+  move_down: 'normal',
+  go_back_up: 'warning',
+  hold_steady: 'normal',
+  ready: 'success',
+  full: 'warning',
+};
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
- * Camera for receipts. A long receipt is taken as several photos from top to bottom;
- * each new photo starts with the last lines of the one before so the parts can be joined.
+ * Camera for receipts. Where text can be read on the device, the receipt is scanned
+ * automatically while the user moves the phone down it; otherwise, or on request, the user
+ * takes the photos by hand, each beginning with the last lines of the one before.
  */
 export function ReceiptCaptureScreen() {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
-  const { width: previewWidth, height: previewHeight } = useWindowDimensions();
   const flow = useScanFlow();
-  const { images } = useReceiptServices();
+  const { ocrAvailable } = useReceiptServices();
+  const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
-
-  const camera = useRef<CameraView>(null);
   const asked = useRef(false);
-  const handedOver = useRef(false);
-  const photosRef = useRef<readonly CapturedPhoto[]>([]);
-  const [photos, setPhotos] = useState<readonly CapturedPhoto[]>([]);
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const cameraRef = useRef<CameraView>(null);
+  const [mode, setMode] = useState<CaptureMode>(ocrAvailable ? 'live' : 'manual');
+  const [cameraReady, setCameraReady] = useState(false);
   const [torch, setTorch] = useState(false);
   const [mountFailed, setMountFailed] = useState(false);
-  const [message, setMessage] = useState<TranslationKey | null>(null);
+  const [notice, setNotice] = useState<TranslationKey | null>(null);
 
   useEffect(() => {
     // The user reached this screen by choosing to scan, so this is the point of use.
@@ -57,6 +88,359 @@ export function ReceiptCaptureScreen() {
       void requestPermission();
     }
   }, [permission, requestPermission]);
+
+  const chooseFromGallery = async () => {
+    setNotice(null);
+    const result = await flow.pickFromGallery('camera');
+    if (result === 'error') setNotice('scan.gallery.error');
+  };
+
+  const fallbackActions = (primary: ReactNode) => (
+    <View style={styles.stateActions}>
+      {primary}
+      <Button mode="contained-tonal" icon="image-multiple" onPress={chooseFromGallery}>
+        {t('capture.permission.gallery')}
+      </Button>
+      <Button mode="text" onPress={() => router.back()}>
+        {t('common.cancel')}
+      </Button>
+    </View>
+  );
+
+  if (!permission) {
+    return <StateView loading title={t('capture.starting')} />;
+  }
+
+  if (!permission.granted) {
+    return (
+      <StateView
+        icon="camera-off"
+        testID="capture-permission"
+        title={t('capture.permission.title')}
+        body={t(notice ?? 'capture.permission.body')}
+        action={fallbackActions(
+          permission.canAskAgain ? (
+            <Button mode="contained" onPress={() => void requestPermission()}>
+              {t('capture.permission.allow')}
+            </Button>
+          ) : (
+            <Button mode="contained" onPress={() => void Linking.openSettings()}>
+              {t('capture.permission.settings')}
+            </Button>
+          ),
+        )}
+      />
+    );
+  }
+
+  if (mountFailed) {
+    return (
+      <StateView
+        tone="error"
+        icon="camera-off"
+        title={t('capture.error')}
+        body={notice ? t(notice) : undefined}
+        action={fallbackActions(null)}
+      />
+    );
+  }
+
+  const camera: CameraState = { ready: cameraReady, torch, onToggleTorch: () => setTorch((value) => !value) };
+
+  return (
+    <View style={styles.screen} testID="capture-screen">
+      <CameraView
+        ref={cameraRef}
+        style={StyleSheet.absoluteFill}
+        facing="back"
+        mode="picture"
+        active={focused}
+        enableTorch={torch}
+        animateShutter={mode === 'manual'}
+        onCameraReady={() => setCameraReady(true)}
+        onMountError={() => setMountFailed(true)}
+      />
+      {mode === 'live' ? (
+        <LiveCapture cameraRef={cameraRef} camera={camera} onManual={() => setMode('manual')} />
+      ) : (
+        <ManualCapture cameraRef={cameraRef} camera={camera} onAuto={ocrAvailable ? () => setMode('live') : null} />
+      )}
+    </View>
+  );
+}
+
+interface CameraState {
+  readonly ready: boolean;
+  readonly torch: boolean;
+  readonly onToggleTorch: () => void;
+}
+
+interface CameraChromeProps {
+  readonly camera: CameraState;
+  readonly hint: string;
+  readonly hintIcon: string;
+  readonly hintTone: HintTone;
+  readonly overlay?: ReactNode;
+  readonly children: ReactNode;
+}
+
+function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: CameraChromeProps) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const hintColors =
+    hintTone === 'warning'
+      ? { backgroundColor: darkTheme.colors.errorContainer, color: darkTheme.colors.onErrorContainer }
+      : hintTone === 'success'
+        ? { backgroundColor: darkTheme.colors.primaryContainer, color: darkTheme.colors.onPrimaryContainer }
+        : { backgroundColor: SCRIM, color: ON_SCRIM };
+
+  return (
+    <>
+      {overlay}
+
+      <View style={[styles.top, { paddingTop: insets.top }]}>
+        <IconButton
+          icon="close"
+          iconColor={ON_SCRIM}
+          containerColor={SCRIM}
+          accessibilityLabel={t('common.close')}
+          testID="capture-close"
+          onPress={() => router.back()}
+        />
+        <View
+          style={[styles.hint, { backgroundColor: hintColors.backgroundColor }]}
+          accessibilityLiveRegion="polite"
+          accessible
+          testID="capture-hint">
+          <Icon source={hintIcon} size={20} color={hintColors.color} />
+          <Text variant="labelLarge" style={[styles.hintText, { color: hintColors.color }]}>
+            {hint}
+          </Text>
+        </View>
+        <IconButton
+          icon={camera.torch ? 'flashlight' : 'flashlight-off'}
+          iconColor={ON_SCRIM}
+          containerColor={SCRIM}
+          accessibilityLabel={t(camera.torch ? 'capture.torch.off' : 'capture.torch.on')}
+          testID="capture-torch"
+          onPress={camera.onToggleTorch}
+        />
+      </View>
+
+      {/* The controls sit on the camera image, so they always use the dark palette. */}
+      <ThemeProvider theme={darkTheme}>
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>{children}</View>
+      </ThemeProvider>
+    </>
+  );
+}
+
+interface LiveCaptureProps {
+  readonly cameraRef: RefObject<CameraView | null>;
+  readonly camera: CameraState;
+  readonly onManual: () => void;
+}
+
+function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
+  const { t, language } = useTranslation();
+  const focused = useIsFocused();
+  const { review } = useScanFlow();
+  const { scanner, images } = useReceiptServices();
+  const [scan] = useState(() => scanner.startLive(images));
+  const cameraReady = camera.ready;
+  const busy = useRef(false);
+  const handedOver = useRef(false);
+  const [session, setSession] = useState<ScanSessionState>(scan.session);
+  const [phase, setPhase] = useState<LivePhase>('aiming');
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<TranslationKey | null>(null);
+
+  useEffect(
+    () => () => {
+      if (!handedOver.current) void scan.abandon();
+    },
+    [scan],
+  );
+
+  const finish = useCallback(async () => {
+    if (handedOver.current) return;
+    handedOver.current = true;
+    setPhase('finishing');
+    review(await scan.finish());
+  }, [review, scan]);
+
+  useEffect(() => {
+    if (phase !== 'scanning' || !focused || !cameraReady) return;
+    let cancelled = false;
+    let failures = 0;
+
+    const loop = async () => {
+      while (!cancelled) {
+        const view = cameraRef.current;
+        if (busy.current || !view) {
+          await wait(CAPTURE_PAUSE_MS);
+          continue;
+        }
+        busy.current = true;
+        setWorking(true);
+        try {
+          let uri: string;
+          try {
+            uri = (await view.takePictureAsync({ quality: 0.85, shutterSound: false })).uri;
+            failures = 0;
+          } catch {
+            failures += 1;
+            if (failures >= MAX_CAPTURE_FAILURES && !cancelled) {
+              setProblem('capture.failed');
+              setPhase('paused');
+              return;
+            }
+            await wait(CAPTURE_PAUSE_MS);
+            continue;
+          }
+          const step = await scan.add(uri);
+          setSession(step.session);
+          if (step.failure === 'unavailable') {
+            setProblem('scan.unavailable');
+            setPhase('paused');
+            return;
+          }
+          if (step.failure === 'closed') return;
+          if (step.session.hint === 'ready') {
+            void finish();
+            return;
+          }
+        } finally {
+          busy.current = false;
+          setWorking(false);
+        }
+        await wait(CAPTURE_PAUSE_MS);
+      }
+    };
+
+    void loop();
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, focused, cameraReady, cameraRef, scan, finish]);
+
+  const continueAnyway = async () => {
+    const next = await scan.continuePastGap();
+    setSession(next);
+    if (next.hint === 'ready') void finish();
+  };
+
+  const max = formatCount(MAX_RECEIPT_PARTS, language);
+  const started = session.rows.length > 0;
+  const finishing = phase === 'finishing';
+  const hint =
+    phase === 'aiming'
+      ? t('capture.live.aim')
+      : phase === 'paused'
+        ? t(problem ?? 'capture.live.paused')
+        : finishing
+          ? t('capture.live.finishing')
+          : t(HINT_KEYS[session.hint], { max });
+  const hintIcon = phase === 'aiming' ? 'arrow-collapse-up' : phase === 'paused' ? 'pause-circle' : HINT_ICONS[session.hint];
+  const hintTone: HintTone = phase === 'scanning' ? HINT_TONES[session.hint] : problem && phase === 'paused' ? 'warning' : 'normal';
+  const canContinue = phase === 'scanning' && session.hint === 'go_back_up' && session.pending !== null;
+
+  const toggle = () => {
+    setProblem(null);
+    setPhase((current) => (current === 'scanning' ? 'paused' : 'scanning'));
+  };
+
+  return (
+    <CameraChrome
+      camera={camera}
+      hint={hint}
+      hintIcon={hintIcon}
+      hintTone={hintTone}
+      overlay={<View style={styles.frameGuide} pointerEvents="none" />}>
+      <View style={styles.status} accessibilityLiveRegion="polite">
+        {working || finishing ? <ActivityIndicator size={16} color={ON_SCRIM} /> : null}
+        {started ? (
+          <>
+            <Text variant="labelLarge" style={styles.onScrim} testID="capture-live-progress">
+              {t('capture.live.progress', {
+                lines: formatCount(session.progress.rowCount, language),
+                items: formatCount(session.progress.itemCount, language),
+              })}
+            </Text>
+            <Text variant="labelLarge" style={styles.onScrim} testID="capture-live-total">
+              {t(session.progress.totalFound ? 'capture.live.total.found' : 'capture.live.total.missing')}
+            </Text>
+          </>
+        ) : null}
+      </View>
+
+      {canContinue ? (
+        <Button mode="contained-tonal" icon="debug-step-over" testID="capture-continue" onPress={continueAnyway}>
+          {t('capture.live.continue')}
+        </Button>
+      ) : null}
+
+      <View style={styles.controls}>
+        <View style={styles.side} />
+        {phase === 'aiming' ? (
+          <Button
+            mode="contained"
+            icon="play"
+            disabled={!cameraReady}
+            contentStyle={styles.startContent}
+            testID="capture-start"
+            onPress={toggle}>
+            {t('capture.live.start')}
+          </Button>
+        ) : (
+          <IconButton
+            icon={phase === 'scanning' ? 'pause' : 'play'}
+            size={44}
+            mode="contained"
+            containerColor={darkTheme.colors.primary}
+            iconColor={darkTheme.colors.onPrimary}
+            disabled={finishing}
+            accessibilityLabel={t(phase === 'scanning' ? 'capture.live.pause' : 'capture.live.resume')}
+            testID="capture-pause"
+            onPress={toggle}
+          />
+        )}
+        <View style={[styles.side, styles.sideEnd]}>
+          <Button mode="contained" disabled={!started || finishing} testID="capture-done" onPress={() => void finish()}>
+            {t('capture.done')}
+          </Button>
+        </View>
+      </View>
+
+      {phase === 'aiming' ? (
+        <Button mode="text" icon="camera" textColor={ON_SCRIM} testID="capture-mode-manual" onPress={onManual}>
+          {t('capture.mode.manual')}
+        </Button>
+      ) : null}
+    </CameraChrome>
+  );
+}
+
+interface ManualCaptureProps {
+  readonly cameraRef: RefObject<CameraView | null>;
+  readonly camera: CameraState;
+  readonly onAuto: (() => void) | null;
+}
+
+function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
+  const { t, language } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { width: previewWidth, height: previewHeight } = useWindowDimensions();
+  const flow = useScanFlow();
+  const { images } = useReceiptServices();
+
+  const ready = camera.ready;
+  const handedOver = useRef(false);
+  const photosRef = useRef<readonly CapturedPhoto[]>([]);
+  const [photos, setPhotos] = useState<readonly CapturedPhoto[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<TranslationKey | null>(null);
 
   useEffect(() => {
     photosRef.current = photos;
@@ -75,11 +459,12 @@ export function ReceiptCaptureScreen() {
   const previous = photos[photos.length - 1];
 
   const takePhoto = async () => {
-    if (!camera.current || !ready || busy || full) return;
+    const view = cameraRef.current;
+    if (!view || !ready || busy || full) return;
     setBusy(true);
     setMessage(null);
     try {
-      const picture = await camera.current.takePictureAsync({ quality: 0.9, shutterSound: false });
+      const picture = await view.takePictureAsync({ quality: 0.9, shutterSound: false });
       const next = [...photosRef.current, { uri: picture.uri, width: picture.width, height: picture.height }];
       setPhotos(next);
       if (next.length >= MAX_RECEIPT_PARTS) setMessage('capture.full');
@@ -107,160 +492,64 @@ export function ReceiptCaptureScreen() {
     );
   };
 
-  const chooseFromGallery = async () => {
-    const result = await flow.pickFromGallery('camera');
-    if (result === 'error') setMessage('scan.gallery.error');
-  };
-
-  if (!permission) {
-    return <StateView loading title={t('capture.starting')} />;
-  }
-
-  if (!permission.granted) {
-    return (
-      <StateView
-        icon="camera-off"
-        testID="capture-permission"
-        title={t('capture.permission.title')}
-        body={t('capture.permission.body')}
-        action={
-          <View style={styles.permissionActions}>
-            {permission.canAskAgain ? (
-              <Button mode="contained" onPress={() => void requestPermission()}>
-                {t('capture.permission.allow')}
-              </Button>
-            ) : (
-              <Button mode="contained" onPress={() => void Linking.openSettings()}>
-                {t('capture.permission.settings')}
-              </Button>
-            )}
-            <Button mode="contained-tonal" icon="image-multiple" onPress={chooseFromGallery}>
-              {t('capture.permission.gallery')}
-            </Button>
-            <Button mode="text" onPress={() => router.back()}>
-              {t('common.cancel')}
-            </Button>
-          </View>
-        }
-      />
-    );
-  }
-
-  if (mountFailed) {
-    return (
-      <StateView
-        tone="error"
-        icon="camera-off"
-        title={t('capture.error')}
-        action={
-          <View style={styles.permissionActions}>
-            <Button mode="contained-tonal" icon="image-multiple" onPress={chooseFromGallery}>
-              {t('capture.permission.gallery')}
-            </Button>
-            <Button mode="text" onPress={() => router.back()}>
-              {t('common.cancel')}
-            </Button>
-          </View>
-        }
-      />
-    );
-  }
-
   const guideHeight = Math.round(previewHeight * OVERLAP_GUIDE);
+  const overlay = previous ? (
+    <View style={[styles.guide, { top: insets.top + 56, height: guideHeight }]} pointerEvents="none">
+      <Image
+        source={{ uri: previous.uri }}
+        accessibilityIgnoresInvertColors
+        style={[styles.guideImage, { width: previewWidth, height: (previewWidth * previous.height) / Math.max(1, previous.width) }]}
+      />
+      <View style={styles.guideLabel}>
+        <Text variant="labelMedium" style={styles.onScrim}>
+          {t('capture.overlap')}
+        </Text>
+      </View>
+    </View>
+  ) : null;
 
   return (
-    <View style={styles.screen} testID="capture-screen">
-      <CameraView
-        ref={camera}
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        mode="picture"
-        active={focused}
-        enableTorch={torch}
-        onCameraReady={() => setReady(true)}
-        onMountError={() => setMountFailed(true)}
-      />
-
-      {previous ? (
-        <View style={[styles.guide, { top: insets.top + 56, height: guideHeight }]} pointerEvents="none">
-          <Image
-            source={{ uri: previous.uri }}
-            accessibilityIgnoresInvertColors
-            style={[
-              styles.guideImage,
-              { width: previewWidth, height: (previewWidth * previous.height) / Math.max(1, previous.width) },
-            ]}
-          />
-          <View style={styles.guideLabel}>
-            <Text variant="labelMedium" style={styles.onScrim}>
-              {t('capture.overlap')}
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      <View style={[styles.top, { paddingTop: insets.top }]}>
+    <CameraChrome
+      camera={camera}
+      hint={t(photos.length === 0 ? 'capture.hint.first' : 'capture.hint.next')}
+      hintIcon={photos.length === 0 ? 'arrow-collapse-up' : 'arrow-down-bold'}
+      hintTone="normal"
+      overlay={overlay}>
+      <Text variant="labelLarge" style={styles.onScrim} accessibilityLiveRegion="polite" testID="capture-count">
+        {message ? t(message, { max }) : t('capture.count', { n: formatCount(photos.length, language), max })}
+      </Text>
+      <View style={styles.controls}>
         <IconButton
-          icon="close"
+          icon="undo"
+          size={28}
           iconColor={ON_SCRIM}
-          containerColor={SCRIM}
-          accessibilityLabel={t('common.close')}
-          testID="capture-close"
-          onPress={() => router.back()}
+          disabled={photos.length === 0 || busy}
+          accessibilityLabel={t('capture.undo')}
+          testID="capture-undo"
+          onPress={removeLast}
         />
-        <View style={styles.hint}>
-          <Text variant="labelLarge" style={styles.onScrim} testID="capture-hint">
-            {t(photos.length === 0 ? 'capture.hint.first' : 'capture.hint.next')}
-          </Text>
-        </View>
         <IconButton
-          icon={torch ? 'flashlight' : 'flashlight-off'}
-          iconColor={ON_SCRIM}
-          containerColor={SCRIM}
-          accessibilityLabel={t(torch ? 'capture.torch.off' : 'capture.torch.on')}
-          onPress={() => setTorch((value) => !value)}
+          icon="camera-iris"
+          size={44}
+          mode="contained"
+          containerColor={darkTheme.colors.primary}
+          iconColor={darkTheme.colors.onPrimary}
+          disabled={!ready || busy || full}
+          loading={busy}
+          accessibilityLabel={t('capture.shutter')}
+          testID="capture-shutter"
+          onPress={takePhoto}
         />
+        <Button mode="contained" disabled={photos.length === 0 || busy} testID="capture-done" onPress={finish}>
+          {t('capture.done')}
+        </Button>
       </View>
-
-      {/* The controls sit on the camera image, so they always use the dark palette. */}
-      <ThemeProvider theme={darkTheme}>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-          <Text variant="labelLarge" style={styles.onScrim} accessibilityLiveRegion="polite" testID="capture-count">
-            {message ? t(message, { max }) : t('capture.count', { n: formatCount(photos.length, language), max })}
-          </Text>
-          <View style={styles.controls}>
-            <IconButton
-              icon="undo"
-              size={28}
-              iconColor={ON_SCRIM}
-              disabled={photos.length === 0 || busy}
-              accessibilityLabel={t('capture.undo')}
-              testID="capture-undo"
-              onPress={removeLast}
-            />
-            <IconButton
-              icon="camera-iris"
-              size={44}
-              mode="contained"
-              containerColor={darkTheme.colors.primary}
-              iconColor={darkTheme.colors.onPrimary}
-              disabled={!ready || busy || full}
-              loading={busy}
-              accessibilityLabel={t('capture.shutter')}
-              testID="capture-shutter"
-              onPress={takePhoto}
-            />
-            <Button
-              mode="contained"
-              disabled={photos.length === 0 || busy}
-              testID="capture-done"
-              onPress={finish}>
-              {t('capture.done')}
-            </Button>
-          </View>
-        </View>
-      </ThemeProvider>
-    </View>
+      {onAuto && photos.length === 0 ? (
+        <Button mode="text" icon="camera-burst" textColor={ON_SCRIM} testID="capture-mode-auto" onPress={onAuto}>
+          {t('capture.mode.auto')}
+        </Button>
+      ) : null}
+    </CameraChrome>
   );
 }
 
@@ -281,14 +570,32 @@ const styles = StyleSheet.create({
   },
   hint: {
     flex: 1,
-    backgroundColor: SCRIM,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  hintText: {
+    flexShrink: 1,
+    textAlign: 'center',
+  },
   onScrim: {
     color: ON_SCRIM,
     textAlign: 'center',
+  },
+  frameGuide: {
+    position: 'absolute',
+    top: '18%',
+    bottom: '26%',
+    left: '6%',
+    right: '6%',
+    borderWidth: 2,
+    borderRadius: 12,
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    borderStyle: 'dashed',
   },
   guide: {
     position: 'absolute',
@@ -325,13 +632,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     backgroundColor: SCRIM,
   },
+  status: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 12,
+    rowGap: 4,
+    minHeight: 24,
+  },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     alignSelf: 'stretch',
   },
-  permissionActions: {
+  side: {
+    flex: 1,
+  },
+  sideEnd: {
+    alignItems: 'flex-end',
+  },
+  startContent: {
+    minHeight: 52,
+    paddingHorizontal: 16,
+  },
+  stateActions: {
     gap: 8,
     alignItems: 'stretch',
   },
