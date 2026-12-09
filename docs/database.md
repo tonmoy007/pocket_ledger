@@ -93,6 +93,14 @@ Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receip
 
 `findPossibleDuplicates(date, amount, type)` lists live entries with the same date, amount and type, whatever their source.
 
+## Editing, deleting and undoing (SRS §6.3, D-16)
+
+`TransactionService` (`src/services/transaction-service.ts`), each in **one** transaction:
+
+- `update(input)`: `transactionEditInputSchema` (the manual-entry fields plus `expectedUpdatedAt`). Refuses a deleted or missing row (`NOT_FOUND`), a row whose `updated_at` differs (`CHANGED_ELSEWHERE`), a changed total, date or type on a receipt entry (`LOCKED_FIELD`), and a new category that is deleted or of the other type. An unchanged form writes nothing. Otherwise updates the row with `merchant_key` in the same statement and logs `update` with the full before and after snapshots.
+- `delete(id, expectedUpdatedAt)`: sets `deleted_at` (and the receipt's `deleted_at` for a receipt entry) and logs `delete`. Nothing is removed.
+- `undo(undoId)`: only for a `transaction` `update` or `delete` entry that is not undone and is the newest entry for that transaction (by `rowid`, so entries in the same millisecond keep their order), and only if the row's `updated_at` and `deleted_at` still match the entry's `new_data`. Writes the `previous_data` fields back, sets `undone_at`, and logs `restore`.
+
 ## Reading the transaction list
 
 `transaction-repository.ts`:

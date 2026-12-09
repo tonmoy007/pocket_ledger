@@ -1,7 +1,19 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Divider, FAB, Icon, ProgressBar, Snackbar, Surface, Text, useTheme } from 'react-native-paper';
+import {
+  ActivityIndicator,
+  Button,
+  Divider,
+  FAB,
+  Icon,
+  ProgressBar,
+  Snackbar,
+  Surface,
+  Text,
+  TouchableRipple,
+  useTheme,
+} from 'react-native-paper';
 
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
@@ -23,9 +35,9 @@ import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
 import { systemClock } from '@/utils/clock';
 
+import { SOURCE_ICON } from './detail-screen';
 import { TransactionFilters } from './transaction-filters';
-
-const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline' } as const;
+import { UndoSnackbar } from './undo-snackbar';
 const SEARCH_DELAY_MS = 300;
 
 type ListState =
@@ -192,7 +204,13 @@ export function TransactionsScreen() {
         ListHeaderComponent={<SummaryCard summary={summary} filter={list.filter} money={money} />}
         renderSectionHeader={({ section }) => <DayHeader section={section} today={today} money={money} />}
         renderItem={({ item, index, section }) => (
-          <TransactionRow item={item} first={index === 0} last={index === section.data.length - 1} money={money} />
+          <TransactionRow
+            item={item}
+            first={index === 0}
+            last={index === section.data.length - 1}
+            money={money}
+            onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
+          />
         )}
         ListFooterComponent={
           list.more === 'loading' ? (
@@ -241,6 +259,7 @@ export function TransactionsScreen() {
         onDismiss={() => setDismissedEntry(entry ?? null)}>
         {savedType ? t(`transactions.saved.${savedType}`) : ''}
       </Snackbar>
+      <UndoSnackbar bottomOffset={72} onUndone={() => loadFirst(filter)} />
     </View>
   );
 }
@@ -338,11 +357,13 @@ function TransactionRow({
   first,
   last,
   money,
+  onOpen,
 }: {
   item: TransactionListItem;
   first: boolean;
   last: boolean;
   money: (minor: number) => string;
+  onOpen: () => void;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
@@ -367,34 +388,38 @@ function TransactionRow({
         first ? styles.rowFirst : null,
         last ? styles.rowLast : null,
       ]}>
-      <View
-        style={styles.row}
-        accessible
+      <TouchableRipple
+        style={[styles.ripple, first ? styles.rowFirst : null, last ? styles.rowLast : null]}
+        accessibilityRole="button"
         accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
-        testID={`transaction-${item.source}`}>
-        <View style={[styles.icon, { backgroundColor: `${tint}26` }]}>
-          <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
-        </View>
-        <View style={styles.flex}>
-          <Text variant="bodyLarge" numberOfLines={1} style={styles.title}>
-            {title}
-          </Text>
-          <View style={styles.details}>
-            <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
-            <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
-              {details.join(' · ')}
+        accessibilityHint={t('detail.open')}
+        testID={`transaction-${item.source}`}
+        onPress={onOpen}>
+        <View style={styles.row}>
+          <View style={[styles.icon, { backgroundColor: `${tint}26` }]}>
+            <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="bodyLarge" numberOfLines={1} style={styles.title}>
+              {title}
+            </Text>
+            <View style={styles.details}>
+              <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
+              <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
+                {details.join(' · ')}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.amount}>
+            <Text variant="titleMedium" style={[styles.amountText, { color: expense ? theme.colors.error : theme.colors.primary }]}>
+              {amount}
+            </Text>
+            <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t(`transactions.type.${item.type}`)}
             </Text>
           </View>
         </View>
-        <View style={styles.amount}>
-          <Text variant="titleMedium" style={[styles.amountText, { color: expense ? theme.colors.error : theme.colors.primary }]}>
-            {amount}
-          </Text>
-          <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t(`transactions.type.${item.type}`)}
-          </Text>
-        </View>
-      </View>
+      </TouchableRipple>
       {last ? null : <Divider style={styles.divider} />}
     </View>
   );
@@ -455,6 +480,9 @@ const styles = StyleSheet.create({
   rowLast: {
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
+  },
+  ripple: {
+    overflow: 'hidden',
   },
   row: {
     flexDirection: 'row',
