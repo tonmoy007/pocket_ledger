@@ -125,7 +125,7 @@ The app makes no network requests. On Android this is enforced by the operating 
 
 - `plugins/with-release-network-block.js` writes `android/app/src/release/AndroidManifest.xml`, which removes `android.permission.INTERNET` from the merged release manifest (including any copy declared by a library).
 - Debug builds keep the permission, because the dev client loads JavaScript from Metro. Never use a debug build to check privacy behaviour.
-- Nothing may depend on a download at runtime. The speech model is bundled or imported from a file.
+- Nothing may depend on a download at runtime. Models are bundled or imported from a file the user picked, after the checks in [`models.md`](./models.md). Opening a model's official page hands the link to the browser; the app itself still makes no request.
 - iOS has no equivalent permission. There the rule holds only if no bundled SDK opens connections, which is why the iOS OCR engine is still open (SRS §3, constraint 11).
 
 ## End-to-end tests
@@ -154,4 +154,6 @@ Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus han
 | Image preparation | `ImagePreparer` in `src/services/receipt-scanner.ts` | expo-image-manipulator |
 | Receipt photo storage | `ReceiptImageStore` in `src/services/receipt-service.ts` | expo-file-system, app document directory |
 | Speech-to-text | `src/ai/speech` (M2) | whisper.rn |
-| Local LLM | `src/intelligence` (optional, later) | none |
+| Local LLM | `LocalLanguageModel` in `src/ai/llm` (optional, installed on demand; `models.md`) | none yet; llama.rn planned |
+| Text-to-speech | `SpeechSynthesizer` in `src/ai/tts` (optional) | none yet; phone voice, then a sherpa-onnx voice |
+| Category suggestions | `CategorySuggester` in `src/ai/category` | planned: payee and keyword memory, then a small learned classifier (pure TypeScript) |

@@ -85,6 +85,10 @@ Left before acceptance:
 4. iOS: build, and the OCR engine decision.
 5. A receipt detail screen (items and photos of a saved receipt), edit and delete with undo. These arrive with M1's transaction detail.
 
+### Local models (LLM, TTS) — planned 2026-12-10
+
+Plan: [`models.md`](./models.md). Order: device spike, then catalog + install screen, then the LLM provider, then TTS. Waits for D-35 and a physical Android phone for the spike.
+
 ### M2 — voice, M4 — intelligence and hardening
 
 As in SRS §17, using the decisions from M0-S.
@@ -131,6 +135,8 @@ Added to M4 hardening from the M0 release check: remove permissions the product 
 | D-32 | 2026-12-09 | Categories are hidden (soft-deleted), never removed: their entries keep them and still count in totals. Defaults can be renamed, recoloured, hidden and merged; their ids never change | Owner (delegated) |
 | D-33 | 2026-12-09 | A renamed default shows the user's name in both languages; one name per custom category, as typed | Owner (delegated) |
 | D-34 | 2026-12-09 | Category suggestions run on the phone from the user's own entries (payee and keyword memory, then a small learned classifier). No bundled LLM for now | Owner (delegated) |
+| D-35 | 2026-12-10 | **Proposed, pending owner:** model files reach the phone through the browser and a file import (option A). The app keeps no `INTERNET` permission. Alternatives: in-app download (B), separate installer app (C) | Pending owner |
+| D-36 | 2026-12-10 | Optional local LLM and text-to-speech, installed on demand from Settings → AI models: pinned catalog, exact size and SHA-256, device check, resource comparison, user confirmation, off by default (`models.md`) | Owner (feature); default (checks) |
 
 ## 4. M0-S report format
 
