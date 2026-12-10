@@ -1,0 +1,223 @@
+{
+ "version": 1,
+ "note": "Starter shop list (D-119): large chains and their shop type, no BIN or phone numbers yet (session R).",
+ "shops": [
+  {
+   "name": "Shwapno",
+   "type": "supershop",
+   "keys": [
+    "shwapno",
+    "swapno"
+   ]
+  },
+  {
+   "name": "Agora",
+   "type": "supershop",
+   "keys": [
+    "agora"
+   ]
+  },
+  {
+   "name": "Meena Bazar",
+   "type": "supershop",
+   "keys": [
+    "meena bazar",
+    "meenabazar"
+   ]
+  },
+  {
+   "name": "Unimart",
+   "type": "supershop",
+   "keys": [
+    "unimart"
+   ]
+  },
+  {
+   "name": "Prince Bazar",
+   "type": "supershop",
+   "keys": [
+    "prince bazar"
+   ]
+  },
+  {
+   "name": "Daily Shopping",
+   "type": "supershop",
+   "keys": [
+    "daily shopping"
+   ]
+  },
+  {
+   "name": "Khulshi Mart",
+   "type": "supershop",
+   "keys": [
+    "khulshi mart"
+   ]
+  },
+  {
+   "name": "Lazz Pharma",
+   "type": "pharmacy",
+   "keys": [
+    "lazz pharma",
+    "lazz"
+   ]
+  },
+  {
+   "name": "Tamanna Pharmacy",
+   "type": "pharmacy",
+   "keys": [
+    "tamanna pharmacy"
+   ]
+  },
+  {
+   "name": "Aarong",
+   "type": "fashion",
+   "keys": [
+    "aarong"
+   ]
+  },
+  {
+   "name": "Yellow",
+   "type": "fashion",
+   "keys": [
+    "yellow"
+   ]
+  },
+  {
+   "name": "Ecstasy",
+   "type": "fashion",
+   "keys": [
+    "ecstasy"
+   ]
+  },
+  {
+   "name": "Bata",
+   "type": "fashion",
+   "keys": [
+    "bata"
+   ]
+  },
+  {
+   "name": "Apex",
+   "type": "fashion",
+   "keys": [
+    "apex footwear",
+    "apex"
+   ]
+  },
+  {
+   "name": "Le Reve",
+   "type": "fashion",
+   "keys": [
+    "le reve"
+   ]
+  },
+  {
+   "name": "Sailor",
+   "type": "fashion",
+   "keys": [
+    "sailor"
+   ]
+  },
+  {
+   "name": "Richman",
+   "type": "fashion",
+   "keys": [
+    "richman"
+   ]
+  },
+  {
+   "name": "Star Kabab & Restaurant",
+   "type": "restaurant",
+   "keys": [
+    "star kabab"
+   ]
+  },
+  {
+   "name": "Sultan's Dine",
+   "type": "restaurant",
+   "keys": [
+    "sultans dine",
+    "sultan s dine"
+   ]
+  },
+  {
+   "name": "Kacchi Bhai",
+   "type": "restaurant",
+   "keys": [
+    "kacchi bhai"
+   ]
+  },
+  {
+   "name": "KFC",
+   "type": "restaurant",
+   "keys": [
+    "kfc"
+   ]
+  },
+  {
+   "name": "Pizza Hut",
+   "type": "restaurant",
+   "keys": [
+    "pizza hut"
+   ]
+  },
+  {
+   "name": "Chillox",
+   "type": "restaurant",
+   "keys": [
+    "chillox"
+   ]
+  },
+  {
+   "name": "Takeout",
+   "type": "restaurant",
+   "keys": [
+    "takeout"
+   ]
+  },
+  {
+   "name": "Domino's Pizza",
+   "type": "restaurant",
+   "keys": [
+    "dominos",
+    "domino s"
+   ]
+  },
+  {
+   "name": "Burger King",
+   "type": "restaurant",
+   "keys": [
+    "burger king"
+   ]
+  },
+  {
+   "name": "Rokomari",
+   "type": "bookstore",
+   "keys": [
+    "rokomari"
+   ]
+  },
+  {
+   "name": "Batighar",
+   "type": "bookstore",
+   "keys": [
+    "batighar"
+   ]
+  },
+  {
+   "name": "Ryans Computers",
+   "type": "electronics",
+   "keys": [
+    "ryans"
+   ]
+  },
+  {
+   "name": "Star Tech",
+   "type": "electronics",
+   "keys": [
+    "star tech",
+    "startech"
+   ]
+  }
+ ]
+}

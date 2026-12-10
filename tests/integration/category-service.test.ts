@@ -153,9 +153,9 @@ describe('category service', () => {
   describe('update', () => {
     it('renames a default and undoes the rename', async () => {
       const food = await managed('cat_food');
-      const result = await categories.update(editOf(food, { name: 'Eating out' }));
+      const result = await categories.update(editOf(food, { name: 'Meals out' }));
       expect(result.status).toBe('updated');
-      expect((await managed('cat_food')).name).toBe('Eating out');
+      expect((await managed('cat_food')).name).toBe('Meals out');
       if (result.status !== 'updated') throw new Error('unreachable');
 
       await expect(categories.undo(result.undoId)).resolves.toEqual({ categoryId: 'cat_food', undone: 'update' });

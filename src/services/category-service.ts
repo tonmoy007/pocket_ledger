@@ -1,6 +1,7 @@
 import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository, type CategoryRepository } from '@/db/repositories/category-repository';
+import { createLineCategoryRepository } from '@/db/repositories/line-category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import {
   SPEND_CLASSES,
@@ -147,6 +148,9 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
         const categories = createCategoryRepository(tx);
         if ((await categories.findSnapshot(category.id)) !== null) return 'already_saved' as const;
         await assertNameFree(categories, category.name, null);
+        if (category.groupId != null && (await createLineCategoryRepository(tx).findGroup(category.groupId)) === null) {
+          throw new CategoryError('INVALID_INPUT', ['groupId']);
+        }
         await categories.insert(category, at);
         const created = await categories.findSnapshot(category.id);
         await createActionLogRepository(tx).insert(

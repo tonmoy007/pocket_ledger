@@ -7,8 +7,9 @@ import { derivedCache } from './006-derived-cache';
 import { recurringBills } from './007-recurring-bills';
 import { habitLoopH1 } from './008-habit-loop-h1';
 import { receiptLinks } from './009-receipt-links';
+import { lineCategories } from './010-line-categories';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
 
-export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks];
+export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks, lineCategories];

@@ -2,6 +2,7 @@ import type { Category, CategorySnapshot, ManagedCategory } from '@/domain/categ
 import type { CategoryUsage } from '@/domain/category/category-ranking';
 import type { TrainingEntry } from '@/domain/category/category-suggestion';
 import type { CategoryType, SpendClass } from '@/domain/category/default-categories';
+import { FALLBACK_EXPENSE_GROUP, FALLBACK_INCOME_GROUP } from '@/domain/category/groups';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -50,6 +51,7 @@ function toSnapshot(row: SnapshotRow): CategorySnapshot {
 
 export interface NewCategoryRow {
   readonly id: string;
+  readonly groupId?: string | null;
   readonly name: string;
   readonly icon: string;
   readonly color: string;
@@ -80,6 +82,8 @@ export interface CategoryRepository {
   setPinned(id: string, pinned: boolean, now: string): Promise<void>;
   /** Essential, discretionary or neutral (D-52). A preference: it does not touch `updated_at`. */
   setSpendClass(id: string, spendClass: SpendClass): Promise<void>;
+  /** The category's spend class, or null when there is no such category. */
+  spendClassOf(id: string): Promise<SpendClass | null>;
   /** Writes positions 1..n in the given order. Ids not listed keep their position. */
   setOrder(ids: readonly string[]): Promise<void>;
   /** Transactions (deleted ones too) of each type under this category. */
@@ -137,9 +141,19 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
 
     async insert(category, now) {
       const result = await db.run(
-        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, created_at, updated_at, sort_order)
-         VALUES (?, ?, ?, ?, ?, 0, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))`,
-        [category.id, category.name, category.icon, category.color, category.type, now, now],
+        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, created_at, updated_at, sort_order, group_id)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories), ?)`,
+        [
+          category.id,
+          category.name,
+          category.icon,
+          category.color,
+          category.type,
+          now,
+          now,
+          // A new category starts in the group it is created from, else Other (or Earnings for income).
+          category.groupId ?? (category.type === 'income' ? FALLBACK_INCOME_GROUP : FALLBACK_EXPENSE_GROUP),
+        ],
       );
       return result.changes === 1;
     },
@@ -161,6 +175,11 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
 
     async setPinned(id, pinned, now) {
       await db.run('UPDATE categories SET pinned = ?, updated_at = ? WHERE id = ?', [pinned ? 1 : 0, now, id]);
+    },
+
+    async spendClassOf(id) {
+      const row = await db.getFirst<{ spend_class: SpendClass }>('SELECT spend_class FROM categories WHERE id = ?', [id]);
+      return row?.spend_class ?? null;
     },
 
     async setSpendClass(id, spendClass) {

@@ -30,6 +30,11 @@ export interface NewReceiptItem {
   /** Photo the line was read from, 1 = top (D-100). */
   readonly sourcePart?: number | null;
   readonly sourceBox?: ReceiptSourceBox | null;
+  /** Line category and how it was found (D-105, D-106); absent on lines typed before migration 010. */
+  readonly categoryId?: string | null;
+  readonly itemKind?: string | null;
+  readonly categorySource?: string | null;
+  readonly categoryBand?: string | null;
 }
 
 export interface NewReceiptImage {
@@ -182,8 +187,9 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       for (const [index, item] of receipt.items.entries()) {
         await db.run(
           `INSERT INTO receipt_items
-             (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, source_part, source_box, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, source_part, source_box,
+              category_id, item_kind, category_source, category_band, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             item.id,
             receipt.id,
@@ -194,6 +200,10 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
             item.totalMinor,
             item.sourcePart ?? null,
             item.sourceBox ? JSON.stringify(item.sourceBox) : null,
+            item.categoryId ?? null,
+            item.itemKind ?? null,
+            item.categorySource ?? null,
+            item.categoryBand ?? null,
             now,
           ],
         );

@@ -1046,6 +1046,17 @@ export const en = {
   'entry.lowerLinks.confirm': 'Lower them',
   'review.duplicate.attach': 'Attach to it',
   'backup.csv.header.receipts': 'Receipts',
+  'categories.cat_household': 'Household',
+  'categories.cat_personal_care': 'Personal care',
+  'categories.cat_eating_out': 'Eating out',
+  'groups.grp_food': 'Food & bazaar',
+  'groups.grp_home': 'Home & bills',
+  'groups.grp_health': 'Health & care',
+  'groups.grp_move': 'Getting around',
+  'groups.grp_family': 'Family & learning',
+  'groups.grp_life': 'Lifestyle',
+  'groups.grp_other': 'Other',
+  'groups.grp_earnings': 'Earnings',
 } as const;
 
 export type TranslationKey = keyof typeof en;
