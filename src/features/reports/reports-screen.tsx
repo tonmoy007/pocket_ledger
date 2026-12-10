@@ -21,11 +21,14 @@ import { StateView } from '@/components/state-view';
 import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown } from '@/domain/dashboard/dashboard';
 import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
-import { REPORT_PERIODS, shiftRange, type Bucket, type ReportPeriod, type ReportSnapshot } from '@/domain/report/report';
+import { REPORT_PERIODS, shiftRange, type Bucket, type GroupTotal, type ReportPeriod, type ReportSnapshot } from '@/domain/report/report';
 import type { Limit } from '@/domain/limits/limits';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { csvLabels } from '@/features/backup/csv-labels';
+import { groupName } from '@/features/insights/insight-copy';
+import { InsightsSection, useOpenWorking } from '@/features/insights/insights-section';
+import { useNameBook } from '@/features/insights/use-name-book';
 import { AnimatedBar, FadeSwap, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
@@ -76,6 +79,8 @@ export function ReportsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [categoryType, setCategoryType] = useState<TransactionType>('expense');
+  const [byGroup, setByGroup] = useState(false);
+  const openWorking = useOpenWorking();
   const request = useRef(0);
   const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
   const requestKey = `${period}:${anchor ?? 'today'}:${weekStart}`;
@@ -194,6 +199,12 @@ export function ReportsScreen() {
         <Reveal index={4}>
           <CategoriesCard
             breakdowns={snapshot.categories}
+            groups={snapshot.groups}
+            byGroup={byGroup}
+            onByGroup={setByGroup}
+            onOpenGroup={(group) =>
+              openWorking({ type: 'expense', from: snapshot.range.from, to: snapshot.range.to, categoryIds: [...group.categoryIds], merchantKey: null, transactionIds: null })
+            }
             type={categoryType}
             onType={setCategoryType}
             money={money}
@@ -206,6 +217,9 @@ export function ReportsScreen() {
             }
             onOpen={(categoryId) => openRange(snapshot.range, { type: categoryType, categoryId })}
           />
+        </Reveal>
+        <Reveal index={5}>
+          <InsightsSection weekStart={weekStart} money={money} />
         </Reveal>
         {snapshot.largest.length > 0 ? (
           <Reveal index={5} style={styles.section}>
@@ -600,6 +614,10 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 /** Every category of the period, largest first, with written amounts and shares. */
 function CategoriesCard({
   breakdowns,
+  groups,
+  byGroup,
+  onByGroup,
+  onOpenGroup,
   type,
   onType,
   money,
@@ -607,6 +625,10 @@ function CategoriesCard({
   onOpen,
 }: {
   breakdowns: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
+  groups: readonly GroupTotal[];
+  byGroup: boolean;
+  onByGroup: (byGroup: boolean) => void;
+  onOpenGroup: (group: GroupTotal) => void;
   type: TransactionType;
   onType: (type: TransactionType) => void;
   money: Money;
@@ -627,7 +649,20 @@ function CategoriesCard({
           </Text>
           <TypeToggle value={type} onChange={onType} testID="reports-categories-type" />
         </View>
-        {rows.length === 0 ? (
+        {type === 'expense' && rows.length > 0 ? (
+          <SegmentedButtons
+            density="small"
+            value={byGroup ? 'group' : 'category'}
+            onValueChange={(value) => onByGroup(value === 'group')}
+            buttons={[
+              { value: 'category', label: t('reports.categories.byCategory'), testID: 'reports-view-category' },
+              { value: 'group', label: t('reports.categories.byGroup'), testID: 'reports-view-group' },
+            ]}
+          />
+        ) : null}
+        {type === 'expense' && byGroup && rows.length > 0 ? (
+          <GroupRows groups={groups} totalMinor={breakdown.totalMinor} money={money} onOpen={onOpenGroup} />
+        ) : rows.length === 0 ? (
           <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} testID="reports-categories-empty">
             {t(type === 'expense' ? 'reports.categories.noExpenses' : 'reports.categories.noIncome')}
           </Text>
@@ -699,6 +734,62 @@ function CategoriesCard({
         )}
       </Card.Content>
     </Card>
+  );
+}
+
+/** Expenses by parent group (D-107); a group opens the entries of all its categories. */
+function GroupRows({ groups, totalMinor, money, onOpen }: { groups: readonly GroupTotal[]; totalMinor: number; money: Money; onOpen: (group: GroupTotal) => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const names = useNameBook(groups);
+  return (
+    <View testID="reports-groups">
+      {groups.map((group) => {
+        const label = group.groupId === null ? t('reports.groups.none') : groupName(group.groupId, { t, names });
+        const percent = sharePercent(group.totalMinor, totalMinor);
+        const share = t('home.categories.share', { percent: formatCount(percent, language) });
+        const content = (
+          <View style={styles.categoryRow}>
+            <View style={styles.row}>
+              <View style={[styles.categoryIcon, { backgroundColor: theme.colors.secondaryContainer }]}>
+                <Icon source={group.icon ?? 'folder-outline'} size={18} color={theme.colors.onSecondaryContainer} />
+              </View>
+              <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
+                {label}
+              </Text>
+              <Text variant="bodyMedium" style={styles.tabular}>
+                {money(group.totalMinor)}
+              </Text>
+              <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
+                {share}
+              </Text>
+              {group.categoryIds.length > 0 ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : null}
+            </View>
+            <View style={styles.barIndent}>
+              <AnimatedBar percent={Math.max(percent, 1)} color={theme.colors.secondary} track={theme.colors.surfaceVariant} />
+            </View>
+          </View>
+        );
+        const spoken = `${label}, ${money(group.totalMinor)}, ${share}`;
+        return group.groupId === null || group.categoryIds.length === 0 ? (
+          <View key={group.groupId ?? 'none'} accessible accessibilityLabel={spoken} testID={`reports-group-${group.groupId ?? 'none'}`}>
+            {content}
+          </View>
+        ) : (
+          <TouchableRipple
+            key={group.groupId}
+            borderless
+            style={styles.categoryTap}
+            accessibilityRole="button"
+            accessibilityLabel={spoken}
+            accessibilityHint={t('reports.openEntriesHint')}
+            testID={`reports-group-${group.groupId}`}
+            onPress={() => onOpen(group)}>
+            {content}
+          </TouchableRipple>
+        );
+      })}
+    </View>
   );
 }
 

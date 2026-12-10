@@ -22,7 +22,7 @@ import { limitTargetLabel } from './limit-target';
  * The one limit card on Home (D-115, D-143), in the Spending Memory insight slot. Checked each time
  * Home loads (app open and after a save). Never red, never "overspent" (D-117).
  */
-export function HomeLimitCard({ version, money }: { version: number; money: (minor: number) => string }) {
+export function HomeLimitCard({ version, money, onShown }: { version: number; money: (minor: number) => string; onShown?: (shown: boolean) => void }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
@@ -41,16 +41,19 @@ export function HomeLimitCard({ version, money }: { version: number; money: (min
         if (cancelled) return;
         setNames({ categories, groups });
         setCard(found);
+        onShown?.(found !== null);
       },
       // A limit card is a hint; Home works without it.
       () => {
-        if (!cancelled) setCard(null);
+        if (cancelled) return;
+        setCard(null);
+        onShown?.(false);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [limits, ledger, groupsService, weekStartSetting, version]);
+  }, [limits, ledger, groupsService, weekStartSetting, version, onShown]);
 
   if (card === null) return null;
   const name = limitTargetLabel(card.limit, names.categories, names.groups, t);
@@ -64,7 +67,10 @@ export function HomeLimitCard({ version, money }: { version: number; money: (min
   const putAway = () => {
     const shown = card;
     setCard(null);
-    limits.putAway(shown.limit.id, shown.range.from).catch(() => setCard(shown));
+    limits.putAway(shown.limit.id, shown.range.from).then(
+      () => onShown?.(false),
+      () => setCard(shown),
+    );
   };
 
   return (

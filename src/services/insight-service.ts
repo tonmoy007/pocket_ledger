@@ -6,7 +6,7 @@ import type { Weekday } from '@/domain/dashboard/dashboard';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { HIDDEN_DAYS, IDEA_SNOOZE_DAYS, MAX_IDEAS, findIdeas, ideaKey, monthBack, type Idea } from '@/domain/insights/ideas';
 import { MEMORY_LOOKBACK_DAYS, computeMemory, homeInsight, insightKey, type Insight, type MemorySnapshot } from '@/domain/insights/spending-memory';
-import { workingSchema, type Working } from '@/domain/insights/working';
+import { workingForIdea, workingForInsight, workingSchema, type Working } from '@/domain/insights/working';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
@@ -15,12 +15,19 @@ import { createDerivedCache, type DerivedCache } from './derived-cache';
 /** How many entries a working screen lists; the count and total cover all of them. */
 export const WORKING_LIST_LIMIT = 50;
 
+/** A figure with its "Not now" key and the entries it was read from. */
+export interface Traced<T> {
+  readonly item: T;
+  readonly key: string;
+  readonly working: Working;
+}
+
 export interface InsightView {
   readonly memory: MemorySnapshot;
   /** The insights not put away, in the snapshot's order. */
-  readonly insights: readonly Insight[];
+  readonly insights: readonly Traced<Insight>[];
   /** Up to three ideas not put away in the last 30 days (D-111). */
-  readonly ideas: readonly Idea[];
+  readonly ideas: readonly Traced<Idea>[];
 }
 
 export interface WorkingResult {
@@ -32,7 +39,7 @@ export interface WorkingResult {
 export interface InsightService {
   load(weekStart: Weekday): Promise<InsightView>;
   /** The one insight for Home's Spending Memory slot, or null. */
-  home(weekStart: Weekday): Promise<Insight | null>;
+  home(weekStart: Weekday): Promise<Traced<Insight> | null>;
   /** "Not now" on an insight or an idea; changes no ledger data. */
   dismiss(key: string): Promise<void>;
   /** The entries behind a figure, so it opens its working in one tap. */
@@ -41,7 +48,11 @@ export interface InsightService {
 
 interface Snapshot {
   readonly memory: MemorySnapshot;
-  readonly ideas: readonly Idea[];
+  readonly ideas: readonly Traced<Idea>[];
+}
+
+function traceInsight(insight: Insight): Traced<Insight> {
+  return { item: insight, key: insightKey(insight), working: workingForInsight(insight) };
 }
 
 /**
@@ -78,7 +89,7 @@ export function createInsightService(
       limitedGroupIds: new Set(live.filter((limit) => limit.scope === 'group').map((limit) => limit.targetId)),
       receiptLines,
     });
-    return { memory, ideas };
+    return { memory, ideas: ideas.map((idea) => ({ item: idea, key: ideaKey(idea), working: workingForIdea(idea, categories) })) };
   }
 
   async function snapshot(weekStart: Weekday): Promise<Snapshot> {
@@ -95,8 +106,8 @@ export function createInsightService(
     ]);
     return {
       memory,
-      insights: memory.insights.filter((insight) => !memoryDismissed.has(insightKey(insight))),
-      ideas: ideas.filter((idea) => !ideasDismissed.has(ideaKey(idea))).slice(0, MAX_IDEAS),
+      insights: memory.insights.filter((insight) => !memoryDismissed.has(insightKey(insight))).map(traceInsight),
+      ideas: ideas.filter((idea) => !ideasDismissed.has(idea.key)).slice(0, MAX_IDEAS),
     };
   }
 
@@ -106,7 +117,8 @@ export function createInsightService(
     async home(weekStart) {
       const { memory } = await snapshot(weekStart);
       const dismissed = await repository.dismissedSince('memory:', null);
-      return homeInsight(memory.insights, dismissed);
+      const found = homeInsight(memory.insights, dismissed);
+      return found === null ? null : traceInsight(found);
     },
 
     async dismiss(key) {

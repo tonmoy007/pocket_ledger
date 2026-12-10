@@ -70,10 +70,11 @@ describe('insight service', () => {
     await db.executor.run("UPDATE transactions SET source = 'reconcile' WHERE id = ?", [reconcile]);
 
     const home = await service().home(0);
-    expect(home).toMatchObject({ type: 'unusual_expense', transactionId: big, amountMinor: 250_000 });
-    if (home?.type !== 'unusual_expense') return;
+    expect(home?.item).toMatchObject({ type: 'unusual_expense', transactionId: big, amountMinor: 250_000 });
+    expect(home?.key).toBe(`memory:unusual:${big}`);
+    if (home === null) return;
 
-    const working = await service().working({ type: 'expense', from: home.evidence.range.from, to: home.date, categoryIds: [home.categoryId], merchantKey: null, transactionIds: null });
+    const working = await service().working(home.working);
     expect(working.count).toBe(9);
     expect(working.items.map((item) => item.id)).toContain(big);
     expect(working.items.map((item) => item.id)).not.toContain(deleted);
@@ -88,7 +89,7 @@ describe('insight service', () => {
     const before = await db.executor.getFirst<{ n: number; total: number }>(count);
     await service().dismiss(`memory:unusual:${big}`);
     // The next insight takes the slot.
-    expect(await service().home(0)).toMatchObject({ type: 'weekly_spending', direction: 'up' });
+    expect((await service().home(0))?.item).toMatchObject({ type: 'weekly_spending', direction: 'up' });
     expect(await db.executor.getFirst(count)).toEqual(before);
     await expect(service().dismiss('DROP TABLE x')).rejects.toThrow(RangeError);
   });
@@ -100,7 +101,8 @@ describe('insight service', () => {
       { category: 'cat_household', kind: 'cleaning', minor: 60_000 },
     ]);
     const view = await service().load(0);
-    expect(view.ideas).toEqual([expect.objectContaining({ type: 'hidden', categoryId: 'cat_food', insideMinor: 60_000, entryId: entry, entryIds: [entry] })]);
+    expect(view.ideas.map((idea) => idea.item)).toEqual([expect.objectContaining({ type: 'hidden', categoryId: 'cat_food', insideMinor: 60_000, entryId: entry, entryIds: [entry] })]);
+    expect((await service().working(view.ideas[0]!.working)).items.map((item) => item.id)).toEqual([entry]);
 
     await service().dismiss('idea:hidden:cat_food');
     expect((await service().load(0)).ideas).toEqual([]);

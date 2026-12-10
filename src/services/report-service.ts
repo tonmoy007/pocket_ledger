@@ -1,3 +1,4 @@
+import { createLineCategoryRepository } from '@/db/repositories/line-category-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { breakdown, type Weekday } from '@/domain/dashboard/dashboard';
@@ -11,6 +12,7 @@ import {
   canGoForward,
   contains,
   daysCounted,
+  groupTotals,
   reportComparison,
   reportRange,
   totalsFor,
@@ -65,7 +67,8 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportPeriod, 
   const perBucket = bucketUnit(period) === 'day' ? repository.dailyTotals(range) : repository.monthlyTotals(range);
   // Weeks and months trend over a few weeks or months: daily rows are few. Years use monthly rows.
   const perTrend = period === 'year' ? repository.monthlyTotals(trendSpan) : repository.dailyTotals(trendSpan);
-  const [totals, currentTotals, previousTotals, bucketRows, trendRows, expense, income, largest, hasTransactions] = await Promise.all([
+  const lines = createLineCategoryRepository(db);
+  const [totals, currentTotals, previousTotals, bucketRows, trendRows, expense, income, largest, hasTransactions, groupOf, groups] = await Promise.all([
     repository.summarize(query(range)),
     repository.summarize(query(comparison.current)),
     repository.summarize(query(comparison.previous)),
@@ -75,6 +78,8 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportPeriod, 
     repository.totalsByCategory(range, 'income'),
     repository.largest(range, 'expense', LARGEST_LIMIT),
     repository.hasAny(),
+    lines.categoryGroups(),
+    lines.listGroups(),
   ]);
   const days = daysCounted(range, today);
   return {
@@ -92,6 +97,7 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportPeriod, 
       expense: breakdown(expense, REPORT_CATEGORY_LIMIT),
       income: breakdown(income, REPORT_CATEGORY_LIMIT),
     },
+    groups: groupTotals(expense, groupOf, groups),
     largest,
     // Spending so far over the days so far: a past period uses all its days, a running one stops at today.
     averagePerDayMinor: averagePerDay(currentTotals.expenseMinor, days),
