@@ -76,148 +76,155 @@ function EditorBody({ category, newType, error, busy, onDismiss, onSave, onHide,
   const colors = withCurrent(CATEGORY_COLORS, category?.color);
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} testID="category-editor">
-      <Text variant="titleLarge" accessibilityRole="header">
-        {t(category === null ? 'editor.title.new' : 'editor.title.edit')}
-      </Text>
-
-      <View style={styles.preview}>
-        <Animated.View key={`${values.icon}${values.color}`} entering={ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
-          <CategoryBadge icon={values.icon} color={values.color} size={56} />
-        </Animated.View>
-        <Text variant="titleMedium" numberOfLines={1} style={styles.flex}>
-          {trimmed.length > 0 ? trimmed : t('editor.name')}
+    <View style={styles.container}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        testID="category-editor">
+        <Text variant="titleLarge" accessibilityRole="header">
+          {t(category === null ? 'editor.title.new' : 'editor.title.edit')}
         </Text>
-      </View>
 
-      <TextInput
-        mode="outlined"
-        label={t('editor.name')}
-        value={values.name}
-        maxLength={CATEGORY_NAME_MAX}
-        autoFocus={category === null}
-        returnKeyType="done"
-        testID="category-editor-name"
-        onChangeText={(name) => set({ name })}
-      />
-      {category?.isDefault ? (
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('editor.default.note')}
-        </Text>
-      ) : null}
-
-      <Text variant="titleSmall">{t('editor.type')}</Text>
-      <SegmentedButtons
-        value={values.type}
-        onValueChange={(type) => {
-          if (type === 'expense' || type === 'income' || type === 'both') set({ type });
-        }}
-        buttons={(['expense', 'income', 'both'] as const).map((type) => ({
-          value: type,
-          label: t(`editor.type.${type}`),
-          testID: `category-editor-type-${type}`,
-        }))}
-      />
-
-      {values.type !== 'income' ? (
-        <>
-          <Text variant="titleSmall">{t('editor.spendClass')}</Text>
-          <SegmentedButtons
-            value={values.spendClass}
-            onValueChange={(value) => {
-              const spendClass = SPEND_CLASSES.find((option) => option === value);
-              if (spendClass !== undefined) set({ spendClass });
-            }}
-            buttons={SPEND_CLASSES.map((spendClass) => ({
-              value: spendClass,
-              label: t(`editor.spendClass.${spendClass}`),
-              testID: `category-editor-class-${spendClass}`,
-            }))}
-          />
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t('editor.spendClass.body')}
+        <View style={styles.preview}>
+          <Animated.View key={`${values.icon}${values.color}`} entering={ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
+            <CategoryBadge icon={values.icon} color={values.color} size={56} />
+          </Animated.View>
+          <Text variant="titleMedium" numberOfLines={1} style={styles.flex}>
+            {trimmed.length > 0 ? trimmed : t('editor.name')}
           </Text>
-        </>
-      ) : null}
+        </View>
 
-      <Text variant="titleSmall">{t('editor.icon')}</Text>
-      <View style={styles.grid}>
-        {icons.map((icon) => {
-          const selected = icon === values.icon;
-          return (
-            <Pressable
-              key={icon}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={t('editor.icon.option', { name: icon.replace(/-/g, ' ') })}
-              testID={`category-editor-icon-${icon}`}
-              onPress={() => set({ icon })}
-              style={[
-                styles.iconTile,
-                {
-                  backgroundColor: selected ? values.color : theme.colors.surfaceVariant,
-                  borderColor: selected ? theme.colors.onSurface : 'transparent',
-                },
-              ]}>
-              <Icon source={icon} size={22} color={selected ? '#FFFFFF' : theme.colors.onSurfaceVariant} />
-            </Pressable>
-          );
-        })}
-      </View>
+        <TextInput
+          mode="outlined"
+          label={t('editor.name')}
+          value={values.name}
+          maxLength={CATEGORY_NAME_MAX}
+          autoFocus={category === null}
+          returnKeyType="done"
+          testID="category-editor-name"
+          onChangeText={(name) => set({ name })}
+        />
+        {category?.isDefault ? (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('editor.default.note')}
+          </Text>
+        ) : null}
 
-      <Text variant="titleSmall">{t('editor.color')}</Text>
-      <View style={styles.grid}>
-        {colors.map((color, index) => {
-          const selected = color === values.color;
-          return (
-            <Pressable
-              key={color}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={t('editor.color.option', { n: index + 1 })}
-              testID={`category-editor-color-${index}`}
-              onPress={() => set({ color })}
-              style={[styles.swatch, { backgroundColor: color, borderColor: selected ? theme.colors.onSurface : 'transparent' }]}>
-              {selected ? <Icon source="check" size={20} color="#FFFFFF" /> : null}
-            </Pressable>
-          );
-        })}
-      </View>
+        <Text variant="titleSmall">{t('editor.type')}</Text>
+        <SegmentedButtons
+          value={values.type}
+          onValueChange={(type) => {
+            if (type === 'expense' || type === 'income' || type === 'both') set({ type });
+          }}
+          buttons={(['expense', 'income', 'both'] as const).map((type) => ({
+            value: type,
+            label: t(`editor.type.${type}`),
+            testID: `category-editor-type-${type}`,
+          }))}
+        />
 
-      <HelperText type="error" visible={error !== null} testID="category-editor-error">
-        {error ?? ''}
-      </HelperText>
+        {values.type !== 'income' ? (
+          <>
+            <Text variant="titleSmall">{t('editor.spendClass')}</Text>
+            <SegmentedButtons
+              value={values.spendClass}
+              onValueChange={(value) => {
+                const spendClass = SPEND_CLASSES.find((option) => option === value);
+                if (spendClass !== undefined) set({ spendClass });
+              }}
+              buttons={SPEND_CLASSES.map((spendClass) => ({
+                value: spendClass,
+                label: t(`editor.spendClass.${spendClass}`),
+                testID: `category-editor-class-${spendClass}`,
+              }))}
+            />
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('editor.spendClass.body')}
+            </Text>
+          </>
+        ) : null}
 
-      <View style={styles.actions}>
-        <Button onPress={onDismiss} disabled={busy} testID="category-editor-cancel">
-          {t('editor.cancel')}
-        </Button>
-        <Button
-          mode="contained"
-          loading={busy}
-          disabled={busy || trimmed.length === 0}
-          testID="category-editor-save"
-          onPress={() => onSave({ ...values, name: trimmed })}>
-          {t('editor.save')}
-        </Button>
-      </View>
+        <Text variant="titleSmall">{t('editor.icon')}</Text>
+        <View style={styles.grid}>
+          {icons.map((icon) => {
+            const selected = icon === values.icon;
+            return (
+              <Pressable
+                key={icon}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={t('editor.icon.option', { name: icon.replace(/-/g, ' ') })}
+                testID={`category-editor-icon-${icon}`}
+                onPress={() => set({ icon })}
+                style={[
+                  styles.iconTile,
+                  {
+                    backgroundColor: selected ? values.color : theme.colors.surfaceVariant,
+                    borderColor: selected ? theme.colors.onSurface : 'transparent',
+                  },
+                ]}>
+                <Icon source={icon} size={22} color={selected ? '#FFFFFF' : theme.colors.onSurfaceVariant} />
+              </Pressable>
+            );
+          })}
+        </View>
 
-      {category !== null ? (
-        <View style={styles.secondary}>
-          <Button icon="call-merge" disabled={busy} testID="category-editor-merge" onPress={() => onMerge(category)}>
-            {t('editor.merge')}
+        <Text variant="titleSmall">{t('editor.color')}</Text>
+        <View style={styles.grid}>
+          {colors.map((color, index) => {
+            const selected = color === values.color;
+            return (
+              <Pressable
+                key={color}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={t('editor.color.option', { n: index + 1 })}
+                testID={`category-editor-color-${index}`}
+                onPress={() => set({ color })}
+                style={[styles.swatch, { backgroundColor: color, borderColor: selected ? theme.colors.onSurface : 'transparent' }]}>
+                {selected ? <Icon source="check" size={20} color="#FFFFFF" /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {category !== null ? (
+          <View style={styles.secondary}>
+            <Button icon="call-merge" disabled={busy} testID="category-editor-merge" onPress={() => onMerge(category)}>
+              {t('editor.merge')}
+            </Button>
+            <Button
+              icon="eye-off-outline"
+              textColor={theme.colors.error}
+              disabled={busy}
+              testID="category-editor-hide"
+              onPress={() => onHide(category)}>
+              {t('editor.hide')}
+            </Button>
+          </View>
+        ) : null}
+      </ScrollView>
+      {/* Save stays in view: the icon grid is taller than most screens. */}
+      <View style={[styles.footer, { borderTopColor: theme.colors.outlineVariant }]}>
+        <HelperText type="error" visible={error !== null} testID="category-editor-error">
+          {error ?? ''}
+        </HelperText>
+        <View style={styles.actions}>
+          <Button onPress={onDismiss} disabled={busy} testID="category-editor-cancel">
+            {t('editor.cancel')}
           </Button>
           <Button
-            icon="eye-off-outline"
-            textColor={theme.colors.error}
-            disabled={busy}
-            testID="category-editor-hide"
-            onPress={() => onHide(category)}>
-            {t('editor.hide')}
+            mode="contained"
+            loading={busy}
+            disabled={busy || trimmed.length === 0}
+            testID="category-editor-save"
+            onPress={() => onSave({ ...values, name: trimmed })}>
+            {t('editor.save')}
           </Button>
         </View>
-      ) : null}
-    </ScrollView>
+      </View>
+    </View>
   );
 }
 
@@ -229,9 +236,17 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     maxHeight: '92%',
   },
+  container: {
+    flexShrink: 1,
+  },
   content: {
     padding: 20,
     gap: 12,
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   preview: {
     flexDirection: 'row',

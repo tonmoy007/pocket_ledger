@@ -34,6 +34,7 @@ import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount, formatDate, formatDateRange } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
+import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
 import { SOURCE_ICON } from './detail-screen';
@@ -413,7 +414,7 @@ export function TransactionRow({
         testID={`transaction-${item.source}`}
         onPress={onOpen}>
         <View style={styles.row}>
-          <View style={[styles.icon, { backgroundColor: `${tint}26` }]}>
+          <View style={[styles.icon, { backgroundColor: withAlpha(tint, 0.15) }]}>
             <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
           </View>
           <View style={styles.flex}>

@@ -15,6 +15,7 @@ import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { TransactionSaveError } from '@/services/transaction-service';
 import { useLedgerService, useTransactionServices } from '@/services/use-services';
 import { useUndoStore } from '@/stores/undo-store';
+import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
 import { ReceiptPhotos } from './receipt-photos';
@@ -163,7 +164,7 @@ export function TransactionDetailScreen() {
             style={[styles.hero, { backgroundColor: theme.colors.elevation.level1 }]}
             accessible
             accessibilityLabel={`${t(`transactions.type.${transaction.type}`)}, ${title}, ${amount}, ${dateText}`}>
-            <View style={[styles.heroIcon, { backgroundColor: `${tint}26` }]}>
+            <View style={[styles.heroIcon, { backgroundColor: withAlpha(tint, 0.15) }]}>
               <Icon source={transaction.categoryIcon ?? 'help-circle-outline'} size={30} color={tint} />
             </View>
             <Text variant="titleMedium" numberOfLines={2} style={styles.center} testID="detail-title">
