@@ -40,6 +40,8 @@ npm run e2e:reports | npm run e2e:filters                   # Maestro: reports (
 npm run e2e:bills                                           # Maestro: add a bill, its due card, Paid, Undo, Home
 npm run e2e:habit                                           # Maestro: today card, first Pocket Check, Plan, beta report
 npm run e2e:attach                                          # Maestro: attach a scanned receipt to a typed expense, receipt screen, remove + undo (Android 13+)
+npm run e2e:categories-groups                               # Maestro: category groups (rename, move, add), Learned items, in English and Bangla
+npm run e2e:limits                                          # Maestro: set a limit, live meter past the limit, Home card, Settings › Limits, in Bangla
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test

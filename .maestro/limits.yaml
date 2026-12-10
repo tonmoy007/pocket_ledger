@@ -1,0 +1,86 @@
+# Limits (D-113 to D-118): set a monthly limit on Food from Settings (no usual yet: "not enough
+# data"), add an expense and watch the live meter turn amber past 80% with "past the limit" text,
+# save it anyway, see the one Home card, put it away, find the limit in Settings. Then in Bangla.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# Not run yet (session 6 was built in the cloud container without an emulator).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-limits"
+- extendedWaitUntil:
+    visible:
+      id: "limits-empty"
+    timeout: 10000
+- tapOn:
+    id: "limits-add"
+- tapOn:
+    id: "set-limit-target-cat_food"
+- extendedWaitUntil:
+    visible:
+      id: "set-limit-usual"
+    timeout: 5000
+- tapOn:
+    id: "set-limit-amount"
+- inputText: "1000"
+- hideKeyboard
+- tapOn:
+    id: "set-limit-up"
+- tapOn:
+    id: "set-limit-save"
+- extendedWaitUntil:
+    visible:
+      id: "limits-screen"
+    timeout: 5000
+- assertVisible: "0%"
+- back
+- back
+
+# An expense that goes past the limit: the meter says by how much, and saving is never blocked.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "1650"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-cat_food"
+- extendedWaitUntil:
+    visible:
+      id: "limit-meters"
+    timeout: 5000
+- assertVisible: ".*past the limit you set.*"
+- takeScreenshot: limit-meter-en
+- tapOn:
+    id: "entry-save"
+
+# One card on Home; put it away.
+- extendedWaitUntil:
+    visible:
+      id: "home-limit-card"
+    timeout: 10000
+- takeScreenshot: limit-card-en
+- tapOn:
+    id: "home-limit-keep"
+- assertNotVisible:
+    id: "home-limit-card"
+
+# Bangla.
+- tapOn:
+    id: "home-open-settings"
+- tapOn: "বাংলা"
+- tapOn:
+    id: "settings-limits"
+- extendedWaitUntil:
+    visible:
+      id: "limits-screen"
+    timeout: 5000
+- takeScreenshot: limits-bn
