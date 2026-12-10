@@ -17,6 +17,8 @@ import { AmountSheet } from '@/features/bills/amount-sheet';
 import { BillSnackbar } from '@/features/bills/bill-snackbar';
 import { HomeBills } from '@/features/bills/home-bills';
 import { useBillActions } from '@/features/bills/use-bill-actions';
+import { HomeLoopCard } from '@/features/habit/home-loop-card';
+import { TodayCard } from '@/features/habit/today-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -25,8 +27,9 @@ import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { DashboardSnapshot } from '@/services/dashboard-service';
+import type { HabitHome } from '@/services/habit-service';
 import type { DueBill } from '@/services/recurring-service';
-import { useDashboardService } from '@/services/use-services';
+import { useDashboardService, useHabitService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 
@@ -52,13 +55,33 @@ export function DashboardScreen() {
   const dashboard = useDashboardService();
   const openingBalance = useSettingsStore((state) => state.openingBalance);
   const weekStartSetting = useSettingsStore((state) => state.weekStart);
+  const handSetIncomeDate = useSettingsStore((state) => state.nextIncomeDate);
+  const pocketCheckDay = useSettingsStore((state) => state.pocketCheckDay);
+  const habitService = useHabitService();
+  const [habit, setHabit] = useState<HabitHome | null>(null);
+  const [billCardShowing, setBillCardShowing] = useState(false);
+  const habitRequest = useRef(0);
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [hidden, setHidden] = useState(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const request = useRef(0);
 
+  // The habit loop never stops Home: if its figures cannot be read, its cards are left out.
+  const loadHabit = useCallback(() => {
+    const token = ++habitRequest.current;
+    habitService.home({ handSetIncomeDate, openingBalance, pocketCheckDay }).then(
+      (value) => {
+        if (token === habitRequest.current) setHabit(value);
+      },
+      () => {
+        if (token === habitRequest.current) setHabit(null);
+      },
+    );
+  }, [habitService, handSetIncomeDate, openingBalance, pocketCheckDay]);
+
   const load = useCallback(() => {
+    loadHabit();
     const token = ++request.current;
     const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
     dashboard.load({ period, openingBalance, weekStart }).then(
@@ -73,7 +96,7 @@ export function DashboardScreen() {
         setRefreshing(false);
       },
     );
-  }, [dashboard, period, openingBalance, weekStartSetting]);
+  }, [dashboard, period, openingBalance, weekStartSetting, loadHabit]);
 
   // Reload when Home is shown (an entry or the opening balance may have changed) and when inputs change.
   useFocusEffect(load);
@@ -110,6 +133,11 @@ export function DashboardScreen() {
     const { snapshot } = state;
     body = (
       <>
+        {habit !== null ? (
+          <Reveal index={0}>
+            <TodayCard number={habit.todayNumber} today={habit.today} money={money} onChanged={loadHabit} />
+          </Reveal>
+        ) : null}
         <Reveal index={0}>
           <BalanceCard
             snapshot={snapshot}
@@ -122,7 +150,16 @@ export function DashboardScreen() {
         <Reveal index={1}>
           <QuickActions />
         </Reveal>
-        <HomeBills money={money} actions={billActions} version={billsVersion} onPaidDifferent={setAmountFor} />
+        <HomeBills money={money} actions={billActions} version={billsVersion} onPaidDifferent={setAmountFor} onCardChange={setBillCardShowing} />
+        {habit !== null && !billCardShowing ? (
+          <HomeLoopCard
+            home={habit}
+            money={money}
+            onDismiss={(key) => {
+              habitService.dismissCard(key).then(loadHabit, () => undefined);
+            }}
+          />
+        ) : null}
         <Reveal index={2} style={styles.section}>
           <SegmentedButtons
             value={period}

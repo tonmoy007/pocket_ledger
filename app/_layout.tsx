@@ -28,6 +28,11 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="bills/index" options={{ title: t('bills.title') }} />
                 <Stack.Screen name="bills/edit" options={{ title: t('bills.edit.title') }} />
+                <Stack.Screen name="today" options={{ title: t('today.title') }} />
+                <Stack.Screen name="pocket-check" options={{ title: t('pocket.title') }} />
+                <Stack.Screen name="plan/index" options={{ title: t('plan.title') }} />
+                <Stack.Screen name="plan/split" options={{ title: t('split.title') }} />
+                <Stack.Screen name="settings/beta" options={{ title: t('beta.title') }} />
                 <Stack.Screen name="receipt/capture" options={{ headerShown: false, title: t('capture.title') }} />
                 <Stack.Screen name="receipt/review" options={{ title: t('review.title') }} />
                 <Stack.Screen name="transaction/new" options={{ title: t('entry.title') }} />

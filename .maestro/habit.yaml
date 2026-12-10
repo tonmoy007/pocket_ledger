@@ -1,0 +1,73 @@
+# Habit loop H1 (SRS §23): Home's today card with too little data, the first Pocket Check
+# (baseline only, nothing saved to the ledger), the Plan screen and the beta report preview.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- assertVisible:
+    id: "today-card"
+- assertVisible:
+    id: "today-not-enough"
+- takeScreenshot: habit-1-home
+
+# First count: Cash and bKash are offered; the result is the starting point only.
+- tapOn:
+    id: "today-start-count"
+- extendedWaitUntil:
+    visible:
+      id: "pocket-screen"
+    timeout: 10000
+- tapOn:
+    id: "pocket-amount-0"
+- inputText: "1500"
+- tapOn:
+    id: "pocket-amount-1"
+- inputText: "2500"
+- hideKeyboard
+- assertVisible:
+    id: "pocket-result-baseline"
+- takeScreenshot: habit-2-count
+- tapOn:
+    id: "pocket-save"
+- extendedWaitUntil:
+    visible:
+      id: "pocket-saved"
+    timeout: 10000
+- tapOn:
+    id: "pocket-done"
+
+# Plan: pots, the Pocket Check day, then the beta report.
+- extendedWaitUntil:
+    visible:
+      id: "today-card"
+    timeout: 10000
+- tapOn:
+    id: "today-open-plan"
+- extendedWaitUntil:
+    visible:
+      id: "plan-screen"
+    timeout: 10000
+- tapOn:
+    id: "plan-pocket-day-6"
+- takeScreenshot: habit-3-plan
+- back
+- tapOn:
+    id: "home-opening-balance"
+- scrollUntilVisible:
+    element:
+      id: "settings-beta"
+- tapOn:
+    id: "settings-beta"
+- extendedWaitUntil:
+    visible:
+      id: "beta-preview"
+    timeout: 10000
+- assertVisible:
+    text: ".*Pocket Checks: 1.*"
+- takeScreenshot: habit-4-beta

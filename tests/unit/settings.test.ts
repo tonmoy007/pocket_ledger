@@ -17,6 +17,8 @@ describe('resolveSettings', () => {
       openingBalance: { amountMinor: -25_050, date: '2026-12-01' },
       weekStart: 'saturday',
       nextIncomeDate: '2027-01-01',
+      pocketCheckDay: 6,
+      subscriptionsCheckedOn: '2026-11-01',
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });

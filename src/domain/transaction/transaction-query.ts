@@ -16,7 +16,7 @@ export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 export type PeriodChoice = PeriodPreset | 'custom';
 
 /** Sources the list can filter by (the ones a user can create today). */
-export const FILTER_SOURCES = ['manual', 'voice', 'receipt', 'recurring'] as const satisfies readonly TransactionSource[];
+export const FILTER_SOURCES = ['manual', 'voice', 'receipt', 'recurring', 'reconcile'] as const satisfies readonly TransactionSource[];
 
 /** What the user chose on the list screen. */
 export interface TransactionFilter {

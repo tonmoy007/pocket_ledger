@@ -21,7 +21,7 @@ import { systemClock } from '@/utils/clock';
 import { ReceiptPhotos } from './receipt-photos';
 import { UndoSnackbar } from './undo-snackbar';
 
-export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline' } as const;
+export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline', reconcile: 'wallet-outline' } as const;
 
 type DetailState =
   | { readonly status: 'loading' }

@@ -99,7 +99,7 @@ export interface CategoryRepository {
 export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
   return {
     async listActive() {
-      const rows = await db.getAll<CategoryRow>(`SELECT ${COLUMNS} FROM categories WHERE deleted_at IS NULL ${ORDER}`);
+      const rows = await db.getAll<CategoryRow>(`SELECT ${COLUMNS} FROM categories WHERE deleted_at IS NULL AND id <> 'cat_untracked' ${ORDER}`);
       return rows.map(toCategory);
     },
 
@@ -113,7 +113,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
         `SELECT ${SNAPSHOT_COLUMNS}, spend_class,
                 (SELECT COUNT(*) FROM transactions t WHERE t.category_id = categories.id AND t.deleted_at IS NULL)
                   AS transaction_count
-           FROM categories ${ORDER}`,
+           FROM categories WHERE id <> 'cat_untracked' ${ORDER}`,
       );
       return rows.map((row) => ({
         ...toCategory(row),
@@ -192,7 +192,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
       const rows = await db.getAll<{ category_id: string; uses: number; last_used: string }>(
         `SELECT category_id, COUNT(*) AS uses, MAX(transaction_date) AS last_used
            FROM transactions
-          WHERE deleted_at IS NULL AND type = ? AND category_id IS NOT NULL
+          WHERE deleted_at IS NULL AND source <> 'reconcile' AND type = ? AND category_id IS NOT NULL
             AND transaction_date >= ? AND transaction_date <= ?
           GROUP BY category_id`,
         [type, from, to],
@@ -203,7 +203,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
     async payeeCounts(merchantKey, type) {
       const rows = await db.getAll<{ category_id: string; count: number }>(
         `SELECT category_id, COUNT(*) AS count FROM transactions
-          WHERE deleted_at IS NULL AND merchant_key = ? AND type = ? AND category_id IS NOT NULL
+          WHERE deleted_at IS NULL AND source <> 'reconcile' AND merchant_key = ? AND type = ? AND category_id IS NOT NULL
           GROUP BY category_id`,
         [merchantKey, type],
       );
@@ -213,7 +213,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
     async trainingEntries(type, limit) {
       const rows = await db.getAll<{ category_id: string; merchant: string | null; description: string | null }>(
         `SELECT category_id, merchant, description FROM transactions
-          WHERE deleted_at IS NULL AND type = ? AND category_id IS NOT NULL
+          WHERE deleted_at IS NULL AND source <> 'reconcile' AND type = ? AND category_id IS NOT NULL
             AND (merchant IS NOT NULL OR description IS NOT NULL)
           ORDER BY transaction_date DESC, created_at DESC
           LIMIT ?`,

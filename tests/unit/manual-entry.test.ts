@@ -1,5 +1,5 @@
 import type { Category } from '@/domain/category/category';
-import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
+import { DEFAULT_CATEGORIES, UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import {
   addToAmount,
   amountInputText,
@@ -15,7 +15,7 @@ import {
 } from '@/domain/transaction/manual-entry';
 
 const TODAY = '2026-12-08';
-const CATEGORIES: Category[] = DEFAULT_CATEGORIES.map((category) => ({ ...category, isDefault: true, pinned: false }));
+const CATEGORIES: Category[] = DEFAULT_CATEGORIES.filter((category) => category.id !== UNTRACKED_CATEGORY_ID).map((category) => ({ ...category, isDefault: true, pinned: false }));
 
 const form = (overrides: Partial<EntryForm> = {}): EntryForm => ({
   ...emptyEntryForm(TODAY),
