@@ -1,3 +1,4 @@
+import type { Working } from '@/domain/insights/working';
 import type { CategoryTotal } from '@/domain/dashboard/dashboard';
 import type { KeyedTotals } from '@/domain/report/report';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
@@ -118,6 +119,36 @@ export interface TransactionRepository {
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
   /** Live transactions with the same date, amount and type: possible duplicates of a new entry. */
   findByDateAndAmount(transactionDate: string, amountMinor: number, type: TransactionType): Promise<TransactionMatch[]>;
+  /**
+   * The entries behind an insight, idea or answer (`Working`), newest first, at most `limit`, with
+   * their count and total. Pocket Check reconcile entries are never included.
+   */
+  listWorking(working: Working, limit: number): Promise<{ items: TransactionListItem[]; count: number; totalMinor: number }>;
+}
+
+/** Fixed SQL for a `Working`; lists of ids become one placeholder each, every value a parameter. */
+function workingWhere(working: Working): { sql: string; params: SqlValue[] } {
+  const clauses = ['t.deleted_at IS NULL', "t.source <> 'reconcile'", 't.type = ?', 't.transaction_date >= ?', 't.transaction_date <= ?'];
+  const params: SqlValue[] = [working.type, working.from, working.to];
+  if (working.categoryIds !== null) {
+    if (working.categoryIds.length === 0) clauses.push('0');
+    else {
+      clauses.push(`t.category_id IN (${working.categoryIds.map(() => '?').join(', ')})`);
+      params.push(...working.categoryIds);
+    }
+  }
+  if (working.merchantKey !== null) {
+    clauses.push('t.merchant_key = ?');
+    params.push(working.merchantKey);
+  }
+  if (working.transactionIds !== null) {
+    if (working.transactionIds.length === 0) clauses.push('0');
+    else {
+      clauses.push(`t.id IN (${working.transactionIds.map(() => '?').join(', ')})`);
+      params.push(...working.transactionIds);
+    }
+  }
+  return { sql: clauses.join(' AND '), params };
 }
 
 /** Makes `%`, `_` and `\` in the user's text match themselves in a LIKE pattern with ESCAPE '\'. */
@@ -274,6 +305,34 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         nextCursor:
           rows.length > size && last ? { transactionDate: last.transactionDate, createdAt: last.createdAt, id: last.id } : null,
       };
+    },
+
+    async listWorking(working, limit) {
+      const where = workingWhere(working);
+      const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)));
+      const [rows, totals] = await Promise.all([
+        db.getAll<ListRow>(
+          `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
+                  t.source, t.receipt_id, t.created_at,
+                  c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+                  c.is_default AS category_is_default,
+                  (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
+                  (SELECT count(*) FROM transaction_receipts l
+                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
+             FROM transactions t
+             LEFT JOIN categories c ON c.id = t.category_id
+            WHERE ${where.sql}
+            ORDER BY t.transaction_date DESC, t.created_at DESC, t.id DESC
+            LIMIT ?`,
+          [...where.params, size],
+        ),
+        db.getFirst<{ n: number; total: number }>(
+          `SELECT count(*) AS n, COALESCE(SUM(t.amount_minor), 0) AS total FROM transactions t WHERE ${where.sql}`,
+          where.params,
+        ),
+      ]);
+      return { items: rows.map(toListItem), count: totals?.n ?? 0, totalMinor: safeTotal(totals?.total ?? 0) };
     },
 
     async summarize(query) {

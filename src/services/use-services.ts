@@ -16,6 +16,7 @@ import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
+import { createInsightService, type InsightService } from './insight-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { createLimitService, type LimitService } from './limit-service';
 import { createLineCategoryService, type LineCategoryService } from './line-category-service';
@@ -87,6 +88,11 @@ export function useLimitService(): LimitService {
 export function useReportService(): ReportService {
   const { executor } = useDatabase();
   return useMemo(() => createReportService(executor), [executor]);
+}
+
+export function useInsightService(): InsightService {
+  const { executor } = useDatabase();
+  return useMemo(() => createInsightService(executor, randomUUID), [executor]);
 }
 
 export interface TransactionServices {
