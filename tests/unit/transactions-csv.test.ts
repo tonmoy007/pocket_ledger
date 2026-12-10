@@ -14,7 +14,7 @@ const LABELS: CsvLabels = {
     id: 'ID',
   },
   types: { income: 'Income', expense: 'Expense' },
-  sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt', recurring: 'Bill paid' },
+  sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt', recurring: 'Bill paid', reconcile: 'Pocket Check' },
 };
 
 const row = (patch: Partial<ExportRow> = {}): ExportRow => ({

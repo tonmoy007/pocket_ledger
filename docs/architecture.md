@@ -25,7 +25,7 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 |---|---|---|
 | Capture | Turns typing, speech, receipts and (H3) pasted messages into draft entries the user confirms | `src/features/*`, `src/ai/receipt`, `src/ai/speech` (M2) |
 | Fact engine | Computes every figure from confirmed records with reviewed code | `src/domain`, `src/services`, SQL in `src/db/repositories` |
-| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | Bills (M4a, D-79): `src/domain/recurring`, `src/domain/income`, `src/services/recurring-service.ts`, `src/features/bills` (Home card, Bills screen). The rest planned: pure rules in `src/domain/habit`, cards on Home and a Plan section |
+| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | Bills (M4a, D-79): `src/domain/recurring`, `src/domain/income`, `src/services/recurring-service.ts`, `src/features/bills` (Home card, Bills screen). H1 (session 4): pure rules in `src/domain/habit` (money on hand, Pocket Check, pots, today's number), `src/services/habit-service.ts` with `src/db/repositories/habit-repository.ts`, screens in `src/features/habit` (today card and working, Pocket Check, split, Plan, beta feedback). The rest planned |
 | Optional model | Picks, matches and orders among options the app supplies; never calculates, never writes user-facing Bangla | `src/ai/llm` (planned), rules in [`models.md`](./models.md) |
 
 ## Startup sequence

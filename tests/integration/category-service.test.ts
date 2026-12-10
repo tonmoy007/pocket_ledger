@@ -2,7 +2,7 @@ import { configureConnection, initializeSchema } from '@/db/bootstrap';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/migrations';
 import type { CategoryEditInput, ManagedCategory, NewCategoryInput } from '@/domain/category/category';
-import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
+import { DEFAULT_CATEGORIES, UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
 import { createCategoryService, CategoryError, type CategoryService } from '@/services/category-service';
 import { createLedgerService } from '@/services/ledger-service';
@@ -88,7 +88,7 @@ describe('category service', () => {
       await categories.create(newCategory());
 
       const list = await categories.listManaged();
-      expect(list.map((category) => category.id)).toEqual([...DEFAULT_CATEGORIES.map((category) => category.id), 'cat-gym']);
+      expect(list.map((category) => category.id)).toEqual([...DEFAULT_CATEGORIES.map((category) => category.id).filter((id) => id !== UNTRACKED_CATEGORY_ID), 'cat-gym']);
       expect(list.find((category) => category.id === 'cat_food')).toMatchObject({ transactionCount: 2, hidden: false, pinned: false });
     });
 

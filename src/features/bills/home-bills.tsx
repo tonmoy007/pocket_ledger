@@ -30,8 +30,11 @@ export function HomeBills({
   actions,
   version,
   onPaidDifferent,
+  onCardChange,
 }: {
   money: (minor: number) => string;
+  /** Tells Home whether a bill card is showing: it then takes the one loop-card place (SRS §23.6). */
+  onCardChange?: (showing: boolean) => void;
   actions: BillActions;
   /** Bumped after a bill action so the section reloads. */
   version: number;
@@ -62,6 +65,11 @@ export function HomeBills({
   useEffect(() => {
     if (version > 0) load();
   }, [version, load]);
+
+  const showing = overview !== null && overview.due.some((due) => due.showCard);
+  useEffect(() => {
+    onCardChange?.(showing);
+  }, [showing, onCardChange]);
 
   if (overview === null) return null;
   const cards = overview.due.filter((due) => due.showCard);

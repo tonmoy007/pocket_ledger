@@ -1,6 +1,6 @@
 # Database
 
-SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **7**.
+SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **8**.
 
 ## Conventions
 
@@ -37,7 +37,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 
 | Table | Purpose | Notes beyond SRS §5 |
 |---|---|---|
-| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned`, `spend_class` (`essential` / `discretionary` / `neutral`, D-52; Housing, Utilities, Healthcare, Education and Family seeded essential) |
+| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned`, `spend_class` (`essential` / `discretionary` / `neutral`, D-52; Housing, Utilities, Healthcare, Education and Family seeded essential). `cat_untracked` (seeded, D-51) holds Pocket Check gaps: never offered in pickers or the category screens, cannot be merged, hidden or edited |
 | `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`, `sphere` (`household` default, or `business`; used from H3); `source` in `manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste` (D-47); CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
 | `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
@@ -45,24 +45,34 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `action_logs` | Undo / recovery log | `undone_at`; `group_id` (D-48); no entity-type CHECK since migration 005: `actionEntityTypeSchema` (Zod) guards it on insert and read |
 | `ledger_state` | One row: `ledger_version` (D-53) | Bumped by triggers (`trg_<table>_ledger_<event>`) on every insert, update and delete of a ledger table, in the same transaction. Not in backups |
 | `derived_cache` | Figures computed from the ledger (D-53, migration 006): `key`, `ledger_version`, `day`, `value` (JSON), `created_at` | A row is used only when its `ledger_version` and local `day` are current, so any ledger write or a new day makes it stale at once; stale rows are deleted when the next figure is stored. Computed on demand, never on a timer. Has no `ledger_version` triggers (caching never invalidates itself). Not in backups. Used by Home and the reports (`src/services/derived-cache.ts`); keys hold every input and a format number |
-| `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`), `nextIncomeDate` (hand-set next income date or `null`, SRS §23.3). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the habit-loop settings of SRS §23 (for example the Pocket Check day and a hand-set next income date). Values are re-validated on read; a bad value falls back to the default |
+| `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`), `nextIncomeDate` (hand-set next income date or `null`, SRS §23.3), `pocketCheckDay` (0 Sunday to 6 Saturday, default 5), `subscriptionsCheckedOn` (date of the last quarterly "Still using it?" answer or `null`). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the later habit-loop settings of SRS §23. Values are re-validated on read; a bad value falls back to the default |
 | `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6). The `period` CHECK also allows `weekly`; the service must refuse it |
 | `recurring_expenses` | Bills and other regular payments the user created or confirmed (SRS §6.5) | `merchant_key`; `interval_days` required only for `custom`; `start_date` is the schedule's first due date (moved when the user changes the schedule, D-82); `next_due_date` is the first due date not yet written; `is_variable`, `remind_days_before` (0 to 14), `ended_at` (stopped tracking, history kept) since migration 007. `amount_minor` is the expected amount the user set; the usual amount is derived from payments |
 | `recurring_occurrences` | One row per bill and due date (D-56, migration 007) | `state` open / paid / skipped / lapsed; `transaction_id` set exactly when paid, unique per entry; UNIQUE (`recurring_id`, `due_date`). Written only up to today plus the bill's lead time; older passed due dates are lapsed, never paid. Backed up; `ledger_version` triggers |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4. Also holds dismissed bill suggestions, keyed `recurring:<group>:<interval>` (D-80) |
+| `money_places` | Where money is held (migration 008) | `kind` cash / bkash / nagad / bank / other; `sort_order`; `archived_at`. Not an account ledger: only counts are stored per place |
+| `pocket_checks` | One count of money on hand (migration 008) | `as_of_date` (local), `counted_at` (UTC), `total_minor`, `expected_minor` (`null` for the baseline), `deleted_at` (undo). The latest live count is the anchor of money on hand (D-49) |
+| `balance_snapshots` | The amount counted in each place for one count | UNIQUE (`check_id`, `money_place_id`) |
+| `reconcile_links` | The entries a count created (`source = reconcile`) | `transaction_id` primary key, `check_id`. These entries belong to their count and are never "after" it |
+| `parties` | People and shops (migration 008, early for "Lent", D-86) | `name`, `name_key` (normalized, indexed), `kind` person / shop |
+| `iou_entries` | Money lent, borrowed, on shop credit or repaid | `kind` lent / borrowed / shop_credit / repaid_to_me / repaid_by_me (every planned kind, D-47); `party_id`, `amount_minor`, `entry_date`, `check_id` (set when made by a count), `deleted_at`. H1 writes `lent` and `repaid_to_me` only |
+| `pots` | Labels for a plan (SRS §23.5.3) | `kind` bills / family / giving / occasion / personal / custom; at most one live `personal` (partial unique index); `archived_at`. Pots never hold money |
+| `pot_allocations` | One planned amount per income and pot | UNIQUE (`income_transaction_id`, `pot_id`); `income_amount_minor` is the income when the split was saved: a different live amount makes the split stale |
+| `pot_links` | A category or a bill counts against one pot | Exactly one of `category_id` (unique) and `recurring_id` (unique) is set. A bill link wins over its category's link |
+| `loop_card_state` | Home cards dismissed (SRS §23.6) | `card_key` primary key (`split:<income>`, `split-stale:<income>:<amount>`, `pocket_check:<date>`, `backdated:<entry>`), `dismissed_on` |
 
 Indexes: transactions(`idx_transactions_totals` on date, deleted_at, type, category_id, amount_minor, which covers every totals query; `idx_transactions_live_order` on date, created_at, id descending for live rows, the list order; category, merchant, merchant_key, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
 
 ## Planned: Money Habit Loop (SRS §23.9)
 
-Not built, except migration 005 and the M4a tables of migration 007 (M1, D-47, built 2026-12-10), which widened the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
+H1 is built (migration 008, see Tables). Before it: migration 005 and the M4a tables of migration 007 (M1, D-47, built 2026-12-10), which widened the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
 
 | Phase | Tables and columns |
 |---|---|
 | M4a | Built in migration 007 (see Tables). (`derived_cache` arrived early, in migration 006 with the reports, D-75) |
-| H1 (M5) | `money_places`, `balance_snapshots` (`as_of_date`, `counted_at`), `pots`, `pot_allocations` (unique per income and pot), `pot_links` (a category in one pot at most), `loop_card_state`; settings `nextIncomeDate`, `pocketCheckDay`; seeded `cat_untracked` (D-51) |
+| H1 (M5) | Built in migration 008 (see Tables), with `pocket_checks` as the parent of `balance_snapshots`, `reconcile_links`, and `parties` and `iou_entries` brought forward from H3 (D-86); `cat_untracked` is seeded by the category seed |
 | H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
-| H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash` |
+| H3 (M7) | `wishes` (`parties` and `iou_entries` arrived in H1, D-86), `transactions.external_ref_hash` |
 | H4 (M8) | `items`, `item_aliases`, `price_points` |
 | Local models | `installed_models` (`docs/models.md`); never in backups |
 
@@ -83,6 +93,7 @@ Schema facts that shape these migrations:
 | 5 | `005-safe-ledger.ts` | Rebuilds `transactions` (every planned `source`, `sphere`) and `action_logs` (no entity-type CHECK, `group_id`), keeping `rowid`; `categories.spend_class` with the D-52 essentials; `ledger_state` and its triggers. Tested by upgrading versions 1 to 4 with data |
 | 6 | `006-derived-cache.ts` | `derived_cache` (D-53, not in backups); `idx_transactions_totals` (covering) replaces `idx_transactions_date`; `idx_transactions_live_order` (partial, list order); drops `idx_transactions_deleted`, which matched nearly every row yet was chosen by SQLite without statistics (D-76). `tests/integration/home-performance.test.ts` checks the plans of every Home, report and list query on 20,000 rows |
 | 7 | `007-recurring-bills.ts` | `recurring_expenses.is_variable`, `remind_days_before`, `ended_at`; `recurring_occurrences` with its unique and open-state indexes and `ledger_version` triggers (D-56). Tested by upgrading a version 6 ledger with a bill |
+| 8 | `008-habit-loop-h1.ts` | `money_places`, `pocket_checks`, `balance_snapshots`, `reconcile_links`, `parties`, `iou_entries`, `pots`, `pot_allocations`, `pot_links`, `loop_card_state`, all STRICT, backed up, with `ledger_version` triggers |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -158,6 +169,15 @@ Schema facts that shape these migrations:
 - **Paid:** one transaction: insert the expense (`source = recurring`, id made when the card was built; an existing id means "already paid" and nothing is written), move the due date open → paid with a guarded `UPDATE ... WHERE state = 'open'`, two action log entries with one `group_id`. Undo (`isGroupUndoable`, D-48) reopens the due date and soft-deletes the entry. Linking an existing entry and skipping are the same guarded update with one log entry.
 - **Deleting a paid entry** (`TransactionService.delete`) reopens its due date in the same transaction and logs it in the delete's group; undoing the delete pays it again if still open (D-83).
 - **Reads:** open due dates (`idx_recurring_occurrences_open`), the last six paid amounts per bill, unlinked expenses around the due dates for "Looks paid?", and, through `derived_cache`, the detection history (400 days of expenses) and the income events (730 days). All are date-range searches on `transactions` indexes, checked in the 20,000-entry test.
+
+## Habit loop H1 (M5, SRS §23)
+
+`createHabitService(...)` (`src/services/habit-service.ts`), with `habit-repository.ts`; pure rules in `src/domain/habit/`.
+
+- **Money on hand** (`money-on-hand.ts`, D-49): the latest live count plus income, expenses and IOU moves after it (a move is after the count when its date is later, or the same date with a later `created_at`); before any count, the opening balance plus income minus expenses. A count's own reconcile entries and IOUs are never "after" it.
+- **Pocket Check save:** one transaction, idempotent on the check id made when the screen opened: the expected amount is recomputed and must match what the screen showed (`CHANGED_ELSEWHERE`); the count, its snapshots, reconcile expenses (the chips, the rest in `cat_untracked`), a `lent` IOU or reconcile income, and their links, all logged with one `group_id`. Undo soft-deletes the whole group.
+- **Splits:** one transaction replaces an income's allocations (they must add up to the income exactly) and creates any new pots, logged as one group. The split screen reads the income again and refuses a changed amount (`INCOME_CHANGED`).
+- **Aaj Koto?** (`today-number.ts`, D-87) is cached in `derived_cache` under a key holding the hand-set income date and the opening balance.
 
 ## Backup and restore (M1, SRS §16.4)
 

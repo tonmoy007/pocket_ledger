@@ -1,8 +1,11 @@
 import type { LocalDate } from '@/domain/date/local-date';
 
 export type TransactionType = 'income' | 'expense';
-/** `recurring`: recorded from a bill's Paid button (SRS §23.5.15). */
-export type TransactionSource = 'manual' | 'voice' | 'receipt' | 'recurring';
+/**
+ * `recurring`: recorded from a bill's Paid button (SRS §23.5.15). `reconcile`: recorded by a
+ * Pocket Check for money that went untracked (SRS §23.5.2).
+ */
+export type TransactionSource = 'manual' | 'voice' | 'receipt' | 'recurring' | 'reconcile';
 
 /** Phase 1 keeps one currency so totals never mix currencies. */
 export const LEDGER_CURRENCY = 'BDT';

@@ -415,7 +415,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async findByDateAndAmount(transactionDate, amountMinor, type) {
       return db.getAll<TransactionMatch>(
         `SELECT id, source, merchant FROM transactions
-          WHERE transaction_date = ? AND amount_minor = ? AND type = ? AND deleted_at IS NULL
+          WHERE transaction_date = ? AND amount_minor = ? AND type = ? AND deleted_at IS NULL AND source <> 'reconcile'
           ORDER BY created_at`,
         [transactionDate, amountMinor, type],
       );

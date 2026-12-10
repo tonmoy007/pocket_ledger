@@ -18,7 +18,7 @@ describe('migration 007 (recurring bills)', () => {
          VALUES ('r1', 'Rent', 1800000, 'monthly', '2026-12-05', '2026-12-05', 'manual', ?, ?)`,
         [STAMP, STAMP],
       );
-      const result = await migrate(db.executor);
+      const result = await migrate(db.executor, MIGRATIONS.slice(0, 7));
       expect(result.applied).toEqual([7]);
       expect(await db.executor.getFirst('SELECT is_variable, remind_days_before, ended_at FROM recurring_expenses')).toEqual({
         is_variable: 0,

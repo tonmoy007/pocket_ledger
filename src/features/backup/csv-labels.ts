@@ -24,6 +24,7 @@ export function csvLabels(t: T): CsvLabels {
       voice: t('backup.csv.source.voice'),
       receipt: t('backup.csv.source.receipt'),
       recurring: t('backup.csv.source.recurring'),
+      reconcile: t('backup.csv.source.reconcile'),
     },
   };
 }

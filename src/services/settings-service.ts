@@ -4,6 +4,7 @@ import {
   defaultSettings,
   openingBalanceSchema,
   resolveSettings,
+  SETTING_SCHEMAS,
   type AppSettings,
   type Language,
   type OpeningBalance,
@@ -27,6 +28,9 @@ export interface SettingsService {
   setWeekStart(weekStart: WeekStart): Promise<void>;
   /** Sets or clears the hand-set next income date. Refuses an invalid date or one before today. */
   setNextIncomeDate(date: LocalDate | null): Promise<void>;
+  setPocketCheckDay(day: number): Promise<void>;
+  /** Records that the quarterly subscriptions check was answered today. */
+  markSubscriptionsChecked(): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -84,6 +88,17 @@ export function createSettingsService(
       }
       await repository.write('nextIncomeDate', date);
       store.getState().apply({ nextIncomeDate: date });
+    },
+    async setPocketCheckDay(day) {
+      const parsed = SETTING_SCHEMAS.pocketCheckDay.safeParse(day);
+      if (!parsed.success) throw new RangeError('A weekday is 0 to 6');
+      await repository.write('pocketCheckDay', parsed.data);
+      store.getState().apply({ pocketCheckDay: parsed.data });
+    },
+    async markSubscriptionsChecked() {
+      const today = toLocalDate(clock());
+      await repository.write('subscriptionsCheckedOn', today);
+      store.getState().apply({ subscriptionsCheckedOn: today });
     },
   };
 }

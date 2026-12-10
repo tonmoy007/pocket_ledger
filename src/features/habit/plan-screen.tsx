@@ -1,0 +1,488 @@
+import { randomUUID } from 'expo-crypto';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Card, Chip, Dialog, HelperText, Icon, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+
+import { StateView } from '@/components/state-view';
+import { POT_KINDS, POT_NAME_MAX, type PotKind } from '@/domain/habit/pots';
+import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
+import { positiveAmount } from '@/domain/recurring/bill';
+import type { Frequency } from '@/domain/recurring/schedule';
+import { perLabel, shortDate } from '@/features/bills/bill-text';
+import { AnimatedBar, Reveal } from '@/features/dashboard/motion';
+import { categoryLabel } from '@/features/receipt/category-label';
+import { formatWeekdayShort } from '@/localization/format';
+import { useTranslation } from '@/localization/i18n';
+import type { PlanOverview, PotOverview } from '@/services/habit-service';
+import { useHabitService, useRecurringService, useSettingsService } from '@/services/use-services';
+import { useSettingsStore } from '@/stores/settings-store';
+
+import { POT_ICON } from './split-screen';
+
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: PlanOverview };
+const LAYOUT = LinearTransition.duration(200).reduceMotion(ReduceMotion.System);
+const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
+/** Saturday first, as the week is usually counted in Bangladesh; values are the setting's 0 = Sunday numbers. */
+const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
+
+/**
+ * The Plan section reached from Home (SRS §23.6): pots with planned against actual, the Pocket
+ * Check day, money lent, and the quarterly "Still using it?" check of subscriptions.
+ */
+export function PlanScreen() {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const service = useHabitService();
+  const recurring = useRecurringService();
+  const settings = useSettingsService();
+  const openingBalance = useSettingsStore((state) => state.openingBalance);
+  const handSetIncomeDate = useSettingsStore((state) => state.nextIncomeDate);
+  const pocketCheckDay = useSettingsStore((state) => state.pocketCheckDay);
+  const subscriptionsCheckedOn = useSettingsStore((state) => state.subscriptionsCheckedOn);
+  const [state, setState] = useState<State>({ status: 'loading' });
+  const [editing, setEditing] = useState<PotOverview | 'new' | null>(null);
+  const [repay, setRepay] = useState<PlanOverview['lent'][number] | null>(null);
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const request = useRef(0);
+  const money = (minor: number) => formatAmount(minor, language);
+
+  const load = useCallback(() => {
+    const token = ++request.current;
+    service.plan({ handSetIncomeDate, openingBalance, subscriptionsCheckedOn }).then(
+      (plan) => {
+        if (token === request.current) setState({ status: 'ready', plan });
+      },
+      () => {
+        if (token === request.current) setState({ status: 'error' });
+      },
+    );
+  }, [service, handSetIncomeDate, openingBalance, subscriptionsCheckedOn]);
+  useFocusEffect(load);
+
+  if (state.status === 'loading') return <StateView loading title={t('plan.title')} />;
+  if (state.status === 'error') {
+    return (
+      <StateView
+        tone="error"
+        icon="alert-circle-outline"
+        title={t('plan.loadError')}
+        action={
+          <Button mode="contained" onPress={load}>
+            {t('common.retry')}
+          </Button>
+        }
+      />
+    );
+  }
+  const { plan } = state;
+  const date = (value: string) => shortDate(value, language, plan.today);
+  const pendingSubscriptions = plan.subscriptions.filter((item) => !answered.has(item.billId));
+
+  const answer = (billId: string, stillUsing: boolean) => {
+    const next = new Set(answered).add(billId);
+    const done = () => {
+      setAnswered(next);
+      if (plan.subscriptions.every((item) => next.has(item.billId))) settings.markSubscriptionsChecked().catch(() => undefined);
+    };
+    if (stillUsing) done();
+    else recurring.endBill(billId).then(done, () => setError(t('plan.saveFailed')));
+  };
+
+  return (
+    <View style={styles.fill}>
+      <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content} testID="plan-screen">
+        <Reveal index={0}>
+          <TouchableRipple
+            borderless
+            style={[styles.todayLink, { backgroundColor: theme.colors.secondaryContainer }]}
+            accessibilityRole="button"
+            testID="plan-today"
+            onPress={() => router.push('/today')}>
+            <View style={styles.row}>
+              <Icon source="weather-sunset-up" size={20} color={theme.colors.onSecondaryContainer} />
+              <Text variant="titleSmall" style={[styles.flex, { color: theme.colors.onSecondaryContainer }]}>
+                {t('plan.todayLink')}
+              </Text>
+              <Icon source="chevron-right" size={20} color={theme.colors.onSecondaryContainer} />
+            </View>
+          </TouchableRipple>
+        </Reveal>
+
+        <Reveal index={1} style={styles.section}>
+          <View style={styles.row}>
+            <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
+              {t('plan.pots.title')}
+            </Text>
+            <Button compact icon="plus" testID="plan-pot-add" onPress={() => setEditing('new')}>
+              {t('plan.pots.add')}
+            </Button>
+          </View>
+          {plan.split !== null ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('plan.pots.from', { amount: money(plan.split.incomeMinor), date: date(plan.split.incomeDate) })}
+            </Text>
+          ) : null}
+          {plan.split?.stale === true ? (
+            <Button
+              mode="contained-tonal"
+              icon="chart-donut"
+              style={styles.start}
+              testID="plan-split-again"
+              onPress={() => router.push({ pathname: '/plan/split', params: { incomeId: plan.split?.incomeId ?? '' } })}>
+              {t('plan.pots.splitAgain')}
+            </Button>
+          ) : null}
+          {plan.pots.length === 0 ? (
+            <Card mode="contained">
+              <Card.Content>
+                <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {t('plan.pots.empty')}
+                </Text>
+              </Card.Content>
+            </Card>
+          ) : (
+            plan.pots.map((item, index) => (
+              <Animated.View key={item.pot.id} layout={LAYOUT} exiting={EXIT}>
+                <PotCard item={item} money={money} index={index} onPress={() => setEditing(item)} />
+              </Animated.View>
+            ))
+          )}
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('split.labelsNote')}
+          </Text>
+        </Reveal>
+
+        <Reveal index={2} style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">
+            {t('pocket.title')}
+          </Text>
+          <Card mode="contained">
+            <Card.Content style={styles.card}>
+              <Text variant="bodyMedium">
+                {plan.lastCheck === null ? t('plan.pocket.never') : t('plan.pocket.last', { date: date(plan.lastCheck.asOfDate), amount: money(plan.lastCheck.totalMinor) })}
+              </Text>
+              <Text variant="labelLarge">{t('plan.pocket.day')}</Text>
+              <View style={styles.chips}>
+                {WEEKDAYS.map((day) => (
+                  <Chip
+                    key={day}
+                    compact
+                    selected={pocketCheckDay === day}
+                    showSelectedOverlay
+                    testID={`plan-pocket-day-${day}`}
+                    onPress={() => settings.setPocketCheckDay(day).catch(() => undefined)}>
+                    {formatWeekdayShort(day, language)}
+                  </Chip>
+                ))}
+              </View>
+              <Button mode="contained" icon="calculator-variant-outline" style={styles.start} testID="plan-pocket-now" onPress={() => router.push('/pocket-check')}>
+                {t('pocket.card.action')}
+              </Button>
+            </Card.Content>
+          </Card>
+        </Reveal>
+
+        {plan.lent.length > 0 ? (
+          <Reveal index={3} style={styles.section}>
+            <Text variant="titleMedium" accessibilityRole="header">
+              {t('plan.lent.title')}
+            </Text>
+            <Card mode="contained">
+              <Card.Content style={styles.card}>
+                {plan.lent.map((row) => (
+                  <View key={row.partyId} style={styles.row}>
+                    <Icon source="account-arrow-right-outline" size={20} color={theme.colors.onSurfaceVariant} />
+                    <Text variant="bodyMedium" style={styles.flex}>
+                      {row.name}
+                    </Text>
+                    <Text variant="bodyMedium" style={styles.amount}>
+                      {money(row.outstandingMinor)}
+                    </Text>
+                    <Button compact testID={`plan-lent-back-${row.partyId}`} onPress={() => setRepay(row)}>
+                      {t('plan.lent.back')}
+                    </Button>
+                  </View>
+                ))}
+              </Card.Content>
+            </Card>
+          </Reveal>
+        ) : null}
+
+        {plan.subscriptionsCheckDue && pendingSubscriptions.length > 0 ? (
+          <Reveal index={4} style={styles.section}>
+            <Text variant="titleMedium" accessibilityRole="header">
+              {t('plan.subs.title')}
+            </Text>
+            <Card mode="contained" testID="plan-subs">
+              <Card.Content style={styles.card}>
+                {pendingSubscriptions.map((item) => (
+                  <Animated.View key={item.billId} layout={LAYOUT} exiting={EXIT} style={styles.sub}>
+                    <Text variant="bodyMedium">
+                      {t('plan.subs.row', {
+                        name: item.name,
+                        amount: money(item.usualMinor),
+                        per: perLabel(item.frequency as Frequency, null, t, language),
+                        yearly: money(item.yearlyMinor),
+                      })}
+                    </Text>
+                    <View style={styles.row}>
+                      <Text variant="labelLarge" style={styles.flex}>
+                        {t('plan.subs.question')}
+                      </Text>
+                      <Button compact testID={`plan-subs-no-${item.billId}`} onPress={() => answer(item.billId, false)}>
+                        {t('common.no')}
+                      </Button>
+                      <Button compact mode="contained-tonal" testID={`plan-subs-yes-${item.billId}`} onPress={() => answer(item.billId, true)}>
+                        {t('common.yes')}
+                      </Button>
+                    </View>
+                  </Animated.View>
+                ))}
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {t('plan.subs.note')}
+                </Text>
+              </Card.Content>
+            </Card>
+          </Reveal>
+        ) : null}
+        {error !== null ? <HelperText type="error">{error}</HelperText> : null}
+      </ScrollView>
+
+      <Portal>
+        {editing !== null ? (
+          <PotDialog
+            item={editing === 'new' ? null : editing}
+            plan={plan}
+            onDismiss={() => setEditing(null)}
+            onChanged={() => {
+              setEditing(null);
+              load();
+            }}
+            onError={() => setError(t('plan.saveFailed'))}
+          />
+        ) : null}
+        {repay !== null ? (
+          <RepayDialog
+            row={repay}
+            onDismiss={() => setRepay(null)}
+            onSave={(amountMinor) => {
+              const target = repay;
+              setRepay(null);
+              service.recordRepaid(target.partyId, amountMinor, randomUUID()).then(load, () => setError(t('plan.saveFailed')));
+            }}
+          />
+        ) : null}
+      </Portal>
+    </View>
+  );
+}
+
+function PotCard({ item, money, index, onPress }: { item: PotOverview; money: (minor: number) => string; index: number; onPress: () => void }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const planned = item.plannedMinor;
+  const percent = planned > 0 ? Number((BigInt(Math.min(item.actualMinor, planned)) * 100n) / BigInt(planned)) : 0;
+  return (
+    <Card mode="contained" onPress={onPress} testID={`plan-pot-${index}`}>
+      <Card.Content style={styles.card}>
+        <View style={styles.row}>
+          <Icon source={POT_ICON[item.pot.kind]} size={22} color={theme.colors.primary} />
+          <Text variant="titleMedium" style={styles.flex}>
+            {item.pot.name}
+          </Text>
+          <Icon source="pencil-outline" size={18} color={theme.colors.onSurfaceVariant} />
+        </View>
+        {planned > 0 ? (
+          <>
+            <AnimatedBar percent={percent} color={theme.colors.primary} track={theme.colors.surfaceVariant} />
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('plan.pot.progress', { actual: money(item.actualMinor), planned: money(planned) })}
+            </Text>
+          </>
+        ) : (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {item.actualMinor > 0 ? t('plan.pot.actualOnly', { actual: money(item.actualMinor) }) : t('plan.pot.noPlan')}
+          </Text>
+        )}
+        {item.categoryIds.length + item.billIds.length === 0 && item.pot.kind !== 'personal' ? (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('plan.pot.noLinks')}
+          </Text>
+        ) : null}
+      </Card.Content>
+    </Card>
+  );
+}
+
+function PotDialog({
+  item,
+  plan,
+  onDismiss,
+  onChanged,
+  onError,
+}: {
+  item: PotOverview | null;
+  plan: PlanOverview;
+  onDismiss: () => void;
+  onChanged: () => void;
+  onError: () => void;
+}) {
+  const { t } = useTranslation();
+  const service = useHabitService();
+  const [name, setName] = useState(item?.pot.name ?? '');
+  const [kind, setKind] = useState<PotKind>(item?.pot.kind ?? 'custom');
+  const clean = name.trim();
+  const hasPersonal = plan.pots.some((pot) => pot.pot.kind === 'personal');
+  const kinds = POT_KINDS.filter((option) => option !== 'personal' || !hasPersonal);
+  const linkedHere = new Set(item === null ? [] : [...item.categoryIds, ...item.billIds]);
+  const run = (task: Promise<unknown>) => task.then(onChanged, onError);
+
+  return (
+    <Dialog visible onDismiss={onDismiss} testID="plan-pot-dialog">
+      <Dialog.Title>{t(item === null ? 'plan.pots.add' : 'plan.pot.edit')}</Dialog.Title>
+      <Dialog.ScrollArea style={styles.dialogArea}>
+        <ScrollView contentContainerStyle={styles.card}>
+          <TextInput mode="outlined" label={t('split.potName')} value={name} maxLength={POT_NAME_MAX} testID="plan-pot-name" onChangeText={setName} />
+          {item === null ? (
+            <View style={styles.chips}>
+              {kinds.map((option) => (
+                <Chip key={option} icon={POT_ICON[option]} selected={kind === option} onPress={() => setKind(option)}>
+                  {t(`plan.kind.${option}`)}
+                </Chip>
+              ))}
+            </View>
+          ) : item.pot.kind !== 'personal' ? (
+            <>
+              <Text variant="labelLarge">{t('plan.pot.linkTitle')}</Text>
+              <Text variant="bodySmall">{t('plan.pot.linkHelp')}</Text>
+              <View style={styles.chips}>
+                {plan.categories.map((category) => {
+                  const link = plan.links.find((candidate) => candidate.categoryId === category.id);
+                  const here = linkedHere.has(category.id);
+                  return (
+                    <Chip
+                      key={category.id}
+                      icon={category.icon}
+                      selected={here}
+                      showSelectedOverlay
+                      onPress={() =>
+                        run(here && link !== undefined ? service.unlink(link.id) : service.linkToPot(item.pot.id, { categoryId: category.id }))
+                      }>
+                      {categoryLabel(category, t, category.name)}
+                    </Chip>
+                  );
+                })}
+                {plan.bills.map((bill) => {
+                  const link = plan.links.find((candidate) => candidate.recurringId === bill.id);
+                  const here = linkedHere.has(bill.id);
+                  return (
+                    <Chip
+                      key={bill.id}
+                      icon="calendar-check-outline"
+                      selected={here}
+                      showSelectedOverlay
+                      onPress={() => run(here && link !== undefined ? service.unlink(link.id) : service.linkToPot(item.pot.id, { recurringId: bill.id }))}>
+                      {bill.name}
+                    </Chip>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </Dialog.ScrollArea>
+      <Dialog.Actions>
+        {item !== null ? (
+          <Button testID="plan-pot-archive" onPress={() => run(service.archivePot(item.pot.id))}>
+            {t('plan.pot.archive')}
+          </Button>
+        ) : null}
+        <Button onPress={onDismiss}>{t('common.cancel')}</Button>
+        <Button
+          mode="contained"
+          disabled={clean.length === 0}
+          testID="plan-pot-save"
+          onPress={() =>
+            run(item === null ? service.addPot({ id: randomUUID(), name: clean, kind }) : clean === item.pot.name ? Promise.resolve() : service.renamePot(item.pot.id, clean))
+          }>
+          {t('common.save')}
+        </Button>
+      </Dialog.Actions>
+    </Dialog>
+  );
+}
+
+function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][number]; onDismiss: () => void; onSave: (amountMinor: number) => void }) {
+  const { t, language } = useTranslation();
+  const [text, setText] = useState(formatAmountForInput(row.outstandingMinor));
+  const amount = positiveAmount(parseAmountToMinor(text));
+  const valid = amount !== null && amount <= row.outstandingMinor;
+  return (
+    <Dialog visible onDismiss={onDismiss} testID="plan-repay-dialog">
+      <Dialog.Title>{t('plan.lent.backTitle', { name: row.name })}</Dialog.Title>
+      <Dialog.Content style={styles.card}>
+        <TextInput mode="outlined" label={t('entry.amount')} value={text} autoFocus keyboardType="decimal-pad" left={<TextInput.Affix text="৳" />} testID="plan-repay-amount" onChangeText={setText} />
+        <HelperText type={valid ? 'info' : 'error'} visible>
+          {t('plan.lent.outstanding', { amount: formatAmount(row.outstandingMinor, language) })}
+        </HelperText>
+      </Dialog.Content>
+      <Dialog.Actions>
+        <Button onPress={onDismiss}>{t('common.cancel')}</Button>
+        <Button mode="contained" disabled={!valid} testID="plan-repay-save" onPress={() => amount !== null && onSave(amount)}>
+          {t('common.save')}
+        </Button>
+      </Dialog.Actions>
+    </Dialog>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  content: {
+    padding: 16,
+    gap: 20,
+    paddingBottom: 40,
+  },
+  section: {
+    gap: 10,
+  },
+  card: {
+    gap: 10,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flex: {
+    flex: 1,
+  },
+  amount: {
+    fontVariant: ['tabular-nums'],
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  start: {
+    alignSelf: 'flex-start',
+  },
+  todayLink: {
+    borderRadius: 16,
+    padding: 14,
+  },
+  sub: {
+    gap: 4,
+  },
+  dialogArea: {
+    maxHeight: 420,
+    paddingHorizontal: 24,
+  },
+});

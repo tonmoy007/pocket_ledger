@@ -1,3 +1,4 @@
+import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository, type CategoryRepository } from '@/db/repositories/category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
@@ -173,7 +174,7 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
       return deps.db.transaction(async (tx): Promise<UpdateCategoryResult> => {
         const categories = createCategoryRepository(tx);
         const current = await categories.findSnapshot(edit.id);
-        if (!current || current.deletedAt !== null) throw new CategoryError('NOT_FOUND');
+        if (!current || current.deletedAt !== null || edit.id === UNTRACKED_CATEGORY_ID) throw new CategoryError('NOT_FOUND');
         if (current.updatedAt !== edit.expectedUpdatedAt) throw new CategoryError('CHANGED_ELSEWHERE');
 
         // A default may keep its seeded icon and colour; anything new must come from the offered set.
@@ -256,7 +257,7 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
       return deps.db.transaction(async (tx) => {
         const categories = createCategoryRepository(tx);
         const current = await categories.findSnapshot(id);
-        if (!current || current.deletedAt !== null) throw new CategoryError('NOT_FOUND');
+        if (!current || current.deletedAt !== null || id === UNTRACKED_CATEGORY_ID) throw new CategoryError('NOT_FOUND');
         if (current.updatedAt !== expectedUpdatedAt) throw new CategoryError('CHANGED_ELSEWHERE');
         await assertBothTypesCovered(categories, { id, type: null });
 
@@ -293,7 +294,8 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
     },
 
     async merge(fromId, toId, expectedUpdatedAt) {
-      if (fromId === toId) throw new CategoryError('MERGE_INVALID');
+      // "Untracked" is never merged into or out of (D-51).
+      if (fromId === toId || fromId === UNTRACKED_CATEGORY_ID || toId === UNTRACKED_CATEGORY_ID) throw new CategoryError('MERGE_INVALID');
       const at = now();
       return deps.db.transaction(async (tx) => {
         const categories = createCategoryRepository(tx);

@@ -16,7 +16,8 @@ export type DefaultCategoryId =
   | 'cat_family'
   | 'cat_salary'
   | 'cat_freelance'
-  | 'cat_other';
+  | 'cat_other'
+  | 'cat_untracked';
 
 export interface DefaultCategory {
   readonly id: DefaultCategoryId;
@@ -48,4 +49,9 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategory[] = [
   { id: 'cat_salary', name: 'Salary', icon: 'cash', color: '#2B9348', type: 'income', spendClass: 'neutral' },
   { id: 'cat_freelance', name: 'Freelance', icon: 'laptop', color: '#0077B6', type: 'income', spendClass: 'neutral' },
   { id: 'cat_other', name: 'Other', icon: 'dots-horizontal-circle', color: '#6C757D', type: 'both', spendClass: 'neutral' },
+  // Pocket Check's "Don't know" (SRS §23.5.2, D-51): never in the manual picker, never merged into.
+  { id: 'cat_untracked', name: 'Untracked', icon: 'help-circle-outline', color: '#8D99AE', type: 'expense', spendClass: 'neutral' },
 ];
+
+/** Seeded for Pocket Check; kept out of pickers and the category manager (D-51). */
+export const UNTRACKED_CATEGORY_ID = 'cat_untracked';

@@ -45,6 +45,8 @@ export const CATEGORY_KEYWORDS: Readonly<Record<DefaultCategoryId, readonly stri
   cat_salary: ['salary', 'beton', 'payroll', 'bonus', 'বেতন', 'বোনাস'],
   cat_freelance: ['freelance', 'upwork', 'fiverr', 'client', 'project', 'invoice', 'ফ্রিল্যান্স'],
   cat_other: [],
+  // Only Pocket Check files entries here; the suggester never proposes it.
+  cat_untracked: [],
 };
 
 const KEYWORD_INDEX: ReadonlyMap<string, DefaultCategoryId> = new Map(

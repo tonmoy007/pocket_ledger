@@ -2,7 +2,7 @@
   "expo": {
     "name": "PocketLedger",
     "slug": "pocket-ledger",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pocketledger",
@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.tonmoy007.pocketledger",
+      "versionCode": 2,
       "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4EF",
@@ -86,6 +87,7 @@
         }
       ],
       "./plugins/with-release-network-block",
+      "./plugins/with-release-signing",
       "./plugins/with-no-document-scanner",
       "./plugins/with-scan-shortcut"
     ],

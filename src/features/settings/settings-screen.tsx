@@ -60,6 +60,15 @@ export function SettingsScreen() {
         onPress={() => router.push('/bills')}
       />
       <List.Item
+        title={t('settings.plan')}
+        description={t('settings.plan.body')}
+        left={(props) => <List.Icon {...props} icon="chart-donut" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-plan"
+        onPress={() => router.push('/plan')}
+      />
+      <List.Item
         title={t('settings.backup')}
         description={t('settings.backup.body')}
         left={(props) => <List.Icon {...props} icon="shield-lock-outline" />}
@@ -67,6 +76,15 @@ export function SettingsScreen() {
         style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
         testID="settings-backup"
         onPress={() => router.push('/settings/backup')}
+      />
+      <List.Item
+        title={t('settings.beta')}
+        description={t('settings.beta.body')}
+        left={(props) => <List.Icon {...props} icon="message-draw" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-beta"
+        onPress={() => router.push('/settings/beta')}
       />
 
       <View style={styles.section}>
