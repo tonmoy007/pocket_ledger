@@ -64,8 +64,17 @@ appId: com.tonmoy007.pocketledger
 - assertVisible:
     id: "home-today"
 - assertVisible: "Spent today: ৳450.00"
+# The category card sits below the comparison card: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "home-category-cat_food"
+    direction: DOWN
 - assertVisible:
     id: "home-category-cat_food"
+- scrollUntilVisible:
+    element:
+      id: "home-period-week"
+    direction: UP
 - assertVisible:
     id: "home-period-expense"
     text: "−৳450.00"

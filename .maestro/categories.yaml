@@ -28,6 +28,11 @@ appId: com.tonmoy007.pocketledger
 - hideKeyboard
 - tapOn:
     id: "category-editor-icon-dumbbell"
+# The colours sit below the icon grid in the dialog: scroll to them.
+- scrollUntilVisible:
+    element:
+      id: "category-editor-color-8"
+    direction: DOWN
 - tapOn:
     id: "category-editor-color-8"
 - tapOn:

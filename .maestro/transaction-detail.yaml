@@ -84,6 +84,9 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "entry-amount"
     timeout: 10000
+# Focus the field first: without it the "9" goes nowhere, nothing changes and Back leaves at once.
+- tapOn:
+    id: "entry-amount"
 - inputText: "9"
 - hideKeyboard
 - back
