@@ -51,6 +51,15 @@ export function SettingsScreen() {
         onPress={() => router.push('/settings/categories')}
       />
       <List.Item
+        title={t('settings.bills')}
+        description={t('settings.bills.body')}
+        left={(props) => <List.Icon {...props} icon="calendar-sync-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-bills"
+        onPress={() => router.push('/bills')}
+      />
+      <List.Item
         title={t('settings.backup')}
         description={t('settings.backup.body')}
         left={(props) => <List.Icon {...props} icon="shield-lock-outline" />}

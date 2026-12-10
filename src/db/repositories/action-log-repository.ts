@@ -6,7 +6,7 @@ import type { SqlExecutor } from '../sql-executor';
  * Entity types an action log entry may name. Since migration 005 the database no longer limits them
  * (D-47), so this schema is the guard: it is checked on every insert and every read.
  */
-export const actionEntityTypeSchema = z.enum(['transaction', 'receipt', 'category', 'budget', 'recurring_expense']);
+export const actionEntityTypeSchema = z.enum(['transaction', 'receipt', 'category', 'budget', 'recurring_expense', 'recurring_occurrence']);
 export type ActionEntityType = z.infer<typeof actionEntityTypeSchema>;
 
 export interface NewActionLog {

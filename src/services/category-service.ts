@@ -2,6 +2,7 @@ import { createActionLogRepository } from '@/db/repositories/action-log-reposito
 import { createCategoryRepository, type CategoryRepository } from '@/db/repositories/category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import {
+  SPEND_CLASSES,
   canMergeInto,
   categoryActionResultSchema,
   categoryEditInputSchema,
@@ -14,7 +15,7 @@ import {
   type ManagedCategory,
 } from '@/domain/category/category';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '@/domain/category/category-style';
-import type { CategoryType } from '@/domain/category/default-categories';
+import type { CategoryType, SpendClass } from '@/domain/category/default-categories';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import { UndoError } from './transaction-service';
@@ -72,6 +73,8 @@ export interface CategoryService {
   /** Rename, recolour, change icon or type. Refused when entries of a removed type use it. */
   update(input: unknown): Promise<UpdateCategoryResult>;
   setPinned(id: string, pinned: boolean): Promise<void>;
+  /** Essential, discretionary or neutral (D-52, SRS §23.2 rule 6). Any category, default or not. */
+  setSpendClass(id: string, spendClass: SpendClass): Promise<void>;
   /** Saves the order of the given ids (all of them, or one type's). */
   reorder(ids: readonly string[]): Promise<void>;
   /** Removes it from pickers. Its entries keep it and still count in totals. */
@@ -219,6 +222,15 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
         const current = await categories.findSnapshot(id);
         if (!current || current.deletedAt !== null) throw new CategoryError('NOT_FOUND');
         if (current.pinned !== pinned) await categories.setPinned(id, pinned, at);
+      });
+    },
+
+    async setSpendClass(id, spendClass) {
+      if (!(SPEND_CLASSES as readonly string[]).includes(spendClass)) throw new CategoryError('INVALID_INPUT', ['spendClass']);
+      await deps.db.transaction(async (tx) => {
+        const categories = createCategoryRepository(tx);
+        if ((await categories.findSnapshot(id)) === null) throw new CategoryError('NOT_FOUND');
+        await categories.setSpendClass(id, spendClass);
       });
     },
 

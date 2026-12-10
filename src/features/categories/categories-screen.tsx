@@ -95,14 +95,20 @@ export function CategoriesScreen() {
     setEditorError(null);
     setBusy(true);
     try {
+      const { spendClass, ...fields } = values;
       if (current === null) {
-        await service.create({ id: randomUUID(), ...values });
+        const id = randomUUID();
+        await service.create({ id, ...fields });
+        if (spendClass !== 'neutral') await service.setSpendClass(id, spendClass);
         setNotice({ message: t('category.saved'), undoId: null });
       } else {
         // Saving a built-in name as shown (perhaps translated) keeps it translated in both languages.
         const name = usesDefaultLabel(current) && values.name === label(current) ? current.name : values.name;
-        const result = await service.update({ id: current.id, ...values, name, expectedUpdatedAt: current.updatedAt });
+        // The spending kind is a preference: saved on its own, so it never conflicts with an edit or undo.
+        if (spendClass !== current.spendClass) await service.setSpendClass(current.id, spendClass);
+        const result = await service.update({ id: current.id, ...fields, name, expectedUpdatedAt: current.updatedAt });
         if (result.status === 'updated') setNotice({ message: t('category.undo.updated'), undoId: result.undoId });
+        else if (spendClass !== current.spendClass) setNotice({ message: t('category.saved'), undoId: null });
       }
       setEditor({ open: false });
       load();
@@ -232,9 +238,12 @@ export function CategoriesScreen() {
                     {label(category)}
                   </Text>
                   <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {category.transactionCount === 0
-                      ? t('manage.count.none')
-                      : t('manage.count', { n: formatCount(category.transactionCount, language) })}
+                    {[
+                      category.transactionCount === 0
+                        ? t('manage.count.none')
+                        : t('manage.count', { n: formatCount(category.transactionCount, language) }),
+                      ...(category.spendClass === 'essential' && category.type !== 'income' ? [t('manage.essential')] : []),
+                    ].join(' · ')}
                   </Text>
                 </View>
                 {reordering ? (

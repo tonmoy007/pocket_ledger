@@ -1,5 +1,5 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
-import { toLocalDate } from '@/domain/date/local-date';
+import { isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import {
   defaultSettings,
   openingBalanceSchema,
@@ -25,6 +25,8 @@ export interface SettingsService {
    */
   setOpeningBalance(value: OpeningBalance | null): Promise<void>;
   setWeekStart(weekStart: WeekStart): Promise<void>;
+  /** Sets or clears the hand-set next income date. Refuses an invalid date or one before today. */
+  setNextIncomeDate(date: LocalDate | null): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -75,6 +77,13 @@ export function createSettingsService(
     async setWeekStart(weekStart) {
       await repository.write('weekStart', weekStart);
       store.getState().apply({ weekStart });
+    },
+    async setNextIncomeDate(date) {
+      if (date !== null && (!isValidLocalDate(date) || date < toLocalDate(clock()))) {
+        throw new RangeError('The next income date must be today or later');
+      }
+      await repository.write('nextIncomeDate', date);
+      store.getState().apply({ nextIncomeDate: date });
     },
   };
 }

@@ -7,6 +7,7 @@ import { makeSampleTransactions } from '@/dev/sample-entries';
 import { NO_FILTER, toQuery } from '@/domain/transaction/transaction-query';
 import type { DerivedCache } from '@/services/derived-cache';
 import { createDashboardService } from '@/services/dashboard-service';
+import { createRecurringService } from '@/services/recurring-service';
 import { createReportService } from '@/services/report-service';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
@@ -72,6 +73,22 @@ describe(`Home and reports with ${COUNT.toLocaleString('en')} transactions`, () 
     for (const period of ['week', 'month', 'year'] as const) {
       await createReportService(recorder, clock, NO_CACHE).load({ period, anchor: null, weekStart: 6 });
     }
+    // Home's bill section: one tracked bill with a due date, the suggestions and the income cycle.
+    const bills = createRecurringService({ db: db.executor, newId: () => `bill-${++next}`, clock, cache: NO_CACHE });
+    await bills.addBill({
+      id: 'bill-1',
+      origin: 'manual',
+      name: 'Internet',
+      amountMinor: 120_000,
+      categoryId: 'cat_utilities',
+      merchant: 'Link3',
+      frequency: 'monthly',
+      intervalDays: null,
+      nextDueDate: '2026-12-10',
+      isVariable: false,
+      remindDaysBefore: 3,
+    });
+    await createRecurringService({ db: recorder, newId: () => `bill-${++next}`, clock, cache: NO_CACHE }).overview(null);
     const transactions = createTransactionRepository(recorder);
     const filtered = toQuery({ ...NO_FILTER, period: 'this_month', type: 'expense', categoryId: 'cat_food', source: 'manual' }, '2026-12-09');
     await transactions.listPage(toQuery(NO_FILTER, '2026-12-09'), null, 30);

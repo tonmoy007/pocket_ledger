@@ -13,6 +13,10 @@ import {
   type DashboardPeriod,
 } from '@/domain/dashboard/dashboard';
 import { formatAmount } from '@/domain/money/money';
+import { AmountSheet } from '@/features/bills/amount-sheet';
+import { BillSnackbar } from '@/features/bills/bill-snackbar';
+import { HomeBills } from '@/features/bills/home-bills';
+import { useBillActions } from '@/features/bills/use-bill-actions';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -21,6 +25,7 @@ import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { DashboardSnapshot } from '@/services/dashboard-service';
+import type { DueBill } from '@/services/recurring-service';
 import { useDashboardService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 
@@ -72,6 +77,15 @@ export function DashboardScreen() {
   // Reload when Home is shown (an entry or the opening balance may have changed) and when inputs change.
   useFocusEffect(load);
 
+  // A bill paid from its card changes the balance too, so both reload.
+  const [billsVersion, setBillsVersion] = useState(0);
+  const [amountFor, setAmountFor] = useState<DueBill | null>(null);
+  const afterBillAction = useCallback(() => {
+    setBillsVersion((value) => value + 1);
+    load();
+  }, [load]);
+  const billActions = useBillActions(afterBillAction);
+
   const money: Money = (minor) => (hidden ? HIDDEN_AMOUNT : formatAmount(minor, language, { alwaysShowFraction: true }));
 
   let body;
@@ -107,6 +121,7 @@ export function DashboardScreen() {
         <Reveal index={1}>
           <QuickActions />
         </Reveal>
+        <HomeBills money={money} actions={billActions} version={billsVersion} onPaidDifferent={setAmountFor} />
         <Reveal index={2} style={styles.section}>
           <SegmentedButtons
             value={period}
@@ -202,6 +217,15 @@ export function DashboardScreen() {
     </ScrollView>
     {/* A receipt scanned from the Scan tile closes back onto Home. */}
     <ReceiptSavedSnackbar onChanged={load} />
+    <BillSnackbar actions={billActions} />
+    <AmountSheet
+      due={amountFor}
+      onDismiss={() => setAmountFor(null)}
+      onSave={(due, amountMinor) => {
+        setAmountFor(null);
+        void billActions.paid(due, amountMinor);
+      }}
+    />
     </View>
   );
 }

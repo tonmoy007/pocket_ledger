@@ -84,6 +84,17 @@ async function addLedger(db: SqlExecutor, prefix: string, count: number): Promis
         ],
       );
     }
+    // A bill with a paid due date: the occurrence references both the bill and the entry.
+    await tx.run(
+      `INSERT INTO recurring_expenses (id, name, amount_minor, category_id, merchant, frequency, start_date, next_due_date, origin, is_variable, created_at, updated_at)
+       VALUES (?, 'ইন্টারনেট', 120000, 'cat_utilities', 'Link3', 'monthly', '2026-01-03', '2026-02-03', 'detected', 1, ?, ?)`,
+      [`${prefix}-bill`, NOW, NOW],
+    );
+    await tx.run(
+      `INSERT INTO recurring_occurrences (id, recurring_id, due_date, state, transaction_id, created_at, updated_at)
+       VALUES (?, ?, '2026-01-03', 'paid', ?, ?, ?)`,
+      [`${prefix}-occ`, `${prefix}-bill`, `${prefix}-tr`, NOW, NOW],
+    );
     await tx.run(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('language', '"bn"', ?)`, [NOW]);
   });
 }

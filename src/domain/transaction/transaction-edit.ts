@@ -24,6 +24,9 @@ export function lockedFields(source: TransactionSource): ReadonlySet<LockableFie
   switch (source) {
     case 'receipt':
       return new Set<LockableField>(['type', 'amount', 'date']);
+    case 'recurring':
+      // A bill payment stays an expense; the amount and date may be corrected like a typed entry.
+      return new Set<LockableField>(['type']);
     case 'manual':
     case 'voice':
       return new Set<LockableField>();
@@ -88,7 +91,7 @@ export const transactionSnapshotSchema = z
     description: z.string().nullable(),
     notes: z.string().nullable(),
     transactionDate: z.string().refine(isValidLocalDate, 'Not a calendar date'),
-    source: z.enum(['manual', 'voice', 'receipt']),
+    source: z.enum(['manual', 'voice', 'receipt', 'recurring']),
     receiptId: z.string().nullable(),
     updatedAt: z.string().min(1),
     deletedAt: z.string().min(1).nullable(),
