@@ -1,5 +1,7 @@
 import {
   NO_FILTER,
+  customRangeFilter,
+  filterFromParams,
   groupByDay,
   isFiltered,
   normalizeSearch,
@@ -63,18 +65,21 @@ describe('filter to query', () => {
   });
 
   it('turns the choices into dates and a cleaned search', () => {
-    expect(toQuery({ type: 'expense', categoryId: 'cat_food', period: 'last_month', search: ' tea  stall ' }, '2026-12-08')).toEqual({
+    expect(
+      toQuery({ ...NO_FILTER, type: 'expense', categoryId: 'cat_food', period: 'last_month', search: ' tea  stall ' }, '2026-12-08'),
+    ).toEqual({
       type: 'expense',
       categoryId: 'cat_food',
       from: '2026-11-01',
       to: '2026-11-30',
       search: 'tea stall',
+      source: null,
     });
-    expect(toQuery(NO_FILTER, '2026-12-08')).toEqual({ type: null, categoryId: null, from: null, to: null, search: null });
+    expect(toQuery(NO_FILTER, '2026-12-08')).toEqual({ type: null, categoryId: null, from: null, to: null, search: null, source: null });
   });
 
   it('rejects a query that could not come from the screen', () => {
-    const base = { type: null, categoryId: null, from: null, to: null, search: null };
+    const base = { type: null, categoryId: null, from: null, to: null, search: null, source: null };
     expect(transactionQuerySchema.safeParse({ ...base, from: '2026-12-08', to: '2026-12-01' }).success).toBe(false);
     expect(transactionQuerySchema.safeParse({ ...base, from: '2026-02-30' }).success).toBe(false);
     expect(transactionQuerySchema.safeParse({ ...base, search: '' }).success).toBe(false);
@@ -98,3 +103,39 @@ describe('days in the list', () => {
     expect(groupByDay([])).toEqual([]);
   });
 });
+
+describe('filters opened from a link', () => {
+  it('opens a custom range, a category and a type from route parameters', () => {
+    expect(filterFromParams({ type: 'expense', categoryId: 'cat_food', from: '2026-12-01', to: '2026-12-31', at: '1' })).toEqual({
+      ...NO_FILTER,
+      type: 'expense',
+      categoryId: 'cat_food',
+      period: 'custom',
+      customRange: { from: '2026-12-01', to: '2026-12-31' },
+    });
+    expect(filterFromParams({ source: 'receipt' })).toEqual({ ...NO_FILTER, source: 'receipt' });
+  });
+
+  it('ignores parameters that do not parse, and links without a filter', () => {
+    expect(filterFromParams({})).toBeNull();
+    expect(filterFromParams({ saved: 'expense', entry: 'x' })).toBeNull();
+    expect(filterFromParams({ from: '2026-12-01' })).toBeNull();
+    expect(filterFromParams({ from: '2026-02-30', to: '2026-03-01' })).toBeNull();
+    expect(filterFromParams({ type: 'transfer' })).toBeNull();
+    expect(filterFromParams({ source: 'cloud' })).toBeNull();
+    expect(filterFromParams({ categoryId: ['a', 'b'] })).toBeNull();
+  });
+
+  it('swaps a reversed custom range and turns it into a query', () => {
+    const filter = customRangeFilter(NO_FILTER, '2026-12-31', '2026-12-01');
+    expect(filter.customRange).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(isFiltered(filter)).toBe(true);
+    expect(toQuery({ ...filter, source: 'manual' }, '2026-12-08')).toMatchObject({ from: '2026-12-01', to: '2026-12-31', source: 'manual' });
+    expect(isFiltered({ ...NO_FILTER, source: 'voice' })).toBe(true);
+  });
+
+  it('treats a custom period without dates as all dates', () => {
+    expect(toQuery({ ...NO_FILTER, period: 'custom' }, '2026-12-08')).toMatchObject({ from: null, to: null });
+  });
+});
+

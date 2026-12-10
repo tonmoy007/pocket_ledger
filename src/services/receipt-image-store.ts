@@ -51,3 +51,21 @@ export const expoReceiptImageStore: ReceiptImageStore = {
     }
   },
 };
+
+/** Stored receipt photo paths look like `receipts/<receipt id>/part-<n>.jpg`. */
+const PHOTO_PATH = /^receipts\/[A-Za-z0-9-]{1,64}\/part-[1-9][0-9]?\.jpg$/;
+
+/**
+ * The file URI of a kept receipt photo, or null when the path is not one this app writes (a
+ * restored backup is checked like any other input) or the file is gone, for example after a restore
+ * on another phone (backups do not carry photos).
+ */
+export function receiptPhotoUri(path: string): string | null {
+  if (!PHOTO_PATH.test(path)) return null;
+  try {
+    const file = new File(Paths.document, path);
+    return file.exists ? file.uri : null;
+  } catch {
+    return null;
+  }
+}

@@ -21,6 +21,7 @@ import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
   NO_FILTER,
+  filterFromParams,
   groupByDay,
   isFiltered,
   type DaySection,
@@ -30,7 +31,7 @@ import {
 } from '@/domain/transaction/transaction-query';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
-import { formatCount, formatDate } from '@/localization/format';
+import { formatCount, formatDate, formatDateRange } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
 import { systemClock } from '@/utils/clock';
@@ -58,12 +59,25 @@ export function TransactionsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const ledger = useLedgerService();
-  const { saved, entry } = useLocalSearchParams<{ saved?: string; entry?: string }>();
+  const params = useLocalSearchParams<{ saved?: string; entry?: string; at?: string }>();
+  const { saved, entry } = params;
   const [dismissedEntry, setDismissedEntry] = useState<string | null>(null);
   const savedType = (saved === 'expense' || saved === 'income') && entry !== undefined && entry !== dismissedEntry ? saved : null;
 
   const [filter, setFilter] = useState<TransactionFilter>(NO_FILTER);
   const [searchText, setSearchText] = useState('');
+
+  // Reports and Home open this tab already filtered (a day, a period, a category). Applied once per
+  // distinct set of parameters, so the user's own changes afterwards are kept.
+  const routeFilter = filterFromParams(params);
+  // `at` tells two taps on the same link apart.
+  const routeKey = routeFilter === null ? null : `${JSON.stringify(routeFilter)}@${params.at ?? ''}`;
+  const [appliedRoute, setAppliedRoute] = useState<string | null>(null);
+  if (routeKey !== null && routeKey !== appliedRoute && routeFilter !== null) {
+    setAppliedRoute(routeKey);
+    setSearchText('');
+    setFilter(routeFilter);
+  }
   const [categories, setCategories] = useState<readonly Category[]>([]);
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -276,7 +290,10 @@ function SummaryCard({
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
-  const period = filter.period;
+  const periodLabel =
+    filter.period === 'custom' && filter.customRange !== null
+      ? formatDateRange(filter.customRange, language)
+      : t(`transactions.period.${filter.period === 'custom' ? 'all' : filter.period}`);
   const net = summary.incomeMinor - summary.expenseMinor;
   const all = [
     { key: 'spent', label: t('transactions.summary.spent'), value: `−${money(summary.expenseMinor)}`, color: theme.colors.error },
@@ -297,7 +314,7 @@ function SummaryCard({
   return (
     <Surface mode="flat" elevation={1} style={[styles.summary, { backgroundColor: theme.colors.primaryContainer }]} testID="transactions-summary">
       <Text variant="labelLarge" style={{ color: theme.colors.onPrimaryContainer }} testID="transactions-summary-count">
-        {`${t(`transactions.period.${period}`)} · ${t(summary.count === 1 ? 'transactions.summary.count.one' : 'transactions.summary.count', {
+        {`${periodLabel} · ${t(summary.count === 1 ? 'transactions.summary.count.one' : 'transactions.summary.count', {
           n: formatCount(summary.count, language),
         })}`}
       </Text>

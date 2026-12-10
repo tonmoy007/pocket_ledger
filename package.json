@@ -72,6 +72,9 @@
     "e2e:detail": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/transaction-detail.yaml",
     "e2e:categories": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/categories.yaml",
     "e2e:backup": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/backup.yaml",
+    "e2e:reports": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/reports.yaml",
+    "e2e:filters": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/transactions-filters.yaml",
+    "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
     "postinstall": "patch-package"
   },
   "private": true

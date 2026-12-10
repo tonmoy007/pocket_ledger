@@ -1,0 +1,28 @@
+import type { CsvLabels } from '@/domain/export/transactions-csv';
+import type { useTranslation } from '@/localization/i18n';
+
+type T = ReturnType<typeof useTranslation>['t'];
+
+/** CSV headers and labels in the app's language (D-73). Shared by Settings and Reports. */
+export function csvLabels(t: T): CsvLabels {
+  return {
+    headers: {
+      date: t('backup.csv.header.date'),
+      type: t('backup.csv.header.type'),
+      amount: t('backup.csv.header.amount'),
+      currency: t('backup.csv.header.currency'),
+      category: t('backup.csv.header.category'),
+      merchant: t('backup.csv.header.merchant'),
+      description: t('backup.csv.header.description'),
+      notes: t('backup.csv.header.notes'),
+      source: t('backup.csv.header.source'),
+      id: t('backup.csv.header.id'),
+    },
+    types: { income: t('backup.csv.type.income'), expense: t('backup.csv.type.expense') },
+    sources: {
+      manual: t('backup.csv.source.manual'),
+      voice: t('backup.csv.source.voice'),
+      receipt: t('backup.csv.source.receipt'),
+    },
+  };
+}

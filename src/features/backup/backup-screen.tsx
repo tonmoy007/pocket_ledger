@@ -8,7 +8,6 @@ import type { LedgerSummary } from '@/db/backup';
 import type { BackupErrorCode } from '@/db/errors';
 import { checkNewPassphrase } from '@/domain/backup/passphrase';
 import { isValidLocalDate, toLocalDate } from '@/domain/date/local-date';
-import type { CsvLabels } from '@/domain/export/transactions-csv';
 import { Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
@@ -18,6 +17,7 @@ import type { BackupService } from '@/services/backup-service';
 import { useBackupService } from '@/services/use-services';
 
 import { backupErrorCode, backupErrorKey } from './backup-errors';
+import { csvLabels } from './csv-labels';
 import { INITIAL_RESTORE, pickedFileOf, restoreReducer, type RestoreState } from './restore-flow';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -498,29 +498,6 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
       </Portal>
     </Card>
   );
-}
-
-function csvLabels(t: T): CsvLabels {
-  return {
-    headers: {
-      date: t('backup.csv.header.date'),
-      type: t('backup.csv.header.type'),
-      amount: t('backup.csv.header.amount'),
-      currency: t('backup.csv.header.currency'),
-      category: t('backup.csv.header.category'),
-      merchant: t('backup.csv.header.merchant'),
-      description: t('backup.csv.header.description'),
-      notes: t('backup.csv.header.notes'),
-      source: t('backup.csv.header.source'),
-      id: t('backup.csv.header.id'),
-    },
-    types: { income: t('backup.csv.type.income'), expense: t('backup.csv.type.expense') },
-    sources: {
-      manual: t('backup.csv.source.manual'),
-      voice: t('backup.csv.source.voice'),
-      receipt: t('backup.csv.source.receipt'),
-    },
-  };
 }
 
 function CsvCard({ service }: { service: BackupService }) {

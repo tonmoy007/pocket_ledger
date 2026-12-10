@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, IconButton, SegmentedButtons, Surface, Text, useTheme } from 'react-native-paper';
+import { Button, Card, Icon, IconButton, SegmentedButtons, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { StateView } from '@/components/state-view';
 import {
@@ -15,6 +15,7 @@ import {
 import { formatAmount } from '@/domain/money/money';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
+import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
@@ -127,7 +128,13 @@ export function DashboardScreen() {
               <ComparisonCard snapshot={snapshot} period={period} money={money} />
             </Reveal>
             <Reveal index={4}>
-              <CategoryCard breakdown={snapshot.categories} money={money} />
+              <CategoryCard
+                breakdown={snapshot.categories}
+                money={money}
+                onOpen={(categoryId) =>
+                  openFilteredList(router, { type: 'expense', categoryId, from: snapshot.period.range.from, to: snapshot.period.range.to })
+                }
+              />
             </Reveal>
             <Reveal index={5} style={styles.section}>
               <View style={styles.sectionHeader}>
@@ -421,11 +428,21 @@ function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapsh
 }
 
 /** Expenses of the period by category, largest first; percentages are written out, not only drawn. */
-function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; money: Money }) {
+function CategoryCard({
+  breakdown,
+  money,
+  onOpen,
+}: {
+  breakdown: CategoryBreakdown;
+  money: Money;
+  /** Opens the period's entries in one category; not offered for "Other" or uncategorized entries. */
+  onOpen: (categoryId: string) => void;
+}) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const rows = breakdown.top.map((item) => ({
     key: item.categoryId ?? 'none',
+    categoryId: item.categoryId,
     label: categoryLabel({ id: item.categoryId, name: item.name, isDefault: item.isDefault }, t, t('transactions.uncategorized')),
     icon: item.icon ?? 'help-circle-outline',
     color: item.color ?? theme.colors.outline,
@@ -434,6 +451,7 @@ function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; mone
   if (breakdown.otherMinor > 0) {
     rows.push({
       key: 'other',
+      categoryId: null,
       label: t('home.categories.other'),
       icon: 'dots-horizontal',
       color: theme.colors.outline,
@@ -454,13 +472,9 @@ function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; mone
           rows.map((row) => {
             const percent = sharePercent(row.totalMinor, breakdown.totalMinor);
             const share = t('home.categories.share', { percent: formatCount(percent, language) });
-            return (
-              <View
-                key={row.key}
-                style={styles.categoryRow}
-                accessible
-                accessibilityLabel={`${row.label}, ${money(row.totalMinor)}, ${share}`}
-                testID={`home-category-${row.key}`}>
+            const categoryId = row.categoryId;
+            const content = (
+              <>
                 <View style={styles.row}>
                   <View style={[styles.categoryIcon, { backgroundColor: row.color + '26' }]}>
                     <Icon source={row.icon} size={18} color={row.color} />
@@ -474,11 +488,30 @@ function CategoryCard({ breakdown, money }: { breakdown: CategoryBreakdown; mone
                   <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
                     {share}
                   </Text>
+                  {categoryId !== null ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : null}
                 </View>
                 <View style={styles.barIndent}>
                   <AnimatedBar percent={Math.max(percent, 1)} color={row.color} track={theme.colors.surfaceVariant} />
                 </View>
+              </>
+            );
+            const label = `${row.label}, ${money(row.totalMinor)}, ${share}`;
+            return categoryId === null ? (
+              <View key={row.key} style={styles.categoryRow} accessible accessibilityLabel={label} testID={`home-category-${row.key}`}>
+                {content}
               </View>
+            ) : (
+              <TouchableRipple
+                key={row.key}
+                borderless
+                style={[styles.categoryRow, styles.categoryTap]}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={t('home.categories.openHint')}
+                testID={`home-category-${row.key}`}
+                onPress={() => onOpen(categoryId)}>
+                <View style={styles.categoryRow}>{content}</View>
+              </TouchableRipple>
             );
           })
         )}
@@ -600,6 +633,12 @@ const styles = StyleSheet.create({
   },
   categoryRow: {
     gap: 6,
+  },
+  categoryTap: {
+    borderRadius: 12,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   categoryIcon: {
     width: 32,

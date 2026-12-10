@@ -13,6 +13,7 @@ import { createExportRepository } from '@/db/repositories/export-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { checkNewPassphrase, type PassphraseProblem } from '@/domain/backup/passphrase';
 import { toLocalDate } from '@/domain/date/local-date';
+import type { DateRange } from '@/domain/transaction/transaction-query';
 import { buildTransactionsCsv, csvFileName, type CsvLabels } from '@/domain/export/transactions-csv';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
@@ -68,8 +69,11 @@ export interface BackupService {
   restore(file: PickedFile, passphrase: string): Promise<BackupSummary>;
   /** Deletes a picked copy the user decided not to restore. */
   discard(file: PickedFile): Promise<void>;
-  /** Writes the transactions CSV and opens the share sheet. Returns the number of rows. */
-  exportCsv(labels: CsvLabels, categoryLabel: CategoryLabeler): Promise<number>;
+  /**
+   * Writes the transactions CSV and opens the share sheet. Returns the number of rows. With a range
+   * (a report's period), only entries dated inside it are written.
+   */
+  exportCsv(labels: CsvLabels, categoryLabel: CategoryLabeler, range?: DateRange): Promise<number>;
   currentLedger(): Promise<LedgerSummary>;
   /** Removes files a previous backup or export left in the outbox. Best effort. */
   sweep(): Promise<void>;
@@ -157,14 +161,14 @@ export function createBackupService({ db, platform, afterRestore, clock = system
       await platform.files.remove(file.path).catch(() => undefined);
     },
 
-    async exportCsv(labels, categoryLabel) {
+    async exportCsv(labels, categoryLabel, range) {
       await sweep();
-      const rows = await createExportRepository(db).listTransactions();
+      const rows = await createExportRepository(db).listTransactions(range);
       const csv = buildTransactionsCsv(
         rows.map((row) => ({ ...row, categoryLabel: categoryLabel(row.category) })),
         labels,
       );
-      const path = platform.outboxPath(csvFileName(toLocalDate(clock())));
+      const path = platform.outboxPath(csvFileName(toLocalDate(clock()), range));
       await platform.writeText(path, csv);
       await platform.share(path, 'csv');
       return rows.length;

@@ -1,0 +1,73 @@
+# Transactions: filter by source and by a custom date range, and clear them again.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# The date picker is the system dialog; this flow keeps its default dates (the last 30 days).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount"
+- inputText: "120"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+
+# Source: typed entries are found, voice entries are not.
+- tapOn:
+    id: "transactions-filter-source"
+- tapOn:
+    id: "transactions-source-voice"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-no-match"
+    timeout: 10000
+- tapOn:
+    id: "transactions-filter-source"
+- tapOn:
+    id: "transactions-source-manual"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-spent"
+      text: "−৳120.00"
+    timeout: 10000
+- takeScreenshot: filters-1-source
+
+# Custom range: the last 30 days include today's entry.
+- tapOn:
+    id: "transactions-filter-period"
+- tapOn:
+    id: "transactions-period-custom"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-range-dialog"
+    timeout: 5000
+- assertVisible:
+    id: "transactions-range-summary"
+- tapOn:
+    id: "transactions-range-apply"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-spent"
+      text: "−৳120.00"
+    timeout: 10000
+- takeScreenshot: filters-2-range
+
+- tapOn:
+    id: "transactions-filter-clear"
+- assertNotVisible:
+    id: "transactions-filter-clear"

@@ -1,5 +1,3 @@
-import { FeaturePlaceholder } from '@/components/feature-placeholder';
+import { ReportsScreen } from '@/features/reports/reports-screen';
 
-export default function ReportsTab() {
-  return <FeaturePlaceholder icon="chart-donut" testID="reports-screen" titleKey="reports.title" bodyKey="reports.body" />;
-}
+export default ReportsScreen;

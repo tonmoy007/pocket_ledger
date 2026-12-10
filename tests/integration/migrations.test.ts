@@ -9,6 +9,7 @@ const EXPECTED_TABLES = [
   'action_logs',
   'budgets',
   'categories',
+  'derived_cache',
   'insight_dismissals',
   'ledger_state',
   'receipt_images',
@@ -30,11 +31,11 @@ const EXPECTED_INDEXES = [
   'idx_recurring_merchant_key',
   'idx_recurring_next_due',
   'idx_transactions_category',
-  'idx_transactions_date',
-  'idx_transactions_deleted',
+  'idx_transactions_live_order',
   'idx_transactions_merchant',
   'idx_transactions_merchant_key',
   'idx_transactions_receipt',
+  'idx_transactions_totals',
 ];
 
 const LATEST = MIGRATIONS.length;

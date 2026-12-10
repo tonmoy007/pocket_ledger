@@ -1,5 +1,6 @@
 import { addDays, type LocalDate } from '@/domain/date/local-date';
 import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
+import type { NewTransaction } from '@/domain/transaction/transaction';
 
 /**
  * Made-up manual entries for trying the transaction list on a development build:
@@ -61,4 +62,21 @@ export function makeSampleEntries(count: number, today: LocalDate, newId: () => 
     });
   }
   return entries;
+}
+
+/** The same made-up entries as ready-to-insert transactions, for the 20,000-entry speed check. */
+export function makeSampleTransactions(count: number, today: LocalDate, newId: () => string, days = 730, seed = 7): NewTransaction[] {
+  return makeSampleEntries(count, today, newId, days, seed).map((entry, index) => ({
+    id: entry.id,
+    type: entry.type,
+    amountMinor: entry.amountMinor,
+    categoryId: entry.categoryId,
+    merchant: entry.merchant,
+    description: entry.description,
+    notes: entry.notes,
+    transactionDate: entry.transactionDate,
+    // Mostly typed by hand, some by voice, so the source filter has something to find.
+    source: index % 7 === 0 ? 'voice' : 'manual',
+    receiptId: null,
+  }));
 }

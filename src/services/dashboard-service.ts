@@ -17,6 +17,8 @@ import { ALL_TRANSACTIONS, type DateRange, type TransactionSummary } from '@/dom
 import type { TransactionListItem } from '@/domain/transaction/transaction';
 import { systemClock, type Clock } from '@/utils/clock';
 
+import { createDerivedCache, type DerivedCache } from './derived-cache';
+
 export const RECENT_LIMIT = 5;
 export const TOP_CATEGORY_LIMIT = 5;
 
@@ -54,37 +56,49 @@ function range(from: LocalDate | null, to: LocalDate) {
   return { ...ALL_TRANSACTIONS, from, to };
 }
 
-export function createDashboardService(db: SqlExecutor, clock: Clock = systemClock): DashboardService {
+/** The cache key holds every input; the ledger version and the day are checked by the cache. */
+export function dashboardCacheKey({ period, openingBalance, weekStart }: DashboardRequest): string {
+  const opening = openingBalance === null ? 'none' : `${openingBalance.amountMinor}@${openingBalance.date}`;
+  return `home:${period}:${weekStart}:${opening}`;
+}
+
+export function createDashboardService(
+  db: SqlExecutor,
+  clock: Clock = systemClock,
+  cache: DerivedCache = createDerivedCache(db, clock),
+): DashboardService {
   return {
-    async load({ period, openingBalance, weekStart }) {
-      const repository = createTransactionRepository(db);
-      const today = toLocalDate(clock());
-      const periodRange = currentPeriod(period, today, weekStart);
-      const ranges = comparisonRanges(period, today, weekStart);
-      // An opening date after today cannot be saved; if the clock moved back, nothing counts yet.
-      const balanceFrom = openingBalance?.date ?? null;
-      const [balanceTotals, todayTotals, periodTotals, current, previous, categories, recent, everything] = await Promise.all([
-        balanceFrom !== null && balanceFrom > today
-          ? Promise.resolve({ count: 0, incomeMinor: 0, expenseMinor: 0 })
-          : repository.summarize(range(balanceFrom, today)),
-        repository.summarize(range(today, today)),
-        repository.summarize(range(periodRange.from, periodRange.to)),
-        repository.summarize(range(ranges.current.from, ranges.current.to)),
-        repository.summarize(range(ranges.previous.from, ranges.previous.to)),
-        repository.expenseByCategory(periodRange),
-        repository.listRecent(RECENT_LIMIT),
-        repository.summarize(ALL_TRANSACTIONS),
-      ]);
-      return {
-        today,
-        balance: balanceFigure(openingBalance, balanceTotals),
-        todayTotals,
-        period: { range: periodRange, totals: periodTotals },
-        comparison: { ranges, current, previous },
-        categories: breakdown(categories, TOP_CATEGORY_LIMIT),
-        recent,
-        hasTransactions: everything.count > 0,
-      };
-    },
+    load: (request) => cache.get(dashboardCacheKey(request), () => compute(db, clock, request)),
+  };
+}
+
+async function compute(db: SqlExecutor, clock: Clock, { period, openingBalance, weekStart }: DashboardRequest): Promise<DashboardSnapshot> {
+  const repository = createTransactionRepository(db);
+  const today = toLocalDate(clock());
+  const periodRange = currentPeriod(period, today, weekStart);
+  const ranges = comparisonRanges(period, today, weekStart);
+  // An opening date after today cannot be saved; if the clock moved back, nothing counts yet.
+  const balanceFrom = openingBalance?.date ?? null;
+  const [balanceTotals, todayTotals, periodTotals, current, previous, categories, recent, everything] = await Promise.all([
+    balanceFrom !== null && balanceFrom > today
+      ? Promise.resolve({ count: 0, incomeMinor: 0, expenseMinor: 0 })
+      : repository.summarize(range(balanceFrom, today)),
+    repository.summarize(range(today, today)),
+    repository.summarize(range(periodRange.from, periodRange.to)),
+    repository.summarize(range(ranges.current.from, ranges.current.to)),
+    repository.summarize(range(ranges.previous.from, ranges.previous.to)),
+    repository.expenseByCategory(periodRange),
+    repository.listRecent(RECENT_LIMIT),
+    repository.hasAny(),
+  ]);
+  return {
+    today,
+    balance: balanceFigure(openingBalance, balanceTotals),
+    todayTotals,
+    period: { range: periodRange, totals: periodTotals },
+    comparison: { ranges, current, previous },
+    categories: breakdown(categories, TOP_CATEGORY_LIMIT),
+    recent,
+    hasTransactions: everything,
   };
 }

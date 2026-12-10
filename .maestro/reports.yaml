@@ -1,0 +1,145 @@
+# Reports: the empty state, then a month with one income and one expense; week and year; stepping
+# back and returning to today; opening a category's entries in Transactions; the CSV warning.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-empty"
+    timeout: 10000
+- takeScreenshot: reports-1-empty
+
+# One income and one food expense, both today.
+- tapOn:
+    id: "reports-empty-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-type-income"
+- tapOn:
+    id: "entry-amount"
+- inputText: "20000"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- tapOn:
+    id: "transactions-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount"
+- inputText: "450"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+      text: "৳450.00"
+    timeout: 10000
+- assertVisible:
+    id: "reports-current"
+- assertVisible:
+    id: "reports-received"
+    text: "\\+৳20,000.00"
+- assertVisible:
+    id: "reports-net"
+    text: "\\+৳19,550.00"
+- assertVisible:
+    id: "reports-chart"
+- takeScreenshot: reports-2-month
+
+# Week and year show the same entries.
+- tapOn:
+    id: "reports-period-week"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+      text: "৳450.00"
+    timeout: 10000
+- tapOn:
+    id: "reports-period-year"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+      text: "৳450.00"
+    timeout: 10000
+- takeScreenshot: reports-3-year
+
+# The previous month is empty; "This month" brings today back.
+- tapOn:
+    id: "reports-period-month"
+- tapOn:
+    id: "reports-previous"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+      text: "৳0.00"
+    timeout: 10000
+- assertVisible:
+    id: "reports-today"
+- tapOn:
+    id: "reports-today"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+      text: "৳450.00"
+    timeout: 10000
+
+# A category opens its entries for the month, already filtered.
+- scrollUntilVisible:
+    element:
+      id: "reports-category-cat_food"
+    direction: DOWN
+- tapOn:
+    id: "reports-category-cat_food"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-summary-spent"
+      text: "−৳450.00"
+    timeout: 10000
+- assertVisible:
+    id: "transactions-filter-clear"
+- assertNotVisible:
+    text: "৳20,000.00"
+- takeScreenshot: reports-4-category-entries
+
+# The CSV export warns first; cancelled here (the share sheet is checked by hand).
+- tapOn:
+    id: "tab-reports"
+- scrollUntilVisible:
+    element:
+      id: "reports-export-csv"
+    direction: DOWN
+- tapOn:
+    id: "reports-export-csv"
+- assertVisible:
+    id: "reports-export-dialog"
+- tapOn:
+    id: "reports-export-cancel"
+- assertNotVisible:
+    id: "reports-export-dialog"

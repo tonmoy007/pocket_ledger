@@ -311,6 +311,7 @@ describe('transaction service: edit, delete and undo', () => {
           { name: 'Rice 5kg', quantity: 1, unitPriceMinor: 42000, totalMinor: 42000 },
           { name: 'Onion', quantity: 1.25, unitPriceMinor: 6000, totalMinor: 7500 },
         ],
+        photos: [],
       });
       expect(detail?.receiptItemCount).toBe(2);
     });

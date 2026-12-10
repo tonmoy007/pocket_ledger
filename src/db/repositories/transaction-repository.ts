@@ -1,4 +1,5 @@
 import type { CategoryTotal } from '@/domain/dashboard/dashboard';
+import type { KeyedTotals } from '@/domain/report/report';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import {
   ALL_TRANSACTIONS,
@@ -49,6 +50,12 @@ interface CategoryTotalRow {
   total: number;
 }
 
+interface KeyedRow {
+  k: string;
+  expense: number;
+  income: number;
+}
+
 interface DetailRow extends ListRow {
   notes: string | null;
   updated_at: string;
@@ -90,6 +97,16 @@ export interface TransactionRepository {
   summarize(query: TransactionQuery): Promise<TransactionSummary>;
   /** Live expenses dated inside the range, summed per category (`transactions.category_id` only, D-23). */
   expenseByCategory(range: DateRange): Promise<CategoryTotal[]>;
+  /** Live entries of one type dated inside the range, summed per category. */
+  totalsByCategory(range: DateRange, type: TransactionType): Promise<CategoryTotal[]>;
+  /** Income and expense per calendar date inside the range; dates without entries are left out. */
+  dailyTotals(range: DateRange): Promise<KeyedTotals[]>;
+  /** Income and expense per month (`YYYY-MM`) inside the range; months without entries are left out. */
+  monthlyTotals(range: DateRange): Promise<KeyedTotals[]>;
+  /** The largest live entries of one type inside the range, largest first. */
+  largest(range: DateRange, type: TransactionType, limit: number): Promise<TransactionListItem[]>;
+  /** True when at least one live transaction exists. */
+  hasAny(): Promise<boolean>;
   /** One live transaction with its category, without the receipt. Null when missing or deleted. */
   findDetail(id: string): Promise<Omit<TransactionDetail, 'receipt'> | null>;
   /** The stored state of any transaction, deleted or not, for edits and undo. */
@@ -127,6 +144,10 @@ function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } 
     clauses.push('t.transaction_date <= ?');
     params.push(query.to);
   }
+  if (query.source !== null) {
+    clauses.push('t.source = ?');
+    params.push(query.source);
+  }
   if (query.search !== null) {
     const pattern = `%${escapeLike(query.search)}%`;
     clauses.push("(t.merchant LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\')");
@@ -158,6 +179,10 @@ function toListItem(row: ListRow): TransactionListItem {
 function safeTotal(value: number): number {
   if (!Number.isSafeInteger(value)) throw new RangeError('Total is outside the safe integer range');
   return value;
+}
+
+function toKeyedTotals(row: KeyedRow): KeyedTotals {
+  return { key: row.k, expenseMinor: safeTotal(row.expense), incomeMinor: safeTotal(row.income) };
 }
 
 function toSnapshot(row: SnapshotRow): TransactionSnapshot {
@@ -263,16 +288,18 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       };
     },
 
-    async expenseByCategory(range) {
+    expenseByCategory: (range) => repository.totalsByCategory(range, 'expense'),
+
+    async totalsByCategory(range, type) {
       const rows = await db.getAll<CategoryTotalRow>(
         `SELECT t.category_id, c.name, c.icon, c.color, c.is_default, SUM(t.amount_minor) AS total
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
-          WHERE t.deleted_at IS NULL AND t.type = 'expense'
+          WHERE t.deleted_at IS NULL AND t.type = ?
             AND t.transaction_date >= ? AND t.transaction_date <= ?
           GROUP BY t.category_id
           ORDER BY total DESC, t.category_id`,
-        [range.from, range.to],
+        [type, range.from, range.to],
       );
       return rows.map((row) => ({
         categoryId: row.category_id,
@@ -282,6 +309,57 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         isDefault: row.is_default === 1,
         totalMinor: safeTotal(row.total),
       }));
+    },
+
+    async dailyTotals(range) {
+      const rows = await db.getAll<KeyedRow>(
+        `SELECT t.transaction_date AS k,
+                COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount_minor END), 0) AS expense,
+                COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount_minor END), 0) AS income
+           FROM transactions t
+          WHERE t.deleted_at IS NULL AND t.transaction_date >= ? AND t.transaction_date <= ?
+          GROUP BY t.transaction_date
+          ORDER BY t.transaction_date`,
+        [range.from, range.to],
+      );
+      return rows.map(toKeyedTotals);
+    },
+
+    async monthlyTotals(range) {
+      const rows = await db.getAll<KeyedRow>(
+        `SELECT substr(t.transaction_date, 1, 7) AS k,
+                COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount_minor END), 0) AS expense,
+                COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount_minor END), 0) AS income
+           FROM transactions t
+          WHERE t.deleted_at IS NULL AND t.transaction_date >= ? AND t.transaction_date <= ?
+          GROUP BY k
+          ORDER BY k`,
+        [range.from, range.to],
+      );
+      return rows.map(toKeyedTotals);
+    },
+
+    async largest(range, type, limit) {
+      const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)));
+      const rows = await db.getAll<ListRow>(
+        `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
+                t.source, t.receipt_id, t.created_at,
+                c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+                c.is_default AS category_is_default,
+                (SELECT count(*) FROM receipt_items i WHERE i.receipt_id = t.receipt_id) AS receipt_item_count
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.deleted_at IS NULL AND t.type = ? AND t.transaction_date >= ? AND t.transaction_date <= ?
+          ORDER BY t.amount_minor DESC, t.transaction_date DESC, t.id
+          LIMIT ?`,
+        [type, range.from, range.to, size],
+      );
+      return rows.map(toListItem);
+    },
+
+    async hasAny() {
+      const row = await db.getFirst<{ found: number }>('SELECT 1 AS found FROM transactions WHERE deleted_at IS NULL LIMIT 1');
+      return row !== null;
     },
 
     async findDetail(id) {

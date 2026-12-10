@@ -1,3 +1,4 @@
+import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionSource, TransactionType } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
@@ -32,13 +33,16 @@ interface Row {
 }
 
 export interface ExportRepository {
-  /** Every live (not deleted) transaction, oldest first. One reviewed query, no user SQL. */
-  listTransactions(): Promise<ExportSourceRow[]>;
+  /**
+   * Every live (not deleted) transaction, oldest first; only those dated inside `range` when given.
+   * One reviewed query, no user SQL.
+   */
+  listTransactions(range?: DateRange): Promise<ExportSourceRow[]>;
 }
 
 export function createExportRepository(db: SqlExecutor): ExportRepository {
   return {
-    async listTransactions() {
+    async listTransactions(range) {
       const rows = await db.getAll<Row>(
         `SELECT t.id, t.transaction_date, t.type, t.amount_minor, t.currency, t.category_id,
                 c.name AS category_name, c.is_default AS category_is_default,
@@ -46,7 +50,9 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.deleted_at IS NULL
+            AND (? IS NULL OR t.transaction_date >= ?) AND (? IS NULL OR t.transaction_date <= ?)
           ORDER BY t.transaction_date, t.created_at, t.id`,
+        [range?.from ?? null, range?.from ?? null, range?.to ?? null, range?.to ?? null],
       );
       return rows.map((row) => ({
         id: row.id,
