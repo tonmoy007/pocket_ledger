@@ -78,7 +78,7 @@ describe('manual entry form', () => {
 
   it('offers only the categories that fit the type, and suggests one', () => {
     expect(categoriesFor('income', CATEGORIES).map((category) => category.id)).toEqual(['cat_salary', 'cat_freelance', 'cat_other']);
-    expect(categoriesFor('expense', CATEGORIES)).toHaveLength(11);
+    expect(categoriesFor('expense', CATEGORIES)).toHaveLength(14);
     expect(suggestedCategory('expense', CATEGORIES)).toBe('cat_food');
     expect(suggestedCategory('income', CATEGORIES)).toBe('cat_salary');
     expect(suggestedCategory('income', CATEGORIES.filter((category) => category.id !== 'cat_salary'))).toBe('cat_freelance');

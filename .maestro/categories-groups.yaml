@@ -1,0 +1,89 @@
+# Settings -> Categories -> Groups (D-103): the seven groups and Earnings, rename a group, move a
+# category to another group, add a group; then Learned items is empty. Runs again in Bangla.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# Not run yet (session 6 was built in the cloud container without an emulator).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-categories"
+- tapOn:
+    id: "manage-tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "groups-panel"
+    timeout: 10000
+- assertVisible:
+    id: "group-grp_food"
+- assertVisible:
+    id: "group-category-cat_household"
+- takeScreenshot: groups-en
+
+# Rename Food & bazaar.
+- tapOn:
+    id: "group-rename-grp_food"
+- tapOn:
+    id: "group-name-input"
+- eraseText
+- inputText: "Bazaar"
+- tapOn:
+    id: "group-name-save"
+- extendedWaitUntil:
+    visible: "Bazaar"
+    timeout: 5000
+
+# Move Eating out into Bazaar.
+- tapOn:
+    id: "group-category-cat_eating_out"
+- tapOn:
+    id: "group-move-to-grp_food"
+
+# Add a group.
+- scrollUntilVisible:
+    element:
+      id: "groups-add"
+    direction: DOWN
+- tapOn:
+    id: "groups-add"
+- tapOn:
+    id: "group-name-input"
+- inputText: "Gifts"
+- tapOn:
+    id: "group-name-save"
+- extendedWaitUntil:
+    visible: "Gifts"
+    timeout: 5000
+
+# Learned items starts empty.
+- tapOn:
+    id: "groups-learned"
+- extendedWaitUntil:
+    visible:
+      id: "learned-screen"
+    timeout: 5000
+- assertVisible:
+    id: "learned-empty"
+- back
+- back
+- back
+
+# The same screens in Bangla.
+- tapOn: "বাংলা"
+- tapOn:
+    id: "settings-categories"
+- tapOn:
+    id: "manage-tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "groups-panel"
+    timeout: 10000
+- assertVisible: "স্বাস্থ্য ও যত্ন"
+- takeScreenshot: groups-bn

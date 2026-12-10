@@ -49,6 +49,8 @@ export const newCategoryInputSchema = z
     icon: iconSchema,
     color: colorSchema,
     type: categoryTypeSchema,
+    /** The parent group to start in (D-103); Other or Earnings when absent. */
+    groupId: z.string().min(1).max(64).nullable().optional(),
   })
   .strict();
 

@@ -14,8 +14,11 @@ import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
 import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
+import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
+import { createLimitService, type LimitService } from './limit-service';
+import { createLineCategoryService, type LineCategoryService } from './line-category-service';
 import { expoReceiptImageStore } from './receipt-image-store';
 import { createRecurringService, type RecurringService } from './recurring-service';
 import { createReportService, type ReportService } from './report-service';
@@ -64,6 +67,21 @@ export function useHabitService(): HabitService {
 export function useReceiptLinkService(): ReceiptLinkService {
   const { executor } = useDatabase();
   return useMemo(() => createReceiptLinkService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useGroupService(): GroupService {
+  const { executor } = useDatabase();
+  return useMemo(() => createGroupService({ db: executor }), [executor]);
+}
+
+export function useLineCategoryService(): LineCategoryService {
+  const { executor } = useDatabase();
+  return useMemo(() => createLineCategoryService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useLimitService(): LimitService {
+  const { executor } = useDatabase();
+  return useMemo(() => createLimitService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useReportService(): ReportService {

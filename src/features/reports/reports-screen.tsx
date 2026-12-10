@@ -22,6 +22,7 @@ import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown }
 import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import { REPORT_PERIODS, shiftRange, type Bucket, type ReportPeriod, type ReportSnapshot } from '@/domain/report/report';
+import type { Limit } from '@/domain/limits/limits';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { csvLabels } from '@/features/backup/csv-labels';
@@ -43,7 +44,7 @@ import {
   formatYear,
 } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
-import { useBackupService, useReportService } from '@/services/use-services';
+import { useBackupService, useLimitService, useReportService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 
 import { ReportChart, type ChartColumn } from './report-chart';
@@ -79,8 +80,12 @@ export function ReportsScreen() {
   const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
   const requestKey = `${period}:${anchor ?? 'today'}:${weekStart}`;
 
+  // Ticks for category limits on the category bars, when the report period is the limit's (D-115).
+  const limitService = useLimitService();
+  const [limitList, setLimitList] = useState<readonly Limit[]>([]);
   const load = useCallback(() => {
     const token = ++request.current;
+    limitService.listLimits().then(setLimitList, () => setLimitList([]));
     reports.load({ period, anchor, weekStart }).then(
       (snapshot) => {
         if (token !== request.current) return;
@@ -93,7 +98,7 @@ export function ReportsScreen() {
         setRefreshing(false);
       },
     );
-  }, [reports, period, anchor, weekStart, requestKey]);
+  }, [reports, limitService, period, anchor, weekStart, requestKey]);
 
   // Reload when the tab is shown (entries may have changed) and whenever the period changes.
   useFocusEffect(load);
@@ -192,6 +197,13 @@ export function ReportsScreen() {
             type={categoryType}
             onType={setCategoryType}
             money={money}
+            limits={
+              new Map(
+                limitList
+                  .filter((limit) => limit.scope === 'category' && limit.period === snapshot.period)
+                  .map((limit) => [limit.targetId, limit.amountMinor] as const),
+              )
+            }
             onOpen={(categoryId) => openRange(snapshot.range, { type: categoryType, categoryId })}
           />
         </Reveal>
@@ -591,12 +603,15 @@ function CategoriesCard({
   type,
   onType,
   money,
+  limits,
   onOpen,
 }: {
   breakdowns: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
   type: TransactionType;
   onType: (type: TransactionType) => void;
   money: Money;
+  /** Category id → limit for this period; ticks show only on expenses. */
+  limits: ReadonlyMap<string, number>;
   onOpen: (categoryId: string) => void;
 }) {
   const { t, language } = useTranslation();
@@ -625,6 +640,10 @@ function CategoriesCard({
             const percent = sharePercent(item.totalMinor, breakdown.totalMinor);
             const share = t('home.categories.share', { percent: formatCount(percent, language) });
             const categoryId = item.categoryId;
+            // The bar is a share of the period's total; the tick sits where the limit would be on that scale.
+            const limitMinor = type === 'expense' && categoryId !== null ? limits.get(categoryId) : undefined;
+            const tickPercent =
+              limitMinor === undefined || breakdown.totalMinor <= 0 ? 0 : Math.min(100, Math.floor((limitMinor * 100) / breakdown.totalMinor));
             const content = (
               <View style={styles.categoryRow}>
                 <View style={styles.row}>
@@ -644,6 +663,17 @@ function CategoriesCard({
                 </View>
                 <View style={styles.barIndent}>
                   <AnimatedBar percent={Math.max(percent, 1)} color={color} track={theme.colors.surfaceVariant} />
+                  {limitMinor !== undefined ? (
+                    <>
+                      <View
+                        style={[styles.limitTick, { left: `${tickPercent}%`, backgroundColor: theme.colors.onSurface }]}
+                        testID={`reports-limit-tick-${categoryId ?? 'none'}`}
+                      />
+                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                        {t('limits.report.tick', { limit: money(limitMinor) })}
+                      </Text>
+                    </>
+                  ) : null}
                 </View>
               </View>
             );
@@ -781,6 +811,7 @@ const styles = StyleSheet.create({
   categoryTap: { borderRadius: 12, marginHorizontal: -8, paddingHorizontal: 8 },
   categoryIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   barIndent: { marginLeft: 40 },
+  limitTick: { position: 'absolute', top: -2, width: 2, height: 12, borderRadius: 1 },
   tabular: { fontVariant: ['tabular-nums'] },
   share: { minWidth: 40, textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

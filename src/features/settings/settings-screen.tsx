@@ -51,6 +51,24 @@ export function SettingsScreen() {
         onPress={() => router.push('/settings/categories')}
       />
       <List.Item
+        title={t('settings.limits')}
+        description={t('settings.limits.body')}
+        left={(props) => <List.Icon {...props} icon="gauge" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-limits"
+        onPress={() => router.push('/settings/limits')}
+      />
+      <List.Item
+        title={t('settings.learned')}
+        description={t('settings.learned.body')}
+        left={(props) => <List.Icon {...props} icon="school-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-learned"
+        onPress={() => router.push('/settings/learned')}
+      />
+      <List.Item
         title={t('settings.bills')}
         description={t('settings.bills.body')}
         left={(props) => <List.Icon {...props} icon="calendar-sync-outline" />}

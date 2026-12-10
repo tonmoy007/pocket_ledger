@@ -9,9 +9,8 @@ import type { DefaultCategoryId } from './default-categories';
  */
 export const CATEGORY_KEYWORDS: Readonly<Record<DefaultCategoryId, readonly string[]>> = {
   cat_food: [
-    'food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'restaurant', 'cafe', 'coffee', 'tea', 'cha', 'biryani', 'biriyani',
-    'kacchi', 'tehari', 'burger', 'pizza', 'fuchka', 'phuchka', 'chotpoti', 'singara', 'samosa', 'nasta', 'khabar', 'foodpanda',
-    'kfc', 'starbucks', 'খাবার', 'নাস্তা', 'চা', 'কফি', 'বিরিয়ানি', 'কাচ্চি', 'তেহারি', 'ফুচকা', 'সিঙ্গারা', 'দুপুরের', 'রাতের',
+    'food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'coffee', 'tea', 'cha', 'biryani', 'biriyani',
+    'kacchi', 'tehari', 'fuchka', 'phuchka', 'chotpoti', 'singara', 'samosa', 'nasta', 'khabar', 'খাবার', 'নাস্তা', 'চা', 'কফি', 'বিরিয়ানি', 'কাচ্চি', 'তেহারি', 'ফুচকা', 'সিঙ্গারা', 'দুপুরের', 'রাতের',
   ],
   cat_groceries: [
     'grocery', 'groceries', 'bazar', 'bajar', 'market', 'vegetables', 'sobji', 'shobji', 'fish', 'mach', 'mangsho', 'meat', 'chicken',
@@ -45,6 +44,10 @@ export const CATEGORY_KEYWORDS: Readonly<Record<DefaultCategoryId, readonly stri
   cat_salary: ['salary', 'beton', 'payroll', 'bonus', 'বেতন', 'বোনাস'],
   cat_freelance: ['freelance', 'upwork', 'fiverr', 'client', 'project', 'invoice', 'ফ্রিল্যান্স'],
   cat_other: [],
+  // Added with the parent groups (D-104).
+  cat_household: ['household', 'detergent', 'cleaner', 'tissue', 'harpic', 'vim', 'wheel', 'rin', 'surf', 'lizol', 'aerosol', 'coil', 'ডিটারজেন্ট', 'টিস্যু'],
+  cat_personal_care: ['salon', 'parlour', 'parlor', 'barber', 'shampoo', 'toothpaste', 'cosmetics', 'lotion', 'sunsilk', 'lifebuoy', 'pepsodent', 'সেলুন', 'পার্লার', 'শ্যাম্পু'],
+  cat_eating_out: ['restaurant', 'cafe', 'burger', 'pizza', 'foodpanda', 'kfc', 'starbucks', 'hotel', 'dine', 'রেস্টুরেন্ট', 'হোটেল'],
   // Only Pocket Check files entries here; the suggester never proposes it.
   cat_untracked: [],
 };

@@ -14,9 +14,10 @@ export async function seedDefaultCategories(db: SqlExecutor, clock: Clock = syst
     let inserted = 0;
     for (const category of DEFAULT_CATEGORIES) {
       const result = await tx.run(
-        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, spend_class, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-        [category.id, category.name, category.icon, category.color, category.type, category.spendClass, now, now],
+        // A default added by a later release goes to the end of the user's order, in its group (D-104).
+        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, spend_class, group_id, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories), ?, ?)`,
+        [category.id, category.name, category.icon, category.color, category.type, category.spendClass, category.groupId, now, now],
       );
       inserted += result.changes;
     }

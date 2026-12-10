@@ -19,6 +19,7 @@ import { HomeBills } from '@/features/bills/home-bills';
 import { useBillActions } from '@/features/bills/use-bill-actions';
 import { HomeLoopCard } from '@/features/habit/home-loop-card';
 import { TodayCard } from '@/features/habit/today-card';
+import { HomeLimitCard } from '@/features/limits/home-limit-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -81,8 +82,10 @@ export function DashboardScreen() {
     );
   }, [habitService, handSetIncomeDate, openingBalance, pocketCheckDay]);
 
+  const [limitVersion, setLimitVersion] = useState(0);
   const load = useCallback(() => {
     loadHabit();
+    setLimitVersion((value) => value + 1);
     const token = ++request.current;
     const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
     dashboard.load({ period, openingBalance, weekStart }).then(
@@ -161,6 +164,7 @@ export function DashboardScreen() {
             }}
           />
         ) : null}
+        <HomeLimitCard version={limitVersion} money={money} />
         <Reveal index={2} style={styles.section}>
           <SegmentedButtons
             value={period}

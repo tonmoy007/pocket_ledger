@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { isValidLocalDate } from '@/domain/date/local-date';
+import { CATEGORY_BANDS, CATEGORY_SOURCES } from '@/domain/lines/detector';
+import { ITEM_KINDS } from '@/domain/lines/item-kinds';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 
 /** A long receipt is photographed in parts; more than this is almost certainly a mistake. */
@@ -33,6 +35,11 @@ export const receiptItemInputSchema = z.object({
     .refine((box) => box.left < box.right && box.top < box.bottom, 'Empty box')
     .nullable()
     .optional(),
+  /** The line's category, kind, which layer chose it and whether it was sure (D-105, D-106). */
+  categoryId: id.nullable().optional(),
+  itemKind: z.enum(ITEM_KINDS).nullable().optional(),
+  categorySource: z.enum(CATEGORY_SOURCES).nullable().optional(),
+  categoryBand: z.enum(CATEGORY_BANDS).nullable().optional(),
 });
 
 export const receiptImageInputSchema = z.object({

@@ -78,6 +78,8 @@
     "beta:apk": "sh scripts/build-beta-apk.sh",
     "e2e:attach": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/receipt-attach.yaml",
     "e2e:habit": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/habit.yaml",
+    "e2e:categories-groups": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/categories-groups.yaml",
+    "e2e:limits": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/limits.yaml",
     "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
     "postinstall": "patch-package"
   },
