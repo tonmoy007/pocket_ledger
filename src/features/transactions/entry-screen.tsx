@@ -54,7 +54,7 @@ import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { CategoryError } from '@/services/category-service';
 import { TransactionSaveError } from '@/services/transaction-service';
-import { useCategoryService, useCategorySuggester, useLedgerService, useTransactionServices } from '@/services/use-services';
+import { useCategoryService, useCategorySuggester, useHelperStats, useLedgerService, useTransactionServices, useWorkflowRunner } from '@/services/use-services';
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
@@ -109,6 +109,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [exit, setExit] = useState<Exit | null>(null);
   const suggester = useCategorySuggester();
+  const workflows = useWorkflowRunner();
+  const helperStats = useHelperStats();
   const [suggestions, setSuggestions] = useState<readonly CategorySuggestion[]>([]);
   // Once the user picks a category (or is editing a saved one), suggestions never change it.
   const [categoryTouched, setCategoryTouched] = useState(editing !== undefined);
@@ -253,6 +255,15 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         setExit({ kind: 'edited' });
       } else {
         await transactions.addManual(input);
+        // Counts and the journal never hold up the saved entry (D-134, D-136).
+        if (!categoryTouched && suggestions[0] !== undefined && suggestions[0].categoryId === input.categoryId) {
+          helperStats.kept('category_suggester').catch(() => undefined);
+        }
+        if (input.type === 'income') {
+          workflows
+            .runAll('salary_day', 'income_logged', [async () => ({ entry: input.id }), async () => undefined])
+            .catch(() => undefined);
+        }
         setExit({ kind: 'saved', type: input.type });
       }
     } catch (error) {

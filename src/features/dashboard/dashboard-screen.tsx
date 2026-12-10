@@ -20,6 +20,7 @@ import { useBillActions } from '@/features/bills/use-bill-actions';
 import { HomeLoopCard } from '@/features/habit/home-loop-card';
 import { TodayCard } from '@/features/habit/today-card';
 import { HomeMemorySlot } from '@/features/insights/home-memory-slot';
+import { HomeResumeCard } from '@/features/insights/home-resume-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -164,6 +165,7 @@ export function DashboardScreen() {
             }}
           />
         ) : null}
+        <HomeResumeCard version={limitVersion} />
         <HomeMemorySlot version={limitVersion} money={money} />
         <Reveal index={2} style={styles.section}>
           <SegmentedButtons

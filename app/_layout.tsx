@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DatabaseProvider } from '@/db/database-provider';
 import { DatabaseErrorView, DatabaseLoadingView, SettingsHydrator } from '@/features/startup/startup-views';
+import { WorkflowHost } from '@/features/startup/workflow-host';
 import { useTranslation } from '@/localization/i18n';
 import { useAppTheme } from '@/theme/theme';
 
@@ -21,6 +22,7 @@ export default function RootLayout() {
             renderLoading={() => <DatabaseLoadingView />}
             renderError={(error, retry) => <DatabaseErrorView error={error} onRetry={retry} />}>
             <SettingsHydrator>
+              <WorkflowHost />
               <Stack>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />

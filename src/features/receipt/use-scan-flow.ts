@@ -31,7 +31,7 @@ export function useScanFlow(): ScanFlow {
   const start = useCallback<ScanFlow['start']>(
     (photoUris, options) => {
       const store = useReceiptScanStore.getState();
-      const session = store.begin(photoUris.length);
+      const session = store.begin(photoUris.length, photoUris);
       if (options.from === 'camera') router.replace('/receipt/review');
       else router.push('/receipt/review');
 
@@ -75,7 +75,7 @@ export function useScanFlow(): ScanFlow {
   const review = useCallback<ScanFlow['review']>(
     (outcome) => {
       const store = useReceiptScanStore.getState();
-      store.complete(store.begin(outcome.images.length), outcome);
+      store.complete(store.begin(outcome.images.length, outcome.images.map((image) => image.uri)), outcome);
       router.replace('/receipt/review');
     },
     [router],

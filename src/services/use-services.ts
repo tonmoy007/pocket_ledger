@@ -9,6 +9,8 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
+import { createHelperStats, type HelperStatsService } from '@/ai/helpers/helper-stats';
+import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workflow-runner';
 
 import { createAskService, type AskService } from './ask-service';
 import { createBackupService, type BackupService } from './backup-service';
@@ -89,6 +91,16 @@ export function useLimitService(): LimitService {
 export function useReportService(): ReportService {
   const { executor } = useDatabase();
   return useMemo(() => createReportService(executor), [executor]);
+}
+
+export function useWorkflowRunner(): WorkflowRunner {
+  const { executor } = useDatabase();
+  return useMemo(() => createWorkflowRunner(executor, randomUUID, { ai: () => useSettingsStore.getState().ai }), [executor]);
+}
+
+export function useHelperStats(): HelperStatsService {
+  const { executor } = useDatabase();
+  return useMemo(() => createHelperStats(executor), [executor]);
 }
 
 export function useAskService(): AskService {

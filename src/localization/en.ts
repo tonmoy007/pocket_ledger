@@ -1229,6 +1229,11 @@ export const en = {
   'ask.unsupported': 'I can answer questions about spending, income, a category, a shop, the largest expenses and comparisons. Try one of these:',
   'ask.error': 'Could not answer. Try again.',
   'ask.note': 'Answered from your entries on this phone, by fixed rules.',
+  'resume.title': 'A receipt scan stopped before it was saved',
+  'resume.body': '{count} photos are still here. Continue reads them again and opens the review.',
+  'resume.continue': 'Continue',
+  'resume.discard': 'Discard',
+  'resume.discarded': 'Scan discarded. Your entries did not change.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
