@@ -12,7 +12,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
 | M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included; scanner polish session built (D-63 to D-68). Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
-| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09). Next: session 1 (migration 005, backup, restore and CSV, D-44, D-47), then session 2 (reports) | None |
+| M1 core ledger + backup | Partly built: what the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09); session 1, safe ledger: migration 005, encrypted backup, restore and CSV export (2026-12-10, [`milestones/m1-safe-ledger.md`](./milestones/m1-safe-ledger.md)), not yet run on an emulator or phone. Next: session 2 (reports) | The backup checks on the emulator, then the reference phone (D-44: no real data on a device before they pass) |
 | M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
 | M4a recurring and bills foundation | Not started | M1 |
 | M4b intelligence + hardening | Blocked | M1 to M3, M4a |
@@ -96,12 +96,12 @@ Order for the rest (D-44, D-47):
 3. ~~Manual entry, list, search and filters, edit, delete, undo.~~ Built.
 4. ~~Categories management.~~ Built 2026-12-09: screen, quick picker and on-device suggestions (see above).
 5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
-6. Migration 005 (D-47): rebuild `transactions` with every planned `source` value and `action_logs` with no entity-type CHECK and a `group_id` (D-48); add `categories.spend_class` (D-52, seeded) and `transactions.sphere`. Keep `rowid` order. Tests: upgrades from versions 1 to 4 with data, `PRAGMA foreign_key_check` and `integrity_check`, row counts.
-7. Encrypted backup and restore (SRS §16.4, D-54). A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`); the `sqlcipher_export` check runs on the emulator first, then on the reference phone. If it fails, stop and redesign before building UI.
-8. CSV export.
+6. ~~Migration 005~~ Built 2026-12-10 (session 1). Migration 005 (D-47): rebuild `transactions` with every planned `source` value and `action_logs` with no entity-type CHECK and a `group_id` (D-48); add `categories.spend_class` (D-52, seeded) and `transactions.sphere`. Keep `rowid` order. Tests: upgrades from versions 1 to 4 with data, `PRAGMA foreign_key_check` and `integrity_check`, row counts.
+7. ~~Encrypted backup and restore~~ Built 2026-12-10 (session 1) from the prototype; the emulator and phone checks are open ([`milestones/m1-safe-ledger.md`](./milestones/m1-safe-ledger.md)). Encrypted backup and restore (SRS §16.4, D-54). A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`; report in [`milestones/m1-backup-feasibility.md`](./milestones/m1-backup-feasibility.md)); the `sqlcipher_export` check runs on the emulator first, then on the reference phone. If it fails, stop and redesign before building UI.
+8. ~~CSV export.~~ Built 2026-12-10 (session 1).
 9. Weekly and monthly reports.
 
-New dependencies expected: `expo-sharing`, `expo-document-picker`.
+Dependency added in session 1: `expo-sharing` (D-72). `expo-document-picker` was not needed: expo-file-system 58 has `File.pickFileAsync`.
 
 ### M3 — receipt scanner (brought forward)
 
@@ -218,6 +218,12 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-66 | 2026-12-09 | The review leads with a ready state, the lines that need a look and fixes proven from the numbers; fixes and saves are undoable and nothing is changed without a tap. After saving, the user stays where the scan started, with an 8-second Undo | Owner (option A); default (detail) |
 | D-67 | 2026-12-09 | Until Bengali OCR exists, item names that look like misread Bengali are marked for review | Owner (option A); default (rule) |
 | D-68 | 2026-12-09 | New dependencies `expo-haptics`, `expo-sensors`, `@react-native-community/datetimepicker` (SDK 58 versions) and the development tool `patch-package` | Owner (option A) |
+| D-69 | 2026-12-10 | `ledger_version` lives in a one-row `ledger_state` table and is bumped by `AFTER INSERT / UPDATE / DELETE` triggers on every backed-up table except `action_logs`, so no write path can forget it; a test checks every ledger table has the three triggers. `action_logs.action_type` keeps its CHECK (only the entity-type CHECK goes, as D-47 says) | Default (session 1, detail) |
+| D-70 | 2026-12-10 | A restore keeps each row's `rowid` (undo orders by it) and leaves excluded tables and device-only settings as they are. Backup and restore refuse to run when the schema has a table in neither backup list | Default (session 1, detail) |
+| D-71 | 2026-12-10 | Shared backup and CSV files wait in `cache/backup-outbox/` until the next backup or export, or until the backup screen opens, instead of being deleted when the share sheet closes: Bluetooth and some other targets read the file after that. The backup is encrypted; the CSV is the user's chosen unencrypted export | Default (session 1); owner may prefer immediate deletion |
+| D-72 | 2026-12-10 | New dependency `expo-sharing` (SDK 58 version, MIT, no permissions; its share-extension plugin is not enabled). Files are picked with expo-file-system's `File.pickFileAsync`, so `expo-document-picker` is not added | Default (session 1) |
+| D-73 | 2026-12-10 | CSV format: UTF-8 with a byte order mark, CRLF, RFC 4180 quoting, headers and labels in the app's language, decimal taka with two places, ISO dates, the entry id last. Formula cells (`=`, `+`, `-`, `@`, tab, CR) get a leading apostrophe | Default (session 1, detail) |
+| D-74 | 2026-12-10 | CI builds the vendored SQLCipher and runs the backup tests with `REQUIRE_SQLCIPHER=1`, so they fail instead of being skipped there | Default (session 1) |
 
 ## 4. M0-S report format
 

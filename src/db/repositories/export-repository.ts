@@ -1,0 +1,65 @@
+import type { TransactionSource, TransactionType } from '@/domain/transaction/transaction';
+
+import type { SqlExecutor } from '../sql-executor';
+
+/** A live transaction with what the CSV needs to name its category. */
+export interface ExportSourceRow {
+  readonly id: string;
+  readonly transactionDate: string;
+  readonly type: TransactionType;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly category: { readonly id: string | null; readonly name: string | null; readonly isDefault: boolean };
+  readonly merchant: string | null;
+  readonly description: string | null;
+  readonly notes: string | null;
+  readonly source: TransactionSource;
+}
+
+interface Row {
+  id: string;
+  transaction_date: string;
+  type: TransactionType;
+  amount_minor: number;
+  currency: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_is_default: number | null;
+  merchant: string | null;
+  description: string | null;
+  notes: string | null;
+  source: TransactionSource;
+}
+
+export interface ExportRepository {
+  /** Every live (not deleted) transaction, oldest first. One reviewed query, no user SQL. */
+  listTransactions(): Promise<ExportSourceRow[]>;
+}
+
+export function createExportRepository(db: SqlExecutor): ExportRepository {
+  return {
+    async listTransactions() {
+      const rows = await db.getAll<Row>(
+        `SELECT t.id, t.transaction_date, t.type, t.amount_minor, t.currency, t.category_id,
+                c.name AS category_name, c.is_default AS category_is_default,
+                t.merchant, t.description, t.notes, t.source
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.deleted_at IS NULL
+          ORDER BY t.transaction_date, t.created_at, t.id`,
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        transactionDate: row.transaction_date,
+        type: row.type,
+        amountMinor: row.amount_minor,
+        currency: row.currency,
+        category: { id: row.category_id, name: row.category_name, isDefault: row.category_is_default === 1 },
+        merchant: row.merchant,
+        description: row.description,
+        notes: row.notes,
+        source: row.source,
+      }));
+    },
+  };
+}

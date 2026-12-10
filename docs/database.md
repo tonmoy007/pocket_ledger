@@ -1,6 +1,6 @@
 # Database
 
-SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **4**.
+SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **5**.
 
 ## Conventions
 
@@ -37,26 +37,27 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 
 | Table | Purpose | Notes beyond SRS §5 |
 |---|---|---|
-| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned` |
-| `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`; CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
+| `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned`, `spend_class` (`essential` / `discretionary` / `neutral`, D-52; Housing, Utilities, Healthcare, Education and Family seeded essential) |
+| `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`, `sphere` (`household` default, or `business`; used from H3); `source` in `manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste` (D-47); CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
 | `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
-| `action_logs` | Undo / recovery log | `undone_at`; entity types incl. budget/recurring |
+| `action_logs` | Undo / recovery log | `undone_at`; `group_id` (D-48); no entity-type CHECK since migration 005: `actionEntityTypeSchema` (Zod) guards it on insert and read |
+| `ledger_state` | One row: `ledger_version` (D-53) | Bumped by triggers (`trg_<table>_ledger_<event>`) on every insert, update and delete of a ledger table, in the same transaction. Not in backups |
 | `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the habit-loop settings of SRS §23 (for example the Pocket Check day and a hand-set next income date). Values are re-validated on read; a bad value falls back to the default |
 | `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6). The `period` CHECK also allows `weekly`; the service must refuse it |
 | `recurring_expenses` | Manual or confirmed recurring entries | `merchant_key`; `interval_days` required only for `custom` |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4 |
 
-Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
+Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
 
 ## Planned: Money Habit Loop (SRS §23.9)
 
-Not built. Migration 005 (M1, D-47) comes first and widens the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
+Not built, except migration 005 (M1, D-47, built 2026-12-10), which widened the schema once: `transactions` is rebuilt with `source` in (`manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`); `action_logs` is rebuilt without its entity-type CHECK and with `group_id` (D-48); `categories.spend_class` (D-52) and `transactions.sphere` are added. Every other table or column is added by a new migration in the phase that first needs it, and gets its column-level detail here when it is built. All amounts are integer poisha; everything is in the encrypted database and the backup.
 
 | Phase | Tables and columns |
 |---|---|
-| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`; `ledger_version` setting and `derived_cache` (D-53, not in backups) |
+| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`; `derived_cache` (D-53, not in backups; `ledger_version` already exists since migration 005) |
 | H1 (M5) | `money_places`, `balance_snapshots` (`as_of_date`, `counted_at`), `pots`, `pot_allocations` (unique per income and pot), `pot_links` (a category in one pot at most), `loop_card_state`; settings `nextIncomeDate`, `pocketCheckDay`; seeded `cat_untracked` (D-51) |
 | H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
 | H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash` |
@@ -77,6 +78,7 @@ Schema facts that shape these migrations:
 | 2 | `002-merchant-key.ts` | `merchant_key` on `transactions` and `recurring_expenses`, with indexes |
 | 3 | `003-receipt-parts.ts` | `receipt_images` table; `part_count` and `rounding_minor` on `receipts` |
 | 4 | `004-category-order.ts` | `sort_order` (existing rows keep their order) and `pinned` on `categories` |
+| 5 | `005-safe-ledger.ts` | Rebuilds `transactions` (every planned `source`, `sphere`) and `action_logs` (no entity-type CHECK, `group_id`), keeping `rowid`; `categories.spend_class` with the D-52 essentials; `ledger_state` and its triggers. Tested by upgrading versions 1 to 4 with data |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -146,8 +148,16 @@ Schema facts that shape these migrations:
 
 ## Backup and restore (M1, SRS §16.4)
 
-Not built yet. Requirements are in SRS §16.4. Intended mechanism, to be proven on both platforms before it is relied on:
+Built 2026-12-10 (session 1). Proven on the SQLCipher that expo-sqlite vendors, built for the host (`npm run test:sqlcipher`, also run in CI); **not yet run on a phone or emulator** (see `milestones/m1-safe-ledger.md`).
 
-- **Backup:** attach a new database keyed with the user's passphrase and copy the live database into it with SQLCipher's `sqlcipher_export` (present in the vendored SQLCipher 4.17.0 source; not yet run on a device). Record `user_version` and the app version in the file.
-- **Restore:** open the file with the passphrase on its own connection, run the integrity and foreign-key checks, migrate it if older, then replace the ledger tables inside one transaction on the main connection.
-- No plaintext fallback. Temporary copies are deleted. Receipt images are not in Phase 1 backups.
+`src/db/backup.ts`, driven by `src/services/backup-service.ts`; device files in `src/services/expo-backup-platform.ts`.
+
+- **What is in a file (D-54):** `src/db/backup-tables.ts` lists the backed-up tables and the excluded ones (`ledger_state`, and the planned `derived_cache` and `installed_models`), plus device-only settings keys (none yet). `tests/integration/backup-coverage.test.ts` fails when a table is in neither list or a ledger table lacks its `ledger_version` triggers. Backup and restore also refuse to run when the schema has an unlisted table.
+- **Backup:** `ATTACH ... KEY ?` (passphrase bound, NFC-normalized, at least 8 code points, never stored); one transaction: `sqlcipher_export`, `user_version`, a `pocketledger_backup` metadata table (format, schema and app version, time written), excluded tables and device-only settings emptied in the file, row counts compared. SQLCipher 4: PBKDF2-HMAC-SHA512, 256,000 iterations, random salt, HMAC-SHA512 per page. A failure removes the partial file.
+- **Restore:** refuses a missing or empty file; `ATTACH` with the passphrase (wrong passphrase and a damaged first page give the same error); `cipher_integrity_check`, `integrity_check`, metadata, schema not newer than the app, `foreign_key_check`. An older schema is copied to a scratch file with a random raw key and migrated on its own connection. Then one transaction: delete the backed-up tables children first, insert parents first with explicit columns and the original `rowid`, `foreign_key_check`, row counts. Excluded tables and device-only settings stay. Any failure rolls back; the picked copy and the scratch file are deleted either way.
+- **After a restore:** `ledger_version` has moved (the triggers fire), settings are reloaded into the store and any pending undo offer is dropped; screens reload on focus.
+- **Files:** the backup and the CSV are written to `cache/backup-outbox/` and handed to the share sheet (`expo-sharing`). They are deleted at the next backup or export and when the backup screen opens, not right after the share sheet closes, because some targets (Bluetooth) keep reading the file afterwards (D-71). A picked backup is copied to `cache/backup-inbox/` (`File.pickFileAsync` from expo-file-system).
+
+## CSV export (SRS §16.4)
+
+`src/domain/export/transactions-csv.ts` (pure) and `export-repository.ts` (one query: live transactions, oldest first, with their category). UTF-8 with a byte order mark so Excel reads Bangla, CRLF lines, RFC 4180 quoting. Amount is decimal taka from integer poisha by string operations. A cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe. Headers, types, sources and default category names are in the app's language. The user is warned that the file is not encrypted before it is written.

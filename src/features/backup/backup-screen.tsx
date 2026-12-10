@@ -1,0 +1,596 @@
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Button, Dialog, HelperText, Icon, Portal, Surface, Text, TextInput, useTheme } from 'react-native-paper';
+import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+
+import type { LedgerSummary } from '@/db/backup';
+import type { BackupErrorCode } from '@/db/errors';
+import { checkNewPassphrase } from '@/domain/backup/passphrase';
+import { isValidLocalDate, toLocalDate } from '@/domain/date/local-date';
+import type { CsvLabels } from '@/domain/export/transactions-csv';
+import { Reveal } from '@/features/dashboard/motion';
+import { categoryLabel } from '@/features/receipt/category-label';
+import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
+import { formatCount, formatDate } from '@/localization/format';
+import { useTranslation } from '@/localization/i18n';
+import type { BackupService } from '@/services/backup-service';
+import { useBackupService } from '@/services/use-services';
+
+import { backupErrorCode, backupErrorKey } from './backup-errors';
+import { INITIAL_RESTORE, pickedFileOf, restoreReducer, type RestoreState } from './restore-flow';
+
+type T = ReturnType<typeof useTranslation>['t'];
+type Lang = ReturnType<typeof useTranslation>['language'];
+
+const LAYOUT = LinearTransition.duration(220).reduceMotion(ReduceMotion.System);
+const APPEAR = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
+const LEAVE = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
+
+/**
+ * Backup, restore and CSV export (SRS §16.4). Three cards on one screen, each a short path:
+ * type a passphrase twice and share; pick a file, check it, compare, confirm; export after a warning.
+ * Every failure says plainly whether the ledger changed (it never does on failure).
+ */
+export function BackupScreen() {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const service = useBackupService();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [highlightBackup, setHighlightBackup] = useState(false);
+
+  useEffect(() => {
+    void service.sweep();
+  }, [service]);
+
+  const askBackupFirst = useCallback(() => {
+    setHighlightBackup(true);
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  }, []);
+
+  return (
+    <ScrollView
+      ref={scroll}
+      style={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="automatic"
+      testID="backup-screen">
+      <Reveal index={0}>
+        <View style={[styles.hero, { backgroundColor: theme.colors.primaryContainer }]}>
+          <Icon source="shield-lock-outline" size={28} color={theme.colors.onPrimaryContainer} />
+          <Text variant="bodyMedium" style={[styles.flex, { color: theme.colors.onPrimaryContainer }]}>
+            {t('backup.why')}
+          </Text>
+        </View>
+      </Reveal>
+      <Reveal index={1}>
+        <BackupCard service={service} highlight={highlightBackup} />
+      </Reveal>
+      <Reveal index={2}>
+        <RestoreCard service={service} onBackupFirst={askBackupFirst} />
+      </Reveal>
+      <Reveal index={3}>
+        <CsvCard service={service} />
+      </Reveal>
+    </ScrollView>
+  );
+}
+
+function Card({ icon, title, body, highlight = false, testID, children }: {
+  icon: string;
+  title: string;
+  body: string;
+  highlight?: boolean;
+  testID: string;
+  children: React.ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Surface
+      elevation={1}
+      style={[styles.card, highlight ? { borderColor: theme.colors.primary, borderWidth: 2 } : null]}
+      testID={testID}>
+      <Animated.View layout={LAYOUT} style={styles.cardBody}>
+        <View style={styles.row}>
+          <Icon source={icon} size={22} color={theme.colors.primary} />
+          <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
+            {title}
+          </Text>
+        </View>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {body}
+        </Text>
+        {children}
+      </Animated.View>
+    </Surface>
+  );
+}
+
+function Notice({ tone, text, testID }: { tone: 'ok' | 'error' | 'warn'; text: string; testID?: string }) {
+  const theme = useTheme();
+  const colors = {
+    ok: { bg: theme.colors.secondaryContainer, fg: theme.colors.onSecondaryContainer, icon: 'check-circle-outline' },
+    error: { bg: theme.colors.errorContainer, fg: theme.colors.onErrorContainer, icon: 'alert-circle-outline' },
+    warn: { bg: theme.colors.tertiaryContainer, fg: theme.colors.onTertiaryContainer, icon: 'information-outline' },
+  }[tone];
+  return (
+    <Animated.View
+      entering={APPEAR}
+      exiting={LEAVE}
+      style={[styles.notice, { backgroundColor: colors.bg }]}
+      accessibilityLiveRegion="polite"
+      testID={testID}>
+      <Icon source={colors.icon} size={18} color={colors.fg} />
+      <Text variant="bodyMedium" style={[styles.flex, { color: colors.fg }]}>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
+function PassphraseInput({ label, value, onChange, testID, error }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  testID: string;
+  error?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [visible, setVisible] = useState(false);
+  return (
+    <TextInput
+      mode="outlined"
+      label={label}
+      value={value}
+      onChangeText={onChange}
+      secureTextEntry={!visible}
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="off"
+      textContentType="none"
+      importantForAutofill="no"
+      error={error}
+      testID={testID}
+      right={
+        <TextInput.Icon
+          icon={visible ? 'eye-off' : 'eye'}
+          accessibilityLabel={t(visible ? 'backup.passphrase.hide' : 'backup.passphrase.show')}
+          onPress={() => setVisible((current) => !current)}
+        />
+      }
+    />
+  );
+}
+
+type BackupStatus =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'working' }
+  | { readonly kind: 'done'; readonly count: number }
+  | { readonly kind: 'failed'; readonly code: BackupErrorCode | 'generic' };
+
+function BackupCard({ service, highlight }: { service: BackupService; highlight: boolean }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const [passphrase, setPassphrase] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [status, setStatus] = useState<BackupStatus>({ kind: 'idle' });
+
+  const problem = touched ? checkNewPassphrase(passphrase, confirmation) : null;
+
+  const create = async () => {
+    setTouched(true);
+    if (checkNewPassphrase(passphrase, confirmation) !== null) return;
+    setStatus({ kind: 'working' });
+    try {
+      const result = await service.createBackup(passphrase, confirmation);
+      if (result.status === 'invalid_passphrase') {
+        setStatus({ kind: 'idle' });
+        return;
+      }
+      // The passphrase is never kept: clear it as soon as the file exists.
+      setPassphrase('');
+      setConfirmation('');
+      setTouched(false);
+      setStatus({ kind: 'done', count: result.summary.transactionCount });
+      hapticConfirm();
+    } catch (error) {
+      setStatus({ kind: 'failed', code: backupErrorCode(error) });
+      hapticWarn();
+    }
+  };
+
+  return (
+    <Card
+      icon="cloud-lock-outline"
+      title={t('backup.create.title')}
+      body={t('backup.create.body')}
+      highlight={highlight}
+      testID="backup-create-card">
+      <PassphraseInput
+        label={t('backup.passphrase')}
+        value={passphrase}
+        onChange={setPassphrase}
+        error={problem === 'TOO_SHORT'}
+        testID="backup-passphrase"
+      />
+      <PassphraseInput
+        label={t('backup.passphrase.confirm')}
+        value={confirmation}
+        onChange={setConfirmation}
+        error={problem === 'MISMATCH'}
+        testID="backup-passphrase-confirm"
+      />
+      <HelperText type={problem === null ? 'info' : 'error'} visible testID="backup-passphrase-help">
+        {problem === 'TOO_SHORT'
+          ? t('backup.passphrase.tooShort')
+          : problem === 'MISMATCH'
+            ? t('backup.passphrase.mismatch')
+            : t('backup.passphrase.hint')}
+      </HelperText>
+      <View style={[styles.inlineWarning, { borderColor: theme.colors.outlineVariant }]}>
+        <Icon source="key-alert-outline" size={18} color={theme.colors.onSurfaceVariant} />
+        <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
+          {t('backup.passphrase.warning')}
+        </Text>
+      </View>
+      <Button
+        mode="contained"
+        icon="lock"
+        loading={status.kind === 'working'}
+        disabled={status.kind === 'working'}
+        testID="backup-create"
+        onPress={() => void create()}>
+        {status.kind === 'working' ? t('backup.create.working') : t('backup.create.action')}
+      </Button>
+      {status.kind === 'done' ? (
+        <Notice
+          tone="ok"
+          text={t('backup.create.done', { count: formatCount(status.count, language) })}
+          testID="backup-create-done"
+        />
+      ) : null}
+      {status.kind === 'failed' ? (
+        <Notice tone="error" text={t(backupErrorKey(status.code))} testID="backup-create-error" />
+      ) : null}
+    </Card>
+  );
+}
+
+function rangeText(summary: Pick<LedgerSummary, 'firstDate' | 'lastDate'>, t: T, language: Lang): string | null {
+  const { firstDate, lastDate } = summary;
+  if (firstDate === null || lastDate === null || !isValidLocalDate(firstDate) || !isValidLocalDate(lastDate)) return null;
+  return t('backup.restore.range', { from: formatDate(firstDate, language), to: formatDate(lastDate, language) });
+}
+
+function SummaryColumn({ title, summary, writtenAt, testID }: {
+  title: string;
+  summary: LedgerSummary;
+  writtenAt?: string;
+  testID: string;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const range = rangeText(summary, t, language);
+  const written = writtenAt === undefined ? null : new Date(writtenAt);
+  return (
+    <View style={[styles.column, { backgroundColor: theme.colors.surfaceVariant }]} testID={testID}>
+      <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+        {title}
+      </Text>
+      <Text variant="titleLarge">
+        {summary.transactionCount === 0
+          ? t('backup.restore.empty')
+          : t('backup.restore.entries', { count: formatCount(summary.transactionCount, language) })}
+      </Text>
+      {range !== null ? <Text variant="bodySmall">{range}</Text> : null}
+      {summary.receiptCount > 0 ? (
+        <Text variant="bodySmall">{t('backup.restore.receipts', { count: formatCount(summary.receiptCount, language) })}</Text>
+      ) : null}
+      {written !== null && !Number.isNaN(written.getTime()) ? (
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('backup.restore.written', { date: formatDate(toLocalDate(written), language) })}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBackupFirst: () => void }) {
+  const { t, language } = useTranslation();
+  const router = useRouter();
+  const [state, dispatch] = useReducer(restoreReducer, INITIAL_RESTORE);
+  const [passphrase, setPassphrase] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const latest = useRef<RestoreState>(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
+
+  // The private copy of a picked file is deleted when the user leaves without restoring.
+  useEffect(
+    () => () => {
+      const file = pickedFileOf(latest.current);
+      if (file !== null && latest.current.step !== 'restoring') void service.discard(file);
+    },
+    [service],
+  );
+
+  const pick = async () => {
+    setPicking(true);
+    try {
+      const previous = pickedFileOf(state);
+      const file = await service.pickBackupFile();
+      if (file === null) return;
+      if (previous !== null && previous.path !== file.path) await service.discard(previous);
+      setPassphrase('');
+      dispatch({ type: 'picked', file });
+    } catch (error) {
+      dispatch({ type: 'pick_failed', error: backupErrorCode(error) });
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const check = async () => {
+    if (state.step !== 'picked') return;
+    dispatch({ type: 'check' });
+    try {
+      dispatch({ type: 'checked', result: await service.inspect(state.file, passphrase) });
+    } catch (error) {
+      dispatch({ type: 'check_failed', error: backupErrorCode(error) });
+      hapticWarn();
+    }
+  };
+
+  const restore = async () => {
+    if (state.step !== 'ready') return;
+    setConfirmOpen(false);
+    dispatch({ type: 'confirm' });
+    try {
+      const backup = await service.restore(state.file, passphrase);
+      setPassphrase('');
+      dispatch({ type: 'restored', backup });
+      hapticConfirm();
+    } catch (error) {
+      setPassphrase('');
+      dispatch({ type: 'restore_failed', error: backupErrorCode(error) });
+      hapticWarn();
+    }
+  };
+
+  const reset = async () => {
+    const file = pickedFileOf(state);
+    if (file !== null) await service.discard(file);
+    setPassphrase('');
+    dispatch({ type: 'reset' });
+  };
+
+  return (
+    <Card icon="backup-restore" title={t('backup.restore.title')} body={t('backup.restore.body')} testID="backup-restore-card">
+      {state.step === 'idle' || state.step === 'failed' || state.step === 'done' ? (
+        <Animated.View entering={APPEAR} style={styles.stack}>
+          {state.step === 'done' ? (
+            <Notice
+              tone="ok"
+              text={t('backup.restore.done', { count: formatCount(state.backup.transactionCount, language) })}
+              testID="backup-restore-done"
+            />
+          ) : null}
+          {state.step === 'failed' ? (
+            <Notice tone="error" text={t(backupErrorKey(state.error))} testID="backup-restore-error" />
+          ) : null}
+          {state.step === 'done' ? (
+            <Button mode="contained" icon="home" testID="backup-restore-home" onPress={() => router.dismissTo('/')}>
+              {t('tabs.home')}
+            </Button>
+          ) : (
+            <Button
+              mode="contained-tonal"
+              icon="file-search-outline"
+              loading={picking}
+              disabled={picking}
+              testID="backup-restore-choose"
+              onPress={() => void pick()}>
+              {t('backup.restore.choose')}
+            </Button>
+          )}
+        </Animated.View>
+      ) : null}
+
+      {state.step === 'picked' || state.step === 'checking' ? (
+        <Animated.View entering={APPEAR} style={styles.stack}>
+          <Text variant="bodyMedium" numberOfLines={1} ellipsizeMode="middle" testID="backup-restore-file">
+            {t('backup.restore.chosen', { name: state.file.name })}
+          </Text>
+          <PassphraseInput
+            label={t('backup.restore.passphrase')}
+            value={passphrase}
+            onChange={setPassphrase}
+            error={state.step === 'picked' && state.error !== null}
+            testID="backup-restore-passphrase"
+          />
+          {state.step === 'picked' && state.error !== null ? (
+            <Notice tone="error" text={t(backupErrorKey(state.error))} testID="backup-restore-check-error" />
+          ) : null}
+          <View style={styles.actions}>
+            <Button
+              mode="text"
+              disabled={state.step === 'checking'}
+              testID="backup-restore-other"
+              onPress={() => void pick()}>
+              {t('backup.restore.other')}
+            </Button>
+            <Button
+              mode="contained"
+              icon="lock-open-outline"
+              loading={state.step === 'checking'}
+              disabled={state.step === 'checking' || passphrase.length === 0}
+              testID="backup-restore-check"
+              onPress={() => void check()}>
+              {state.step === 'checking' ? t('backup.restore.checking') : t('backup.restore.check')}
+            </Button>
+          </View>
+        </Animated.View>
+      ) : null}
+
+      {state.step === 'ready' || state.step === 'restoring' ? (
+        <Animated.View entering={APPEAR} style={styles.stack}>
+          <View style={styles.compare}>
+            <SummaryColumn
+              title={t('backup.restore.incoming')}
+              summary={state.backup}
+              writtenAt={state.backup.writtenAt}
+              testID="backup-restore-incoming"
+            />
+            <SummaryColumn title={t('backup.restore.current')} summary={state.current} testID="backup-restore-current" />
+          </View>
+          {state.current.transactionCount > 0 ? (
+            <View style={styles.stack}>
+              <Notice tone="warn" text={t('backup.restore.backupFirst.body')} />
+              <Button mode="outlined" icon="cloud-lock-outline" testID="backup-restore-backup-first" onPress={onBackupFirst}>
+                {t('backup.restore.backupFirst')}
+              </Button>
+            </View>
+          ) : null}
+          <View style={styles.actions}>
+            <Button mode="text" disabled={state.step === 'restoring'} testID="backup-restore-cancel" onPress={() => void reset()}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              mode="contained"
+              icon="backup-restore"
+              loading={state.step === 'restoring'}
+              disabled={state.step === 'restoring'}
+              testID="backup-restore-confirm"
+              onPress={() => setConfirmOpen(true)}>
+              {state.step === 'restoring' ? t('backup.restore.working') : t('backup.restore.confirm')}
+            </Button>
+          </View>
+        </Animated.View>
+      ) : null}
+
+      <Portal>
+        <Dialog visible={confirmOpen && state.step === 'ready'} onDismiss={() => setConfirmOpen(false)} testID="backup-restore-dialog">
+          <Dialog.Icon icon="alert-outline" />
+          <Dialog.Title>{t('backup.restore.confirm.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">
+              {state.step === 'ready'
+                ? t('backup.restore.confirm.body', {
+                    current: formatCount(state.current.transactionCount, language),
+                    incoming: formatCount(state.backup.transactionCount, language),
+                  })
+                : ''}
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirmOpen(false)} testID="backup-restore-dialog-cancel">
+              {t('common.cancel')}
+            </Button>
+            <Button onPress={() => void restore()} testID="backup-restore-dialog-confirm">
+              {t('backup.restore.confirm')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </Card>
+  );
+}
+
+function csvLabels(t: T): CsvLabels {
+  return {
+    headers: {
+      date: t('backup.csv.header.date'),
+      type: t('backup.csv.header.type'),
+      amount: t('backup.csv.header.amount'),
+      currency: t('backup.csv.header.currency'),
+      category: t('backup.csv.header.category'),
+      merchant: t('backup.csv.header.merchant'),
+      description: t('backup.csv.header.description'),
+      notes: t('backup.csv.header.notes'),
+      source: t('backup.csv.header.source'),
+      id: t('backup.csv.header.id'),
+    },
+    types: { income: t('backup.csv.type.income'), expense: t('backup.csv.type.expense') },
+    sources: {
+      manual: t('backup.csv.source.manual'),
+      voice: t('backup.csv.source.voice'),
+      receipt: t('backup.csv.source.receipt'),
+    },
+  };
+}
+
+function CsvCard({ service }: { service: BackupService }) {
+  const { t, language } = useTranslation();
+  const [warningOpen, setWarningOpen] = useState(false);
+  const [status, setStatus] = useState<
+    { kind: 'idle' } | { kind: 'working' } | { kind: 'done'; count: number } | { kind: 'failed' }
+  >({ kind: 'idle' });
+
+  const exportCsv = async () => {
+    setWarningOpen(false);
+    setStatus({ kind: 'working' });
+    try {
+      const count = await service.exportCsv(csvLabels(t), (category) =>
+        categoryLabel(category, t, t('backup.csv.noCategory')),
+      );
+      setStatus({ kind: 'done', count });
+    } catch {
+      setStatus({ kind: 'failed' });
+      hapticWarn();
+    }
+  };
+
+  return (
+    <Card icon="file-delimited-outline" title={t('backup.csv.title')} body={t('backup.csv.body')} testID="backup-csv-card">
+      <Button
+        mode="contained-tonal"
+        icon="export-variant"
+        loading={status.kind === 'working'}
+        disabled={status.kind === 'working'}
+        testID="backup-csv-export"
+        onPress={() => setWarningOpen(true)}>
+        {status.kind === 'working' ? t('backup.csv.working') : t('backup.csv.action')}
+      </Button>
+      {status.kind === 'done' ? (
+        <Notice tone="ok" text={t('backup.csv.done', { count: formatCount(status.count, language) })} testID="backup-csv-done" />
+      ) : null}
+      {status.kind === 'failed' ? <Notice tone="error" text={t('backup.csv.failed')} testID="backup-csv-error" /> : null}
+      <Portal>
+        <Dialog visible={warningOpen} onDismiss={() => setWarningOpen(false)} testID="backup-csv-dialog">
+          <Dialog.Icon icon="lock-open-alert-outline" />
+          <Dialog.Title>{t('backup.csv.warning.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{t('backup.csv.warning.body')}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setWarningOpen(false)} testID="backup-csv-dialog-cancel">
+              {t('common.cancel')}
+            </Button>
+            <Button onPress={() => void exportCsv()} testID="backup-csv-dialog-confirm">
+              {t('backup.csv.warning.confirm')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16, gap: 16, paddingBottom: 40 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20 },
+  card: { borderRadius: 20 },
+  cardBody: { padding: 16, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  stack: { gap: 12 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12 },
+  inlineWarning: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, borderWidth: 1 },
+  compare: { flexDirection: 'row', gap: 8 },
+  column: { flex: 1, gap: 4, padding: 12, borderRadius: 14 },
+});

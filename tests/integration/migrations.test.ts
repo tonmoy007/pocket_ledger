@@ -10,6 +10,7 @@ const EXPECTED_TABLES = [
   'budgets',
   'categories',
   'insight_dismissals',
+  'ledger_state',
   'receipt_images',
   'receipt_items',
   'receipts',
@@ -21,6 +22,7 @@ const EXPECTED_TABLES = [
 const EXPECTED_INDEXES = [
   'idx_action_logs_created',
   'idx_action_logs_entity',
+  'idx_action_logs_group',
   'idx_budgets_category',
   'idx_receipt_items_category',
   'idx_receipt_items_receipt',

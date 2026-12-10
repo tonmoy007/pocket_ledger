@@ -78,7 +78,7 @@ After M6 (D-59). Every habit-loop call has a model-free path that is accepted fi
 3. Catalog, device check, import with checksum, `installed_models`, the AI models screen with comparison and confirmation.
 4. LLM provider and its first use, behind the switch, only for a call that beats the model-free path by 10 points on its evaluation set.
 
-New dependencies (each needs the checks in AGENTS.md §4 and an entry in `docs/dependencies.md`): `llama.rn`, `expo-device`, `expo-document-picker`; the ML Kit GenAI binding once the spike confirms it.
+New dependencies (each needs the checks in AGENTS.md §4 and an entry in `docs/dependencies.md`): `llama.rn`, `expo-device` (model files are picked with expo-file-system's `File.pickFileAsync`, as backups are, D-72); the ML Kit GenAI binding once the spike confirms it.
 
 ## Lowest phone
 

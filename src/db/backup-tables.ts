@@ -1,0 +1,49 @@
+/**
+ * What a backup holds (SRS §16.4, D-54). Every table of the schema is in exactly one of the two
+ * lists below; `tests/integration/backup-coverage.test.ts` fails when a migration adds a table to
+ * neither. Restoring a backup replaces the backed-up tables and leaves the excluded ones alone.
+ */
+
+/** Ledger tables: written to the backup file and replaced on restore. */
+export const BACKED_UP_TABLES = [
+  'action_logs',
+  'budgets',
+  'categories',
+  'insight_dismissals',
+  'receipt_images',
+  'receipt_items',
+  'receipts',
+  'recurring_expenses',
+  'settings',
+  'transactions',
+] as const;
+
+/**
+ * Tables that stay on this device. Emptied in the backup file and kept as they are on restore.
+ * The planned ones (`derived_cache`, `installed_models`, D-53, `docs/models.md`) are listed now so the
+ * migration that adds them cannot put them in a backup by accident.
+ */
+export const BACKUP_EXCLUDED_TABLES = {
+  /** A counter of writes on this device (D-53). A restore bumps it through the ledger triggers. */
+  ledger_state: 'device counter',
+  derived_cache: 'rebuilt from the ledger',
+  installed_models: 'model files are not in backups',
+} as const;
+
+/**
+ * Settings that describe this phone rather than the ledger, such as model switches (SRS §16.4).
+ * None exist yet; the first lands with the local models work. They are left out of the file and
+ * kept as they are on restore.
+ */
+export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = [];
+
+export type BackedUpTable = (typeof BACKED_UP_TABLES)[number];
+export type ExcludedTable = keyof typeof BACKUP_EXCLUDED_TABLES;
+
+export function isBackedUpTable(name: string): name is BackedUpTable {
+  return (BACKED_UP_TABLES as readonly string[]).includes(name);
+}
+
+export function isExcludedTable(name: string): name is ExcludedTable {
+  return Object.prototype.hasOwnProperty.call(BACKUP_EXCLUDED_TABLES, name);
+}
