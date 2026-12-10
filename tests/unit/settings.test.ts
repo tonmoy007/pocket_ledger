@@ -16,6 +16,7 @@ describe('resolveSettings', () => {
       deleteReceiptImagesAfterSave: true,
       openingBalance: { amountMinor: -25_050, date: '2026-12-01' },
       weekStart: 'saturday',
+      nextIncomeDate: '2027-01-01',
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });

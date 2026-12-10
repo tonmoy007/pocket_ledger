@@ -16,6 +16,7 @@ import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { expoReceiptImageStore } from './receipt-image-store';
+import { createRecurringService, type RecurringService } from './recurring-service';
 import { createReportService, type ReportService } from './report-service';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
@@ -46,6 +47,11 @@ export function useCategorySuggester(): CategorySuggester {
 export function useDashboardService(): DashboardService {
   const { executor } = useDatabase();
   return useMemo(() => createDashboardService(executor), [executor]);
+}
+
+export function useRecurringService(): RecurringService {
+  const { executor } = useDatabase();
+  return useMemo(() => createRecurringService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useReportService(): ReportService {

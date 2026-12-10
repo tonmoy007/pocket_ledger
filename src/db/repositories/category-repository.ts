@@ -1,7 +1,7 @@
 import type { Category, CategorySnapshot, ManagedCategory } from '@/domain/category/category';
 import type { CategoryUsage } from '@/domain/category/category-ranking';
 import type { TrainingEntry } from '@/domain/category/category-suggestion';
-import type { CategoryType } from '@/domain/category/default-categories';
+import type { CategoryType, SpendClass } from '@/domain/category/default-categories';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -22,6 +22,7 @@ interface SnapshotRow extends CategoryRow {
 
 interface ManagedRow extends SnapshotRow {
   transaction_count: number;
+  spend_class: SpendClass;
 }
 
 const COLUMNS = 'id, name, icon, color, type, is_default, pinned';
@@ -77,6 +78,8 @@ export interface CategoryRepository {
   update(id: string, fields: CategoryFields, now: string): Promise<void>;
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
   setPinned(id: string, pinned: boolean, now: string): Promise<void>;
+  /** Essential, discretionary or neutral (D-52). A preference: it does not touch `updated_at`. */
+  setSpendClass(id: string, spendClass: SpendClass): Promise<void>;
   /** Writes positions 1..n in the given order. Ids not listed keep their position. */
   setOrder(ids: readonly string[]): Promise<void>;
   /** Transactions (deleted ones too) of each type under this category. */
@@ -107,7 +110,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
 
     async listManaged() {
       const rows = await db.getAll<ManagedRow>(
-        `SELECT ${SNAPSHOT_COLUMNS},
+        `SELECT ${SNAPSHOT_COLUMNS}, spend_class,
                 (SELECT COUNT(*) FROM transactions t WHERE t.category_id = categories.id AND t.deleted_at IS NULL)
                   AS transaction_count
            FROM categories ${ORDER}`,
@@ -117,6 +120,7 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
         hidden: row.deleted_at !== null,
         transactionCount: row.transaction_count,
         updatedAt: row.updated_at,
+        spendClass: row.spend_class,
       }));
     },
 
@@ -157,6 +161,10 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
 
     async setPinned(id, pinned, now) {
       await db.run('UPDATE categories SET pinned = ?, updated_at = ? WHERE id = ?', [pinned ? 1 : 0, now, id]);
+    },
+
+    async setSpendClass(id, spendClass) {
+      await db.run('UPDATE categories SET spend_class = ? WHERE id = ?', [spendClass, id]);
     },
 
     async setOrder(ids) {

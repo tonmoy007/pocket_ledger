@@ -25,7 +25,7 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 |---|---|---|
 | Capture | Turns typing, speech, receipts and (H3) pasted messages into draft entries the user confirms | `src/features/*`, `src/ai/receipt`, `src/ai/speech` (M2) |
 | Fact engine | Computes every figure from confirmed records with reviewed code | `src/domain`, `src/services`, SQL in `src/db/repositories` |
-| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | planned: pure rules in `src/domain/habit`, services in `src/services`, cards on Home and a Plan section |
+| Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | Bills (M4a, D-79): `src/domain/recurring`, `src/domain/income`, `src/services/recurring-service.ts`, `src/features/bills` (Home card, Bills screen). The rest planned: pure rules in `src/domain/habit`, cards on Home and a Plan section |
 | Optional model | Picks, matches and orders among options the app supplies; never calculates, never writes user-facing Bangla | `src/ai/llm` (planned), rules in [`models.md`](./models.md) |
 
 ## Startup sequence
@@ -181,3 +181,26 @@ Nothing is built. How it fits the layers above:
 | Speech-to-text | `src/ai/speech` (M2) | whisper.rn |
 | Local LLM | `LocalLanguageModel` in `src/ai/llm` (optional; `models.md`) | none yet; built-in Gemini Nano / Apple Foundation Models, else llama.rn with an imported file |
 | Category suggestions | `CategorySuggester` in `src/ai/category` | Built: payee memory on `merchant_key`, a naive Bayes word model, then a keyword list (pure TypeScript, no model file) |
+
+## Bills (M4a, session 3)
+
+```text
+Home (dashboard-screen.tsx) ── HomeBills (home-bills.tsx) ──┐
+Bills screen (app/bills/index.tsx → bills-screen.tsx) ───────┤
+                                                             ▼
+RecurringService.overview(handSetIncomeDate)   (src/services/recurring-service.ts)
+  ├─ writeDueDates: planOccurrences per tracked bill (src/domain/recurring/bill.ts), one transaction
+  ├─ open due dates + usual amounts + "Looks paid?" (findLikelyPayment)
+  ├─ derived_cache ▶ detectBillCandidates (src/domain/recurring/detection.ts)
+  └─ derived_cache ▶ incomeCycle (src/domain/income/income-cycle.ts)
+
+DueBillCard ──Paid──────────▶ markPaid  (entry + due date, one group, id made with the card)
+            ──different─────▶ AmountSheet ▶ markPaid(amount)
+            ──Not this time─▶ skip
+            ──Looks paid? Yes▶ linkPayment
+BillSnackbar (8 s) ──Undo──▶ RecurringService.undo(groupId)
+"Track it" on a suggestion ──▶ app/bills/edit.tsx (prefilled, route params checked with Zod) ▶ addBill
+```
+
+- Nothing becomes a bill, a payment or a link without the user's tap (AGENTS.md invariant 11). Dismissing a suggestion only hides it.
+- Home shows at most one bill card and nothing at all until there is a bill or a suggestion; it never stops Home from loading.

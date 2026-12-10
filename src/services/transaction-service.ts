@@ -3,6 +3,7 @@ import { createCategoryRepository } from '@/db/repositories/category-repository'
 import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
+import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
 import { manualEntryInputSchema } from '@/domain/transaction/manual-entry';
 import {
   changesOf,
@@ -235,10 +236,13 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         if (current.receiptId !== null) await createReceiptRepository(tx).setDeleted(current.receiptId, now, now);
         const next: TransactionSnapshot = { ...current, updatedAt: now, deletedAt: now };
         const undoId = deps.newId();
+        // The delete is a group so a bill's due date it paid reopens with it (SRS §23.5.15, D-56).
+        const groupId = deps.newId();
         await createActionLogRepository(tx).insert(
-          { id: undoId, entityType: 'transaction', entityId: id, actionType: 'delete', previous: current, next },
+          { id: undoId, entityType: 'transaction', entityId: id, actionType: 'delete', previous: current, next, groupId },
           now,
         );
+        await reopenForDeletedEntry(tx, id, groupId, deps.newId(), now);
         return { undoId };
       });
     },
@@ -271,6 +275,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         } else {
           await transactions.setDeleted(current.id, null, now);
           if (current.receiptId !== null) await createReceiptRepository(tx).setDeleted(current.receiptId, null, now);
+          if (log.groupId !== null) await relinkAfterRestore(tx, log.groupId, current.id, now);
         }
         const restored: TransactionSnapshot = {
           ...current,

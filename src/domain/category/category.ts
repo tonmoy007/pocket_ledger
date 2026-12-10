@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
-import { DEFAULT_CATEGORIES, type CategoryType } from './default-categories';
+import { DEFAULT_CATEGORIES, type CategoryType, type SpendClass } from './default-categories';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from './category-style';
+
+/** The three kinds of spending (D-52), in the order the editor shows them. */
+export const SPEND_CLASSES = ['essential', 'neutral', 'discretionary'] as const satisfies readonly SpendClass[];
 
 export interface Category {
   readonly id: string;
@@ -21,6 +24,8 @@ export interface ManagedCategory extends Category {
   readonly transactionCount: number;
   /** Optimistic-concurrency token for edits. */
   readonly updatedAt: string;
+  /** Essential, discretionary or neutral (D-52). */
+  readonly spendClass: SpendClass;
 }
 
 export const CATEGORY_NAME_MAX = 40;

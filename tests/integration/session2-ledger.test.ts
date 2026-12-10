@@ -113,7 +113,7 @@ describe('migration 006', () => {
          VALUES ('t1', 'expense', 100, '2026-12-01', 'manual', ?, ?)`,
         [STAMP, STAMP],
       );
-      const result = await migrate(db.executor);
+      const result = await migrate(db.executor, MIGRATIONS.slice(0, 6));
       expect(result.applied).toEqual([6]);
       expect(await db.executor.getAll('SELECT id FROM transactions')).toEqual([{ id: 't1' }]);
       expect(await db.executor.getAll('SELECT count(*) AS n FROM derived_cache')).toEqual([{ n: 0 }]);

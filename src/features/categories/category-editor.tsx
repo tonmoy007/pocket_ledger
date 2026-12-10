@@ -3,9 +3,9 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, Modal, Portal, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
-import { CATEGORY_NAME_MAX, type ManagedCategory } from '@/domain/category/category';
+import { CATEGORY_NAME_MAX, SPEND_CLASSES, type ManagedCategory } from '@/domain/category/category';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '@/domain/category/category-style';
-import type { CategoryType } from '@/domain/category/default-categories';
+import type { CategoryType, SpendClass } from '@/domain/category/default-categories';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { useTranslation } from '@/localization/i18n';
 
@@ -16,6 +16,7 @@ export interface CategoryFormValues {
   readonly icon: string;
   readonly color: string;
   readonly type: CategoryType;
+  readonly spendClass: SpendClass;
 }
 
 interface CategoryEditorProps {
@@ -59,8 +60,14 @@ function EditorBody({ category, newType, error, busy, onDismiss, onSave, onHide,
   const theme = useTheme();
   const [values, setValues] = useState<CategoryFormValues>(() =>
     category === null
-      ? { name: '', icon: 'shopping', color: CATEGORY_COLORS[0], type: newType }
-      : { name: categoryLabel(category, t, category.name), icon: category.icon, color: category.color, type: category.type },
+      ? { name: '', icon: 'shopping', color: CATEGORY_COLORS[0], type: newType, spendClass: 'neutral' }
+      : {
+          name: categoryLabel(category, t, category.name),
+          icon: category.icon,
+          color: category.color,
+          type: category.type,
+          spendClass: category.spendClass,
+        },
   );
 
   const set = (patch: Partial<CategoryFormValues>) => setValues((current) => ({ ...current, ...patch }));
@@ -111,6 +118,27 @@ function EditorBody({ category, newType, error, busy, onDismiss, onSave, onHide,
           testID: `category-editor-type-${type}`,
         }))}
       />
+
+      {values.type !== 'income' ? (
+        <>
+          <Text variant="titleSmall">{t('editor.spendClass')}</Text>
+          <SegmentedButtons
+            value={values.spendClass}
+            onValueChange={(value) => {
+              const spendClass = SPEND_CLASSES.find((option) => option === value);
+              if (spendClass !== undefined) set({ spendClass });
+            }}
+            buttons={SPEND_CLASSES.map((spendClass) => ({
+              value: spendClass,
+              label: t(`editor.spendClass.${spendClass}`),
+              testID: `category-editor-class-${spendClass}`,
+            }))}
+          />
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('editor.spendClass.body')}
+          </Text>
+        </>
+      ) : null}
 
       <Text variant="titleSmall">{t('editor.icon')}</Text>
       <View style={styles.grid}>

@@ -23,6 +23,7 @@ export function csvLabels(t: T): CsvLabels {
       manual: t('backup.csv.source.manual'),
       voice: t('backup.csv.source.voice'),
       receipt: t('backup.csv.source.receipt'),
+      recurring: t('backup.csv.source.recurring'),
     },
   };
 }

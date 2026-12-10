@@ -1,0 +1,87 @@
+# Bills (M4a, SRS §23.5.15): add a bill by hand, see its reminder card, tap Paid, undo, tap Paid
+# again, find the entry on Home, then skip nothing else. Card ids carry the bill's random id, so
+# they are matched with a pattern.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- tapOn:
+    id: "home-opening-balance"
+- tapOn:
+    id: "settings-bills"
+- extendedWaitUntil:
+    visible:
+      id: "bills-income"
+    timeout: 10000
+- assertVisible:
+    id: "bills-empty"
+- takeScreenshot: bills-1-empty
+
+# A monthly internet bill due a week from today, reminded 7 days before: due now.
+- tapOn:
+    id: "bills-add"
+- tapOn:
+    id: "bill-editor-name"
+- inputText: "Internet"
+- tapOn:
+    id: "bill-editor-amount"
+- inputText: "1200"
+- tapOn:
+    id: "bill-editor-merchant"
+- inputText: "Link3"
+- hideKeyboard
+- repeat:
+    times: 4
+    commands:
+      - tapOn:
+          id: "bill-editor-remind-more"
+- assertVisible:
+    id: "bill-editor-remind-value"
+- takeScreenshot: bills-2-editor
+- tapOn:
+    id: "bill-editor-save"
+- extendedWaitUntil:
+    visible:
+      id: "bill-card-.*-paid"
+    timeout: 10000
+- takeScreenshot: bills-3-due
+
+# Paid writes the entry; Undo takes it back; Paid again.
+- tapOn:
+    id: "bill-card-.*-paid"
+- extendedWaitUntil:
+    visible:
+      id: "bills-undo"
+    timeout: 10000
+- takeScreenshot: bills-4-paid
+- tapOn:
+    id: "bills-undo"
+- extendedWaitUntil:
+    visible:
+      id: "bill-card-.*-paid"
+    timeout: 10000
+- tapOn:
+    id: "bill-card-.*-paid"
+- extendedWaitUntil:
+    visible:
+      id: "bills-undo"
+    timeout: 10000
+- assertNotVisible:
+    id: "bill-card-.*-paid"
+
+# Home lists the bill under Upcoming and the payment under Recent.
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "home-bills-upcoming"
+    timeout: 10000
+- assertVisible:
+    id: "home-recent"
+- takeScreenshot: bills-5-home

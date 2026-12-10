@@ -35,6 +35,8 @@ export interface AppSettings {
   /** Null until the user sets one; the Home card then says "Net", never "Balance". */
   readonly openingBalance: OpeningBalance | null;
   readonly weekStart: WeekStart;
+  /** The next income date the user set by hand (SRS §23.3); it wins over the detected one. */
+  readonly nextIncomeDate: LocalDate | null;
 }
 
 export const SETTING_SCHEMAS = {
@@ -43,6 +45,7 @@ export const SETTING_SCHEMAS = {
   deleteReceiptImagesAfterSave: z.boolean(),
   openingBalance: openingBalanceSchema.nullable(),
   weekStart: weekStartSchema,
+  nextIncomeDate: z.string().refine(isValidLocalDate, 'Not a calendar date').nullable(),
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -71,10 +74,11 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     ),
     openingBalance: pick(SETTING_SCHEMAS.openingBalance, stored.openingBalance, defaults.openingBalance),
     weekStart: pick(SETTING_SCHEMAS.weekStart, stored.weekStart, defaults.weekStart),
+    nextIncomeDate: pick(SETTING_SCHEMAS.nextIncomeDate, stored.nextIncomeDate, defaults.nextIncomeDate),
   };
 }
 
 /** Settings before the user changes anything. Only the language depends on the device. */
 export function defaultSettings(language: Language): AppSettings {
-  return { language, themeMode: 'system', deleteReceiptImagesAfterSave: false, openingBalance: null, weekStart: 'device' };
+  return { language, themeMode: 'system', deleteReceiptImagesAfterSave: false, openingBalance: null, weekStart: 'device', nextIncomeDate: null };
 }

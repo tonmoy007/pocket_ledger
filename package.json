@@ -74,6 +74,7 @@
     "e2e:backup": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/backup.yaml",
     "e2e:reports": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/reports.yaml",
     "e2e:filters": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/transactions-filters.yaml",
+    "e2e:bills": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/bills.yaml",
     "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
     "postinstall": "patch-package"
   },

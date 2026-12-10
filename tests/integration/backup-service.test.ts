@@ -29,7 +29,7 @@ const LABELS: CsvLabels = {
     id: 'ID',
   },
   types: { income: 'Income', expense: 'Expense' },
-  sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt' },
+  sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt', recurring: 'Bill paid' },
 };
 
 async function openKeyed(path: string, keyHex: string): Promise<SqlcipherTestDatabase> {
