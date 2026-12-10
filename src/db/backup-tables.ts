@@ -44,14 +44,16 @@ export const BACKUP_EXCLUDED_TABLES = {
   ledger_state: 'device counter',
   derived_cache: 'rebuilt from the ledger',
   installed_models: 'model files are not in backups',
+  workflow_runs: 'run journal of this phone, ids only, cleared after 7 days (D-134)',
+  helper_stats: 'counts of helper runs on this phone (D-136)',
 } as const;
 
 /**
  * Settings that describe this phone rather than the ledger, such as model switches (SRS §16.4).
- * None exist yet; the first lands with the local models work. They are left out of the file and
- * kept as they are on restore.
+ * `ai` holds the helper and workflow switches, the battery cut-off and "Show phone details"
+ * (D-126 to D-132). They are left out of the file and kept as they are on restore.
  */
-export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = [];
+export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = ['ai'];
 
 export type BackedUpTable = (typeof BACKED_UP_TABLES)[number];
 export type ExcludedTable = keyof typeof BACKUP_EXCLUDED_TABLES;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { aiSettingsSchema, DEFAULT_AI_SETTINGS, type AiSettings } from '@/domain/ai/ai-settings';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 
@@ -41,6 +42,8 @@ export interface AppSettings {
   readonly pocketCheckDay: number;
   /** When the quarterly "Still using it?" check of subscriptions was last answered (SRS §23.5.15). */
   readonly subscriptionsCheckedOn: LocalDate | null;
+  /** Helpers, workflows and phone settings for models (D-126 to D-132); device-only. */
+  readonly ai: AiSettings;
 }
 
 export const SETTING_SCHEMAS = {
@@ -52,6 +55,7 @@ export const SETTING_SCHEMAS = {
   nextIncomeDate: z.string().refine(isValidLocalDate, 'Not a calendar date').nullable(),
   pocketCheckDay: z.number().int().min(0).max(6),
   subscriptionsCheckedOn: z.string().refine(isValidLocalDate, 'Not a calendar date').nullable(),
+  ai: aiSettingsSchema,
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -83,6 +87,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     nextIncomeDate: pick(SETTING_SCHEMAS.nextIncomeDate, stored.nextIncomeDate, defaults.nextIncomeDate),
     pocketCheckDay: pick(SETTING_SCHEMAS.pocketCheckDay, stored.pocketCheckDay, defaults.pocketCheckDay),
     subscriptionsCheckedOn: pick(SETTING_SCHEMAS.subscriptionsCheckedOn, stored.subscriptionsCheckedOn, defaults.subscriptionsCheckedOn),
+    ai: pick(SETTING_SCHEMAS.ai, stored.ai, defaults.ai),
   };
 }
 
@@ -97,5 +102,6 @@ export function defaultSettings(language: Language): AppSettings {
     nextIncomeDate: null,
     pocketCheckDay: 5,
     subscriptionsCheckedOn: null,
+    ai: DEFAULT_AI_SETTINGS,
   };
 }

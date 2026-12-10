@@ -1,5 +1,6 @@
 import { createCategorySuggester } from '@/ai/category/category-suggester';
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
+import { DEFAULT_AI_SETTINGS } from '@/domain/ai/ai-settings';
 import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
 import { createLedgerService } from '@/services/ledger-service';
 import { createTransactionService, type TransactionService } from '@/services/transaction-service';
@@ -78,5 +79,18 @@ describe('category suggester on real SQL', () => {
     expect(await suggester.suggest({ type: 'expense', merchant: '', description: 'gym' })).toEqual([]);
     suggester.forget();
     expect((await suggester.suggest({ type: 'expense', merchant: '', description: 'gym' }))[0]?.categoryId).toBe('cat_healthcare');
+  });
+
+  it('runs as a helper: counted, and silent when helpers are off (entry works by hand as before)', async () => {
+    await transactions.addManual(entry({ merchant: 'Agora', categoryId: 'cat_groceries' }));
+    const on = createCategorySuggester(db.executor, { clock });
+    expect((await on.suggest({ type: 'expense', merchant: 'Agora', description: '' }))[0]?.categoryId).toBe('cat_groceries');
+    const stats = await db.executor.getAll<{ helper_id: string; runs: number }>('SELECT helper_id, runs FROM helper_stats');
+    expect(stats).toEqual([{ helper_id: 'category_suggester', runs: 1 }]);
+
+    const off = createCategorySuggester(db.executor, { clock, ai: () => ({ ...DEFAULT_AI_SETTINGS, helpersOn: false }) });
+    expect(await off.suggest({ type: 'expense', merchant: 'Agora', description: '' })).toEqual([]);
+    const one = createCategorySuggester(db.executor, { clock, ai: () => ({ ...DEFAULT_AI_SETTINGS, helpers: { category_suggester: { on: false, mode: 'rules_only' } } }) });
+    expect(await one.suggest({ type: 'expense', merchant: 'Agora', description: '' })).toEqual([]);
   });
 });

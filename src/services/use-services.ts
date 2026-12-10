@@ -48,7 +48,7 @@ export function useCategoryService(): CategoryService {
 /** A fresh suggester per screen, so each entry form learns from everything saved before it opened. */
 export function useCategorySuggester(): CategorySuggester {
   const { executor } = useDatabase();
-  return useMemo(() => createCategorySuggester(executor), [executor]);
+  return useMemo(() => createCategorySuggester(executor, { ai: () => useSettingsStore.getState().ai }), [executor]);
 }
 
 export function useDashboardService(): DashboardService {
