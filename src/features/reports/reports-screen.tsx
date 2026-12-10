@@ -27,6 +27,7 @@ import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { csvLabels } from '@/features/backup/csv-labels';
 import { groupName } from '@/features/insights/insight-copy';
+import { AskBox } from '@/features/insights/ask-box';
 import { InsightsSection, useOpenWorking } from '@/features/insights/insights-section';
 import { useNameBook } from '@/features/insights/use-name-book';
 import { AnimatedBar, FadeSwap, Reveal } from '@/features/dashboard/motion';
@@ -163,6 +164,9 @@ export function ReportsScreen() {
     body = (
       <>
         <ProgressBar indeterminate visible={pending} style={styles.progress} />
+        <Reveal index={0}>
+          <AskBox weekStart={weekStart} money={money} />
+        </Reveal>
         <Reveal index={0}>
           <PeriodNavigator
             snapshot={snapshot}

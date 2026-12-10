@@ -10,6 +10,7 @@ import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
 
+import { createAskService, type AskService } from './ask-service';
 import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
 import { expoBackupPlatform } from './expo-backup-platform';
@@ -88,6 +89,11 @@ export function useLimitService(): LimitService {
 export function useReportService(): ReportService {
   const { executor } = useDatabase();
   return useMemo(() => createReportService(executor), [executor]);
+}
+
+export function useAskService(): AskService {
+  const { executor } = useDatabase();
+  return useMemo(() => createAskService(executor), [executor]);
 }
 
 export function useInsightService(): InsightService {

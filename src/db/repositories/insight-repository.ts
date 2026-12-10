@@ -20,6 +20,8 @@ export interface InsightRepository {
    * receipt shared across entries is left out: its lines cannot be placed in one entry.
    */
   receiptLines(from: LocalDate, to: LocalDate): Promise<ReceiptLineRow[]>;
+  /** Ids of the largest live expenses dated `from`..`to`, largest first, at most `limit`. */
+  largestExpenseIds(from: LocalDate, to: LocalDate, limit: number): Promise<string[]>;
   /** Insight keys starting with `prefix` put away at or after `sinceIso` (all of them when null). */
   dismissedSince(prefix: string, sinceIso: string | null): Promise<Set<string>>;
   /** Puts an insight or idea away; a second call moves its date forward. */
@@ -102,6 +104,17 @@ export function createInsightRepository(db: SqlExecutor): InsightRepository {
         itemKind: row.item_kind !== null && isItemKind(row.item_kind) ? row.item_kind : null,
         totalMinor: row.total_minor,
       }));
+    },
+
+    async largestExpenseIds(from, to, limit) {
+      const rows = await db.getAll<{ id: string }>(
+        `SELECT t.id FROM transactions t
+          WHERE ${LIVE_EXPENSE} AND t.transaction_date BETWEEN ? AND ?
+          ORDER BY t.amount_minor DESC, t.transaction_date DESC, t.id
+          LIMIT ?`,
+        [from, to, Math.min(Math.max(Math.trunc(limit), 1), 20)],
+      );
+      return rows.map((row) => row.id);
     },
 
     async dismissedSince(prefix, sinceIso) {
