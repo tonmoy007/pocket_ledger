@@ -42,6 +42,8 @@ npm run e2e:habit                                           # Maestro: today car
 npm run e2e:attach                                          # Maestro: attach a scanned receipt to a typed expense, receipt screen, remove + undo (Android 13+)
 npm run e2e:categories-groups                               # Maestro: category groups (rename, move, add), Learned items, in English and Bangla
 npm run e2e:limits                                          # Maestro: set a limit, live meter past the limit, Home card, Settings › Limits, in Bangla
+npm run e2e:insights | npm run e2e:ask                      # Maestro: Spending Memory + By group + working screen; Ask Your Money answers and See entries
+npm run e2e:resume                                          # Maestro: Settings › AI on this phone, then a scan stopped at review and resumed from Home (Android 13+)
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
