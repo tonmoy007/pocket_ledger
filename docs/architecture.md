@@ -26,7 +26,7 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 | Capture | Turns typing, speech, receipts and (H3) pasted messages into draft entries the user confirms | `src/features/*`, `src/ai/receipt`, `src/ai/speech` (M2) |
 | Fact engine | Computes every figure from confirmed records with reviewed code | `src/domain`, `src/services`, SQL in `src/db/repositories` |
 | Habit loop | Puts one verified fact or one small decision in front of the user at the right moment (SRS §23) | Bills (M4a, D-79): `src/domain/recurring`, `src/domain/income`, `src/services/recurring-service.ts`, `src/features/bills` (Home card, Bills screen). H1 (session 4): pure rules in `src/domain/habit` (money on hand, Pocket Check, pots, today's number), `src/services/habit-service.ts` with `src/db/repositories/habit-repository.ts`, screens in `src/features/habit` (today card and working, Pocket Check, split, Plan, beta feedback). The rest planned |
-| Optional model | Picks, matches and orders among options the app supplies; never calculates, never writes user-facing Bangla | `src/ai/llm` (planned), rules in [`models.md`](./models.md) |
+| Optional model | Picks, matches and orders among options the app supplies; never calculates, never writes user-facing Bangla | Helpers and workflows on rules (session 7): `src/ai/helpers`, `src/ai/workflows`; `src/ai/llm` (planned), rules in [`models.md`](./models.md) |
 
 ## Startup sequence
 
@@ -39,6 +39,7 @@ app/ (routes) ──► src/features (screens) ──► src/services ──► 
 5. `migrate()` then `seedDefaultCategories()`.
 6. WAL checkpoint, then `verifyFileEncrypted()` rejects a plaintext SQLite header on disk.
 7. `SettingsHydrator` loads language/theme before rendering navigation.
+8. `WorkflowHost` runs the start-up queue (`src/ai/workflows/startup-queue.ts`): sweep the run journal, Bills check once a day, New month once a month, prune. Rules only, no model, 250 ms budget; the rest runs after the first frame.
 
 Any failure renders a localized error screen with retry. There is no plaintext fallback and no automatic data deletion.
 
@@ -204,3 +205,22 @@ BillSnackbar (8 s) ──Undo──▶ RecurringService.undo(groupId)
 
 - Nothing becomes a bill, a payment or a link without the user's tap (AGENTS.md invariant 11). Dismissing a suggestion only hides it.
 - Home shows at most one bill card and nothing at all until there is a bill or a suggestion; it never stops Home from loading.
+
+## Spending Memory and Ask Your Money (M4b, session 7)
+
+```text
+Reports ── AskBox ──▶ AskService.ask(text) ── parseQuestion (src/domain/ask) ── Zod AskSpec ──▶ fixed query ──▶ answer + Working
+        ── InsightsSection ─┐
+Home ── HomeMemorySlot ─────┴▶ InsightService.load/home ── computeMemory + findIdeas (src/domain/insights) ──▶ Traced{item, key, working}
+any card / group row ──▶ app/insight/working.tsx?w=<workingParam> ── parseWorking (Zod) ──▶ listWorking (≤ 50 rows + count)
+```
+
+- Every figure is computed by pure domain code from confirmed, non-deleted entries and carries a `Working` that the working screen replays; nothing is shown that cannot be traced in one tap.
+- Home shows one Spending Memory card: the limit card first, otherwise the top insight (D-143, D-147).
+
+## Helpers and workflows (rules only, session 7)
+
+- `src/ai/helpers/manifests.ts` lists every helper (reads, suggests, never, languages, status). `tool-gateway.ts` gives a helper only the reads its manifest lists (`ToolNotAllowedError` otherwise). `model-router.ts` returns `skip` (helpers off, helper off, not built) or `rules` (rules only, Bangla, no model); model routes arrive in session 9. `run-helper.ts` validates output with Zod and records counts in `helper_stats`.
+- `src/ai/workflows/definitions.ts` holds the six built-in workflows; `workflow-runner.ts` checkpoints each step in `workflow_runs` (ids only), marks runs left running as interrupted at start, and prunes after 7 days. The Home resume card offers Continue or Discard for an interrupted Receipt to entry run.
+- Settings › AI on this phone (`src/features/settings/ai-screen.tsx`) holds the switches, stats, battery cut-off and phone details setting (`settings.ai`, device-only).
+- With every helper off, the category picker gets no suggestions and no workflow starts; manual entry and every screen work as before.

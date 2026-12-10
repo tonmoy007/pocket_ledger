@@ -86,10 +86,10 @@ H1 is built (migration 008, see Tables). Before it: migration 005 and the M4a ta
 | Migration | Session (D-140) | Tables and columns |
 |---|---|---|
 | 010 | 6 (built) | `category_groups` and `categories.group_id` (D-103); default categories `cat_household`, `cat_personal_care`, `cat_eating_out` (D-104); `receipt_items.item_kind`, `category_source`, `category_band` (D-105, D-106); `item_aliases` with nullable `item_id` (D-108, D-141); `merchant_aliases` by BIN / VAT number, phone or name (D-119); `budgets` rebuilt for category-or-group limits with alert levels and fired-level state (D-142; empty, unreferenced) |
-| 011 | 7 | `workflow_runs` run journal: ids, indices and status only, on the backup exclusion list, cleared after 7 days (D-134) |
+| 011 | 7 (built) | `workflow_runs` run journal: ids, indices and status only, on the backup exclusion list, cleared after 7 days (D-134); `helper_stats` counts per helper and day (D-136, D-145) |
 | later | — | `workflows` for custom workflows, backed up (D-129) |
 
-Every new table above except `workflow_runs` joins the backup list (D-54, D-99).
+Every new table above except `workflow_runs` and `helper_stats` joins the backup list (D-54, D-99).
 
 Schema facts that shape these migrations:
 
@@ -111,6 +111,7 @@ Schema facts that shape these migrations:
 | 8 | `008-habit-loop-h1.ts` | `money_places`, `pocket_checks`, `balance_snapshots`, `reconcile_links`, `parties`, `iou_entries`, `pots`, `pot_allocations`, `pot_links`, `loop_card_state`, all STRICT, backed up, with `ledger_version` triggers |
 | 9 | `009-receipt-links.ts` | `transaction_receipts` with backfill (D-91); `receipt_items.source_part`, `source_box` (D-100). Tested by upgrading a version 8 ledger with a live and a deleted scanned entry (`tests/integration/migration-009.test.ts`) |
 | 10 | `010-line-categories.ts` | `category_groups` (seeded) and `categories.group_id`; `receipt_items.item_kind`, `category_source`, `category_band`; `item_aliases`, `merchant_aliases`; `budgets` dropped (empty, never written) and rebuilt for limits; `budget_alerts`. All backed up with `ledger_version` triggers. Household, Personal care and Eating out are seeded by `seedDefaultCategories` at the end of the user's order. Tested by upgrading a version 9 ledger (`tests/integration/migration-010.test.ts`) |
+| 11 | `011-helpers-workflows.ts` | `workflow_runs` (CHECKs on workflow, trigger and status; `refs` JSON of ids and photo file names, at most 4,000 characters; indexes on status and workflow) and `helper_stats` (primary key helper and day, WITHOUT ROWID). Both on the backup exclusion list, no `ledger_version` triggers |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -230,3 +231,10 @@ Built 2026-12-10 (session 1). Proven on the SQLCipher that expo-sqlite vendors, 
 ## CSV export (SRS §16.4)
 
 `src/domain/export/transactions-csv.ts` (pure) and `export-repository.ts` (one query: live transactions, oldest first, with their category). UTF-8 with a byte order mark so Excel reads Bangla, CRLF lines, RFC 4180 quoting. Amount is decimal taka from integer poisha by string operations. A cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe. Headers, types, sources and default category names are in the app's language. The user is warned that the file is not encrypted before it is written.
+
+## Spending Memory, Ask Your Money and clean-up (session 7)
+
+- Insights read through `insight-repository.ts`: expenses in a window, category facts, receipt lines only from receipts linked to exactly one live entry, and the largest expenses. Deleted and reconcile entries are left out. Dismissals go to `insight_dismissals` (upsert by key).
+- The working screen reads `transactionRepository.listWorking(working)`: a Zod-checked filter (type, dates, categories, shop key or exact ids), at most 50 rows plus the count.
+- Ask Your Money runs one fixed query per intent through the same repositories; no SQL is built from the question.
+- Clean-up (`cleanup-repository.ts`, D-144) removes, in one transaction and only after the user confirms: deleted transactions older than 90 days that nothing references, deleted `transaction_receipts` rows and `action_logs` older than 90 days. Receipts and photos stay.
