@@ -15,6 +15,7 @@ import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workfl
 import { createAskService, type AskService } from './ask-service';
 import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
+import { createCleanupService, type CleanupService } from './cleanup-service';
 import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createGroupService, type GroupService } from './group-service';
@@ -101,6 +102,11 @@ export function useWorkflowRunner(): WorkflowRunner {
 export function useHelperStats(): HelperStatsService {
   const { executor } = useDatabase();
   return useMemo(() => createHelperStats(executor), [executor]);
+}
+
+export function useCleanupService(): CleanupService {
+  const { executor } = useDatabase();
+  return useMemo(() => createCleanupService(executor), [executor]);
 }
 
 export function useAskService(): AskService {

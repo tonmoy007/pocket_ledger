@@ -14,7 +14,8 @@ import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { BackupService } from '@/services/backup-service';
-import { useBackupService } from '@/services/use-services';
+import type { CleanupCounts } from '@/db/repositories/cleanup-repository';
+import { useBackupService, useCleanupService } from '@/services/use-services';
 
 import { backupErrorCode, backupErrorKey } from './backup-errors';
 import { csvLabels } from './csv-labels';
@@ -73,6 +74,9 @@ export function BackupScreen() {
       <Reveal index={3}>
         <CsvCard service={service} />
       </Reveal>
+      <Reveal index={4}>
+        <CleanupCard />
+      </Reveal>
     </ScrollView>
   );
 }
@@ -104,6 +108,64 @@ function Card({ icon, title, body, highlight = false, testID, children }: {
         {children}
       </Animated.View>
     </Surface>
+  );
+}
+
+/** The purge policy (M4b), shown to the user: nothing is removed until they confirm. */
+function CleanupCard() {
+  const { t, language } = useTranslation();
+  const cleanup = useCleanupService();
+  const [counts, setCounts] = useState<CleanupCounts | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'idle' } | { kind: 'working' } | { kind: 'done'; counts: CleanupCounts } | { kind: 'failed' }>({ kind: 'idle' });
+
+  useEffect(() => {
+    cleanup.preview().then(setCounts, () => setCounts(null));
+  }, [cleanup, status]);
+
+  const empty = counts === null || counts.entries + counts.links + counts.history === 0;
+  const run = () => {
+    setConfirming(false);
+    setStatus({ kind: 'working' });
+    cleanup.cleanUp().then(
+      (removed) => {
+        hapticConfirm();
+        setStatus({ kind: 'done', counts: removed });
+      },
+      () => {
+        hapticWarn();
+        setStatus({ kind: 'failed' });
+      },
+    );
+  };
+  const n = (value: number) => formatCount(value, language);
+  return (
+    <Card icon="delete-clock-outline" title={t('cleanup.title')} body={t('cleanup.body')} testID="cleanup-card">
+      <Text variant="bodyMedium" testID="cleanup-counts">
+        {empty ? t('cleanup.nothing') : t('cleanup.counts', { entries: n(counts.entries), links: n(counts.links), history: n(counts.history) })}
+      </Text>
+      <Button mode="outlined" icon="broom" disabled={empty || status.kind === 'working'} loading={status.kind === 'working'} onPress={() => setConfirming(true)} testID="cleanup-start">
+        {t('cleanup.action')}
+      </Button>
+      {status.kind === 'done' ? (
+        <Notice tone="ok" text={t('cleanup.done', { entries: n(status.counts.entries), history: n(status.counts.history) })} testID="cleanup-done" />
+      ) : null}
+      {status.kind === 'failed' ? <Notice tone="error" text={t('cleanup.error')} testID="cleanup-error" /> : null}
+      <Portal>
+        <Dialog visible={confirming} onDismiss={() => setConfirming(false)} testID="cleanup-confirm">
+          <Dialog.Title>{t('cleanup.confirm.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{t('cleanup.confirm.body')}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirming(false)}>{t('common.cancel')}</Button>
+            <Button onPress={run} testID="cleanup-confirm-yes">
+              {t('cleanup.action')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </Card>
   );
 }
 

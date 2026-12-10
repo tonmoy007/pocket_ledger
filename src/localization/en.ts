@@ -1330,6 +1330,15 @@ export const en = {
   'run.status.discarded': 'Discarded',
   'run.status.interrupted': 'Stopped when the app closed',
   'run.step': 'Step {step} of {count}',
+  'cleanup.title': 'Deleted items',
+  'cleanup.body': 'Entries you deleted stay on this phone so they can come back. After 90 days you can remove them for good, with the change history of that age. Nothing is removed unless you tap Clean up.',
+  'cleanup.counts': '{entries} deleted entries · {links} removed receipt links · {history} history records',
+  'cleanup.nothing': 'Nothing older than 90 days to clean up.',
+  'cleanup.action': 'Clean up',
+  'cleanup.confirm.title': 'Remove these for good?',
+  'cleanup.confirm.body': 'They cannot be brought back. A deleted entry that a receipt, bill payment, Pocket Check or salary split still points to is kept.',
+  'cleanup.done': 'Cleaned up. Removed {entries} entries and {history} history records.',
+  'cleanup.error': 'Could not clean up. Nothing was removed.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
