@@ -85,7 +85,10 @@ describe('receipt service', () => {
 
   it('writes the receipt, its lines, its photos and one expense', async () => {
     const result = await service.save(input());
-    expect(result).toEqual({ status: 'saved', receiptId: 'r-1', transactionId: 't-1' });
+    expect(result).toEqual({ status: 'saved', receiptId: 'r-1', transactionId: 't-1', savedAt: '2026-12-08T12:00:00.000Z' });
+    // The saved-at stamp is what an immediate delete (Undo after saving) must present.
+    const stored = await db.executor.getFirst<{ updated_at: string }>('SELECT updated_at FROM transactions');
+    expect(stored?.updated_at).toBe(result.savedAt);
 
     const receipt = await db.executor.getFirst<Record<string, unknown>>('SELECT * FROM receipts');
     expect(receipt).toMatchObject({

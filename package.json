@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-ml-kit/text-recognition": "2.0.0",
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
@@ -14,12 +15,14 @@
     "expo-dev-client": "~58.0.22",
     "expo-file-system": "~58.0.16",
     "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
+    "expo-sensors": "~58.0.5",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
@@ -44,6 +47,7 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
+    "patch-package": "8.0.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -64,7 +68,8 @@
     "e2e:list": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/transactions-list.yaml",
     "e2e:home": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/home-dashboard.yaml",
     "e2e:detail": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/transaction-detail.yaml",
-    "e2e:categories": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/categories.yaml"
+    "e2e:categories": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/categories.yaml",
+    "postinstall": "patch-package"
   },
   "private": true
 }

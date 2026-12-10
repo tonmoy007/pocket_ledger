@@ -16,6 +16,8 @@ const parsed: ParsedReceipt = {
   roundingMinor: -75,
   totalMinor: 51900,
   unreadRows: [],
+  itemRows: [[0], [1]],
+  otherScriptRows: 0,
 };
 
 function seed() {

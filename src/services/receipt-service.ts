@@ -39,6 +39,8 @@ export interface SaveReceiptResult {
   readonly status: 'saved' | 'already_saved';
   readonly receiptId: string;
   readonly transactionId: string;
+  /** The expense's `updated_at` after this save, so it can be deleted again at once (undo). Null for `already_saved`. */
+  readonly savedAt: string | null;
 }
 
 export interface ReceiptService {
@@ -87,7 +89,7 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
 
       if (await createReceiptRepository(deps.db).exists(receipt.receiptId)) {
         await deps.imageStore.discard(captureUris);
-        return { status: 'already_saved', ...result };
+        return { status: 'already_saved', ...result, savedAt: null };
       }
 
       const keep = deps.keepImages() && receipt.images.length > 0;
@@ -171,7 +173,7 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
       }
 
       await deps.imageStore.discard(captureUris);
-      return { status, ...result };
+      return { status, ...result, savedAt: status === 'saved' ? now : null };
     },
   };
 }

@@ -16,10 +16,26 @@ export interface OcrPage {
   readonly lines: readonly OcrLine[];
 }
 
+/** Where a row sits on its photo, in that photo's pixels (axis-aligned). */
+export interface RowBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** The photo a row was read from (an index into the scan's kept photos, top to bottom) and its place on it. */
+export interface RowOrigin {
+  readonly part: number;
+  readonly box: RowBox;
+}
+
 /** One printed row of the receipt: text fragments ordered left to right. */
 export interface ReceiptRow {
   readonly cells: readonly string[];
   readonly text: string;
+  /** Absent when the row was not read from a kept photo (or in tests). */
+  readonly origin?: RowOrigin;
 }
 
 export interface ParsedItem {
@@ -44,6 +60,13 @@ export interface ParsedReceipt {
   readonly totalMinor: number | null;
   /** Rows between the first and last item that could not be read as an item. */
   readonly unreadRows: readonly string[];
+  /** For each item, the indexes of the rows it was read from (same order as `items`). */
+  readonly itemRows: readonly (readonly number[])[];
+  /**
+   * Item rows whose text looks like another script read as Latin letters (most likely Bangla).
+   * Those items are marked for review; their amounts are never trusted without a look.
+   */
+  readonly otherScriptRows: number;
 }
 
 export type StitchJoinStatus = 'matched' | 'no_overlap' | 'contained';

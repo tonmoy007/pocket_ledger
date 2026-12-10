@@ -1,4 +1,4 @@
-import type { OcrPage, ReceiptRow } from './types';
+import type { OcrPage, ReceiptRow, RowBox } from './types';
 
 /** Tilt beyond this is treated as noise, not as the angle of the receipt. */
 const MAX_SKEW_DEG = 20;
@@ -8,6 +8,8 @@ const MIN_TEXT_HEIGHT = 4;
 
 interface PlacedLine {
   readonly text: string;
+  /** The line's box as the engine reported it, on the unrotated photo. */
+  readonly box: RowBox;
   readonly x: number;
   readonly y: number;
   readonly height: number;
@@ -38,7 +40,7 @@ function mean(values: readonly number[]): number {
  * fragments. A hand-held photo is also rarely straight, so positions are first rotated
  * back by the median text angle before fragments are matched by height on the page.
  */
-export function groupRows(page: OcrPage): ReceiptRow[] {
+export function groupRows(page: OcrPage, part = 0): ReceiptRow[] {
   const lines = page.lines
     .map((line) => ({ ...line, text: line.text.replace(/\s+/g, ' ').trim() }))
     .filter((line) => line.text.length > 0 && line.width > 0 && line.height > 0);
@@ -64,6 +66,7 @@ export function groupRows(page: OcrPage): ReceiptRow[] {
     const rotatedCentreX = centreX * cos + centreY * sin;
     return {
       text: line.text,
+      box: { left: line.left, top: line.top, right: line.left + line.width, bottom: line.top + line.height },
       x: rotatedCentreX - width / 2,
       y: -centreX * sin + centreY * cos,
       height,
@@ -86,6 +89,17 @@ export function groupRows(page: OcrPage): ReceiptRow[] {
 
   return rows.map((row) => {
     const cells = [...row.members].sort((a, b) => a.x - b.x).map((member) => member.text);
-    return { cells, text: cells.join(' ') };
+    const box: RowBox = {
+      left: Math.min(...row.members.map((member) => member.box.left)),
+      top: Math.min(...row.members.map((member) => member.box.top)),
+      right: Math.max(...row.members.map((member) => member.box.right)),
+      bottom: Math.max(...row.members.map((member) => member.box.bottom)),
+    };
+    return { cells, text: cells.join(' '), origin: { part, box } };
   });
+}
+
+/** The same rows, said to come from photo `part` of the scan. */
+export function withPart(rows: readonly ReceiptRow[], part: number): ReceiptRow[] {
+  return rows.map((row) => (row.origin ? { ...row, origin: { ...row.origin, part } } : row));
 }

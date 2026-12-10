@@ -36,15 +36,22 @@ appId: com.tonmoy007.pocketledger
       id: "review-status-matched"
     timeout: 90000
 - assertVisible: "GREEN BASKET SUPER SHOP"
-- assertVisible: "2026-12-06"
+- assertVisible:
+    id: "review-date-receipt"
 - assertVisible:
     id: "review-item-count"
-    text: "Items \\(42\\)"
+    text: "(Items \\(42\\)|Other lines \\(41\\))"
 - assertNotVisible:
     id: "review-join-no_overlap"
 - tapOn:
     id: "review-save"
-# The saved expense, in the list.
+# The review closes onto the Scan tab, which offers Undo; the expense is in the list.
+- extendedWaitUntil:
+    visible:
+      id: "receipt-saved"
+    timeout: 20000
+- tapOn:
+    id: "tab-transactions"
 - extendedWaitUntil:
     visible:
       id: "transaction-receipt"

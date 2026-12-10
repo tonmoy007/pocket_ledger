@@ -1,16 +1,22 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, HelperText, Icon, Text, useTheme } from 'react-native-paper';
+import { Button, HelperText, Icon, List, Text, useTheme } from 'react-native-paper';
 
+import { UndoSnackbar } from '@/features/transactions/undo-snackbar';
 import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
-import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 
+import { ReceiptSavedSnackbar } from './saved-snackbar';
 import { useScanFlow } from './use-scan-flow';
 
+/**
+ * The Scan tab: one big button that opens the camera already scanning, photos as the other way
+ * in, and the instructions folded away for whoever wants them. After a save it offers Undo and
+ * stays here, so the next receipt is one tap away.
+ */
 export function ScanHomeScreen() {
   const { t, language } = useTranslation();
   const theme = useTheme();
@@ -21,13 +27,6 @@ export function ScanHomeScreen() {
   const [notice, setNotice] = useState<TranslationKey | null>(null);
   const max = formatCount(MAX_RECEIPT_PARTS, language);
 
-  // After a receipt is saved the review closes onto this tab; show the saved expense in the list.
-  useFocusEffect(
-    useCallback(() => {
-      if (useReceiptScanStore.getState().consumeSaved()) router.navigate('/transactions');
-    }, [router]),
-  );
-
   const pick = async () => {
     setPicking(true);
     setNotice(null);
@@ -37,104 +36,107 @@ export function ScanHomeScreen() {
     if (result === 'trimmed') setNotice('scan.gallery.tooMany');
   };
 
+  const muted = { color: theme.colors.onSurfaceVariant };
+
   return (
-    <ScrollView
-      style={{ backgroundColor: theme.colors.background }}
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic">
-      <View style={styles.intro}>
-        <Text variant="headlineSmall" accessibilityRole="header" testID="scan-screen">
-          {t('scan.title')}
-        </Text>
-        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('scan.body')}
-        </Text>
-      </View>
+    <View style={styles.screen}>
+      <ScrollView
+        style={{ backgroundColor: theme.colors.background }}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic">
+        <View style={styles.intro}>
+          <Text variant="headlineSmall" accessibilityRole="header" testID="scan-screen">
+            {t('scan.title')}
+          </Text>
+          <Text variant="bodyMedium" style={muted}>
+            {t('scan.body')}
+          </Text>
+        </View>
 
-      <View style={styles.actions}>
-        <Button
-          mode="contained"
-          icon="line-scan"
-          testID="scan-camera"
-          contentStyle={styles.primaryAction}
-          labelStyle={styles.primaryLabel}
-          onPress={() => router.push('/receipt/capture')}>
-          {t('scan.camera')}
-        </Button>
-        <Button
-          mode="text"
-          icon="image-multiple"
-          testID="scan-gallery"
-          loading={picking}
-          disabled={picking}
-          onPress={pick}>
-          {t('scan.gallery')}
-        </Button>
-        {notice ? (
-          <HelperText type="error" visible testID="scan-notice">
-            {t(notice, { max })}
-          </HelperText>
-        ) : null}
-      </View>
+        <View style={styles.actions}>
+          <Button
+            mode="contained"
+            icon="line-scan"
+            testID="scan-camera"
+            contentStyle={styles.primaryAction}
+            labelStyle={styles.primaryLabel}
+            onPress={() => router.push('/receipt/capture')}>
+            {t('scan.camera')}
+          </Button>
+          <Button mode="text" icon="image-multiple" testID="scan-gallery" loading={picking} disabled={picking} onPress={pick}>
+            {t('scan.gallery')}
+          </Button>
+          {notice ? (
+            <HelperText type="error" visible testID="scan-notice">
+              {t(notice, { max })}
+            </HelperText>
+          ) : null}
+        </View>
 
-      {ocrAvailable ? (
-        <Card mode="contained">
-          <Card.Content style={styles.card}>
-            <View style={styles.cardTitle}>
-              <Icon source="gesture-swipe-down" size={22} color={theme.colors.primary} />
-              <Text variant="titleMedium" accessibilityRole="header">
-                {t('scan.how.title')}
-              </Text>
-            </View>
-            {(['scan.how.step1', 'scan.how.step2', 'scan.how.step3'] as const).map((key, index) => (
-              <View key={key} style={styles.step}>
-                <View style={[styles.stepNumber, { backgroundColor: theme.colors.primary }]}>
-                  <Text variant="labelLarge" style={{ color: theme.colors.onPrimary }}>
-                    {formatCount(index + 1, language)}
-                  </Text>
-                </View>
-                <Text variant="bodyMedium" style={styles.stepText}>
-                  {t(key)}
+        <List.Section style={styles.section}>
+          {ocrAvailable ? (
+            <List.Accordion
+              title={t('scan.how.title')}
+              left={(props) => <List.Icon {...props} icon="gesture-swipe-down" />}
+              testID="scan-how">
+              <View style={styles.folded}>
+                {(['scan.how.step1', 'scan.how.step2', 'scan.how.step3'] as const).map((key, index) => (
+                  <View key={key} style={styles.step}>
+                    <View style={[styles.stepNumber, { backgroundColor: theme.colors.primary }]}>
+                      <Text variant="labelLarge" style={{ color: theme.colors.onPrimary }}>
+                        {formatCount(index + 1, language)}
+                      </Text>
+                    </View>
+                    <Text variant="bodyMedium" style={styles.stepText}>
+                      {t(key)}
+                    </Text>
+                  </View>
+                ))}
+                <Text variant="bodyMedium" style={muted}>
+                  <Text variant="titleSmall">{t('scan.long.title')} </Text>
+                  {t('scan.long.body')}
                 </Text>
               </View>
-            ))}
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-              <Text variant="titleSmall">{t('scan.long.title')} </Text>
-              {t('scan.long.body')}
-            </Text>
-          </Card.Content>
-        </Card>
-      ) : null}
+            </List.Accordion>
+          ) : null}
+          <List.Accordion title={t('scan.tips.title')} left={(props) => <List.Icon {...props} icon="lightbulb-on-outline" />}>
+            <View style={styles.folded}>
+              <Text variant="bodyMedium">{t('scan.tips.body')}</Text>
+              <Text variant="bodySmall" style={muted}>
+                {t('scan.gallery.hint', { max })}
+              </Text>
+            </View>
+          </List.Accordion>
+        </List.Section>
 
-      <Card mode="outlined">
-        <Card.Content style={styles.card}>
-          <View style={styles.cardTitle}>
-            <Icon source="lightbulb-on-outline" size={22} color={theme.colors.primary} />
-            <Text variant="titleMedium">{t('scan.tips.title')}</Text>
-          </View>
-          <Text variant="bodyMedium">{t('scan.tips.body')}</Text>
-        </Card.Content>
-      </Card>
-
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('scan.gallery.hint', { max })}
-      </Text>
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('scan.bengaliLimitation')}
-      </Text>
-      {ocrAvailable ? null : (
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="scan-ocr-unavailable">
-          {t('scan.unavailable')}
+        <View style={styles.smallPrint}>
+          <Icon source="translate" size={16} color={theme.colors.onSurfaceVariant} />
+          <Text variant="bodySmall" style={[muted, styles.flex]}>
+            {t('scan.bengaliLimitation')}
+          </Text>
+        </View>
+        {ocrAvailable ? null : (
+          <Text variant="bodySmall" style={muted} testID="scan-ocr-unavailable">
+            {t('scan.unavailable')}
+          </Text>
+        )}
+        <Text variant="bodySmall" style={muted}>
+          {t('app.offlineNotice')}
         </Text>
-      )}
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('app.offlineNotice')}
-      </Text>
-    </ScrollView>
+      </ScrollView>
+      <ReceiptSavedSnackbar />
+      <UndoSnackbar />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
   content: {
     padding: 16,
     gap: 16,
@@ -146,11 +148,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryAction: {
-    minHeight: 64,
+    minHeight: 72,
   },
   primaryLabel: {
     fontSize: 18,
     lineHeight: 24,
+  },
+  section: {
+    marginVertical: 0,
+  },
+  folded: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
   step: {
     flexDirection: 'row',
@@ -168,12 +178,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: 3,
   },
-  card: {
-    gap: 8,
-  },
-  cardTitle: {
+  smallPrint: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+    alignItems: 'flex-start',
   },
 });

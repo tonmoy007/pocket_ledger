@@ -24,7 +24,10 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -76,7 +79,15 @@
           "microphonePermission": "PocketLedger uses the microphone only when you tap the mic to record an expense. Audio is processed on this device and never uploaded."
         }
       ],
-      "./plugins/with-release-network-block"
+      [
+        "expo-sensors",
+        {
+          "motionPermission": false
+        }
+      ],
+      "./plugins/with-release-network-block",
+      "./plugins/with-no-document-scanner",
+      "./plugins/with-scan-shortcut"
     ],
     "experiments": {
       "typedRoutes": true,

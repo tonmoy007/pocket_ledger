@@ -1,5 +1,5 @@
-# Walks through the receipt camera without a receipt: the live scan's start, pause and
-# resume, switching to manual capture and back, and closing. It cannot check the joining
+# Walks through the receipt camera without a receipt: the live scan starting by itself, pause
+# and resume, the scan ribbon, switching to manual capture and back, and closing. It cannot check the joining
 # itself; an emulator camera cannot be moved down a receipt.
 #
 # Needs: an emulator or device with a release build installed. The app's data is cleared
@@ -27,23 +27,18 @@ appId: com.tonmoy007.pocketledger
       visible: "While using the app"
     commands:
       - tapOn: "While using the app"
-- extendedWaitUntil:
-    visible:
-      id: "capture-start"
-    timeout: 20000
-- assertVisible:
-    id: "capture-mode-manual"
-- assertNotVisible:
-    id: "capture-pause"
-- takeScreenshot: live-ui-2-aiming
-- tapOn:
-    id: "capture-start"
+# Scanning starts as soon as the camera is ready: no Start button.
 - extendedWaitUntil:
     visible:
       id: "capture-pause"
-    timeout: 5000
-- assertNotVisible:
+    timeout: 20000
+- assertVisible:
     id: "capture-mode-manual"
+- assertVisible:
+    id: "capture-ribbon"
+- assertNotVisible:
+    id: "capture-start"
+- takeScreenshot: live-ui-2-scanning-on-open
 # Let a few automatic captures run.
 - waitForAnimationToEnd:
     timeout: 4000
@@ -81,7 +76,7 @@ appId: com.tonmoy007.pocketledger
     id: "capture-mode-auto"
 - extendedWaitUntil:
     visible:
-      id: "capture-start"
+      id: "capture-pause"
     timeout: 10000
 - tapOn:
     id: "capture-close"
