@@ -4,7 +4,7 @@ import type { Category } from '@/domain/category/category';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 
-import type { TransactionType } from './transaction';
+import type { Sphere, TransactionType } from './transaction';
 
 export const ENTRY_TEXT_LIMITS = { merchant: 120, description: 200, notes: 1000 } as const;
 
@@ -22,7 +22,8 @@ const optionalText = (max: number) =>
     .nullable()
     .transform((value) => (value === null || value.length === 0 ? null : value));
 
-export const manualEntryInputSchema = z
+/** The fields of a manual entry; `manualEntryInputSchema` adds the checks across fields. */
+export const manualEntryFieldsSchema = z
   .object({
     id: z.string().min(1).max(64),
     type: z.enum(['income', 'expense']),
@@ -32,8 +33,30 @@ export const manualEntryInputSchema = z
     merchant: optionalText(ENTRY_TEXT_LIMITS.merchant),
     description: optionalText(ENTRY_TEXT_LIMITS.description),
     notes: optionalText(ENTRY_TEXT_LIMITS.notes),
+    /** Dokan / Ghor (SRS §23.5.13); household when left out. */
+    sphere: z.enum(['household', 'business']).optional(),
+    /** Set only by Paste-a-Message: the SHA-256 hex of the message's reference (SRS §23.5.12). */
+    externalRefHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .nullable()
+      .optional(),
+    /** The entry was filled from a pasted message; saved with `source = paste`. */
+    pasted: z.boolean().optional(),
+    /**
+     * Bought on shop credit (Baki Khata, SRS §23.5.7): an expense today and a payable to the shop
+     * named in `merchant` until it is settled. Expenses only.
+     */
+    shopCredit: z.boolean().optional(),
   })
   .strict();
+
+export const manualEntryInputSchema = manualEntryFieldsSchema
+  .refine((value) => value.shopCredit !== true || (value.type === 'expense' && value.merchant !== null), {
+    message: 'Shop credit needs an expense and a shop name',
+    path: ['merchant'],
+  })
+  .refine((value) => value.externalRefHash == null || value.pasted === true, { message: 'Only a pasted entry has a reference', path: ['externalRefHash'] });
 
 export type ManualEntryInput = z.infer<typeof manualEntryInputSchema>;
 
@@ -46,6 +69,8 @@ export interface EntryForm {
   readonly merchant: string;
   readonly description: string;
   readonly notes: string;
+  /** Dokan / Ghor; only shown in business mode (SRS §23.5.13). */
+  readonly sphere?: Sphere;
 }
 
 export type EntryField = 'amount' | 'category' | 'date';
@@ -130,5 +155,6 @@ export function toManualEntryInput(form: EntryForm, evaluation: EntryEvaluation,
     merchant: text(form.merchant),
     description: text(form.description),
     notes: text(form.notes),
+    ...(form.sphere === undefined ? {} : { sphere: form.sphere }),
   };
 }

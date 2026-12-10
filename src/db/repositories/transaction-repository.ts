@@ -76,6 +76,7 @@ interface SnapshotRow {
   receipt_id: string | null;
   updated_at: string;
   deleted_at: string | null;
+  sphere: 'household' | 'business';
 }
 
 interface SummaryRow {
@@ -180,6 +181,10 @@ function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } 
     clauses.push('t.source = ?');
     params.push(query.source);
   }
+  if (query.sphere != null) {
+    clauses.push('t.sphere = ?');
+    params.push(query.sphere);
+  }
   if (query.search !== null) {
     const pattern = `%${escapeLike(query.search)}%`;
     clauses.push("(t.merchant LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\')");
@@ -232,6 +237,7 @@ function toSnapshot(row: SnapshotRow): TransactionSnapshot {
     receiptId: row.receipt_id,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
+    sphere: row.sphere,
   };
 }
 
@@ -241,8 +247,8 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       await db.run(
         `INSERT INTO transactions
            (id, type, amount_minor, currency, category_id, merchant, merchant_key, description, notes,
-            transaction_date, source, receipt_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            transaction_date, source, receipt_id, sphere, external_ref_hash, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           transaction.id,
           transaction.type,
@@ -256,6 +262,8 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
           transaction.transactionDate,
           transaction.source,
           transaction.receiptId,
+          transaction.sphere ?? 'household',
+          transaction.externalRefHash ?? null,
           now,
           now,
         ],
@@ -450,7 +458,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async findSnapshot(id) {
       const row = await db.getFirst<SnapshotRow>(
         `SELECT id, type, amount_minor, category_id, merchant, description, notes, transaction_date, source,
-                receipt_id, updated_at, deleted_at
+                receipt_id, updated_at, deleted_at, sphere
            FROM transactions WHERE id = ?`,
         [id],
       );
@@ -461,7 +469,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       await db.run(
         `UPDATE transactions
             SET type = ?, amount_minor = ?, category_id = ?, merchant = ?, merchant_key = ?, description = ?,
-                notes = ?, transaction_date = ?, updated_at = ?
+                notes = ?, transaction_date = ?, sphere = COALESCE(?, sphere), updated_at = ?
           WHERE id = ?`,
         [
           changes.type,
@@ -472,6 +480,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
           changes.description,
           changes.notes,
           changes.transactionDate,
+          changes.sphere ?? null,
           now,
           id,
         ],

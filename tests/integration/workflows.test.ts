@@ -50,7 +50,7 @@ describe('workflow runner, journal and startup queue', () => {
   it('does not start a workflow that is switched off or not built', async () => {
     settings = { ...DEFAULT_AI_SETTINGS, workflows: { bills_check: false } };
     expect(await runner().start('bills_check', 'app_open')).toBeNull();
-    expect(await runner().start('weekly_story', 'week_start')).toBeNull();
+    expect(await runner().start('quick_note', 'run')).toBeNull();
     expect(await runner().runAll('bills_check', 'app_open', [async () => undefined])).toBe('off');
   });
 

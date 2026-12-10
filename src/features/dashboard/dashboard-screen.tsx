@@ -60,6 +60,8 @@ export function DashboardScreen() {
   const weekStartSetting = useSettingsStore((state) => state.weekStart);
   const handSetIncomeDate = useSettingsStore((state) => state.nextIncomeDate);
   const pocketCheckDay = useSettingsStore((state) => state.pocketCheckDay);
+  const storyDay = useSettingsStore((state) => state.storyDay);
+  const worthItCard = useSettingsStore((state) => state.worthItCard);
   const habitService = useHabitService();
   const [habit, setHabit] = useState<HabitHome | null>(null);
   const [billCardShowing, setBillCardShowing] = useState(false);
@@ -73,7 +75,8 @@ export function DashboardScreen() {
   // The habit loop never stops Home: if its figures cannot be read, its cards are left out.
   const loadHabit = useCallback(() => {
     const token = ++habitRequest.current;
-    habitService.home({ handSetIncomeDate, openingBalance, pocketCheckDay }).then(
+    const loop = { weekStart: resolveWeekStart(weekStartSetting, getDeviceFirstWeekday()), storyDay, worthItCard };
+    habitService.home({ handSetIncomeDate, openingBalance, pocketCheckDay, loop }).then(
       (value) => {
         if (token === habitRequest.current) setHabit(value);
       },
@@ -81,7 +84,7 @@ export function DashboardScreen() {
         if (token === habitRequest.current) setHabit(null);
       },
     );
-  }, [habitService, handSetIncomeDate, openingBalance, pocketCheckDay]);
+  }, [habitService, handSetIncomeDate, openingBalance, pocketCheckDay, weekStartSetting, storyDay, worthItCard]);
 
   const [limitVersion, setLimitVersion] = useState(0);
   const load = useCallback(() => {
@@ -163,6 +166,7 @@ export function DashboardScreen() {
             onDismiss={(key) => {
               habitService.dismissCard(key).then(loadHabit, () => undefined);
             }}
+            onChanged={load}
           />
         ) : null}
         <HomeResumeCard version={limitVersion} />

@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { isValidLocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 
-import { amountInputText, manualEntryInputSchema, type EntryForm, type ManualEntryInput } from './manual-entry';
+import { amountInputText, manualEntryFieldsSchema, type EntryForm, type ManualEntryInput } from './manual-entry';
 import type { TransactionDetail, TransactionSource } from './transaction';
 
 /** An edit is the same fields as a manual entry, plus the version of the row the user started from. */
-export const transactionEditInputSchema = manualEntryInputSchema
+export const transactionEditInputSchema = manualEntryFieldsSchema
+  .omit({ externalRefHash: true, pasted: true, shopCredit: true })
   .extend({ expectedUpdatedAt: z.string().min(1).max(40) })
   .strict();
 
@@ -32,6 +33,7 @@ export function lockedFields(source: TransactionSource): ReadonlySet<LockableFie
       return new Set<LockableField>(['type']);
     case 'manual':
     case 'voice':
+    case 'paste':
       return new Set<LockableField>();
     default: {
       const unknown: never = source;
@@ -50,12 +52,13 @@ export function entryFormFromTransaction(transaction: TransactionDetail): EntryF
     merchant: transaction.merchant ?? '',
     description: transaction.description ?? '',
     notes: transaction.notes ?? '',
+    ...(transaction.sphere === undefined ? {} : { sphere: transaction.sphere }),
   };
 }
 
 /** True when the form differs from what it started as, ignoring surrounding spaces. */
 export function hasEntryChanged(form: EntryForm, initial: EntryForm): boolean {
-  const keys: readonly (keyof EntryForm)[] = ['type', 'amount', 'categoryId', 'date', 'merchant', 'description', 'notes'];
+  const keys: readonly (keyof EntryForm)[] = ['type', 'amount', 'categoryId', 'date', 'merchant', 'description', 'notes', 'sphere'];
   return keys.some((key) => {
     const a = form[key];
     const b = initial[key];
@@ -94,10 +97,12 @@ export const transactionSnapshotSchema = z
     description: z.string().nullable(),
     notes: z.string().nullable(),
     transactionDate: z.string().refine(isValidLocalDate, 'Not a calendar date'),
-    source: z.enum(['manual', 'voice', 'receipt', 'recurring', 'reconcile']),
+    source: z.enum(['manual', 'voice', 'receipt', 'recurring', 'reconcile', 'paste']),
     receiptId: z.string().nullable(),
     updatedAt: z.string().min(1),
     deletedAt: z.string().min(1).nullable(),
+    /** Absent in logs written before H3. */
+    sphere: z.enum(['household', 'business']).optional(),
   })
   .strict();
 
@@ -106,7 +111,7 @@ export type TransactionSnapshot = z.infer<typeof transactionSnapshotSchema>;
 /** The editable fields of a snapshot, as an update writes them. */
 export type TransactionChanges = Pick<
   TransactionSnapshot,
-  'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'transactionDate'
+  'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'transactionDate' | 'sphere'
 >;
 
 export function changesOf(snapshot: TransactionChanges): TransactionChanges {
@@ -118,11 +123,15 @@ export function changesOf(snapshot: TransactionChanges): TransactionChanges {
     description: snapshot.description,
     notes: snapshot.notes,
     transactionDate: snapshot.transactionDate,
+    ...(snapshot.sphere === undefined ? {} : { sphere: snapshot.sphere }),
   };
 }
 
 export function sameChanges(a: TransactionChanges, b: TransactionChanges): boolean {
   const x = changesOf(a);
   const y = changesOf(b);
-  return (Object.keys(x) as (keyof TransactionChanges)[]).every((key) => x[key] === y[key]);
+  const keys = (Object.keys(x) as (keyof TransactionChanges)[]).filter((key) => key !== 'sphere');
+  // A missing sphere means "unchanged", so an older log or form never resets it.
+  const sphereSame = x.sphere === undefined || y.sphere === undefined || x.sphere === y.sphere;
+  return sphereSame && keys.every((key) => x[key] === y[key]);
 }

@@ -1,0 +1,82 @@
+# Habit loop H2 (SRS §23.5.4 to §23.5.9, §23.8): the Plan hub, occasions (off by default, turn Eid on,
+# change its date), one rule for a week, and How am I doing with not enough data.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# Written in session 8; not yet run.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "today-card"
+    timeout: 60000
+- tapOn:
+    id: "today-open-plan"
+- extendedWaitUntil:
+    visible:
+      id: "plan-screen"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "plan-hub-occasions"
+    direction: DOWN
+- takeScreenshot: h2-1-hub
+
+# Occasions: Eid ul-Fitr on, then its date changed.
+- tapOn:
+    id: "plan-hub-occasions"
+- extendedWaitUntil:
+    visible:
+      id: "occasions-screen"
+    timeout: 10000
+- tapOn:
+    id: "occasion-switch-eid_ul_fitr"
+- extendedWaitUntil:
+    visible:
+      id: "occasion-date-eid_ul_fitr"
+    timeout: 10000
+- takeScreenshot: h2-2-occasions
+- back
+
+# One rule for a week on Eating out.
+- scrollUntilVisible:
+    element:
+      id: "plan-hub-rule"
+    direction: DOWN
+- tapOn:
+    id: "plan-hub-rule"
+- extendedWaitUntil:
+    visible:
+      id: "rule-editor"
+    timeout: 10000
+- tapOn:
+    id: "rule-type-weekly_cap"
+- tapOn:
+    id: "rule-category-cat_eating_out"
+- tapOn:
+    id: "rule-cap"
+- inputText: "1000"
+- tapOn:
+    id: "rule-save"
+- extendedWaitUntil:
+    visible:
+      id: "rule-count"
+    timeout: 10000
+- takeScreenshot: h2-3-rule
+- back
+
+# How am I doing: every signal says not enough data on a new ledger.
+- scrollUntilVisible:
+    element:
+      id: "plan-hub-how"
+    direction: DOWN
+- tapOn:
+    id: "plan-hub-how"
+- extendedWaitUntil:
+    visible:
+      id: "how-screen"
+    timeout: 10000
+- assertVisible:
+    id: "how-coverage-empty"
+- takeScreenshot: h2-4-how

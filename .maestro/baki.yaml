@@ -1,0 +1,81 @@
+# Habit loop H3 (SRS §23.5.7, §23.5.10, §23.5.11): from the entry form, "I lent this" moves the amount to
+# Baki Khata; a shop-credit expense shows as shop credit; "Thinking of buying" parks a wish. Nothing of
+# the lending or the wish counts as spending.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# Written in session 8; not yet run.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+
+# Lend 500 from the entry form.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "500"
+- tapOn:
+    id: "entry-to-lent"
+- extendedWaitUntil:
+    visible:
+      id: "baki-entry-screen"
+    timeout: 10000
+- tapOn:
+    id: "baki-entry-name"
+- inputText: "Rahim"
+- tapOn:
+    id: "baki-entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "baki-screen"
+    timeout: 10000
+- assertVisible:
+    id: "baki-total-owed"
+- takeScreenshot: baki-1-lent
+- back
+
+# A shop-credit expense.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "300"
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Karim Store"
+- tapOn:
+    id: "entry-shop-credit"
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-screen"
+    timeout: 10000
+- takeScreenshot: baki-2-shop-credit
+- back
+
+# Park a wish.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "entry-amount"
+- inputText: "3500"
+- tapOn:
+    id: "entry-to-wish"
+- extendedWaitUntil:
+    visible:
+      id: "wishes-screen"
+    timeout: 10000
+- tapOn:
+    id: "wish-name"
+- inputText: "Headphones"
+- tapOn:
+    id: "wish-save"
+- assertNotVisible:
+    id: "wish-empty"
+- takeScreenshot: baki-3-wish

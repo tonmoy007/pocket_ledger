@@ -45,6 +45,8 @@ import type { NewTransaction } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import { createDerivedCache, type DerivedCache } from './derived-cache';
+import { createLoopService, type ExtraLoopCard } from './loop-service';
+import type { Weekday } from '@/domain/dashboard/dashboard';
 
 export type HabitErrorCode =
   | 'INVALID_INPUT'
@@ -84,7 +86,9 @@ export type LoopCard =
       /** The income was edited after it was split: "Split again?" (SRS §23.5.3). */
       readonly stale: boolean;
     }
-  | { readonly kind: 'pocket_check'; readonly lastCheckDate: LocalDate | null };
+  | { readonly kind: 'pocket_check'; readonly lastCheckDate: LocalDate | null }
+  /** An H2 or H3 card (SRS §23.6 priority after Pocket Check). */
+  | { readonly kind: 'extra'; readonly card: ExtraLoopCard };
 
 export interface HabitHome {
   readonly today: LocalDate;
@@ -153,7 +157,13 @@ export interface PlanOverview {
 }
 
 export interface HabitService {
-  home(context: HabitContext & { readonly pocketCheckDay: number }): Promise<HabitHome>;
+  home(
+    context: HabitContext & {
+      readonly pocketCheckDay: number;
+      /** For the H2 and H3 cards; left out, only H1's cards are considered. */
+      readonly loop?: { readonly weekStart: Weekday; readonly storyDay: number; readonly worthItCard: boolean };
+    },
+  ): Promise<HabitHome>;
   dismissCard(key: string): Promise<void>;
   pocketCheckStart(context: HabitContext): Promise<PocketCheckStart>;
   savePocketCheck(input: unknown): Promise<PocketCheckSaved>;
@@ -370,6 +380,15 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
           dismissedToday: dismissed.get(`pocket_check:${today}`) === today,
         });
         if (due) card = { kind: 'pocket_check', lastCheckDate: last?.asOfDate ?? null };
+      }
+      if (card === null && context.loop !== undefined) {
+        const states = await potStates(habit, today);
+        const extra = await createLoopService({ db: deps.db, newId: deps.newId, clock, cache }).nextCard({
+          ...context.loop,
+          dailyMinor: number.kind === 'ready' && number.allowanceMinor > 0 ? number.allowanceMinor : null,
+          pots: states.map((state) => ({ potId: state.potId, name: state.name, kind: state.kind, amountMinor: state.allocatedMinor })),
+        });
+        if (extra !== null) card = { kind: 'extra', card: extra };
       }
       return { today, todayNumber: number, card, planLink };
     },

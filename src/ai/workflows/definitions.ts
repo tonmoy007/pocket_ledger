@@ -42,7 +42,7 @@ export const WORKFLOWS: readonly WorkflowDefinition[] = [
   { id: 'bills_check', trigger: 'app_open', steps: ['find_due', 'order_cards'], helpers: ['card_orderer'], status: 'ready', resumable: false, icon: 'calendar-check-outline' },
   { id: 'quick_note', trigger: 'run', steps: ['read_note', 'make_drafts', 'review'], helpers: ['note_to_drafts'], status: 'later', resumable: true, icon: 'note-text-outline' },
   { id: 'new_month', trigger: 'month_start', steps: ['close_month', 'refresh_ideas'], helpers: ['card_orderer'], status: 'ready', resumable: false, icon: 'calendar-month-outline' },
-  { id: 'weekly_story', trigger: 'week_start', steps: ['gather_week', 'tell_story'], helpers: ['card_orderer'], status: 'later', resumable: false, icon: 'book-open-page-variant-outline' },
+  { id: 'weekly_story', trigger: 'week_start', steps: ['gather_week', 'tell_story'], helpers: ['card_orderer'], status: 'ready', resumable: false, icon: 'book-open-page-variant-outline' },
 ];
 
 export function workflowFor(id: WorkflowId): WorkflowDefinition {

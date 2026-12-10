@@ -34,6 +34,11 @@ export interface SettingsService {
   markSubscriptionsChecked(): Promise<void>;
   /** Replaces the helper and workflow switches (D-126); refuses values the schema does not allow. */
   setAiSettings(ai: AiSettings): Promise<void>;
+  /** Dokan / Ghor on or off (SRS §23.5.13). Turning it off changes no entry. */
+  setBusinessMode(enabled: boolean): Promise<void>;
+  setLastSphere(sphere: 'household' | 'business'): Promise<void>;
+  setWorthItCard(enabled: boolean): Promise<void>;
+  setStoryDay(day: number): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -107,6 +112,27 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.ai.parse(ai);
       await repository.write('ai', parsed);
       store.getState().apply({ ai: parsed });
+    },
+    async setBusinessMode(enabled) {
+      const parsed = SETTING_SCHEMAS.businessMode.parse(enabled);
+      await repository.write('businessMode', parsed);
+      store.getState().apply({ businessMode: parsed });
+    },
+    async setLastSphere(sphere) {
+      const parsed = SETTING_SCHEMAS.lastSphere.parse(sphere);
+      await repository.write('lastSphere', parsed);
+      store.getState().apply({ lastSphere: parsed });
+    },
+    async setWorthItCard(enabled) {
+      const parsed = SETTING_SCHEMAS.worthItCard.parse(enabled);
+      await repository.write('worthItCard', parsed);
+      store.getState().apply({ worthItCard: parsed });
+    },
+    async setStoryDay(day) {
+      const parsed = SETTING_SCHEMAS.storyDay.safeParse(day);
+      if (!parsed.success) throw new RangeError('A weekday is 0 to 6');
+      await repository.write('storyDay', parsed.data);
+      store.getState().apply({ storyDay: parsed.data });
     },
   };
 }

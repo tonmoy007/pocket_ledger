@@ -1,6 +1,9 @@
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
+import { createHabitRepository } from '@/db/repositories/habit-repository';
+import { createLoopRepository } from '@/db/repositories/loop-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { normalizeCategoryName } from '@/domain/category/category';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, restoreLinkAmounts, restoreLinksOfGroup } from '@/services/receipt-link-service';
 import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
@@ -91,6 +94,8 @@ export interface AddTransactionResult {
 export interface TransactionService {
   /** Live entries with the same date, amount and type, whatever their source. */
   findPossibleDuplicates(transactionDate: string, amountMinor: number, type: TransactionType): Promise<TransactionMatch[]>;
+  /** A live entry saved earlier from the same pasted message (SRS §23.5.12), by its reference hash. */
+  findPasted(externalRefHash: string): Promise<{ readonly id: string; readonly date: string } | null>;
   /** Validates a manual entry and writes it with its action log entry in one database transaction. */
   addManual(input: unknown): Promise<AddTransactionResult>;
   /**
@@ -126,6 +131,11 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
       return createTransactionRepository(deps.db).findByDateAndAmount(transactionDate, amountMinor, type);
     },
 
+    async findPasted(externalRefHash) {
+      if (!/^[0-9a-f]{64}$/.test(externalRefHash)) return null;
+      return createLoopRepository(deps.db).findByExternalRef(externalRefHash);
+    },
+
     async addManual(input) {
       const parsed = manualEntryInputSchema.safeParse(input);
       if (!parsed.success) {
@@ -155,10 +165,14 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           description: entry.description,
           notes: entry.notes,
           transactionDate: entry.transactionDate,
-          source: 'manual',
+          source: entry.pasted === true ? 'paste' : 'manual',
           receiptId: null,
+          sphere: entry.sphere ?? 'household',
+          externalRefHash: entry.externalRefHash ?? null,
         };
         await transactions.insert(transaction, now);
+        // A shop-credit purchase is one action: the expense and the payable, undone together.
+        const groupId = entry.shopCredit === true ? deps.newId() : undefined;
         await createActionLogRepository(tx).insert(
           {
             id: deps.newId(),
@@ -167,9 +181,30 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
             actionType: 'create',
             previous: null,
             next: transaction,
+            ...(groupId === undefined ? {} : { groupId }),
           },
           now,
         );
+        if (groupId !== undefined && entry.merchant !== null) {
+          const habit = createHabitRepository(tx);
+          const name = normalizeCategoryName(entry.merchant);
+          const key = name.toLocaleLowerCase('en');
+          const found = await habit.findPartyByKey(key);
+          let partyId = found?.id ?? null;
+          if (partyId === null) {
+            partyId = deps.newId();
+            await habit.insertParty({ id: partyId, name: name.slice(0, 60), nameKey: key, kind: 'shop' }, now);
+          }
+          const iouId = deps.newId();
+          await habit.insertIou(
+            { id: iouId, partyId, kind: 'shop_credit', amountMinor: entry.amountMinor, date: entry.transactionDate, checkId: null, transactionId: transaction.id },
+            now,
+          );
+          await createActionLogRepository(tx).insert(
+            { id: deps.newId(), entityType: 'iou_entry', entityId: iouId, actionType: 'create', previous: null, next: { id: iouId }, groupId },
+            now,
+          );
+        }
         return 'saved' as const;
       });
 
@@ -201,6 +236,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           description: edit.description,
           notes: edit.notes,
           transactionDate: edit.transactionDate,
+          ...(edit.sphere === undefined ? {} : { sphere: edit.sphere }),
         };
         if (sameChanges(changes, current)) return { status: 'unchanged' };
 
@@ -271,6 +307,14 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         );
         await reopenForDeletedEntry(tx, id, groupId, deps.newId(), now);
         await deleteLinksOfEntry(tx, id, groupId, deps.newId, now);
+        // A shop-credit purchase takes its payable with it; undo brings both back.
+        for (const iou of await createLoopRepository(tx).iousOfTransaction(id)) {
+          await createHabitRepository(tx).setIouDeleted(iou.id, now, now);
+          await createActionLogRepository(tx).insert(
+            { id: deps.newId(), entityType: 'iou_entry', entityId: iou.id, actionType: 'delete', previous: { id: iou.id }, next: null, groupId },
+            now,
+          );
+        }
         return { undoId };
       });
     },
@@ -306,6 +350,11 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           if (log.groupId !== null) {
             await relinkAfterRestore(tx, log.groupId, current.id, now);
             await restoreLinksOfGroup(tx, log.groupId, now);
+            for (const entry of await logs.listGroup(log.groupId)) {
+              if (entry.entityType === 'iou_entry' && entry.actionType === 'delete') {
+                await createHabitRepository(tx).setIouDeleted(entry.entityId, null, now);
+              }
+            }
           }
         }
         if (log.groupId !== null) await logs.markGroupUndone(log.groupId, now);

@@ -17,6 +17,8 @@ import {
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate, formatDateRange } from '@/localization/format';
+import { SPHERES } from '@/domain/transaction/transaction';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useTranslation } from '@/localization/i18n';
 import { systemClock } from '@/utils/clock';
 
@@ -35,7 +37,9 @@ interface TransactionFiltersProps {
 export function TransactionFilters({ filter, searchText, categories, onSearchText, onChange, onClear }: TransactionFiltersProps) {
   const { t, language } = useTranslation();
   const theme = useTheme();
-  const [menu, setMenu] = useState<'period' | 'category' | 'source' | null>(null);
+  const [menu, setMenu] = useState<'period' | 'category' | 'source' | 'sphere' | null>(null);
+  const businessMode = useSettingsStore((state) => state.businessMode);
+  const sphere = filter.sphere ?? null;
   const [rangeOpen, setRangeOpen] = useState(false);
 
   const offered = filter.type === null ? categories : categoriesFor(filter.type, categories);
@@ -160,6 +164,46 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
             />
           ))}
         </Menu>
+
+        {businessMode || sphere !== null ? (
+          <Menu
+            visible={menu === 'sphere'}
+            onDismiss={() => setMenu(null)}
+            anchorPosition="bottom"
+            anchor={
+              <Chip
+                {...chip(sphere !== null)}
+                icon={sphere === 'business' ? 'storefront-outline' : 'home-outline'}
+                closeIcon="menu-down"
+                onClose={() => setMenu('sphere')}
+                testID="transactions-filter-sphere"
+                onPress={() => setMenu('sphere')}>
+                {sphere === null ? t('transactions.filter.sphere') : t(`sphere.${sphere}`)}
+              </Chip>
+            }>
+            <Menu.Item
+              leadingIcon={sphere === null ? 'check' : undefined}
+              title={t('transactions.filter.allSpheres')}
+              testID="transactions-sphere-all"
+              onPress={() => {
+                setMenu(null);
+                onChange({ ...filter, sphere: null });
+              }}
+            />
+            {SPHERES.map((option) => (
+              <Menu.Item
+                key={option}
+                leadingIcon={sphere === option ? 'check' : option === 'business' ? 'storefront-outline' : 'home-outline'}
+                title={t(`sphere.${option}`)}
+                testID={`transactions-sphere-${option}`}
+                onPress={() => {
+                  setMenu(null);
+                  onChange({ ...filter, sphere: option });
+                }}
+              />
+            ))}
+          </Menu>
+        ) : null}
 
         <Menu
           visible={menu === 'category'}

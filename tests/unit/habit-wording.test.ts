@@ -5,7 +5,7 @@ import { en } from '@/localization/en';
  * D-61 wording check on habit-loop copy (SRS §23.2, AGENTS.md invariant 11): no shame words, no
  * streaks or badges, and pots never claim that money was moved, saved or locked.
  */
-const HABIT_PREFIXES = ['today.', 'pocket.', 'split.', 'plan.', 'beta.', 'bills.'];
+const HABIT_PREFIXES = ['today.', 'pocket.', 'split.', 'plan.', 'beta.', 'bills.', 'baki.', 'wish.', 'worth.', 'story.', 'rule.', 'occasion.', 'family.', 'how.', 'paste.', 'sphere.', 'hub.', 'zakat.'];
 
 const EN_BANNED = [
   /\bmissing\b/i,

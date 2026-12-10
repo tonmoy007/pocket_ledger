@@ -39,6 +39,15 @@ export default function RootLayout() {
                 <Stack.Screen name="pocket-check" options={{ title: t('pocket.title') }} />
                 <Stack.Screen name="plan/index" options={{ title: t('plan.title') }} />
                 <Stack.Screen name="plan/split" options={{ title: t('split.title') }} />
+                <Stack.Screen name="baki/index" options={{ title: t('baki.title') }} />
+                <Stack.Screen name="baki/new" options={{ title: t('baki.entry.title') }} />
+                <Stack.Screen name="baki/[id]" options={{ title: t('baki.party.title') }} />
+                <Stack.Screen name="wishes" options={{ title: t('wish.title') }} />
+                <Stack.Screen name="story" options={{ title: t('story.title') }} />
+                <Stack.Screen name="rule" options={{ title: t('rule.title') }} />
+                <Stack.Screen name="occasions/index" options={{ title: t('occasion.title') }} />
+                <Stack.Screen name="occasions/fund" options={{ title: t('occasion.fund.title') }} />
+                <Stack.Screen name="how" options={{ title: t('how.title') }} />
                 <Stack.Screen name="settings/beta" options={{ title: t('beta.title') }} />
                 <Stack.Screen name="receipt/capture" options={{ headerShown: false, title: t('capture.title') }} />
                 <Stack.Screen name="receipt/review" options={{ title: t('review.title') }} />

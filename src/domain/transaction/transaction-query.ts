@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { addDays, isValidLocalDate, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { sumMinor } from '@/domain/money/money';
 
-import type { TransactionListItem, TransactionSource, TransactionType } from './transaction';
+import { SPHERES, type Sphere, type TransactionListItem, type TransactionSource, type TransactionType } from './transaction';
 
 export const PAGE_SIZE = 30;
 export const MAX_PAGE_SIZE = 100;
@@ -16,7 +16,7 @@ export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 export type PeriodChoice = PeriodPreset | 'custom';
 
 /** Sources the list can filter by (the ones a user can create today). */
-export const FILTER_SOURCES = ['manual', 'voice', 'receipt', 'recurring', 'reconcile'] as const satisfies readonly TransactionSource[];
+export const FILTER_SOURCES = ['manual', 'voice', 'receipt', 'recurring', 'reconcile', 'paste'] as const satisfies readonly TransactionSource[];
 
 /** What the user chose on the list screen. */
 export interface TransactionFilter {
@@ -27,6 +27,8 @@ export interface TransactionFilter {
   readonly customRange: DateRange | null;
   readonly source: TransactionSource | null;
   readonly search: string;
+  /** Ghor or Dokan; only offered in business mode (SRS §23.5.13). Missing means both. */
+  readonly sphere?: Sphere | null;
 }
 
 export const NO_FILTER: TransactionFilter = {
@@ -44,6 +46,7 @@ export function isFiltered(filter: TransactionFilter): boolean {
     filter.categoryId !== null ||
     filter.period !== 'all' ||
     filter.source !== null ||
+    (filter.sphere ?? null) !== null ||
     normalizeSearch(filter.search) !== null
   );
 }
@@ -107,6 +110,7 @@ export const transactionQuerySchema = z
     to: localDate.nullable(),
     search: z.string().min(1).max(MAX_SEARCH_LENGTH).nullable(),
     source: z.enum(FILTER_SOURCES).nullable(),
+    sphere: z.enum(SPHERES).nullable().optional(),
   })
   .strict()
   .refine((query) => query.from === null || query.to === null || query.from <= query.to, {
@@ -133,6 +137,7 @@ export function toQuery(filter: TransactionFilter, today: LocalDate): Transactio
     to: range?.to ?? null,
     search: normalizeSearch(filter.search),
     source: filter.source,
+    ...(filter.sphere == null ? {} : { sphere: filter.sphere }),
   });
 }
 

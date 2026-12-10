@@ -14,6 +14,7 @@ import { perLabel, shortDate } from '@/features/bills/bill-text';
 import { AnimatedBar, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatWeekdayShort } from '@/localization/format';
+import { PlanHub, ZakatHelper } from '@/features/loop/plan-hub';
 import { useTranslation } from '@/localization/i18n';
 import type { PlanOverview, PotOverview } from '@/services/habit-service';
 import { useHabitService, useRecurringService, useSettingsService } from '@/services/use-services';
@@ -209,6 +210,37 @@ export function PlanScreen() {
                 ))}
               </Card.Content>
             </Card>
+          </Reveal>
+        ) : null}
+
+        <Reveal index={4} style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">
+            {t('hub.title')}
+          </Text>
+          <PlanHub />
+        </Reveal>
+
+        {plan.pots.some((item) => item.pot.kind === 'family') ? null : (
+          <Reveal index={5}>
+            <Card mode="outlined" testID="plan-family-suggest">
+              <Card.Content style={styles.card}>
+                <View style={styles.row}>
+                  <Icon source="home-heart" size={22} color={theme.colors.primary} />
+                  <Text variant="bodyMedium" style={styles.flex}>
+                    {t('family.suggest')}
+                  </Text>
+                </View>
+                <Button compact mode="contained-tonal" style={styles.start} testID="plan-family-add" onPress={() => setEditing('new')}>
+                  {t('family.suggest.add')}
+                </Button>
+              </Card.Content>
+            </Card>
+          </Reveal>
+        )}
+
+        {plan.pots.some((item) => item.pot.kind === 'giving') ? (
+          <Reveal index={6}>
+            <ZakatHelper />
           </Reveal>
         ) : null}
 
