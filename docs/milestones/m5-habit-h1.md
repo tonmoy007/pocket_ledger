@@ -43,11 +43,11 @@ Motion: Pocket Check rows, the result card and the split's pots slide in with la
 
 - Borrowing and shop credit (H3) have no screen; only "Lent" and "Got it back".
 - Cards only, no notifications (SRS §23.7, D-55).
-- Aaj Koto? counts non-essential spending, not only "Optional" categories (D-87, a deviation from SRS §23.5.1 to confirm).
+- Aaj Koto? counts non-essential spending, not only "Optional" categories (D-87, a deviation from SRS §23.5.1, confirmed by the owner).
 - Pot actuals for a pot without links show nothing spent.
 
 ## Next
 
-1. The owner picks the beta signing key (`docs/beta/README.md` §1).
+1. The owner creates their signing key on the Mac (`docs/beta/README.md` §1); the beta is never signed with the debug key (D-90).
 2. On the Mac emulator: `npm run beta:apk` with `BETA_ABI=x86_64`, then `npm run e2e:smoke`, `npm run e2e:habit`, and a look at Home, Pocket Check, the split and Plan in Bangla.
 3. Send the APK to the testers; read the reports after week 3 against the plan's risk table before H2/H3.

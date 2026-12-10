@@ -15,7 +15,7 @@ Nothing leaves a tester's phone unless they share it. The app has no network per
 
 These need the owner's accounts or keys, so nothing here is done for you:
 
-1. **Signing key.** Decide before the first APK goes out. An APK signed with the debug key cannot be updated by one signed with a real key: the tester would have to uninstall and lose their ledger (they can restore an encrypted backup). To use your own key, create it on your Mac, keep it outside the repository, and add these lines to `~/.gradle/gradle.properties`:
+1. **Signing key.** The owner chose their own key (D-90): create it before the first APK goes out, and never send a debug-signed build. An APK signed with the debug key cannot be updated by one signed with a real key: the tester would have to uninstall and lose their ledger (they can restore an encrypted backup). Create it on your Mac with `keytool -genkeypair -v -storetype PKCS12 -keystore ~/keys/pocketledger-upload.jks -alias pocketledger -keyalg RSA -keysize 2048 -validity 10000`, keep it outside the repository, and add these lines to `~/.gradle/gradle.properties`:
 
    ```properties
    POCKETLEDGER_UPLOAD_STORE_FILE=/absolute/path/to/pocketledger-upload.jks
@@ -34,10 +34,10 @@ On the Mac, from the repository root:
 
 ```sh
 npm ci
-npm run beta:apk            # BETA_ABI=x86_64 npm run beta:apk for an emulator build
+npm run beta:apk            # emulator build: BETA_ABI=x86_64 BETA_ALLOW_DEBUG_KEY=1 npm run beta:apk
 ```
 
-The script runs `npm run verify`, `expo prebuild --clean`, `./gradlew assembleRelease` for one ABI, copies the APK to `dist/pocketledger-beta-<version>-<abi>.apk`, refuses to finish if the APK declares `INTERNET`, and prints the SHA-256 to send with the file. Each new beta build needs a higher `expo.android.versionCode` in `app.json` (2 for 0.2.0), or Android refuses the update.
+The script stops if the upload key is not set (D-90), then runs `npm run verify`, `expo prebuild --clean`, `./gradlew assembleRelease` for one ABI, copies the APK to `dist/pocketledger-beta-<version>-<abi>.apk`, refuses to finish if the APK declares `INTERNET`, and prints the SHA-256 to send with the file. Each new beta build needs a higher `expo.android.versionCode` in `app.json` (2 for 0.2.0), or Android refuses the update.
 
 Before sending it out: install it on the emulator, run `npm run e2e:smoke` and `npm run e2e:habit`, and open Home, Pocket Check and Plan in Bangla.
 

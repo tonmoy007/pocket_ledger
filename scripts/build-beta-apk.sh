@@ -2,8 +2,8 @@
 # Builds the sideloaded beta APK (docs/beta/README.md). Run on the owner's Mac.
 #
 # Signing: if ~/.gradle/gradle.properties sets POCKETLEDGER_UPLOAD_STORE_FILE (and the
-# password and alias properties), the APK is signed with that key; otherwise with the
-# Expo debug key, and the script says so. Never commit a keystore or its passwords.
+# password and alias properties), the APK is signed with that key. Without it the script
+# stops (D-90), unless BETA_ALLOW_DEBUG_KEY=1 for an emulator-only build. Never commit a keystore or its passwords.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -15,9 +15,12 @@ npx expo prebuild --platform android --clean --no-install
 
 if grep -qs '^POCKETLEDGER_UPLOAD_STORE_FILE=' "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"; then
   echo "Signing with the PocketLedger upload key from gradle.properties."
+elif [ "${BETA_ALLOW_DEBUG_KEY:-0}" = "1" ]; then
+  echo "WARNING: signing with the debug key. For the emulator only: never send this APK to testers."
 else
-  echo "WARNING: no PocketLedger upload key set; signing with the debug key."
-  echo "Testers will have to uninstall (and lose their data) to move to a build signed with the real key."
+  echo "ERROR: no PocketLedger upload key in gradle.properties (docs/beta/README.md section 1)." >&2
+  echo "Set BETA_ALLOW_DEBUG_KEY=1 only for an emulator build." >&2
+  exit 1
 fi
 
 (cd android && ./gradlew assembleRelease -PreactNativeArchitectures="$ABI")
