@@ -97,7 +97,7 @@ Order for the rest (D-44, D-47):
 4. ~~Categories management.~~ Built 2026-12-09: screen, quick picker and on-device suggestions (see above).
 5. ~~Opening balance and dashboard summaries (SRS §6.1).~~ Built 2026-12-09, see above.
 6. Migration 005 (D-47): rebuild `transactions` with every planned `source` value and `action_logs` with no entity-type CHECK and a `group_id` (D-48); add `categories.spend_class` (D-52, seeded) and `transactions.sphere`. Keep `rowid` order. Tests: upgrades from versions 1 to 4 with data, `PRAGMA foreign_key_check` and `integrity_check`, row counts.
-7. Encrypted backup and restore (SRS §16.4, D-54). A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`); the `sqlcipher_export` check runs on the emulator first, then on the reference phone. If it fails, stop and redesign before building UI.
+7. Encrypted backup and restore (SRS §16.4, D-54). A feasibility prototype is on draft PR 3 (`npm run test:sqlcipher`; report in [`milestones/m1-backup-feasibility.md`](./milestones/m1-backup-feasibility.md)); the `sqlcipher_export` check runs on the emulator first, then on the reference phone. If it fails, stop and redesign before building UI.
 8. CSV export.
 9. Weekly and monthly reports.
 
