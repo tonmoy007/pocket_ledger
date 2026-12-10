@@ -48,6 +48,17 @@ describe('app.json native configuration', () => {
     expect(options('expo-sensors').motionPermission).toBe(false);
   });
 
+  // M4b hardening: the release APK listed these without using them (docs/milestones/m0.md). The
+  // gallery uses the system photo picker, which needs no storage permission.
+  it.each(['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'])('blocks the unused %s', (permission) => {
+    expect(appConfig.expo.android.blockedPermissions).toContain(permission);
+  });
+
+  it('never blocks CAMERA or RECORD_AUDIO', () => {
+    expect(appConfig.expo.android.blockedPermissions).not.toContain('android.permission.CAMERA');
+    expect(appConfig.expo.android.blockedPermissions).not.toContain('android.permission.RECORD_AUDIO');
+  });
+
   it('adds the "Scan receipt" launcher shortcut through the app deep link', () => {
     expect(plugins).toContain('./plugins/with-scan-shortcut');
     expect(appConfig.expo.scheme).toBe('pocketledger');
