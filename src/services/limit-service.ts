@@ -76,6 +76,8 @@ export interface LimitService {
   /** Every live limit with this period's spend. */
   list(weekStart: Weekday): Promise<LimitStatus[]>;
   find(id: string): Promise<Limit | null>;
+  /** Live limits without spend, for ticks in Reports. */
+  listLimits(): Promise<Limit[]>;
   /** The live limit on this target and period, if any. */
   findFor(scope: LimitScope, targetId: string, period: LimitPeriod): Promise<Limit | null>;
   /** The suggested start (D-114), or "not enough data yet". */
@@ -132,6 +134,7 @@ export function createLimitService(deps: LimitServiceDeps): LimitService {
     },
 
     find: (id) => createLimitRepository(deps.db).findLive(id),
+    listLimits: () => createLimitRepository(deps.db).listLive(),
     findFor: (scope, targetId, period) => createLimitRepository(deps.db).findLiveFor(scope, targetId, period),
 
     async usual(target, period, weekStart) {

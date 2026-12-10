@@ -26,6 +26,9 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
                 <Stack.Screen name="settings/categories" options={{ title: t('manage.title') }} />
                 <Stack.Screen name="settings/backup" options={{ title: t('backup.title') }} />
+                <Stack.Screen name="settings/limits" options={{ title: t('limits.title') }} />
+                <Stack.Screen name="settings/limit" options={{ title: t('limits.edit.title') }} />
+                <Stack.Screen name="settings/learned" options={{ title: t('learned.title') }} />
                 <Stack.Screen name="bills/index" options={{ title: t('bills.title') }} />
                 <Stack.Screen name="bills/edit" options={{ title: t('bills.edit.title') }} />
                 <Stack.Screen name="today" options={{ title: t('today.title') }} />

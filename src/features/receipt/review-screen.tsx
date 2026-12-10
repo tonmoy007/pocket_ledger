@@ -26,6 +26,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
+import type { CategoryGroup } from '@/domain/category/groups';
+import { categoryShares, invoiceCategory, splitOffer, userLineCategory, type DetectLine, type LineCategory } from '@/domain/lines/detector';
+import { lineKey } from '@/domain/lines/normalize';
 import { makeLocalDate, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput } from '@/domain/money/money';
 import {
@@ -49,12 +52,24 @@ import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { PreparedImage, ScanOutcome } from '@/services/receipt-scanner';
 import { ReceiptLinkError, type LinkCandidateRow } from '@/services/receipt-link-service';
 import { ReceiptSaveError } from '@/services/receipt-service';
-import { useCategorySuggester, useLedgerService, useReceiptLinkService, useReceiptServices } from '@/services/use-services';
+import type { LineDetector } from '@/services/line-category-service';
+import {
+  useCategorySuggester,
+  useGroupService,
+  useLedgerService,
+  useLineCategoryService,
+  useReceiptLinkService,
+  useReceiptServices,
+} from '@/services/use-services';
 import { useReceiptScanStore, type AttachTarget } from '@/stores/receipt-scan-store';
 import { systemClock } from '@/utils/clock';
 
 import { AlreadyLoggedCard, AttachChip, WhichIsRightDialog, whichIsRightQuestions, type WhichIsRightRequest } from './attach-parts';
 import { categoryLabel } from './category-label';
+import { LimitMeters } from '@/features/limits/limit-meter';
+import { useLimitMeters } from '@/features/limits/use-limit-meters';
+
+import { LineCategoriesPanel, ShopChips } from './line-categories';
 import { RowCrop } from './row-crop';
 import { useScanFlow } from './use-scan-flow';
 
@@ -89,7 +104,10 @@ export function ReceiptReviewScreen() {
 
   useEffect(() => {
     if (phase !== 'idle') return;
-    if (router.canGoBack()) router.back();
+    // "Split into N" (D-109): the receipt is saved; its split screen takes this screen's place.
+    const split = useReceiptScanStore.getState().consumePendingSplit();
+    if (split) router.replace({ pathname: '/receipt/split', params: { receiptId: split.receiptId, entryId: split.entryId } });
+    else if (router.canGoBack()) router.back();
     else router.replace('/scan');
   }, [phase, router]);
 
@@ -171,7 +189,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   });
   const [categories, setCategories] = useState<readonly Category[]>([]);
   const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
-  const categoryTouched = useRef(false);
+  const [categoryTouched, setCategoryTouched] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [viewing, setViewing] = useState<PreparedImage | null>(null);
   const [pickingDate, setPickingDate] = useState(false);
@@ -181,6 +199,19 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [undo, setUndo] = useState<UndoOffer | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
+  // Line categories (D-105 to D-109) and the shop reader (D-119).
+  const lineService = useLineCategoryService();
+  const groupService = useGroupService();
+  const [detector, setDetector] = useState<LineDetector | null>(null);
+  const [groups, setGroups] = useState<readonly CategoryGroup[]>([]);
+  const [groupOf, setGroupOf] = useState<ReadonlyMap<string, string>>(new Map());
+  /** Lines the user placed or confirmed, by item id. They win over the detector and are learned on save. */
+  const [picks, setPicks] = useState<ReadonlyMap<string, LineCategory>>(new Map());
+  const [learnToast, setLearnToast] = useState<{ readonly lineId: string; readonly previous: LineCategory | undefined; readonly key: string; readonly categoryId: string } | null>(null);
+  const [printedName, setPrintedName] = useState<string | null>(null);
+  const merchantTouched = useRef(false);
+  /** "Split into N" was tapped: save, then open the split screen (D-109). */
+  const splitRequested = useRef(false);
 
   const evaluation = useMemo(() => evaluateForm(form, today), [form, today]);
   const attention = useMemo(() => itemsNeedingAttention(form, evaluation), [form, evaluation]);
@@ -207,6 +238,53 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     };
   }, [ledger]);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([lineService.prepare(), groupService.listGroups(), groupService.categoryGroups()]).then(
+      ([loaded, loadedGroups, map]) => {
+        if (cancelled) return;
+        setDetector(loaded);
+        // A shop known by memory or the shop list fills the field once, unless the user typed one (D-119).
+        const read = loaded.readShop(outcome.candidate.rawText, parsed.merchant);
+        const known = read.source === 'memory' || read.source === 'list' ? read.merchant : null;
+        if (known !== null && !merchantTouched.current) {
+          setForm((current) => (current.merchant.trim() === (parsed.merchant ?? '').trim() ? { ...current, merchant: known } : current));
+        }
+        setGroups(loadedGroups);
+        setGroupOf(map);
+      },
+      // Without it the review works as before: one category for the whole receipt.
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [lineService, groupService, outcome.candidate.rawText, parsed.merchant]);
+
+  const shop = useMemo(
+    () => (detector === null ? null : detector.readShop(outcome.candidate.rawText, parsed.merchant)),
+    [detector, outcome.candidate.rawText, parsed.merchant],
+  );
+
+  const detectLines: readonly DetectLine[] = useMemo(
+    () => evaluation.items.map((item) => ({ id: item.id, name: item.name, totalMinor: item.totalMinor })),
+    [evaluation.items],
+  );
+  const detected = useMemo(
+    () =>
+      detector === null
+        ? new Map<string, LineCategory>()
+        : detector.detect(detectLines, { shopType: shop?.shopType ?? null, fallbackCategoryId: form.categoryId ?? 'cat_other' }),
+    [detector, detectLines, shop, form.categoryId],
+  );
+  const placed = useMemo(() => {
+    const merged = new Map(detected);
+    for (const [id, pick] of picks) if (merged.has(id)) merged.set(id, pick);
+    return merged;
+  }, [detected, picks]);
+  const shares = useMemo(() => categoryShares(detectLines, placed), [detectLines, placed]);
+  const splitParts = useMemo(() => splitOffer(shares), [shares]);
+
   // Category from how this shop was filed before (and the words in its name), as on the entry form.
   useEffect(() => {
     let cancelled = false;
@@ -216,9 +294,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           if (cancelled) return;
           const best = found[0] ?? null;
           setSuggestion(best);
-          if (best && best.confidence === 'high' && !categoryTouched.current) {
-            setForm((current) => ({ ...current, categoryId: best.categoryId }));
-          }
+          // The receipt's category itself is chosen below, items first (D-120).
         },
         () => undefined,
       );
@@ -228,6 +304,62 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       clearTimeout(timer);
     };
   }, [form.merchant, suggester]);
+
+  // One category for the receipt (D-120): what the items say, then how this shop is usually
+  // filed, then the shop type, until the user picks one. Attach mode keeps the entry's (D-94).
+  const invoice =
+    detector === null || target !== null
+      ? null
+      : invoiceCategory({
+          shares,
+          usualAtShop: suggestion !== null && suggestion.confidence === 'high' ? suggestion.categoryId : null,
+          shopType: shop?.shopType ?? null,
+          allowed: detector.allowed,
+        });
+  const receiptCategoryId = categoryTouched ? form.categoryId : (invoice?.categoryId ?? form.categoryId);
+
+  const meterRequest = {
+    categoryId: target === null ? receiptCategoryId : null,
+    date: evaluation.errors.has('date') ? null : form.date,
+    amountMinor: evaluation.totalMinor,
+  };
+  const { meters, labelOf } = useLimitMeters(meterRequest);
+
+  const pickLine = (lineId: string, categoryId: string) => {
+    const previous = picks.get(lineId);
+    const current = placed.get(lineId);
+    const line = detectLines.find((entry) => entry.id === lineId);
+    const next = new Map(picks);
+    next.set(lineId, userLineCategory(categoryId, current?.categoryId === categoryId ? current.itemKind : null));
+    setPicks(next);
+    const key = line === undefined ? null : lineKey(line.name);
+    if (key !== null && current?.categoryId !== categoryId) setLearnToast({ lineId, previous, key, categoryId });
+  };
+  const confirmLine = (lineId: string) => {
+    const current = placed.get(lineId);
+    if (current !== undefined) setPicks(new Map(picks).set(lineId, userLineCategory(current.categoryId, current.itemKind)));
+  };
+  const undoLearn = () => {
+    if (learnToast === null) return;
+    const next = new Map(picks);
+    if (learnToast.previous === undefined) next.delete(learnToast.lineId);
+    else next.set(learnToast.lineId, learnToast.previous);
+    setPicks(next);
+    setLearnToast(null);
+  };
+
+  /** After a save: remember the lines the user placed and the shop's ids (D-108, D-119). Never blocks. */
+  const learnAfterSave = () => {
+    const taught = evaluation.items.flatMap((item) => {
+      const pick = picks.get(item.id);
+      return pick === undefined ? [] : [{ name: item.name, categoryId: pick.categoryId, itemKind: pick.itemKind }];
+    });
+    if (taught.length > 0) lineService.learn(taught).catch(() => undefined);
+    const merchant = form.merchant.trim();
+    if (shop !== null && merchant.length > 0 && shop.source !== 'memory') {
+      lineService.rememberShop({ merchant, ids: shop.ids, printedName }).catch(() => undefined);
+    }
+  };
 
   // "Already logged this?" before the tap, not after it (D-94). Not in attach mode.
   const checkTotal = evaluation.errors.has('date') ? null : evaluation.totalMinor;
@@ -296,7 +428,16 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
 
   /** The lines with where each was read (D-100): photo number from 1, box in fractions. */
   const itemsWithSources = () =>
-    evaluation.items.map((item) => ({ ...item, ...sourceFields(sources.get(item.id), outcome.images) }));
+    evaluation.items.map((item) => {
+      const line = placed.get(item.id);
+      return {
+        ...item,
+        ...sourceFields(sources.get(item.id), outcome.images),
+        ...(line === undefined
+          ? {}
+          : { categoryId: line.categoryId, itemKind: line.itemKind, categorySource: line.source, categoryBand: line.band }),
+      };
+    });
 
   const receiptFields = (totalMinor: number) => ({
     receiptId: ids.receiptId,
@@ -337,7 +478,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     else void attach(to, { amount: 'receipts', date: 'receipt' }, false);
   };
 
-  const attach = async (to: AttachTarget, choice: AttachChoice, useReceiptMerchant: boolean) => {
+  const attach = async (to: AttachTarget, choice: AttachChoice, useReceiptMerchant: boolean, splitAfter = splitRequested.current) => {
     setAsking(null);
     if (evaluation.totalMinor === null) return;
     setSaving(true);
@@ -350,6 +491,8 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         choice,
         useReceiptMerchant,
       });
+      learnAfterSave();
+      if (splitAfter) useReceiptScanStore.getState().setPendingSplit({ receiptId: ids.receiptId, entryId: to.transactionId });
       useReceiptScanStore
         .getState()
         .finishAttached(result.undoGroupId === null ? null : { transactionId: to.transactionId, title: to.title, undoGroupId: result.undoGroupId });
@@ -366,13 +509,14 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     }
   };
 
-  const save = async (duplicateAccepted: boolean) => {
+  const save = async (duplicateAccepted: boolean, split = false) => {
+    splitRequested.current = split;
     setExactMatch(null);
     if (target !== null) {
       startAttach(target);
       return;
     }
-    if (!evaluation.canSave || evaluation.totalMinor === null || form.categoryId === null) {
+    if (!evaluation.canSave || evaluation.totalMinor === null || receiptCategoryId === null) {
       setSaveError('review.error.INVALID_INPUT');
       return;
     }
@@ -391,8 +535,12 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       const result = await receipts.save({
         ...receiptFields(evaluation.totalMinor),
         transactionId: ids.transactionId,
-        categoryId: form.categoryId,
+        categoryId: receiptCategoryId,
       });
+      learnAfterSave();
+      if (splitRequested.current && result.savedAt !== null) {
+        useReceiptScanStore.getState().setPendingSplit({ receiptId: ids.receiptId, entryId: result.transactionId });
+      }
       // Only now is the expense on the ledger. Ending the scan closes this screen; the screen
       // underneath offers Undo.
       useReceiptScanStore
@@ -471,7 +619,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           ? 'scan.unavailable'
           : null;
   const dateUntouched = parsed.receiptDate === null && outcome.failure === 'none' && form.date === today;
-  const selectedCategory = categories.find((category) => category.id === form.categoryId);
+  const selectedCategory = categories.find((category) => category.id === receiptCategoryId);
   const suggestedCategory = suggestion ? categories.find((category) => category.id === suggestion.categoryId) : undefined;
   // The chosen category first, then the suggestion, then the rest in the user's order.
   const orderedCategories = [
@@ -538,8 +686,22 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               value={form.merchant}
               maxLength={120}
               testID="review-merchant"
-              onChangeText={(merchant) => set({ merchant })}
+              onChangeText={(merchant) => {
+                merchantTouched.current = true;
+                set({ merchant });
+              }}
             />
+            {shop !== null && (shop.source === 'header' || shop.source === 'none') ? (
+              <ShopChips
+                chips={shop.chips}
+                current={form.merchant}
+                onPick={(name) => {
+                  merchantTouched.current = true;
+                  setPrintedName(name);
+                  set({ merchant: name });
+                }}
+              />
+            ) : null}
 
             <View style={styles.field}>
               <Text variant="labelLarge">{t('review.date.label')}</Text>
@@ -588,7 +750,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               <Text variant="labelLarge">{t('review.category')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {orderedCategories.map((category) => {
-                  const selected = form.categoryId === category.id;
+                  const selected = receiptCategoryId === category.id;
                   return (
                     <Chip
                       key={category.id}
@@ -600,7 +762,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                       accessibilityState={{ selected }}
                       testID={`review-category-${category.id}`}
                       onPress={() => {
-                        categoryTouched.current = true;
+                        setCategoryTouched(true);
                         set({ categoryId: category.id });
                       }}>
                       {categoryLabel(category, t, category.name)}
@@ -621,6 +783,22 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         {target === null && checkTotal !== null ? (
           <AlreadyLoggedCard candidates={candidates} money={money} titleOf={candidateTitle} onPick={pickCandidate} />
         ) : null}
+
+        <LineCategoriesPanel
+          lines={detectLines}
+          placed={placed}
+          shares={shares}
+          categories={categories}
+          groups={groups}
+          groupOf={groupOf}
+          splitParts={splitParts}
+          money={money}
+          onPick={pickLine}
+          onConfirm={confirmLine}
+          onSplit={() => void save(false, true)}
+        />
+
+        <LimitMeters meters={meters} labelOf={labelOf} money={money} />
 
         {outcome.candidate.joins
           .filter((join) => join.status !== 'matched')
@@ -879,6 +1057,24 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
 
         <PhotoViewer image={viewing} onClose={() => setViewing(null)} />
       </Portal>
+
+      <Snackbar
+        visible={learnToast !== null && undo === null}
+        duration={UNDO_MS}
+        wrapperStyle={[styles.snackbar, { bottom: insets.bottom + 96 }]}
+        testID="review-learned"
+        onDismiss={() => setLearnToast(null)}
+        action={{ label: t('undo.action'), testID: 'review-learned-undo', onPress: undoLearn }}>
+        {learnToast === null
+          ? ''
+          : t('lines.learned', {
+              key: learnToast.key,
+              category: (() => {
+                const category = categories.find((entry) => entry.id === learnToast.categoryId);
+                return category ? categoryLabel(category, t, category.name) : '';
+              })(),
+            })}
+      </Snackbar>
 
       <Snackbar
         visible={undo !== null}

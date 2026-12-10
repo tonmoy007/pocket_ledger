@@ -16,9 +16,10 @@ import { UndoError } from '@/services/transaction-service';
 import { useCategoryService } from '@/services/use-services';
 
 import { CategoryBadge } from './category-badge';
+import { GroupsPanel } from './groups-panel';
 import { CategoryEditor, type CategoryFormValues } from './category-editor';
 
-type Tab = 'expense' | 'income';
+type Tab = 'expense' | 'income' | 'groups';
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -68,7 +69,7 @@ export function CategoriesScreen() {
   useFocusEffect(load);
 
   const all = useMemo(() => (state.status === 'ready' ? state.categories : []), [state]);
-  const visible = useMemo(() => all.filter((category) => !category.hidden && fitsType(category.type, tab)), [all, tab]);
+  const visible = useMemo(() => (tab === 'groups' ? [] : all.filter((category) => !category.hidden && fitsType(category.type, tab))), [all, tab]);
   const hidden = useMemo(() => all.filter((category) => category.hidden), [all]);
   const label = (category: ManagedCategory) => categoryLabel(category, t, category.name);
 
@@ -199,13 +200,15 @@ export function CategoriesScreen() {
             style={styles.flex}
             value={tab}
             onValueChange={(value) => {
-              if (value === 'expense' || value === 'income') setTab(value);
+              if (value === 'expense' || value === 'income' || value === 'groups') setTab(value);
             }}
             buttons={[
               { value: 'expense', label: t('manage.tab.expense'), testID: 'manage-tab-expense' },
               { value: 'income', label: t('manage.tab.income'), testID: 'manage-tab-income' },
+              { value: 'groups', label: t('groups.title'), testID: 'manage-tab-groups' },
             ]}
           />
+          {tab === 'groups' ? null : (
           <Button
             mode={reordering ? 'contained-tonal' : 'text'}
             icon={reordering ? 'check' : 'swap-vertical'}
@@ -213,10 +216,14 @@ export function CategoriesScreen() {
             onPress={() => setReordering((on) => !on)}>
             {t(reordering ? 'manage.reorder.done' : 'manage.reorder')}
           </Button>
+          )}
         </View>
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('manage.pinned.hint')}
-        </Text>
+        {tab === 'groups' ? <GroupsPanel bottomInset={0} /> : null}
+        {tab === 'groups' ? null : (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('manage.pinned.hint')}
+          </Text>
+        )}
 
         <View>
           {visible.map((category, index) => (
@@ -284,7 +291,7 @@ export function CategoriesScreen() {
           ))}
         </View>
 
-        {hidden.length > 0 ? (
+        {hidden.length > 0 && tab !== 'groups' ? (
           <List.Accordion
             title={t('manage.hidden', { n: formatCount(hidden.length, language) })}
             expanded={showHidden}
@@ -318,6 +325,7 @@ export function CategoriesScreen() {
         ) : null}
       </ScrollView>
 
+      {tab === 'groups' ? null : (
       <FAB
         icon="plus"
         label={t('manage.new')}
@@ -328,11 +336,12 @@ export function CategoriesScreen() {
           setEditor({ open: true, category: null });
         }}
       />
+      )}
 
       <CategoryEditor
         visible={editor.open}
         category={editor.open ? editor.category : null}
-        newType={tab}
+        newType={tab === 'groups' ? 'expense' : tab}
         error={editorError}
         busy={busy}
         onDismiss={() => setEditor({ open: false })}
