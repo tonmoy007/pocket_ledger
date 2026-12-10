@@ -10,12 +10,12 @@ import {
   type BackupFiles,
   type ScratchDatabaseOpener,
 } from '@/db/backup';
+import { BACKED_UP_TABLES } from '@/db/backup-tables';
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
 import { applyDatabaseKey } from '@/db/encryption';
 import { BackupError, type BackupErrorCode } from '@/db/errors';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/migrations';
-import { seedDefaultCategories } from '@/db/seed';
 import type { SqlExecutor } from '@/db/sql-executor';
 
 import { openSqlcipherDatabase, sqlcipherAvailable, type SqlcipherTestDatabase } from '../helpers/sqlcipher-executor';
@@ -88,16 +88,23 @@ async function addLedger(db: SqlExecutor, prefix: string, count: number): Promis
   });
 }
 
-/** Every row of every table, in a stable order, so two ledgers can be compared exactly. */
+/** Every row of every backed-up table with its rowid, in rowid order, so two ledgers compare exactly. */
 async function fingerprint(db: SqlExecutor): Promise<Record<string, unknown[]>> {
-  const tables = await db.getAll<{ name: string }>(
-    `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name`,
-  );
   const result: Record<string, unknown[]> = {};
-  for (const { name } of tables) {
-    result[name] = await db.getAll(`SELECT * FROM "${name}" ORDER BY 1`);
+  for (const name of BACKED_UP_TABLES) {
+    result[name] = await db.getAll(`SELECT rowid AS row_id, * FROM "${name}" ORDER BY rowid`);
   }
   return result;
+}
+
+async function ledgerVersion(db: SqlExecutor): Promise<number> {
+  const row = await db.getFirst<{ v: number }>('SELECT ledger_version AS v FROM ledger_state WHERE id = 1');
+  return row?.v ?? -1;
+}
+
+async function attachedSchemas(db: SqlExecutor): Promise<string[]> {
+  const rows = await db.getAll<{ name: string }>('PRAGMA database_list');
+  return rows.map((row) => row.name).filter((name) => name !== 'temp');
 }
 
 async function expectBackupError(promise: Promise<unknown>, code: BackupErrorCode): Promise<void> {
@@ -136,6 +143,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
       transactionCount: 40, // 41 rows, one soft-deleted
       firstDate: '2026-01-03',
       lastDate: '2026-12-15',
+      receiptCount: 1,
     });
 
     const bytes = readFileSync(backupPath);
@@ -143,7 +151,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(bytes.includes(Buffer.from('স্বপ্ন'))).toBe(false);
     expect(existsSync(`${backupPath}-journal`)).toBe(false);
     // The main database is untouched and has nothing attached afterwards.
-    expect(await main.executor.getAll('PRAGMA database_list')).toHaveLength(1);
+    expect(await attachedSchemas(main.executor)).toEqual(['main']);
 
     // Open the file on its own, the way a fresh install would, and read the KDF settings.
     const fresh = openSqlcipherDatabase(backupPath);
@@ -155,6 +163,39 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(kdf?.kdf_iter).toBe('256000');
     expect(algorithm?.cipher_kdf_algorithm).toBe('PBKDF2_HMAC_SHA512');
     expect(count?.n).toBe(41);
+  });
+
+  it('leaves device-only tables out of the file and bumps the ledger version on restore (D-53, D-54)', async () => {
+    const versionBefore = await ledgerVersion(main.executor);
+    expect(versionBefore).toBeGreaterThan(0);
+    await write();
+    // Writing a backup is not a ledger write.
+    expect(await ledgerVersion(main.executor)).toBe(versionBefore);
+
+    const fresh = openSqlcipherDatabase(backupPath);
+    await fresh.executor.exec(`PRAGMA key = '${PASSPHRASE}'`); // test only: fixed passphrase
+    const stateRows = await fresh.executor.getFirst<{ n: number }>('SELECT count(*) AS n FROM ledger_state');
+    await fresh.close();
+    expect(stateRows?.n).toBe(0);
+
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    // The device's own counter survives and moves forward, so every cache built before is stale.
+    expect(await ledgerVersion(main.executor)).toBeGreaterThan(versionBefore);
+  });
+
+  it('keeps the order of the undo log through a round trip', async () => {
+    await main.executor.run(
+      `INSERT INTO action_logs (id, entity_type, entity_id, action_type, created_at, group_id)
+       VALUES ('z-first', 'transaction', 'a-t1', 'update', ?, 'g1'), ('a-second', 'transaction', 'a-t1', 'update', ?, 'g1')`,
+      [NOW, NOW],
+    );
+    await write();
+    await main.executor.run('DELETE FROM action_logs');
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    expect(await main.executor.getAll('SELECT id, group_id FROM action_logs ORDER BY rowid')).toEqual([
+      { id: 'z-first', group_id: 'g1' },
+      { id: 'a-second', group_id: 'g1' },
+    ]);
   });
 
   it('restores the ledger exactly, replacing what is there instead of merging', async () => {
@@ -171,7 +212,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
     expect(await fingerprint(main.executor)).toEqual(before);
     expect(await main.executor.getAll('PRAGMA foreign_key_check')).toEqual([]);
-    expect(await main.executor.getAll('PRAGMA database_list')).toHaveLength(1);
+    expect(await attachedSchemas(main.executor)).toEqual(['main']);
   });
 
   it('restores into a fresh install with a different device key', async () => {
@@ -202,7 +243,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
       'CANNOT_OPEN',
     );
     expect(await fingerprint(main.executor)).toEqual(before);
-    expect(await main.executor.getAll('PRAGMA database_list')).toHaveLength(1);
+    expect(await attachedSchemas(main.executor)).toEqual(['main']);
   });
 
   it('detects a single changed byte anywhere in the file', async () => {
@@ -293,7 +334,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
       'RESTORE_FAILED',
     );
     expect(await fingerprint(main.executor)).toEqual(before);
-    expect(await main.executor.getAll('PRAGMA database_list')).toHaveLength(1);
+    expect(await attachedSchemas(main.executor)).toEqual(['main']);
   });
 
   it('migrates a backup from an older schema on a scratch copy, then restores it', async () => {
@@ -302,7 +343,14 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     const oldBackup = join(dir, 'old.plbackup');
     try {
       await migrate(old.executor, MIGRATIONS.slice(0, 2));
-      await seedDefaultCategories(old.executor, () => new Date(NOW));
+      // The seed as that app wrote it (today's seed needs the current schema).
+      for (const [id, name] of [['cat_food', 'Food'], ['cat_housing', 'Housing']] as const) {
+        await old.executor.run(
+          `INSERT INTO categories (id, name, icon, color, type, is_default, created_at, updated_at)
+           VALUES (?, ?, 'x', '#000000', 'expense', 1, ?, ?)`,
+          [id, name, NOW, NOW],
+        );
+      }
       await old.executor.run(
         `INSERT INTO transactions (id, type, amount_minor, category_id, transaction_date, source, created_at, updated_at)
          VALUES ('old-1', 'expense', 5000, 'cat_food', '2025-06-01', 'manual', ?, ?)`,
@@ -325,7 +373,14 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
       scratch: { path: scratchPath, keyHex: SCRATCH_KEY, opener },
     });
     expect(summary.schemaVersion).toBe(2);
-    expect(await main.executor.getAll('SELECT id FROM transactions')).toEqual([{ id: 'old-1' }]);
+    expect(await main.executor.getAll('SELECT id, sphere FROM transactions')).toEqual([
+      { id: 'old-1', sphere: 'household' },
+    ]);
+    // Migration 005 ran on the copy: the seeded essentials are marked (D-52).
+    expect(await main.executor.getAll('SELECT id, spend_class FROM categories ORDER BY id')).toEqual([
+      { id: 'cat_food', spend_class: 'neutral' },
+      { id: 'cat_housing', spend_class: 'essential' },
+    ]);
     expect(await main.executor.getAll('SELECT count(*) AS n FROM receipts')).toEqual([{ n: 0 }]);
     // The migrated copy has the current schema, including tables migration 3 added.
     expect(await main.executor.getFirst('PRAGMA user_version')).toEqual({ user_version: MIGRATIONS.length });

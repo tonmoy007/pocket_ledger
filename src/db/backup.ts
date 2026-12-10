@@ -1,5 +1,11 @@
 import { normalizePassphrase, MIN_PASSPHRASE_LENGTH } from '@/domain/backup/passphrase';
 
+import {
+  BACKED_UP_TABLES,
+  DEVICE_ONLY_SETTING_KEYS,
+  isBackedUpTable,
+  isExcludedTable,
+} from './backup-tables';
 import { BackupError } from './errors';
 import { getSchemaVersion, migrate } from './migrate';
 import { MIGRATIONS } from './migrations';
@@ -56,6 +62,8 @@ export interface BackupSummary {
   readonly transactionCount: number;
   readonly firstDate: string | null;
   readonly lastDate: string | null;
+  /** Not deleted receipts. Their photos are not in the file (Phase 1). */
+  readonly receiptCount: number;
 }
 
 /** A separate keyed connection, used only to migrate an older backup on a scratch copy. */
@@ -117,6 +125,29 @@ async function countRows(db: SqlExecutor, schema: string, table: string): Promis
   return row?.n ?? 0;
 }
 
+/** Settings rows that travel with the ledger: every key but the device-only ones. */
+const SETTINGS_FILTER = 'key NOT IN (SELECT value FROM json_each(?))';
+const DEVICE_ONLY_JSON = JSON.stringify(DEVICE_ONLY_SETTING_KEYS);
+
+/** Rows of a backed-up table that a backup carries. */
+async function countLedgerRows(db: SqlExecutor, schema: string, table: string): Promise<number> {
+  if (table !== 'settings') return countRows(db, schema, table);
+  const row = await db.getFirst<{ n: number }>(
+    `SELECT count(*) AS n FROM ${schema}.settings WHERE ${SETTINGS_FILTER}`,
+    [DEVICE_ONLY_JSON],
+  );
+  return row?.n ?? 0;
+}
+
+/** Fails closed when the schema has a table that is in neither backup list (D-54). */
+function assertClassified(tables: readonly string[]): void {
+  for (const table of tables) {
+    if (!isBackedUpTable(table) && !isExcludedTable(table)) {
+      throw new BackupError('SCHEMA_MISMATCH', 'A table is neither backed up nor excluded');
+    }
+  }
+}
+
 function assertIdentifier(name: string): void {
   if (!IDENTIFIER.test(name)) {
     throw new BackupError('SCHEMA_MISMATCH', 'Unexpected table or column name');
@@ -164,9 +195,16 @@ export async function writeEncryptedBackup(
       for (const [k, v] of meta) {
         await tx.run(`INSERT INTO ${BACKUP_SCHEMA}.${BACKUP_META_TABLE} (key, value) VALUES (?, ?)`, [k, v]);
       }
-      for (const table of await listTables(tx, 'main')) {
+      const tables = await listTables(tx, 'main');
+      assertClassified(tables);
+      // Device-only data stays on this phone (D-54). Settings first: their triggers touch ledger_state.
+      await tx.run(`DELETE FROM ${BACKUP_SCHEMA}.settings WHERE NOT (${SETTINGS_FILTER})`, [DEVICE_ONLY_JSON]);
+      for (const table of tables.filter(isExcludedTable)) {
+        await tx.run(`DELETE FROM ${BACKUP_SCHEMA}."${table}"`);
+      }
+      for (const table of tables.filter(isBackedUpTable)) {
         assertIdentifier(table);
-        if ((await countRows(tx, 'main', table)) !== (await countRows(tx, BACKUP_SCHEMA, table))) {
+        if ((await countLedgerRows(tx, 'main', table)) !== (await countRows(tx, BACKUP_SCHEMA, table))) {
           throw new BackupError('EXPORT_FAILED', 'Backup row counts do not match the ledger');
         }
       }
@@ -195,10 +233,16 @@ async function readSummary(db: SqlExecutor, schema: string): Promise<BackupSumma
   if (!Number.isSafeInteger(formatVersion) || !Number.isSafeInteger(schemaVersion)) {
     throw new BackupError('NOT_A_BACKUP', 'The backup has no valid version information');
   }
-  const totals = await db.getFirst<{ n: number; first: string | null; last: string | null }>(
-    `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last
-       FROM ${schema}.transactions WHERE deleted_at IS NULL`,
-  );
+  let totals: { n: number; first: string | null; last: string | null; receipts: number } | null;
+  try {
+    totals = await db.getFirst(
+      `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last,
+              (SELECT count(*) FROM ${schema}.receipts WHERE deleted_at IS NULL) AS receipts
+         FROM ${schema}.transactions WHERE deleted_at IS NULL`,
+    );
+  } catch {
+    throw new BackupError('NOT_A_BACKUP', 'The file is not a PocketLedger backup');
+  }
   return {
     formatVersion,
     schemaVersion,
@@ -207,6 +251,7 @@ async function readSummary(db: SqlExecutor, schema: string): Promise<BackupSumma
     transactionCount: totals?.n ?? 0,
     firstDate: totals?.first ?? null,
     lastDate: totals?.last ?? null,
+    receiptCount: totals?.receipts ?? 0,
   };
 }
 
@@ -273,17 +318,24 @@ export async function inspectBackup(
   }
 }
 
-/** Ledger tables of `main`, children before parents, with their column lists. */
+/** Backed-up tables, parents before children, with their column lists. */
 async function planCopy(db: SqlExecutor, source: string): Promise<{ table: string; columns: string[] }[]> {
   const mainTables = await listTables(db, 'main');
+  assertClassified(mainTables);
   const sourceTables = (await listTables(db, source)).filter((name) => name !== BACKUP_META_TABLE);
-  if (mainTables.join(',') !== sourceTables.join(',')) {
+  // The source may lack an excluded table (an older schema) but must hold every ledger table and nothing unknown.
+  assertClassified(sourceTables);
+  const ledgerTables = mainTables.filter(isBackedUpTable);
+  if (
+    ledgerTables.length !== BACKED_UP_TABLES.length ||
+    ledgerTables.join(',') !== sourceTables.filter(isBackedUpTable).join(',')
+  ) {
     throw new BackupError('SCHEMA_MISMATCH', 'The backup tables do not match this version of the app');
   }
 
   const columns = new Map<string, string[]>();
   const parents = new Map<string, string[]>();
-  for (const table of mainTables) {
+  for (const table of ledgerTables) {
     assertIdentifier(table);
     const mainColumns = (await db.getAll<{ name: string }>('SELECT name FROM pragma_table_info(?, ?)', [table, 'main']))
       .map((row) => row.name)
@@ -315,7 +367,7 @@ async function planCopy(db: SqlExecutor, source: string): Promise<{ table: strin
     visiting.delete(table);
     ordered.push(table);
   };
-  mainTables.forEach(visit);
+  ledgerTables.forEach(visit);
   return ordered.map((table) => ({ table, columns: columns.get(table) ?? [] }));
 }
 
@@ -324,17 +376,31 @@ async function replaceLedger(db: SqlExecutor, source: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.exec('PRAGMA defer_foreign_keys = ON');
     for (const { table } of [...plan].reverse()) {
-      await tx.run(`DELETE FROM main."${table}"`);
+      if (table === 'settings') {
+        await tx.run(`DELETE FROM main.settings WHERE ${SETTINGS_FILTER}`, [DEVICE_ONLY_JSON]);
+      } else {
+        await tx.run(`DELETE FROM main."${table}"`);
+      }
     }
     for (const { table, columns } of plan) {
       const list = columns.map((column) => `"${column}"`).join(', ');
-      await tx.run(`INSERT INTO main."${table}" (${list}) SELECT ${list} FROM ${source}."${table}"`);
+      if (table === 'settings') {
+        await tx.run(
+          `INSERT INTO main.settings (${list}) SELECT ${list} FROM ${source}.settings WHERE ${SETTINGS_FILTER}`,
+          [DEVICE_ONLY_JSON],
+        );
+      } else {
+        // rowid is kept too: undo orders action_logs by it.
+        await tx.run(
+          `INSERT INTO main."${table}" (rowid, ${list}) SELECT rowid, ${list} FROM ${source}."${table}" ORDER BY rowid`,
+        );
+      }
     }
     if ((await tx.getAll('PRAGMA main.foreign_key_check')).length > 0) {
       throw new BackupError('FOREIGN_KEYS', 'The restored ledger has inconsistent references');
     }
     for (const { table } of plan) {
-      if ((await countRows(tx, 'main', table)) !== (await countRows(tx, source, table))) {
+      if ((await countLedgerRows(tx, 'main', table)) !== (await countLedgerRows(tx, source, table))) {
         throw new BackupError('RESTORE_FAILED', 'Restored row counts do not match the backup');
       }
     }

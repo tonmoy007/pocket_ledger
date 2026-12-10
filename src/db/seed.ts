@@ -14,9 +14,9 @@ export async function seedDefaultCategories(db: SqlExecutor, clock: Clock = syst
     let inserted = 0;
     for (const category of DEFAULT_CATEGORIES) {
       const result = await tx.run(
-        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-        [category.id, category.name, category.icon, category.color, category.type, now, now],
+        `INSERT OR IGNORE INTO categories (id, name, icon, color, type, is_default, spend_class, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+        [category.id, category.name, category.icon, category.color, category.type, category.spendClass, now, now],
       );
       inserted += result.changes;
     }
