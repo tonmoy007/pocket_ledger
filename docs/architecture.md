@@ -163,7 +163,7 @@ Nothing is built. How it fits the layers above:
 - Services write through the same pattern as the ledger: Zod check, one SQLite transaction, action log, then the store. A loop card's buttons (Paid, a chip in Pocket Check, confirming a split) are the user's confirmation; nothing is written before the tap.
 - Home shows at most one loop card, chosen by the priority in SRS §23.6. Pots, Baki Khata, wishes and "How am I doing" live in a Plan section reached from Home; the five tabs stay.
 - Reminders are in-app cards until a notification library is approved (SRS §23.7).
-- Optional model calls follow SRS §23.4 and are added last in each phase, behind Settings → AI models.
+- Optional model calls follow SRS §23.4 and are added last in each phase, behind their helper switch in Settings › AI on this phone (SRS §24, proposed D-124 to D-139).
 
 ## State
 
