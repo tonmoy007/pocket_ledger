@@ -13,6 +13,7 @@ const EXPECTED_TABLES = [
   'categories',
   'category_groups',
   'derived_cache',
+  'helper_stats',
   'insight_dismissals',
   'iou_entries',
   'item_aliases',
@@ -34,6 +35,7 @@ const EXPECTED_TABLES = [
   'settings',
   'transaction_receipts',
   'transactions',
+  'workflow_runs',
 ];
 
 const EXPECTED_INDEXES = [
@@ -65,6 +67,8 @@ const EXPECTED_INDEXES = [
   'idx_transactions_merchant_key',
   'idx_transactions_receipt',
   'idx_transactions_totals',
+  'idx_workflow_runs_status',
+  'idx_workflow_runs_workflow',
 ];
 
 const LATEST = MIGRATIONS.length;

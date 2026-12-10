@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DatabaseProvider } from '@/db/database-provider';
 import { DatabaseErrorView, DatabaseLoadingView, SettingsHydrator } from '@/features/startup/startup-views';
+import { WorkflowHost } from '@/features/startup/workflow-host';
 import { useTranslation } from '@/localization/i18n';
 import { useAppTheme } from '@/theme/theme';
 
@@ -21,6 +22,7 @@ export default function RootLayout() {
             renderLoading={() => <DatabaseLoadingView />}
             renderError={(error, retry) => <DatabaseErrorView error={error} onRetry={retry} />}>
             <SettingsHydrator>
+              <WorkflowHost />
               <Stack>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
@@ -29,6 +31,8 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/limits" options={{ title: t('limits.title') }} />
                 <Stack.Screen name="settings/limit" options={{ title: t('limits.edit.title') }} />
                 <Stack.Screen name="settings/learned" options={{ title: t('learned.title') }} />
+                <Stack.Screen name="settings/ai" options={{ title: t('ai.title') }} />
+                <Stack.Screen name="insight/working" options={{ title: t('working.title') }} />
                 <Stack.Screen name="bills/index" options={{ title: t('bills.title') }} />
                 <Stack.Screen name="bills/edit" options={{ title: t('bills.edit.title') }} />
                 <Stack.Screen name="today" options={{ title: t('today.title') }} />

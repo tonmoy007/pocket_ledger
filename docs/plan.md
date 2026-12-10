@@ -16,8 +16,8 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
 | M4a recurring and bills foundation | **Built, not accepted** (session 3, 2026-12-10, [`milestones/m4a-recurring.md`](./milestones/m4a-recurring.md)): bills with one row per due date, detection and the review screen, upcoming payments, the income cycle, the essentials flag, and Bill Diyechi? cards with one-tap Paid (D-79) | `e2e:bills` and the new screens on the emulator, in both languages |
 | M3b receipts and entries, line categories (new, D-91 to D-112) | **Session 5 built, not accepted** (2026-12-10, [`milestones/m3b-receipts-entries.md`](./milestones/m3b-receipts-entries.md)): migration 009, attach, link, unlink and split with grouped undo, "Already logged this?", receipts on the detail screen, the receipt screen and Shop sheet. Session 6 built, not accepted (2026-12-10, [`milestones/m3b-line-categories.md`](./milestones/m3b-line-categories.md)): migration 010, line detector with starter lists, shop reader, review grouping, learning and split offer, category groups, Learned items | `e2e:attach`, `e2e:categories-groups` and `e2e:limits` on the emulator in both languages; the curated lists and accuracy targets wait for the ~30 receipts (session R) |
-| M4b intelligence + hardening | **Limits built in session 6** (category and group limits with alert levels, live meters, Home card, Reports ticks; D-113 to D-118, not accepted). The rest with the helper foundation (session 7, D-140) | M1 to M3, M4a accepted before release |
-| Local models (LLM) and helpers | Planned (`models.md`, D-124 to D-139), nothing built. Rules-only helper registry and workflow runner in session 7; model paths after the spike (D-59, D-139) | A 6 GB Android phone for the spike; receipt evaluation sets (D-122) |
+| M4b intelligence + hardening | **Built, not accepted.** Limits in session 6 (D-113 to D-118). Session 7 (2026-12-10, [`milestones/m4b-session7.md`](./milestones/m4b-session7.md)): Spending Memory, ideas 1 to 4, one-tap working screen, Reports › By group, Ask Your Money, user-confirmed clean-up (D-144), blocked unused Android permissions, offline guard test, backup re-test | `e2e:insights`, `e2e:ask`, `e2e:resume` on the emulator in both languages; release manifest checked with `aapt2`; M1 to M3, M4a accepted before release |
+| Local models (LLM) and helpers | **Rules-only foundation built in session 7** (migration 011: helper registry, tool gateway, router without model paths, helper stats, four of six built-in workflows, run journal, start-up queue, resume card, Settings › AI on this phone). No model provider, governor or phone profile yet (session 9, D-139) | A 6 GB Android phone for the spike; receipt evaluation sets (D-122) |
 | M5 Money Habit Loop H1 (SRS §23) | **Built, not accepted** (session 4, 2026-12-10, [`milestones/m5-habit-h1.md`](./milestones/m5-habit-h1.md)): money places and Pocket Check with "Lent", Aaj Koto?, pots and Beton Din 60, the Plan screen, the quarterly "Still using it?" check, beta feedback and build script (D-86 to D-90) | `e2e:habit` and the new screens on the emulator, in both languages; the owner's signing-key choice, then the beta (`docs/beta/README.md`) |
 | M6 to M8 Money Habit Loop | Specified, nothing built | M6: M4b |
 
@@ -167,7 +167,7 @@ Fifteen small habit features in four phases: H1 / M5 (today's number, Pocket Che
 
 As in SRS §17, using the decisions from M0-S. M2 on Android may start after M0-S-A (D-43).
 
-Added to M4b hardening from the M0 release check: remove permissions the product does not need from the Android release build (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`) and confirm with a release build that nothing breaks.
+Added to M4b hardening from the M0 release check: remove permissions the product does not need from the Android release build (`SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`) and confirm with a release build that nothing breaks. Session 7 added them to `blockedPermissions`; the release-build check is still open.
 
 ## 3. Decision log
 
@@ -318,6 +318,10 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-141 | 2026-12-10 | `item_aliases` arrives in migration 010 (D-108), not H4: normalised name → category and item kind, with a use count and a nullable `item_id`, so H4 adds `items` and `price_points` and fills `item_id` without rebuilding it. Amends SRS §23.9 | Proposed |
 | D-142 | 2026-12-10 | Migration 010 rebuilds `budgets` (created empty in migration 001, never written, nothing references it) for limits: category or group scope with exactly one set, alert levels, fired-level state per period. No data to carry | Proposed |
 | D-143 | 2026-12-10 | The limit card on Home uses the Spending Memory insight slot of SRS §23.6 (at most one), not the loop card slot, so the loop card priority is unchanged | Proposed |
+| D-144 | 2026-12-10 | Purge policy (M4b): Settings › Backup & export shows how many deleted entries, removed receipt links and history rows are older than 90 days and removes them only after the user confirms. Receipts and photos are never purged; nothing is deleted automatically | Proposed |
+| D-145 | 2026-12-10 | Migration 011 also adds `helper_stats` (per helper and day: runs, kept, fell back, time) for D-136; like `workflow_runs` it describes the phone, so it is excluded from backups and has no `ledger_version` triggers. The `ai` setting (switches, battery cut-off, phone details) is device-only and not restored | Proposed |
+| D-146 | 2026-12-10 | Resume (amends D-135): an interrupted scan keeps its prepared photo copies so Continue re-runs the scan; Discard deletes those temporary copies (the gallery photos are untouched). Scans attaching to an existing entry are not resumable | Proposed |
+| D-147 | 2026-12-10 | Home shows one Spending Memory slot card: a limit card first, otherwise the top insight with Dismiss (extends D-143) | Proposed |
 
 ## 4. M0-S report format
 
@@ -401,7 +405,7 @@ Whenever convenient:
 
 Raised by the designs of 2026-12-10:
 
-9. The phased order (D-140) and the proposed decisions D-91 to D-143 not yet answered (section 3 marks each "Proposed").
+9. The phased order (D-140) and the proposed decisions D-91 to D-147 not yet answered (section 3 marks each "Proposed").
 10. Limit alert levels (D-114): Close 80%, Reached 100%, Pace from day 7, Halfway off.
 11. Should Reports open on By group?
 12. D-71: keep shared backup and CSV files in private storage until the next export?

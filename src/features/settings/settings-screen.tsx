@@ -87,6 +87,15 @@ export function SettingsScreen() {
         onPress={() => router.push('/plan')}
       />
       <List.Item
+        title={t('settings.ai')}
+        description={t('settings.ai.body')}
+        left={(props) => <List.Icon {...props} icon="creation-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-ai"
+        onPress={() => router.push('/settings/ai')}
+      />
+      <List.Item
         title={t('settings.backup')}
         description={t('settings.backup.body')}
         left={(props) => <List.Icon {...props} icon="shield-lock-outline" />}

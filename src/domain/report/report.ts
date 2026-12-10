@@ -1,4 +1,4 @@
-import { currentPeriod, type CategoryBreakdown, type Weekday } from '@/domain/dashboard/dashboard';
+import { currentPeriod, type CategoryBreakdown, type CategoryTotal, type Weekday } from '@/domain/dashboard/dashboard';
 import { addDays, daysBetween, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
 import type { DateRange, TransactionSummary } from '@/domain/transaction/transaction-query';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
@@ -207,9 +207,56 @@ export interface ReportSnapshot {
   readonly buckets: readonly Bucket[];
   readonly trend: readonly Bucket[];
   readonly categories: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
+  /** Expenses by parent group (D-107), largest first; categories with no group come last as `null`. */
+  readonly groups: readonly GroupTotal[];
   readonly largest: readonly TransactionListItem[];
   readonly averagePerDayMinor: number;
   readonly daysCounted: number;
   /** False when the ledger has no live transaction at all. */
   readonly hasTransactions: boolean;
+}
+
+export interface GroupTotal {
+  /** Null for entries with no category or a category outside every group. */
+  readonly groupId: string | null;
+  readonly name: string | null;
+  readonly icon: string | null;
+  readonly isDefault: boolean;
+  readonly totalMinor: number;
+  /** The categories counted, for tap-through; never empty for a real group with spending. */
+  readonly categoryIds: readonly string[];
+}
+
+/** Sums category totals into their groups (D-107). Integer poisha; shares are for display only. */
+export function groupTotals(
+  totals: readonly CategoryTotal[],
+  groupOf: ReadonlyMap<string, string>,
+  groups: readonly { readonly id: string; readonly name: string; readonly icon: string; readonly isDefault: boolean; readonly sortOrder: number }[],
+): GroupTotal[] {
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const sums = new Map<string | null, { totalMinor: number; categoryIds: string[] }>();
+  for (const item of totals) {
+    const groupId = item.categoryId === null ? null : groupOf.get(item.categoryId) ?? null;
+    const key = groupId !== null && byId.has(groupId) ? groupId : null;
+    const entry = sums.get(key) ?? { totalMinor: 0, categoryIds: [] };
+    entry.totalMinor += item.totalMinor;
+    if (!Number.isSafeInteger(entry.totalMinor)) throw new RangeError('Total is outside the safe integer range');
+    if (item.categoryId !== null) entry.categoryIds.push(item.categoryId);
+    sums.set(key, entry);
+  }
+  const order = (id: string | null) => (id === null ? Number.MAX_SAFE_INTEGER : byId.get(id)?.sortOrder ?? 0);
+  return [...sums.entries()]
+    .filter(([, value]) => value.totalMinor > 0)
+    .map(([groupId, value]) => {
+      const group = groupId === null ? undefined : byId.get(groupId);
+      return {
+        groupId,
+        name: group?.name ?? null,
+        icon: group?.icon ?? null,
+        isDefault: group?.isDefault ?? false,
+        totalMinor: value.totalMinor,
+        categoryIds: [...value.categoryIds].sort(),
+      };
+    })
+    .sort((a, b) => (a.groupId === null ? 1 : b.groupId === null ? -1 : b.totalMinor - a.totalMinor || order(a.groupId) - order(b.groupId)));
 }

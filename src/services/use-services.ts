@@ -9,13 +9,18 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
+import { createHelperStats, type HelperStatsService } from '@/ai/helpers/helper-stats';
+import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workflow-runner';
 
+import { createAskService, type AskService } from './ask-service';
 import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
+import { createCleanupService, type CleanupService } from './cleanup-service';
 import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
+import { createInsightService, type InsightService } from './insight-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { createLimitService, type LimitService } from './limit-service';
 import { createLineCategoryService, type LineCategoryService } from './line-category-service';
@@ -46,7 +51,7 @@ export function useCategoryService(): CategoryService {
 /** A fresh suggester per screen, so each entry form learns from everything saved before it opened. */
 export function useCategorySuggester(): CategorySuggester {
   const { executor } = useDatabase();
-  return useMemo(() => createCategorySuggester(executor), [executor]);
+  return useMemo(() => createCategorySuggester(executor, { ai: () => useSettingsStore.getState().ai }), [executor]);
 }
 
 export function useDashboardService(): DashboardService {
@@ -87,6 +92,31 @@ export function useLimitService(): LimitService {
 export function useReportService(): ReportService {
   const { executor } = useDatabase();
   return useMemo(() => createReportService(executor), [executor]);
+}
+
+export function useWorkflowRunner(): WorkflowRunner {
+  const { executor } = useDatabase();
+  return useMemo(() => createWorkflowRunner(executor, randomUUID, { ai: () => useSettingsStore.getState().ai }), [executor]);
+}
+
+export function useHelperStats(): HelperStatsService {
+  const { executor } = useDatabase();
+  return useMemo(() => createHelperStats(executor), [executor]);
+}
+
+export function useCleanupService(): CleanupService {
+  const { executor } = useDatabase();
+  return useMemo(() => createCleanupService(executor), [executor]);
+}
+
+export function useAskService(): AskService {
+  const { executor } = useDatabase();
+  return useMemo(() => createAskService(executor), [executor]);
+}
+
+export function useInsightService(): InsightService {
+  const { executor } = useDatabase();
+  return useMemo(() => createInsightService(executor, randomUUID), [executor]);
 }
 
 export interface TransactionServices {

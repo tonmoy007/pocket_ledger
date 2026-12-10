@@ -7,7 +7,7 @@ import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
  * Bump when the shape of any cached value changes, so an app update never reads a figure stored by
  * an older version.
  */
-export const DERIVED_CACHE_FORMAT = 1;
+export const DERIVED_CACHE_FORMAT = 2;
 
 /**
  * Figures computed from the ledger, kept until the next ledger write or the next local day (D-53).

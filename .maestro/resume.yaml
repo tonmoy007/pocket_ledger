@@ -1,0 +1,76 @@
+# Helpers, workflows and resume (session 7, D-124 to D-137): Settings › AI on this phone (phone
+# details off by default, battery cut-off steps, a workflow switch), then a receipt scan stopped
+# at review by closing the app: Home offers Continue, which reads the photos again.
+#
+# Needs: an Android 13+ emulator or device, a release build installed, and the test photos
+# pushed with scripts/push-test-receipts.sh. The app's data is cleared first.
+# Not run yet (session 7 was built in the cloud container without an emulator).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-ai"
+- extendedWaitUntil:
+    visible:
+      id: "ai-no-model"
+    timeout: 10000
+- assertNotVisible:
+    id: "ai-phone-profile"
+- assertVisible:
+    id: "ai-battery-label"
+    text: ".*15%.*"
+- tapOn:
+    id: "ai-battery-up"
+- assertVisible:
+    id: "ai-battery-label"
+    text: ".*20%.*"
+- tapOn:
+    id: "ai-phone-details"
+- assertVisible:
+    id: "ai-phone-profile"
+- tapOn:
+    id: "ai-helper-category_suggester"
+- assertVisible:
+    id: "ai-helper-sheet"
+- tapOn:
+    id: "ai-helper-sheet-close"
+- takeScreenshot: resume-1-ai-settings
+- back
+- back
+
+# Scan, then close the app on the review screen.
+- tapOn:
+    id: "tab-scan"
+- tapOn:
+    id: "scan-gallery"
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 15000
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "review-save"
+    timeout: 90000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-resume-card"
+    timeout: 60000
+- takeScreenshot: resume-2-card
+- tapOn:
+    id: "home-resume-continue"
+- extendedWaitUntil:
+    visible:
+      id: "review-save"
+    timeout: 90000

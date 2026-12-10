@@ -1,5 +1,6 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
 import { isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import type { AiSettings } from '@/domain/ai/ai-settings';
 import {
   defaultSettings,
   openingBalanceSchema,
@@ -31,6 +32,8 @@ export interface SettingsService {
   setPocketCheckDay(day: number): Promise<void>;
   /** Records that the quarterly subscriptions check was answered today. */
   markSubscriptionsChecked(): Promise<void>;
+  /** Replaces the helper and workflow switches (D-126); refuses values the schema does not allow. */
+  setAiSettings(ai: AiSettings): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -99,6 +102,11 @@ export function createSettingsService(
       const today = toLocalDate(clock());
       await repository.write('subscriptionsCheckedOn', today);
       store.getState().apply({ subscriptionsCheckedOn: today });
+    },
+    async setAiSettings(ai) {
+      const parsed = SETTING_SCHEMAS.ai.parse(ai);
+      await repository.write('ai', parsed);
+      store.getState().apply({ ai: parsed });
     },
   };
 }

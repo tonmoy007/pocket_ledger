@@ -50,6 +50,8 @@ interface ReceiptScanState {
   readonly session: number;
   readonly phase: ScanPhase;
   readonly photoCount: number;
+  /** The photos being read, for the run journal's resume card (D-135); empty when not known. */
+  readonly photos: readonly string[];
   readonly outcome: ScanOutcome | null;
   /** Set when a receipt is saved, until a screen has shown the result. */
   readonly justSaved: SavedReceipt | null;
@@ -68,7 +70,7 @@ interface ReceiptScanState {
   /** Reads and clears `justAttached`. */
   consumeAttached(): AttachedReceipt | null;
   /** Starts a scan and returns its session number. */
-  begin(photoCount: number): number;
+  begin(photoCount: number, photos?: readonly string[]): number;
   /** Stores the result. Returns false when that scan was abandoned in the meantime. */
   complete(session: number, outcome: ScanOutcome): boolean;
   reset(): void;
@@ -82,6 +84,7 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
   session: 0,
   phase: 'idle',
   photoCount: 0,
+  photos: [],
   outcome: null,
   justSaved: null,
   target: null,
@@ -95,15 +98,15 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
   },
   setTarget: (target) => set({ target }),
   finishAttached: (attached) =>
-    set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null, justAttached: attached }),
+    set({ session: get().session + 1, phase: 'idle', photoCount: 0, photos: [], outcome: null, target: null, justAttached: attached }),
   consumeAttached: () => {
     const attached = get().justAttached;
     if (attached) set({ justAttached: null });
     return attached;
   },
-  begin: (photoCount) => {
+  begin: (photoCount, photos = []) => {
     const session = get().session + 1;
-    set({ session, phase: 'processing', photoCount, outcome: null });
+    set({ session, phase: 'processing', photoCount, photos, outcome: null });
     return session;
   },
   complete: (session, outcome) => {
@@ -111,8 +114,8 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
     set({ phase: 'review', outcome });
     return true;
   },
-  reset: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null }),
-  finishSaved: (saved) => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null, justSaved: saved }),
+  reset: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, photos: [], outcome: null, target: null }),
+  finishSaved: (saved) => set({ session: get().session + 1, phase: 'idle', photoCount: 0, photos: [], outcome: null, target: null, justSaved: saved }),
   consumeSaved: () => {
     const saved = get().justSaved;
     if (saved) set({ justSaved: null });

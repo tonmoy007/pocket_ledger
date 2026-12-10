@@ -19,6 +19,7 @@ describe('resolveSettings', () => {
       nextIncomeDate: '2027-01-01',
       pocketCheckDay: 6,
       subscriptionsCheckedOn: '2026-11-01',
+      ai: { helpersOn: false, helpers: { shop_reader: { on: false, mode: 'rules_only' } }, workflows: { bills_check: false }, batteryCutoff: 30, showPhoneDetails: true },
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });
@@ -35,6 +36,7 @@ describe('resolveSettings', () => {
       expect(resolveSettings({ openingBalance }, DEFAULTS).openingBalance).toBeNull();
     }
     expect(resolveSettings({ weekStart: 'friday' }, DEFAULTS).weekStart).toBe('device');
+    expect(resolveSettings({ ai: { ...DEFAULTS.ai, batteryCutoff: 13 } }, DEFAULTS).ai).toEqual(DEFAULTS.ai);
     expect(resolveSettings({}, DEFAULTS)).toEqual(DEFAULTS);
   });
 });

@@ -1,0 +1,69 @@
+# Spending Memory and By group (session 7): with one expense Reports says "not enough data yet",
+# the category card switches to groups, and a group opens "Where this comes from" with the same
+# count and total. Home shows no insight card (too little history).
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+# Not run yet (session 7 was built in the cloud container without an emulator).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-label-net"
+    timeout: 60000
+- tapOn:
+    id: "tab-reports"
+- tapOn:
+    id: "reports-empty-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount"
+- inputText: "450"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-spent"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "insights-not-enough"
+    direction: DOWN
+- takeScreenshot: insights-1-not-enough
+- scrollUntilVisible:
+    element:
+      id: "reports-view-group"
+    direction: UP
+- tapOn:
+    id: "reports-view-group"
+- extendedWaitUntil:
+    visible:
+      id: "reports-groups"
+    timeout: 5000
+- tapOn:
+    id: "reports-group-grp_.*"
+- extendedWaitUntil:
+    visible:
+      id: "working-screen"
+    timeout: 10000
+- assertVisible:
+    id: "working-summary"
+    text: "1 entries · ৳450.00"
+- takeScreenshot: insights-2-working
+- tapOn:
+    id: "working-back"
+- tapOn:
+    id: "tab-home"
+- assertNotVisible:
+    id: "home-insight-card"

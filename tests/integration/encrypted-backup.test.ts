@@ -405,4 +405,49 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     await expectBackupError(write(), 'TARGET_EXISTS');
     expect(readFileSync(backupPath, 'utf8')).toBe('keep me');
   });
+
+  it('M4b: round-trips receipts, links, limits, groups and aliases, and keeps the device-only journal and AI switches', async () => {
+    await main.executor.transaction(async (tx) => {
+      await tx.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, amount_minor, created_at, updated_at) VALUES ('m4-l1', 'a-t1', 'a-r1', 50000, ?, ?)", [NOW, NOW]);
+      await tx.run("UPDATE receipt_items SET item_kind = 'rice_grains', category_source = 'user' WHERE id = 'a-ri1'");
+      await tx.run("INSERT INTO category_groups (id, name, icon, is_default, sort_order, created_at, updated_at) VALUES ('grp_mine', 'আমার গ্রুপ', 'folder-outline', 0, 20, ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO budgets (id, scope, group_id, period, amount_minor, created_at, updated_at) VALUES ('m4-b1', 'group', 'grp_food', 'month', 900000, ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO budget_alerts (id, budget_id, period_from, level, fired_at) VALUES ('m4-al', 'm4-b1', '2026-12-01', 'close', ?)", [NOW]);
+      await tx.run("INSERT INTO item_aliases (id, alias_key, category_id, item_kind, created_at, updated_at) VALUES ('m4-ia', 'chal 5kg', 'cat_groceries', 'rice_grains', ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO merchant_aliases (id, kind, value, merchant, merchant_key, created_at, updated_at) VALUES ('m4-ma', 'bin', '000111222', 'স্বপ্ন', 'স্বপ্ন', ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO insight_dismissals (id, insight_key, dismissed_at) VALUES ('m4-d', 'idea:budget:cat_food', ?)", [NOW]);
+    });
+    await main.executor.run(`INSERT INTO workflow_runs (id, workflow_id, trigger, status, step_index, step_count, refs, started_at, updated_at) VALUES ('run-1', 'bills_check', 'app_open', 'done', 2, 2, '{}', ?, ?)`, [NOW, NOW]);
+    await main.executor.run("INSERT INTO helper_stats (helper_id, day, runs) VALUES ('category_suggester', '2026-12-09', 3)");
+    await main.executor.run(`INSERT INTO settings (key, value, updated_at) VALUES ('ai', ?, ?)`, [JSON.stringify({ helpersOn: false, helpers: {}, workflows: {}, batteryCutoff: 30, showPhoneDetails: true }), NOW]);
+    const before = await fingerprint(main.executor);
+    await write();
+
+    // Change everything after the backup, on the ledger and on the device side.
+    await main.executor.run("UPDATE budgets SET amount_minor = 1 WHERE id = 'm4-b1'");
+    await main.executor.run("DELETE FROM transaction_receipts WHERE id = 'm4-l1'");
+    await main.executor.run(`INSERT INTO workflow_runs (id, workflow_id, trigger, status, step_index, step_count, refs, started_at, updated_at) VALUES ('run-2', 'new_month', 'month_start', 'done', 2, 2, '{}', ?, ?)`, [NOW, NOW]);
+    await main.executor.run(`UPDATE settings SET value = ? WHERE key = 'ai'`, [JSON.stringify({ helpersOn: true, helpers: {}, workflows: {}, batteryCutoff: 45, showPhoneDetails: false })]);
+
+    const fresh = openSqlcipherDatabase(backupPath);
+    await fresh.executor.exec(`PRAGMA key = '${PASSPHRASE}'`); // test only: fixed passphrase
+    const fileRuns = await fresh.executor.getFirst<{ n: number }>('SELECT count(*) AS n FROM workflow_runs');
+    const fileStats = await fresh.executor.getFirst<{ n: number }>('SELECT count(*) AS n FROM helper_stats');
+    const fileAi = await fresh.executor.getFirst<{ n: number }>("SELECT count(*) AS n FROM settings WHERE key = 'ai'");
+    await fresh.close();
+    expect([fileRuns?.n, fileStats?.n, fileAi?.n]).toEqual([0, 0, 0]);
+
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    const after = await fingerprint(main.executor);
+    // The ledger is exactly as backed up, except the device-only AI setting, which stays as it is now.
+    // Settings rows are matched by key (their rowid moves when the device-only row is kept).
+    const withoutAi = (rows: Record<string, unknown[]>) => ({
+      ...rows,
+      settings: (rows.settings as { key: string; row_id?: number }[] | undefined)?.filter((row) => row.key !== 'ai').map(({ row_id: _rowId, ...row }) => row),
+    });
+    expect(withoutAi(after)).toEqual(withoutAi(before));
+    expect(await main.executor.getFirst("SELECT json_extract(value, '$.batteryCutoff') AS cutoff FROM settings WHERE key = 'ai'")).toEqual({ cutoff: 45 });
+    expect(await main.executor.getAll('SELECT id FROM workflow_runs ORDER BY id')).toEqual([{ id: 'run-1' }, { id: 'run-2' }]);
+    expect(await main.executor.getFirst('SELECT runs FROM helper_stats')).toEqual({ runs: 3 });
+  });
 });

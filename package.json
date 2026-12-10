@@ -80,6 +80,9 @@
     "e2e:habit": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/habit.yaml",
     "e2e:categories-groups": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/categories-groups.yaml",
     "e2e:limits": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/limits.yaml",
+    "e2e:insights": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/insights.yaml",
+    "e2e:ask": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/ask.yaml",
+    "e2e:resume": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/resume.yaml",
     "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
     "postinstall": "patch-package"
   },

@@ -42,6 +42,8 @@ npm run e2e:habit                                           # Maestro: today car
 npm run e2e:attach                                          # Maestro: attach a scanned receipt to a typed expense, receipt screen, remove + undo (Android 13+)
 npm run e2e:categories-groups                               # Maestro: category groups (rename, move, add), Learned items, in English and Bangla
 npm run e2e:limits                                          # Maestro: set a limit, live meter past the limit, Home card, Settings › Limits, in Bangla
+npm run e2e:insights | npm run e2e:ask                      # Maestro: Spending Memory + By group + working screen; Ask Your Money answers and See entries
+npm run e2e:resume                                          # Maestro: Settings › AI on this phone, then a scan stopped at review and resumed from Home (Android 13+)
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
@@ -190,7 +192,7 @@ Skills live in `.agents/skills/<name>/SKILL.md`. They are instruction files, not
 | `receipt-ocr-intelligence`: "Keep raw OCR output ... within the local session" | The stitched text is also stored with the receipt (`receipts.raw_ocr_text`, encrypted database) so the user can check it later |
 | `offline-speech-recognition` / `offline-first-architecture`: download progress and cancellation "if downloads are ever supported" | Downloads are not supported. Android release builds have no network permission. The model is bundled or imported from a file |
 | `receipt-ocr-intelligence`: ML Kit on both platforms | ML Kit sends usage analytics to Google. Android: allowed, because the release build cannot reach the network. iOS: engine undecided until M0-S (SRS §3, constraint 11) |
-| `sqlite-local-first`: soft-delete "purge policy" | No purge in Phase 1 until the M4 policy is defined and shown to the user |
+| `sqlite-local-first`: soft-delete "purge policy" | Only the user-confirmed clean-up in Settings › Backup & export (D-144): deleted entries, removed links and history older than 90 days, after a confirm dialog. Never automatic; receipts and photos are never purged |
 | `pocketledger-product-engineering`: Phase 2 holds the what-if simulator and the optional local LLM | SRS v1.3 and v1.4: the local LLM is P1, off by default, built-in or imported (D-36, `docs/models.md`). The Money Habit Loop (SRS §23) is built as M5 to M8 (D-39, D-46). The skill text is updated to match |
 | `financial-intelligence`: "avoid sending repeated notifications" | No notifications at all until a notification library is approved (SRS §23.7); loop cards appear in the app |
 | `.agents/skills/README.md` says "12 skills" | There are **14**: 13 project skills plus the third-party `react-native-paper` (pinned in `skills-lock.json`) |
