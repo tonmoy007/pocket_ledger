@@ -395,6 +395,9 @@ export function TransactionRow({
   const amount = `${expense ? '−' : '+'}${money(item.amountMinor)}`;
   const details = [category, t(`transactions.source.${item.source}`)];
   if (item.receiptItemCount > 0) details.push(t('transactions.items', { n: formatCount(item.receiptItemCount, language) }));
+  // A receipt tag where the source icon does not already say it (D-91): attached, or more than one.
+  const receiptTag = item.receiptCount > 0 && !(item.source === 'receipt' && item.receiptCount === 1);
+  if (receiptTag) details.push(t(item.receiptCount === 1 ? 'transactions.receipts.one' : 'transactions.receipts', { n: formatCount(item.receiptCount, language) }));
   if (item.merchant !== null && item.description !== null) details.push(item.description);
   const tint = item.categoryColor ?? theme.colors.outline;
 
@@ -423,6 +426,7 @@ export function TransactionRow({
             </Text>
             <View style={styles.details}>
               <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
+              {receiptTag ? <Icon source="paperclip" size={14} color={theme.colors.onSurfaceVariant} /> : null}
               <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
                 {details.join(' · ')}
               </Text>

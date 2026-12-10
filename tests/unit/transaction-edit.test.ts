@@ -30,9 +30,10 @@ function detail(overrides: Partial<TransactionDetail> = {}): TransactionDetail {
     source: 'manual',
     receiptId: null,
     receiptItemCount: 0,
+    receiptCount: 0,
     createdAt: '2026-12-08T06:00:00.000Z',
     updatedAt: '2026-12-08T06:00:00.000Z',
-    receipt: null,
+    receipts: [],
     ...overrides,
   };
 }

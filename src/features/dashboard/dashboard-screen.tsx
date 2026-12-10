@@ -30,6 +30,7 @@ import type { DashboardSnapshot } from '@/services/dashboard-service';
 import type { HabitHome } from '@/services/habit-service';
 import type { DueBill } from '@/services/recurring-service';
 import { useDashboardService, useHabitService } from '@/services/use-services';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 
@@ -368,7 +369,10 @@ function QuickActions() {
   const actions = [
     { key: 'add', icon: 'plus', label: t('home.action.add'), primary: true, go: () => router.push('/transaction/new') },
     { key: 'voice', icon: 'microphone', label: t('home.action.voice'), primary: false, go: () => router.navigate('/voice') },
-    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => router.push('/receipt/capture') },
+    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => {
+        useReceiptScanStore.getState().setTarget(null);
+        router.push('/receipt/capture');
+      } },
   ] as const;
   return (
     <View style={styles.actions} accessibilityLabel={t('home.quickActions')} testID="home-quick-actions">

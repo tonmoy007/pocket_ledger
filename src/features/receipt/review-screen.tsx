@@ -40,15 +40,20 @@ import {
 } from '@/domain/receipt/review-form';
 import { dateOptions, itemsNeedingAttention, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
 import type { RowOrigin } from '@/domain/receipt/types';
+import type { AttachCandidate } from '@/domain/receipt-link/candidates';
+import type { AttachChoice } from '@/domain/receipt-link/compare';
+import type { ReceiptSourceBox } from '@/domain/transaction/transaction';
 import { suggestionText } from '@/features/categories/suggestion-text';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { PreparedImage, ScanOutcome } from '@/services/receipt-scanner';
+import { ReceiptLinkError, type LinkCandidateRow } from '@/services/receipt-link-service';
 import { ReceiptSaveError } from '@/services/receipt-service';
-import { useCategorySuggester, useLedgerService, useReceiptServices } from '@/services/use-services';
-import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { useCategorySuggester, useLedgerService, useReceiptLinkService, useReceiptServices } from '@/services/use-services';
+import { useReceiptScanStore, type AttachTarget } from '@/stores/receipt-scan-store';
 import { systemClock } from '@/utils/clock';
 
+import { AlreadyLoggedCard, AttachChip, WhichIsRightDialog, whichIsRightQuestions, type WhichIsRightRequest } from './attach-parts';
 import { categoryLabel } from './category-label';
 import { RowCrop } from './row-crop';
 import { useScanFlow } from './use-scan-flow';
@@ -123,7 +128,14 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const ledger = useLedgerService();
   const suggester = useCategorySuggester();
   const { receipts, newId } = useReceiptServices();
+  const links = useReceiptLinkService();
   const parsed = outcome.candidate.parsed;
+  // Attach mode (D-94): a scan started from an entry, or a candidate the user picked.
+  const [startedFromEntry] = useState(() => useReceiptScanStore.getState().target !== null);
+  const [target, setTarget] = useState<AttachTarget | null>(() => useReceiptScanStore.getState().target);
+  const [candidates, setCandidates] = useState<readonly AttachCandidate<LinkCandidateRow>[]>([]);
+  const [asking, setAsking] = useState<WhichIsRightRequest | null>(null);
+  const [exactMatch, setExactMatch] = useState<LinkCandidateRow | null>(null);
 
   const today = useMemo(() => toLocalDate(systemClock()), []);
   const [ids] = useState(() => ({
@@ -166,8 +178,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [showAllItems, setShowAllItems] = useState(form.items.length <= OPEN_ITEM_LIMIT);
   const [showAmounts, setShowAmounts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
-  const [duplicates, setDuplicates] = useState(0);
   const [undo, setUndo] = useState<UndoOffer | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
@@ -219,21 +229,49 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     };
   }, [form.merchant, suggester]);
 
-  // Warn about a likely duplicate before the tap, not after it.
+  // "Already logged this?" before the tap, not after it (D-94). Not in attach mode.
   const checkTotal = evaluation.errors.has('date') ? null : evaluation.totalMinor;
   useEffect(() => {
     let cancelled = false;
-    if (checkTotal === null) return;
-    receipts.findPossibleDuplicates(form.date, checkTotal).then(
-      (matches) => {
-        if (!cancelled) setDuplicates(matches.length);
-      },
-      () => undefined,
-    );
+    // Without a total, or in attach mode, the card is hidden where it is rendered.
+    if (checkTotal === null || target !== null) return;
+    const timer = setTimeout(() => {
+      links.findCandidates({ receiptDate: form.date, totalMinor: checkTotal, merchant: form.merchant }).then(
+        (found) => {
+          if (!cancelled) setCandidates(found);
+        },
+        () => undefined,
+      );
+    }, SUGGEST_DELAY_MS);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [form.date, checkTotal, receipts]);
+  }, [form.date, form.merchant, checkTotal, links, target]);
+
+  const candidateTitle = (row: LinkCandidateRow) =>
+    row.merchant ?? (row.categoryName === null ? t('transactions.uncategorized') : categoryLabel({ id: row.categoryId, name: row.categoryName, isDefault: row.categoryIsDefault }, t, row.categoryName));
+
+  /** Turns a candidate into the attach target, with what its receipts already cover. */
+  const targetFrom = async (row: LinkCandidateRow): Promise<AttachTarget> => {
+    const held = row.receiptCount > 0 ? await links.listForEntry(row.id) : [];
+    return {
+      transactionId: row.id,
+      expectedUpdatedAt: row.updatedAt,
+      title: candidateTitle(row),
+      amountMinor: row.amountMinor,
+      transactionDate: row.transactionDate,
+      merchant: row.merchant,
+      coveredMinor: held.reduce((sum, receipt) => sum + receipt.coveredMinor, 0),
+      receiptCount: row.receiptCount,
+      locked: row.source === 'receipt',
+    };
+  };
+
+  const pickCandidate = (row: LinkCandidateRow) => {
+    setSaveError(null);
+    targetFrom(row).then(setTarget, () => setSaveError('review.error.save'));
+  };
 
   // A scanned receipt is always worth a question before it is thrown away. Saving and
   // discarding end the scan, which unmounts this form and so lifts the block.
@@ -256,8 +294,84 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     flow.abandon();
   };
 
+  /** The lines with where each was read (D-100): photo number from 1, box in fractions. */
+  const itemsWithSources = () =>
+    evaluation.items.map((item) => ({ ...item, ...sourceFields(sources.get(item.id), outcome.images) }));
+
+  const receiptFields = (totalMinor: number) => ({
+    receiptId: ids.receiptId,
+    merchant: form.merchant,
+    receiptDate: form.date,
+    items: itemsWithSources(),
+    subtotalMinor: evaluation.subtotalMinor,
+    taxMinor: evaluation.taxMinor,
+    discountMinor: evaluation.discountMinor,
+    roundingMinor: evaluation.roundingMinor,
+    totalMinor,
+    ocrStatus: outcome.failure === 'none' ? ('completed' as const) : ('failed' as const),
+    rawOcrText: outcome.candidate.rawText.length > 0 ? outcome.candidate.rawText : null,
+    images: outcome.images.map((image, index) => ({
+      id: ids.imageIds[index] ?? newId(),
+      uri: image.uri,
+      width: image.width,
+      height: image.height,
+    })),
+  });
+
+  /** Attach: ask "Which is right?" once when anything differs, otherwise attach at once (D-95). */
+  const startAttach = (to: AttachTarget) => {
+    setExactMatch(null);
+    if (!evaluation.canSave || evaluation.totalMinor === null) {
+      setSaveError('review.error.INVALID_INPUT');
+      return;
+    }
+    const merchant = form.merchant.trim();
+    const request: WhichIsRightRequest = {
+      target: to,
+      receiptTotalMinor: evaluation.totalMinor,
+      receiptDate: form.date,
+      receiptMerchant: merchant.length > 0 ? merchant : null,
+    };
+    const questions = whichIsRightQuestions(request);
+    if (questions.amount || questions.date || questions.merchant) setAsking(request);
+    else void attach(to, { amount: 'receipts', date: 'receipt' }, false);
+  };
+
+  const attach = async (to: AttachTarget, choice: AttachChoice, useReceiptMerchant: boolean) => {
+    setAsking(null);
+    if (evaluation.totalMinor === null) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const result = await receipts.attach({
+        ...receiptFields(evaluation.totalMinor),
+        entryId: to.transactionId,
+        expectedUpdatedAt: to.expectedUpdatedAt,
+        choice,
+        useReceiptMerchant,
+      });
+      useReceiptScanStore
+        .getState()
+        .finishAttached(result.undoGroupId === null ? null : { transactionId: to.transactionId, title: to.title, undoGroupId: result.undoGroupId });
+    } catch (error) {
+      setSaveError(
+        error instanceof ReceiptLinkError
+          ? `attach.error.${error.code}`
+          : error instanceof ReceiptSaveError
+            ? `review.error.${error.code}`
+            : 'review.error.save',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async (duplicateAccepted: boolean) => {
-    setConfirmDuplicate(false);
+    setExactMatch(null);
+    if (target !== null) {
+      startAttach(target);
+      return;
+    }
     if (!evaluation.canSave || evaluation.totalMinor === null || form.categoryId === null) {
       setSaveError('review.error.INVALID_INPUT');
       return;
@@ -265,33 +379,19 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     setSaving(true);
     setSaveError(null);
     try {
+      // Fallback for a card the user did not look at: the same date and amount is asked once (D-94).
       if (!duplicateAccepted) {
-        const matches = await receipts.findPossibleDuplicates(form.date, evaluation.totalMinor);
-        if (matches.length > 0) {
-          setConfirmDuplicate(true);
+        const found = await links.findCandidates({ receiptDate: form.date, totalMinor: evaluation.totalMinor, merchant: form.merchant });
+        const exact = found.find((candidate) => candidate.exact);
+        if (exact) {
+          setExactMatch(exact.entry);
           return;
         }
       }
       const result = await receipts.save({
-        receiptId: ids.receiptId,
+        ...receiptFields(evaluation.totalMinor),
         transactionId: ids.transactionId,
-        merchant: form.merchant,
-        receiptDate: form.date,
         categoryId: form.categoryId,
-        items: evaluation.items,
-        subtotalMinor: evaluation.subtotalMinor,
-        taxMinor: evaluation.taxMinor,
-        discountMinor: evaluation.discountMinor,
-        roundingMinor: evaluation.roundingMinor,
-        totalMinor: evaluation.totalMinor,
-        ocrStatus: outcome.failure === 'none' ? 'completed' : 'failed',
-        rawOcrText: outcome.candidate.rawText.length > 0 ? outcome.candidate.rawText : null,
-        images: outcome.images.map((image, index) => ({
-          id: ids.imageIds[index] ?? newId(),
-          uri: image.uri,
-          width: image.width,
-          height: image.height,
-        })),
       });
       // Only now is the expense on the ledger. Ending the scan closes this screen; the screen
       // underneath offers Undo.
@@ -417,6 +517,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="review-screen">
         {failureKey ? <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" /> : null}
+        {target ? <AttachChip target={target} money={money} onClear={startedFromEntry ? null : () => setTarget(null)} /> : null}
 
         <Animated.View entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}>
           <Surface mode="flat" elevation={1} style={styles.summary} testID="review-summary">
@@ -478,6 +579,11 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               )}
             </View>
 
+            {target ? (
+              <HelperText type="info" testID="review-attach-category">
+                {t('attach.categoryKept')}
+              </HelperText>
+            ) : (
             <View style={styles.field}>
               <Text variant="labelLarge">{t('review.category')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -508,16 +614,12 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                 </Text>
               ) : null}
             </View>
+            )}
           </Surface>
         </Animated.View>
 
-        {duplicates > 0 && checkTotal !== null ? (
-          <Notice
-            icon="content-duplicate"
-            tone="info"
-            testID="review-duplicate-notice"
-            title={t('review.duplicate.inline', { amount: money(checkTotal), date: formatDate(form.date, language) })}
-          />
+        {target === null && checkTotal !== null ? (
+          <AlreadyLoggedCard candidates={candidates} money={money} titleOf={candidateTitle} onPick={pickCandidate} />
         ) : null}
 
         {outcome.candidate.joins
@@ -686,14 +788,14 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           </Button>
           <Button
             mode="contained"
-            icon={readiness.ready ? 'check-all' : 'content-save'}
+            icon={target ? 'paperclip' : readiness.ready ? 'check-all' : 'content-save'}
             style={styles.flex}
             contentStyle={styles.saveContent}
             loading={saving}
             disabled={saving || !evaluation.canSave}
             testID="review-save"
             onPress={() => void save(false)}>
-            {t(readiness.ready ? 'review.save.ready' : 'review.save')}
+            {t(target ? 'attach.save' : readiness.ready ? 'review.save.ready' : 'review.save')}
           </Button>
         </View>
       </Surface>
@@ -721,7 +823,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           </Dialog.Actions>
         </Dialog>
 
-        <Dialog visible={confirmDuplicate} onDismiss={() => setConfirmDuplicate(false)}>
+        <Dialog visible={exactMatch !== null} onDismiss={() => setExactMatch(null)}>
           <Dialog.Title>{t('review.duplicate.title')}</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium" testID="review-duplicate">
@@ -732,12 +834,30 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
             </Text>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setConfirmDuplicate(false)}>{t('common.cancel')}</Button>
             <Button testID="review-duplicate-save" onPress={() => void save(true)}>
               {t('review.duplicate.save')}
             </Button>
+            <Button
+              mode="contained"
+              testID="review-duplicate-attach"
+              onPress={() => {
+                const row = exactMatch;
+                setExactMatch(null);
+                if (row) targetFrom(row).then(startAttach, () => setSaveError('review.error.save'));
+              }}>
+              {t('review.duplicate.attach')}
+            </Button>
           </Dialog.Actions>
         </Dialog>
+
+        {asking ? (
+          <WhichIsRightDialog
+            request={asking}
+            money={money}
+            onDismiss={() => setAsking(null)}
+            onConfirm={(choice, useMerchant) => void attach(asking.target, choice, useMerchant)}
+          />
+        ) : null}
 
         {editing ? (
           <ItemSheet
@@ -1313,3 +1433,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
 });
+
+/** A line's photo (1 = top) and its box as fractions of that photo, clamped and in order (D-100). */
+function sourceFields(
+  origin: RowOrigin | undefined,
+  images: readonly PreparedImage[],
+): { sourcePart: number | null; sourceBox: ReceiptSourceBox | null } {
+  const image = origin ? images[origin.part] : undefined;
+  if (!origin || !image || image.width <= 0 || image.height <= 0) return { sourcePart: null, sourceBox: null };
+  const fraction = (value: number, size: number) => Math.min(1, Math.max(0, Math.round((value / size) * 10_000) / 10_000));
+  const box = {
+    left: fraction(origin.box.left, image.width),
+    top: fraction(origin.box.top, image.height),
+    right: fraction(origin.box.right, image.width),
+    bottom: fraction(origin.box.bottom, image.height),
+  };
+  return { sourcePart: origin.part + 1, sourceBox: box.left < box.right && box.top < box.bottom ? box : null };
+}

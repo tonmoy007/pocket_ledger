@@ -4,8 +4,9 @@ import { StyleSheet } from 'react-native';
 import { Snackbar } from 'react-native-paper';
 
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { ReceiptLinkError } from '@/services/receipt-link-service';
 import { UndoError, type UndoResult } from '@/services/transaction-service';
-import { useTransactionServices } from '@/services/use-services';
+import { useReceiptLinkService, useTransactionServices } from '@/services/use-services';
 import { useUndoStore, type PendingUndo } from '@/stores/undo-store';
 
 /** Long enough to notice and reach the button on a busy day; the change is already saved either way. */
@@ -13,6 +14,7 @@ const UNDO_DURATION_MS = 8000;
 const RESULT_DURATION_MS = 2500;
 
 function labelFor(pending: PendingUndo): TranslationKey {
+  if (pending.kind === 'receipts') return `undo.receipts.${pending.receiptAction ?? 'attached'}`;
   return pending.kind === 'updated' ? 'undo.updated' : `undo.deleted.${pending.type}`;
 }
 
@@ -34,6 +36,7 @@ export function UndoSnackbar({ onUndone, bottomOffset = 0 }: UndoSnackbarProps) 
   const pending = useUndoStore((state) => state.pending);
   const clear = useUndoStore((state) => state.clear);
   const { transactions } = useTransactionServices();
+  const links = useReceiptLinkService();
   const [result, setResult] = useState<TranslationKey | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -48,10 +51,21 @@ export function UndoSnackbar({ onUndone, bottomOffset = 0 }: UndoSnackbarProps) 
     setBusy(true);
     clear(offer.undoId);
     try {
+      if (offer.kind === 'receipts') {
+        // Attach, link, remove and split are one group each (D-97).
+        await links.undo(offer.undoId);
+        setResult('undo.done');
+        onUndone?.({ transactionId: offer.transactionId, undone: 'update' });
+        return;
+      }
       const done = await transactions.undo(offer.undoId);
       setResult('undo.done');
       onUndone?.(done);
     } catch (error) {
+      if (error instanceof ReceiptLinkError) {
+        setResult(error.code === 'CANNOT_UNDO' ? 'undo.error.NOT_LATEST' : 'undo.error.failed');
+        return;
+      }
       const code = error instanceof UndoError ? error.code : null;
       if (code === 'ALREADY_UNDONE') {
         // An earlier tap went through; reload so the screen shows it.

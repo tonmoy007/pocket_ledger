@@ -16,6 +16,7 @@ export function csvLabels(t: T): CsvLabels {
       description: t('backup.csv.header.description'),
       notes: t('backup.csv.header.notes'),
       source: t('backup.csv.header.source'),
+      receipts: t('backup.csv.header.receipts'),
       id: t('backup.csv.header.id'),
     },
     types: { income: t('backup.csv.type.income'), expense: t('backup.csv.type.expense') },

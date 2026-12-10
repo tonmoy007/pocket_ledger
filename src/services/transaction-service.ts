@@ -1,8 +1,8 @@
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
-import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
+import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, restoreLinkAmounts, restoreLinksOfGroup } from '@/services/receipt-link-service';
 import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
 import { manualEntryInputSchema } from '@/domain/transaction/manual-entry';
 import {
@@ -25,7 +25,12 @@ export type TransactionSaveErrorCode =
   /** It changed after the user opened it; reload before trying again. */
   | 'CHANGED_ELSEWHERE'
   /** A field this source does not allow to change (a receipt's total, date or type). */
-  | 'LOCKED_FIELD';
+  | 'LOCKED_FIELD'
+  /**
+   * The new amount is below what the entry's receipts cover. Ask, then save again with
+   * `lowerReceiptLinks: true` to lower the link amounts in the same action (D-98).
+   */
+  | 'BELOW_RECEIPTS';
 
 /** Messages are for diagnostics and never contain amounts or names. */
 export class TransactionSaveError extends Error {
@@ -91,10 +96,12 @@ export interface TransactionService {
   /**
    * Validates an edit and writes it with an `update` action log entry in one database transaction.
    * Refused when the row changed since `expectedUpdatedAt`, or when a receipt's locked fields differ.
+   * `options.lowerReceiptLinks` lowers link amounts above a lowered amount in the same action (D-98).
    */
-  update(input: unknown): Promise<UpdateTransactionResult>;
+  update(input: unknown, options?: { readonly lowerReceiptLinks?: boolean }): Promise<UpdateTransactionResult>;
   /**
-   * Soft-deletes a live transaction (and its receipt) with a `delete` action log entry.
+   * Soft-deletes a live transaction with a `delete` action log entry, and its receipt links; a
+   * receipt goes too when this was its last entry (D-97).
    * Nothing is removed from the database (SRS §6.3).
    */
   delete(id: string, expectedUpdatedAt: string): Promise<DeleteTransactionResult>;
@@ -169,7 +176,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
       return { status, transactionId: entry.id };
     },
 
-    async update(input) {
+    async update(input, options) {
       const parsed = transactionEditInputSchema.safeParse(input);
       if (!parsed.success) {
         throw new TransactionSaveError(
@@ -213,11 +220,32 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           }
         }
 
+        // D-98: lowering the amount below what the receipts cover lowers the links, after asking.
+        let groupId: string | undefined;
+        if (changes.amountMinor < current.amountMinor) {
+          const covered = await coveredByLinks(tx, current.id);
+          if (covered > changes.amountMinor && covered <= current.amountMinor) {
+            if (options?.lowerReceiptLinks !== true) throw new TransactionSaveError('BELOW_RECEIPTS', ['amountMinor']);
+            groupId = deps.newId();
+            if (!(await lowerLinksTo(tx, current.id, changes.amountMinor, groupId, deps.newId, now))) {
+              throw new TransactionSaveError('BELOW_RECEIPTS', ['amountMinor']);
+            }
+          }
+        }
+
         await transactions.update(current.id, changes, now);
         const next: TransactionSnapshot = { ...current, ...changes, updatedAt: now };
         const undoId = deps.newId();
         await createActionLogRepository(tx).insert(
-          { id: undoId, entityType: 'transaction', entityId: current.id, actionType: 'update', previous: current, next },
+          {
+            id: undoId,
+            entityType: 'transaction',
+            entityId: current.id,
+            actionType: 'update',
+            previous: current,
+            next,
+            ...(groupId === undefined ? {} : { groupId }),
+          },
           now,
         );
         return { status: 'updated', undoId };
@@ -233,7 +261,6 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         if (current.updatedAt !== expectedUpdatedAt) throw new TransactionSaveError('CHANGED_ELSEWHERE');
 
         await transactions.setDeleted(id, now, now);
-        if (current.receiptId !== null) await createReceiptRepository(tx).setDeleted(current.receiptId, now, now);
         const next: TransactionSnapshot = { ...current, updatedAt: now, deletedAt: now };
         const undoId = deps.newId();
         // The delete is a group so a bill's due date it paid reopens with it (SRS §23.5.15, D-56).
@@ -243,6 +270,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           now,
         );
         await reopenForDeletedEntry(tx, id, groupId, deps.newId(), now);
+        await deleteLinksOfEntry(tx, id, groupId, deps.newId, now);
         return { undoId };
       });
     },
@@ -272,18 +300,22 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         const undone = log.actionType;
         if (undone === 'update') {
           await transactions.update(current.id, changesOf(before.data), now);
+          if (log.groupId !== null) await restoreLinkAmounts(tx, log.groupId, now);
         } else {
           await transactions.setDeleted(current.id, null, now);
-          if (current.receiptId !== null) await createReceiptRepository(tx).setDeleted(current.receiptId, null, now);
-          if (log.groupId !== null) await relinkAfterRestore(tx, log.groupId, current.id, now);
+          if (log.groupId !== null) {
+            await relinkAfterRestore(tx, log.groupId, current.id, now);
+            await restoreLinksOfGroup(tx, log.groupId, now);
+          }
         }
+        if (log.groupId !== null) await logs.markGroupUndone(log.groupId, now);
         const restored: TransactionSnapshot = {
           ...current,
           ...(undone === 'update' ? changesOf(before.data) : {}),
           updatedAt: now,
           deletedAt: null,
         };
-        await logs.markUndone(log.id, now);
+        if (log.groupId === null) await logs.markUndone(log.id, now);
         await logs.insert(
           {
             id: deps.newId(),

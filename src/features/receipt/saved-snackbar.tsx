@@ -1,12 +1,12 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { Snackbar } from 'react-native-paper';
+import { StyleSheet, View } from 'react-native';
+import { Button, Snackbar, Text, useTheme } from 'react-native-paper';
 
 import { formatAmount } from '@/domain/money/money';
 import { useTranslation } from '@/localization/i18n';
-import { useTransactionServices } from '@/services/use-services';
-import { useReceiptScanStore, type SavedReceipt } from '@/stores/receipt-scan-store';
+import { useReceiptLinkService, useTransactionServices } from '@/services/use-services';
+import { useReceiptScanStore, type AttachedReceipt, type SavedReceipt } from '@/stores/receipt-scan-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 const DURATION_MS = 8000;
@@ -20,15 +20,33 @@ export function ReceiptSavedSnackbar({ bottomOffset = 0, onChanged }: { bottomOf
   const { t, language } = useTranslation();
   const { transactions } = useTransactionServices();
   const offerUndo = useUndoStore((state) => state.offer);
+  const router = useRouter();
+  const theme = useTheme();
+  const links = useReceiptLinkService();
   const [saved, setSaved] = useState<SavedReceipt | null>(null);
+  const [attached, setAttached] = useState<AttachedReceipt | null>(null);
   const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      const next = useReceiptScanStore.getState().consumeSaved();
+      const store = useReceiptScanStore.getState();
+      const next = store.consumeSaved();
       if (next) setSaved(next);
+      // A scan attached from the "Already logged this?" card stays on this screen (D-94).
+      const joined = store.consumeAttached();
+      if (joined) setAttached(joined);
     }, []),
   );
+
+  const undoAttach = async (entry: AttachedReceipt) => {
+    setAttached(null);
+    try {
+      await links.undo(entry.undoGroupId);
+      onChanged?.();
+    } catch {
+      setFailed(true);
+    }
+  };
 
   const undo = async (entry: SavedReceipt) => {
     setSaved(null);
@@ -53,6 +71,34 @@ export function ReceiptSavedSnackbar({ bottomOffset = 0, onChanged }: { bottomOf
         onDismiss={() => setSaved(null)}>
         {saved ? t('scan.saved', { amount: formatAmount(saved.totalMinor, language) }) : ''}
       </Snackbar>
+      <Snackbar
+        visible={attached !== null}
+        duration={DURATION_MS}
+        wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]}
+        testID="receipt-attached"
+        action={attached ? { label: t('undo.action'), testID: 'receipt-attached-undo', onPress: () => void undoAttach(attached) } : undefined}
+        onDismiss={() => setAttached(null)}>
+        {attached ? (
+          <View style={styles.attached}>
+            <Text style={[styles.attachedText, { color: theme.colors.inverseOnSurface }]} numberOfLines={2}>
+              {t('scan.attached', { title: attached.title })}
+            </Text>
+            <Button
+              compact
+              mode="text"
+              textColor={theme.colors.inversePrimary}
+              testID="receipt-attached-open"
+              onPress={() => {
+                setAttached(null);
+                router.push({ pathname: '/transaction/[id]', params: { id: attached.transactionId } });
+              }}>
+              {t('scan.attached.open')}
+            </Button>
+          </View>
+        ) : (
+          ''
+        )}
+      </Snackbar>
       <Snackbar visible={failed} duration={3000} wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]} onDismiss={() => setFailed(false)}>
         {t('undo.error.failed')}
       </Snackbar>
@@ -63,5 +109,13 @@ export function ReceiptSavedSnackbar({ bottomOffset = 0, onChanged }: { bottomOf
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
+  },
+  attached: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  attachedText: {
+    flex: 1,
   },
 });

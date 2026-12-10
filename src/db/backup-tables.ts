@@ -26,6 +26,7 @@ export const BACKED_UP_TABLES = [
   'recurring_expenses',
   'recurring_occurrences',
   'settings',
+  'transaction_receipts',
   'transactions',
 ] as const;
 

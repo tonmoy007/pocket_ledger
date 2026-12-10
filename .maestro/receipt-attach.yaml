@@ -1,0 +1,158 @@
+# Attaches a scanned receipt to an expense already logged (session 5, D-94 to D-97): adds a
+# typed expense, opens it, adds the receipt from three gallery photos, answers "Which is
+# right?", checks the receipts bar, opens the receipt screen (scanned copy, a line found on
+# it, categories, shop sheet), splits nothing, removes the receipt and undoes that.
+#
+# Needs: an Android 13+ emulator or device, a release build installed, and the test photos
+# pushed with scripts/push-test-receipts.sh (they must be the three newest photos).
+# `npm run e2e:attach` does both. The app's data is cleared first. Not yet run (2026-12-10).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# A typed expense the receipt belongs to.
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- inputText: "29000"
+- hideKeyboard
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Green Basket"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-list"
+    timeout: 10000
+- tapOn:
+    id: "transaction-manual"
+- extendedWaitUntil:
+    visible:
+      id: "detail-add-receipt"
+    timeout: 10000
+
+# Add the receipt from the gallery: the scanner opens in attach mode.
+- tapOn:
+    id: "detail-add-receipt-gallery"
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 15000
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- tapOn:
+    text: "Photo taken on.*"
+    index: 1
+- tapOn:
+    text: "Photo taken on.*"
+    index: 2
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "review-status-matched"
+    timeout: 90000
+- assertVisible:
+    id: "review-attach-chip"
+- assertVisible:
+    id: "review-attach-category"
+- assertNotVisible:
+    id: "review-already-logged"
+- takeScreenshot: attach-review
+- tapOn:
+    id: "review-save"
+
+# The receipt says 29,222.00 and the entry 29,000.00: one question, receipts pre-selected.
+- extendedWaitUntil:
+    visible:
+      id: "attach-which"
+    timeout: 10000
+- assertVisible:
+    id: "attach-which-amount-receipts"
+- takeScreenshot: attach-which-is-right
+- tapOn:
+    id: "attach-which-confirm"
+
+# Back on the entry: the amount follows the receipt, the bar says they match, Undo is offered.
+- extendedWaitUntil:
+    visible:
+      id: "detail-receipts-bar"
+    timeout: 20000
+- assertVisible:
+    id: "undo-snackbar"
+- assertVisible: ".*29,222\\.00"
+- assertVisible:
+    id: "detail-receipt-0"
+- takeScreenshot: attach-detail
+
+# The receipt screen: scanned copy, a line found on it, categories, shop.
+- tapOn:
+    id: "detail-receipt-0-open"
+- extendedWaitUntil:
+    visible:
+      id: "receipt-screen"
+    timeout: 10000
+- assertVisible:
+    id: "receipt-copy"
+- assertVisible:
+    id: "receipt-seam-2"
+- tapOn:
+    id: "receipt-tab-items"
+- tapOn:
+    id: "receipt-item-0"
+- extendedWaitUntil:
+    visible:
+      id: "receipt-highlight"
+    timeout: 5000
+- takeScreenshot: attach-receipt-copy
+- tapOn:
+    id: "receipt-tab-categories"
+- assertVisible:
+    id: "receipt-categories-note"
+- tapOn:
+    id: "receipt-shop"
+- extendedWaitUntil:
+    visible:
+      id: "shop-sheet"
+    timeout: 5000
+- takeScreenshot: attach-shop-sheet
+- tapOn:
+    id: "shop-close"
+- back
+
+# Remove the receipt from the entry, then undo.
+- extendedWaitUntil:
+    visible:
+      id: "detail-receipt-0-menu"
+    timeout: 10000
+- tapOn:
+    id: "detail-receipt-0-menu"
+- tapOn:
+    id: "detail-receipt-0-remove"
+- extendedWaitUntil:
+    visible:
+      id: "detail-add-receipt"
+    timeout: 10000
+- tapOn:
+    id: "undo-action"
+- extendedWaitUntil:
+    visible:
+      id: "detail-receipts-bar"
+    timeout: 10000
+
+# The list shows the entry with its receipt tag.
+- back
+- extendedWaitUntil:
+    visible:
+      id: "transactions-list"
+    timeout: 10000
+- assertVisible: ".*1 receipt.*"

@@ -10,6 +10,7 @@ export const MAX_RECEIPT_ITEMS = 500;
 const id = z.string().min(1).max(64);
 const amount = z.number().int().min(0).max(MAX_AMOUNT_MINOR);
 const signedAmount = z.number().int().min(-MAX_AMOUNT_MINOR).max(MAX_AMOUNT_MINOR);
+const fraction = z.number().min(0).max(1);
 const optionalText = (max: number) =>
   z
     .string()
@@ -25,6 +26,13 @@ export const receiptItemInputSchema = z.object({
   unitPriceMinor: amount.nullable(),
   /** As printed or as edited by the user; negative for a line discount. */
   totalMinor: signedAmount,
+  /** Photo the line was read from, 1 = top, and where on it in fractions (D-100). Absent when typed. */
+  sourcePart: z.number().int().min(1).max(MAX_RECEIPT_PARTS).nullable().optional(),
+  sourceBox: z
+    .object({ left: fraction, top: fraction, right: fraction, bottom: fraction })
+    .refine((box) => box.left < box.right && box.top < box.bottom, 'Empty box')
+    .nullable()
+    .optional(),
 });
 
 export const receiptImageInputSchema = z.object({
@@ -56,3 +64,20 @@ export const saveReceiptInputSchema = z.object({
 export type ReceiptItemInput = z.infer<typeof receiptItemInputSchema>;
 export type ReceiptImageInput = z.infer<typeof receiptImageInputSchema>;
 export type SaveReceiptInput = z.infer<typeof saveReceiptInputSchema>;
+
+/**
+ * A scanned receipt attached to an entry already logged (D-94, D-95): the receipt fields without
+ * the new entry's id and category (the entry keeps its category), plus the entry, the version the
+ * screen read, and the answer on "Which is right?".
+ */
+export const attachReceiptInputSchema = saveReceiptInputSchema
+  .omit({ transactionId: true, categoryId: true })
+  .extend({
+    entryId: id,
+    expectedUpdatedAt: z.string().min(1).max(40),
+    choice: z.object({ amount: z.enum(['receipts', 'entry']), date: z.enum(['receipt', 'entry']) }),
+    /** "Receipt says X · Use it": replace the entry's shop name with the receipt's (D-95). */
+    useReceiptMerchant: z.boolean(),
+  });
+
+export type AttachReceiptInput = z.infer<typeof attachReceiptInputSchema>;

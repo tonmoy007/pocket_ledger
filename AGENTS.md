@@ -39,6 +39,7 @@ npm run e2e:backup                                          # Maestro: backup an
 npm run e2e:reports | npm run e2e:filters                   # Maestro: reports (week, month, year, tap-through); list source and date-range filters
 npm run e2e:bills                                           # Maestro: add a bill, its due card, Paid, Undo, Home
 npm run e2e:habit                                           # Maestro: today card, first Pocket Check, Plan, beta report
+npm run e2e:attach                                          # Maestro: attach a scanned receipt to a typed expense, receipt screen, remove + undo (Android 13+)
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test

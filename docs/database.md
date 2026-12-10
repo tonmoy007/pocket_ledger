@@ -38,10 +38,11 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | Table | Purpose | Notes beyond SRS §5 |
 |---|---|---|
 | `categories` | Default + custom categories | `updated_at`, `deleted_at` (hidden), `sort_order` (user's order, ties by rowid), `pinned`, `spend_class` (`essential` / `discretionary` / `neutral`, D-52; Housing, Utilities, Healthcare, Education and Family seeded essential). `cat_untracked` (seeded, D-51) holds Pocket Check gaps: never offered in pickers or the category screens, cannot be merged, hidden or edited |
-| `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`, `sphere` (`household` default, or `business`; used from H3); `source` in `manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste` (D-47); CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL` |
+| `transactions` | Confirmed income/expense ledger | `notes`, `merchant_key`, `sphere` (`household` default, or `business`; used from H3); `source` in `manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste` (D-47); CHECK: `source = 'receipt'` ⇔ `receipt_id IS NOT NULL`. Since migration 009 `receipt_id` means only "made by scanning this receipt" (split parts share it); an entry's receipts are read through `transaction_receipts` |
 | `receipts` | Receipt header | `currency`, `raw_ocr_text`, `rounding_minor`, `part_count`, `updated_at`, `deleted_at` |
 | `receipt_images` | Kept photos of a receipt, one row per part | `part_no` unique per receipt; cascade on receipt delete |
-| `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
+| `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete. Since migration 009: `source_part` (photo number from 1, ≤ 8) and `source_box` (JSON `{left, top, right, bottom}` as fractions of that photo, `json_valid` CHECK) for the stitched copy (D-100); null for older receipts and typed lines |
+| `transaction_receipts` | Links between expenses and receipts, many to many (migration 009, D-91) | `amount_minor` = the part of the receipt the entry covers; null = the whole receipt, allowed only while the receipt has one live link (checked in `receipt-link-service.ts`). One live link per pair (partial unique index); soft delete (`deleted_at`) for undo. Live link amounts never add up to more than the receipt total (D-93). Totals never read this table. Backed up; `ledger_version` triggers. Every scanned entry got its null-amount link in the migration (a deleted entry a deleted link with the same `deleted_at`) |
 | `action_logs` | Undo / recovery log | `undone_at`; `group_id` (D-48); no entity-type CHECK since migration 005: `actionEntityTypeSchema` (Zod) guards it on insert and read |
 | `ledger_state` | One row: `ledger_version` (D-53) | Bumped by triggers (`trg_<table>_ledger_<event>`) on every insert, update and delete of a ledger table, in the same transaction. Not in backups |
 | `derived_cache` | Figures computed from the ledger (D-53, migration 006): `key`, `ledger_version`, `day`, `value` (JSON), `created_at` | A row is used only when its `ledger_version` and local `day` are current, so any ledger write or a new day makes it stale at once; stale rows are deleted when the next figure is stored. Computed on demand, never on a timer. Has no `ledger_version` triggers (caching never invalidates itself). Not in backups. Used by Home and the reports (`src/services/derived-cache.ts`); keys hold every input and a format number |
@@ -80,7 +81,6 @@ H1 is built (migration 008, see Tables). Before it: migration 005 and the M4a ta
 
 | Migration | Session (D-140) | Tables and columns |
 |---|---|---|
-| 009 | 5 | `transaction_receipts` (id, transaction_id, receipt_id, amount_minor null = whole receipt while it has one link, timestamps, deleted_at; unique live pair; ledger triggers; backfill one link per scanned entry) (D-91); `receipt_items.source_part`, `source_box` (D-100). `transactions.receipt_id` and its CHECK stay as "made by scanning"; no UNIQUE on it, so split parts share it |
 | 010 | 6 | `category_groups` and `categories.group_id` (D-103); default categories `cat_household`, `cat_personal_care`, `cat_eating_out` (D-104); `receipt_items.item_kind`, `category_source`, `category_confidence` (D-105, D-106); `item_aliases` with nullable `item_id` (D-108, D-141); `merchant_aliases` by BIN / VAT number, phone or name (D-119); `budgets` rebuilt for category-or-group limits with alert levels and fired-level state (D-142; empty, unreferenced) |
 | 011 | 7 | `workflow_runs` run journal: ids, indices and status only, on the backup exclusion list, cleared after 7 days (D-134) |
 | later | — | `workflows` for custom workflows, backed up (D-129) |
@@ -104,6 +104,7 @@ Schema facts that shape these migrations:
 | 5 | `005-safe-ledger.ts` | Rebuilds `transactions` (every planned `source`, `sphere`) and `action_logs` (no entity-type CHECK, `group_id`), keeping `rowid`; `categories.spend_class` with the D-52 essentials; `ledger_state` and its triggers. Tested by upgrading versions 1 to 4 with data |
 | 6 | `006-derived-cache.ts` | `derived_cache` (D-53, not in backups); `idx_transactions_totals` (covering) replaces `idx_transactions_date`; `idx_transactions_live_order` (partial, list order); drops `idx_transactions_deleted`, which matched nearly every row yet was chosen by SQLite without statistics (D-76). `tests/integration/home-performance.test.ts` checks the plans of every Home, report and list query on 20,000 rows |
 | 7 | `007-recurring-bills.ts` | `recurring_expenses.is_variable`, `remind_days_before`, `ended_at`; `recurring_occurrences` with its unique and open-state indexes and `ledger_version` triggers (D-56). Tested by upgrading a version 6 ledger with a bill |
+| 9 | `009-receipt-links.ts` | `transaction_receipts` with backfill (D-91); `receipt_items.source_part`, `source_box` (D-100). Tested by upgrading a version 8 ledger with a live and a deleted scanned entry (`tests/integration/migration-009.test.ts`) |
 | 8 | `008-habit-loop-h1.ts` | `money_places`, `pocket_checks`, `balance_snapshots`, `reconcile_links`, `parties`, `iou_entries`, `pots`, `pot_allocations`, `pot_links`, `loop_card_state`, all STRICT, backed up, with `ledger_version` triggers |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
@@ -130,7 +131,20 @@ Schema facts that shape these migrations:
 4. In **one** transaction: inserts `receipts`, `receipt_items`, `receipt_images`, one `transactions` row (`source = 'receipt'`, `type = 'expense'`, amount = the receipt total) and an `action_logs` entry.
 5. If the transaction fails, removes the copied photos. If it succeeds, deletes the temporary capture files.
 
-`findPossibleDuplicates(date, total)` lists live expenses with the same date and amount so the screen can warn before saving.
+Since migration 009 the same transaction also writes the entry's null-amount link, and the entry's `create` log and the link's share one `group_id`. Lines carry `source_part` and `source_box` when the scanner knows where they were read.
+
+## Receipts and entries (session 5, D-91 to D-102)
+
+`src/services/receipt-link-service.ts` and `ReceiptService.attach`; pure rules in `src/domain/receipt-link/`.
+
+- **Attach** (`ReceiptService.attach`): a scan saved onto an entry already logged. One transaction: the receipt with lines and photos, a `receipt` `create` log, the entry changes chosen on "Which is right?" (amount to what its receipts cover, date for its first receipt, shop name only when empty or asked; a scanned entry keeps its amount and date), and a null-amount link. All in one group; retry-safe by receipt id; refused with `CHANGED_ELSEWHERE` when the entry's `updated_at` moved.
+- **Link** (`link`): an existing receipt to another entry for part of its total. A whole (null) link on the receipt becomes total minus the new amount in the same group.
+- **Unlink** (`unlink`): soft-deletes the link; the receipt is soft-deleted only when it was its last live link (D-97).
+- **Split** (`split`): only a receipt held by one entry. The entry becomes the first part (same id, amount and category changed); each other part is a new `receipt` entry on the same receipt, or a link to an entry already logged. Parts equal the total exactly.
+- **Delete an entry**: its links are soft-deleted in the delete's group, and each receipt whose last link it was. Undoing the delete restores them from that group.
+- **Edit an entry** (D-98): lowering the amount below what its receipts cover is refused with `BELOW_RECEIPTS` until the user agrees; then the link amounts are lowered, newest first, in the edit's group.
+- **Undo** (`undo(groupId)`): every grouped action is undone together while `isGroupUndoable` holds and each row still has the `updated_at` its log entry left.
+- **Reads**: `listForEntry` (with what each link covers and how many other entries share the receipt), `listHolders`, `getReceipt`, `findCandidates` ("Already logged this?": live expenses, not Pocket Check entries, within 2 days and 15% or at the same shop, at most 3, D-94), `shopSummary` (six months of entries with the same `merchant_key`, and the lines of their receipts in the last 90 days, D-102).
 
 ## Saving a manual entry
 
