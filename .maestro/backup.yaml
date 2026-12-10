@@ -1,0 +1,74 @@
+# Settings -> Backup & export: refuse a short passphrase, make an encrypted backup
+# (the system share sheet opens and is closed with Back), then export the CSV after its warning.
+# Restoring needs the system file picker, which differs per phone: check it by hand (docs/milestones/m1-safe-ledger.md).
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-backup"
+- extendedWaitUntil:
+    visible:
+      id: "backup-screen"
+    timeout: 10000
+
+# A passphrase that is too short is refused.
+- tapOn:
+    id: "backup-passphrase"
+- inputText: "short"
+- tapOn:
+    id: "backup-passphrase-confirm"
+- inputText: "short"
+- hideKeyboard
+- tapOn:
+    id: "backup-create"
+- assertVisible:
+    id: "backup-passphrase-help"
+- assertNotVisible:
+    id: "backup-create-done"
+
+- tapOn:
+    id: "backup-passphrase"
+- eraseText: 10
+- inputText: "correct horse battery"
+- tapOn:
+    id: "backup-passphrase-confirm"
+- eraseText: 10
+- inputText: "correct horse battery"
+- hideKeyboard
+- tapOn:
+    id: "backup-create"
+# The share sheet is the system's; close it and come back to the app.
+- waitForAnimationToEnd:
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "backup-create-done"
+    timeout: 20000
+
+# CSV: the warning comes first.
+- scrollUntilVisible:
+    element:
+      id: "backup-csv-export"
+- tapOn:
+    id: "backup-csv-export"
+- assertVisible:
+    id: "backup-csv-dialog"
+- tapOn:
+    id: "backup-csv-dialog-confirm"
+- waitForAnimationToEnd:
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "backup-csv-done"
+    timeout: 20000

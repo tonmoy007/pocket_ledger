@@ -34,5 +34,14 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # The backup and restore tests run on the SQLCipher that expo-sqlite vendors, built for the host.
+      - name: Build SQLCipher for the backup tests
+        run: |
+          sudo apt-get install -y --no-install-recommends libssl-dev
+          sh scripts/sqlcipher-test/build.sh
+
       - name: Test
         run: npm test -- --ci
+        env:
+          # Fail instead of skipping when the SQLCipher build is missing.
+          REQUIRE_SQLCIPHER: '1'

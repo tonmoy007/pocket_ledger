@@ -6,10 +6,13 @@ import { getOcrProvider } from '@/ai/receipt/ocr-provider';
 import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
 
+import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
+import { expoBackupPlatform } from './expo-backup-platform';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { expoReceiptImageStore } from './receipt-image-store';
@@ -83,4 +86,21 @@ export function useReceiptServices(): ReceiptServices {
       newId: randomUUID,
     };
   }, [executor]);
+}
+
+export function useBackupService(): BackupService {
+  const { executor } = useDatabase();
+  return useMemo(
+    () =>
+      createBackupService({
+        db: executor,
+        platform: expoBackupPlatform,
+        afterRestore: async () => {
+          // Screens reload their lists on focus; settings and pending undo offers live in stores.
+          useUndoStore.getState().reset();
+          await createSettingsService(createSettingsRepository(executor)).load();
+        },
+      }),
+    [executor],
+  );
 }

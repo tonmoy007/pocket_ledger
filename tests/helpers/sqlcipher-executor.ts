@@ -17,6 +17,11 @@ const BRIDGE = join(ROOT, 'scripts', 'sqlcipher-test', 'bridge.py');
  */
 export const sqlcipherAvailable = existsSync(join(LIB_DIR, 'libsqlite3.so.0')) && existsSync(PYTHON_FILE);
 
+if (!sqlcipherAvailable && process.env.REQUIRE_SQLCIPHER === '1') {
+  // CI sets this, so the backup tests can never be skipped there without anyone noticing.
+  throw new Error('REQUIRE_SQLCIPHER is set but the SQLCipher test build is missing (run scripts/sqlcipher-test/build.sh)');
+}
+
 export interface SqlcipherTestDatabase {
   readonly executor: SqlExecutor;
   close(): Promise<void>;

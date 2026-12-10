@@ -46,6 +46,15 @@ export function SettingsScreen() {
         testID="settings-categories"
         onPress={() => router.push('/settings/categories')}
       />
+      <List.Item
+        title={t('settings.backup')}
+        description={t('settings.backup.body')}
+        left={(props) => <List.Icon {...props} icon="shield-lock-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-backup"
+        onPress={() => router.push('/settings/backup')}
+      />
 
       <View style={styles.section}>
         <Text variant="titleMedium" accessibilityRole="header">

@@ -477,3 +477,25 @@ async function wrapRestore(task: () => Promise<void>): Promise<void> {
     throw new BackupError('RESTORE_FAILED', 'The backup could not be restored', { cause });
   }
 }
+
+export interface LedgerSummary {
+  readonly transactionCount: number;
+  readonly firstDate: string | null;
+  readonly lastDate: string | null;
+  readonly receiptCount: number;
+}
+
+/** What the current ledger holds, shown next to a backup's summary before a restore replaces it. */
+export async function summarizeLedger(db: SqlExecutor): Promise<LedgerSummary> {
+  const row = await db.getFirst<{ n: number; first: string | null; last: string | null; receipts: number }>(
+    `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last,
+            (SELECT count(*) FROM receipts WHERE deleted_at IS NULL) AS receipts
+       FROM transactions WHERE deleted_at IS NULL`,
+  );
+  return {
+    transactionCount: row?.n ?? 0,
+    firstDate: row?.first ?? null,
+    lastDate: row?.last ?? null,
+    receiptCount: row?.receipts ?? 0,
+  };
+}

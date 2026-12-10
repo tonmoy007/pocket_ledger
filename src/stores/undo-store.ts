@@ -17,10 +17,13 @@ interface UndoState {
   offer(pending: PendingUndo): void;
   /** Clears the offer, if it is still this one. */
   clear(undoId: string): void;
+  /** Drops any offer, for example after a restore replaced the ledger it pointed at. */
+  reset(): void;
 }
 
 export const useUndoStore = create<UndoState>()((set) => ({
   pending: null,
   offer: (pending) => set({ pending }),
+  reset: () => set({ pending: null }),
   clear: (undoId) => set((state) => (state.pending?.undoId === undoId ? { pending: null } : state)),
 }));
