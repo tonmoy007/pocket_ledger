@@ -44,12 +44,13 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `receipt_items` | Line items | `line_no` (unique per receipt), `created_at`; cascade on receipt delete |
 | `action_logs` | Undo / recovery log | `undone_at`; `group_id` (D-48); no entity-type CHECK since migration 005: `actionEntityTypeSchema` (Zod) guards it on insert and read |
 | `ledger_state` | One row: `ledger_version` (D-53) | Bumped by triggers (`trg_<table>_ledger_<event>`) on every insert, update and delete of a ledger table, in the same transaction. Not in backups |
+| `derived_cache` | Figures computed from the ledger (D-53, migration 006): `key`, `ledger_version`, `day`, `value` (JSON), `created_at` | A row is used only when its `ledger_version` and local `day` are current, so any ledger write or a new day makes it stale at once; stale rows are deleted when the next figure is stored. Computed on demand, never on a timer. Has no `ledger_version` triggers (caching never invalidates itself). Not in backups. Used by Home and the reports (`src/services/derived-cache.ts`); keys hold every input and a format number |
 | `settings` | Key → JSON value (allowlisted keys) | Keys: `language`, `themeMode`, `deleteReceiptImagesAfterSave`, `openingBalance` (`{amountMinor, date}` or `null`), `weekStart` (`device` / `saturday` / `sunday` / `monday`). Planned: speech language mode (M2); one switch per model capability and the active model id (`docs/models.md`); the habit-loop settings of SRS §23 (for example the Pocket Check day and a hand-set next income date). Values are re-validated on read; a bad value falls back to the default |
 | `budgets` | Budgets, optional category | Phase 1 uses monthly per-category only (SRS §6.6). The `period` CHECK also allows `weekly`; the service must refuse it |
 | `recurring_expenses` | Manual or confirmed recurring entries | `merchant_key`; `interval_days` required only for `custom` |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4 |
 
-Indexes: transactions(date, category, merchant, merchant_key, deleted_at, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
+Indexes: transactions(`idx_transactions_totals` on date, deleted_at, type, category_id, amount_minor, which covers every totals query; `idx_transactions_live_order` on date, created_at, id descending for live rows, the list order; category, merchant, merchant_key, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
 
 ## Planned: Money Habit Loop (SRS §23.9)
 
@@ -57,7 +58,7 @@ Not built, except migration 005 (M1, D-47, built 2026-12-10), which widened the 
 
 | Phase | Tables and columns |
 |---|---|
-| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`; `derived_cache` (D-53, not in backups; `ledger_version` already exists since migration 005) |
+| M4a | `recurring_occurrences` (one row per due date, unique per bill and date and per transaction: open / paid / skipped / lapsed, D-56); `recurring_expenses` gains `is_variable`, `remind_days_before`, `ended_at`. (`derived_cache` arrived early, in migration 006 with the reports, D-75) |
 | H1 (M5) | `money_places`, `balance_snapshots` (`as_of_date`, `counted_at`), `pots`, `pot_allocations` (unique per income and pot), `pot_links` (a category in one pot at most), `loop_card_state`; settings `nextIncomeDate`, `pocketCheckDay`; seeded `cat_untracked` (D-51) |
 | H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
 | H3 (M7) | `parties`, `iou_entries`, `wishes`, `transactions.external_ref_hash` |
@@ -79,6 +80,7 @@ Schema facts that shape these migrations:
 | 3 | `003-receipt-parts.ts` | `receipt_images` table; `part_count` and `rounding_minor` on `receipts` |
 | 4 | `004-category-order.ts` | `sort_order` (existing rows keep their order) and `pinned` on `categories` |
 | 5 | `005-safe-ledger.ts` | Rebuilds `transactions` (every planned `source`, `sphere`) and `action_logs` (no entity-type CHECK, `group_id`), keeping `rowid`; `categories.spend_class` with the D-52 essentials; `ledger_state` and its triggers. Tested by upgrading versions 1 to 4 with data |
+| 6 | `006-derived-cache.ts` | `derived_cache` (D-53, not in backups); `idx_transactions_totals` (covering) replaces `idx_transactions_date`; `idx_transactions_live_order` (partial, list order); drops `idx_transactions_deleted`, which matched nearly every row yet was chosen by SQLite without statistics (D-76). `tests/integration/home-performance.test.ts` checks the plans of every Home, report and list query on 20,000 rows |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.

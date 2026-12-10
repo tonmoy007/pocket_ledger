@@ -1,13 +1,26 @@
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Chip, Menu, Searchbar, useTheme } from 'react-native-paper';
+import { Button, Chip, Dialog, Menu, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
 
 import type { Category } from '@/domain/category/category';
+import { addDays, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { categoriesFor } from '@/domain/transaction/manual-entry';
-import { PERIOD_PRESETS, isFiltered, type TransactionFilter } from '@/domain/transaction/transaction-query';
+import {
+  FILTER_SOURCES,
+  PERIOD_PRESETS,
+  customRangeFilter,
+  isFiltered,
+  type DateRange,
+  type TransactionFilter,
+} from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { formatDate, formatDateRange } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
+import { systemClock } from '@/utils/clock';
+
+import { SOURCE_ICON } from './detail-screen';
 
 interface TransactionFiltersProps {
   readonly filter: TransactionFilter;
@@ -20,9 +33,10 @@ interface TransactionFiltersProps {
 
 /** Search, type, period and category. Every choice is a chip that says what it filters by. */
 export function TransactionFilters({ filter, searchText, categories, onSearchText, onChange, onClear }: TransactionFiltersProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const theme = useTheme();
-  const [menu, setMenu] = useState<'period' | 'category' | null>(null);
+  const [menu, setMenu] = useState<'period' | 'category' | 'source' | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
 
   const offered = filter.type === null ? categories : categoriesFor(filter.type, categories);
   const selectedCategory = categories.find((category) => category.id === filter.categoryId) ?? null;
@@ -81,7 +95,9 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
               onClose={() => setMenu('period')}
               testID="transactions-filter-period"
               onPress={() => setMenu('period')}>
-              {t(`transactions.period.${filter.period}`)}
+              {filter.period === 'custom' && filter.customRange !== null
+                ? formatDateRange(filter.customRange, language)
+                : t(`transactions.period.${filter.period === 'custom' ? 'all' : filter.period}`)}
             </Chip>
           }>
           {PERIOD_PRESETS.map((period) => (
@@ -92,7 +108,54 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
               testID={`transactions-period-${period}`}
               onPress={() => {
                 setMenu(null);
-                onChange({ ...filter, period });
+                onChange({ ...filter, period, customRange: null });
+              }}
+            />
+          ))}
+          <Menu.Item
+            leadingIcon={filter.period === 'custom' ? 'check' : 'calendar-edit'}
+            title={t('transactions.period.custom')}
+            testID="transactions-period-custom"
+            onPress={() => {
+              setMenu(null);
+              setRangeOpen(true);
+            }}
+          />
+        </Menu>
+
+        <Menu
+          visible={menu === 'source'}
+          onDismiss={() => setMenu(null)}
+          anchorPosition="bottom"
+          anchor={
+            <Chip
+              {...chip(filter.source !== null)}
+              icon={filter.source === null ? 'source-branch' : SOURCE_ICON[filter.source]}
+              closeIcon="menu-down"
+              onClose={() => setMenu('source')}
+              testID="transactions-filter-source"
+              onPress={() => setMenu('source')}>
+              {filter.source === null ? t('transactions.filter.source') : t(`transactions.source.${filter.source}`)}
+            </Chip>
+          }>
+          <Menu.Item
+            leadingIcon={filter.source === null ? 'check' : undefined}
+            title={t('transactions.filter.allSources')}
+            testID="transactions-source-all"
+            onPress={() => {
+              setMenu(null);
+              onChange({ ...filter, source: null });
+            }}
+          />
+          {FILTER_SOURCES.map((source) => (
+            <Menu.Item
+              key={source}
+              leadingIcon={filter.source === source ? 'check' : SOURCE_ICON[source]}
+              title={t(`transactions.source.${source}`)}
+              testID={`transactions-source-${source}`}
+              onPress={() => {
+                setMenu(null);
+                onChange({ ...filter, source });
               }}
             />
           ))}
@@ -142,7 +205,82 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
           </Chip>
         ) : null}
       </View>
+      <CustomRangeDialog
+        visible={rangeOpen}
+        initial={filter.customRange}
+        onDismiss={() => setRangeOpen(false)}
+        onApply={(range) => {
+          setRangeOpen(false);
+          onChange(customRangeFilter(filter, range.from, range.to));
+        }}
+      />
     </View>
+  );
+}
+
+/** Picks the first and last day of a custom period. A reversed pick is swapped, not refused. */
+function CustomRangeDialog({
+  visible,
+  initial,
+  onDismiss,
+  onApply,
+}: {
+  visible: boolean;
+  initial: DateRange | null;
+  onDismiss: () => void;
+  onApply: (range: DateRange) => void;
+}) {
+  const { t, language } = useTranslation();
+  const today = toLocalDate(systemClock());
+  const fallback: DateRange = { from: addDays(today, -29), to: today };
+  const [draft, setDraft] = useState<DateRange>(initial ?? fallback);
+  const [picking, setPicking] = useState<'from' | 'to' | null>(null);
+  const [shownFor, setShownFor] = useState(false);
+
+  // Start from the current choice each time the dialog opens.
+  if (visible !== shownFor) {
+    setShownFor(visible);
+    if (visible) setDraft(initial ?? fallback);
+  }
+
+  const onPick = (event: DateTimePickerEvent, picked?: Date) => {
+    const end = picking;
+    setPicking(null);
+    if (event.type !== 'set' || !picked || end === null) return;
+    const date: LocalDate | null = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
+    if (date !== null) setDraft((current) => ({ ...current, [end]: date }));
+  };
+
+  const ordered = draft.from <= draft.to ? draft : { from: draft.to, to: draft.from };
+
+  return (
+    <Portal>
+      <Dialog visible={visible} onDismiss={onDismiss} testID="transactions-range-dialog">
+        <Dialog.Title>{t('transactions.range.title')}</Dialog.Title>
+        <Dialog.Content style={styles.rangeContent}>
+          <Button mode="outlined" icon="calendar-start" contentStyle={styles.rangeButton} testID="transactions-range-from" onPress={() => setPicking('from')}>
+            {t('transactions.range.from', { date: formatDate(draft.from, language) })}
+          </Button>
+          <Button mode="outlined" icon="calendar-end" contentStyle={styles.rangeButton} testID="transactions-range-to" onPress={() => setPicking('to')}>
+            {t('transactions.range.to', { date: formatDate(draft.to, language) })}
+          </Button>
+          <Text variant="bodySmall" testID="transactions-range-summary">
+            {formatDateRange(ordered, language)}
+          </Text>
+        </Dialog.Content>
+        <Dialog.Actions>
+          <Button onPress={onDismiss} testID="transactions-range-cancel">
+            {t('common.cancel')}
+          </Button>
+          <Button onPress={() => onApply(ordered)} testID="transactions-range-apply">
+            {t('transactions.range.apply')}
+          </Button>
+        </Dialog.Actions>
+      </Dialog>
+      {picking !== null ? (
+        <DateTimePicker value={new Date(`${draft[picking]}T12:00:00`)} mode="date" onChange={onPick} />
+      ) : null}
+    </Portal>
   );
 }
 
@@ -158,6 +296,12 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     minHeight: 0,
+  },
+  rangeContent: {
+    gap: 12,
+  },
+  rangeButton: {
+    justifyContent: 'flex-start',
   },
   chips: {
     flexDirection: 'row',

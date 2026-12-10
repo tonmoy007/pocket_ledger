@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { addDays, isValidLocalDate, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { sumMinor } from '@/domain/money/money';
 
-import type { TransactionListItem, TransactionType } from './transaction';
+import type { TransactionListItem, TransactionSource, TransactionType } from './transaction';
 
 export const PAGE_SIZE = 30;
 export const MAX_PAGE_SIZE = 100;
@@ -12,18 +12,45 @@ export const MAX_SEARCH_LENGTH = 100;
 export const PERIOD_PRESETS = ['all', 'last_7_days', 'this_month', 'last_month', 'this_year'] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 
+/** A preset, or `custom` for the dates in `TransactionFilter.customRange`. */
+export type PeriodChoice = PeriodPreset | 'custom';
+
+/** Sources the list can filter by (the ones a user can create today). */
+export const FILTER_SOURCES = ['manual', 'voice', 'receipt'] as const satisfies readonly TransactionSource[];
+
 /** What the user chose on the list screen. */
 export interface TransactionFilter {
   readonly type: TransactionType | null;
   readonly categoryId: string | null;
-  readonly period: PeriodPreset;
+  readonly period: PeriodChoice;
+  /** The dates of a `custom` period, both ends included; null for presets. */
+  readonly customRange: DateRange | null;
+  readonly source: TransactionSource | null;
   readonly search: string;
 }
 
-export const NO_FILTER: TransactionFilter = { type: null, categoryId: null, period: 'all', search: '' };
+export const NO_FILTER: TransactionFilter = {
+  type: null,
+  categoryId: null,
+  period: 'all',
+  customRange: null,
+  source: null,
+  search: '',
+};
 
 export function isFiltered(filter: TransactionFilter): boolean {
-  return filter.type !== null || filter.categoryId !== null || filter.period !== 'all' || normalizeSearch(filter.search) !== null;
+  return (
+    filter.type !== null ||
+    filter.categoryId !== null ||
+    filter.period !== 'all' ||
+    filter.source !== null ||
+    normalizeSearch(filter.search) !== null
+  );
+}
+
+/** A custom range with its ends in order (a reversed pick is swapped, not refused). */
+export function customRangeFilter(filter: TransactionFilter, from: LocalDate, to: LocalDate): TransactionFilter {
+  return { ...filter, period: 'custom', customRange: from <= to ? { from, to } : { from: to, to: from } };
 }
 
 export interface DateRange {
@@ -79,6 +106,7 @@ export const transactionQuerySchema = z
     from: localDate.nullable(),
     to: localDate.nullable(),
     search: z.string().min(1).max(MAX_SEARCH_LENGTH).nullable(),
+    source: z.enum(FILTER_SOURCES).nullable(),
   })
   .strict()
   .refine((query) => query.from === null || query.to === null || query.from <= query.to, {
@@ -88,17 +116,54 @@ export const transactionQuerySchema = z
 
 export type TransactionQuery = z.infer<typeof transactionQuerySchema>;
 
-export const ALL_TRANSACTIONS: TransactionQuery = { type: null, categoryId: null, from: null, to: null, search: null };
+export const ALL_TRANSACTIONS: TransactionQuery = { type: null, categoryId: null, from: null, to: null, search: null, source: null };
+
+/** The dates a filter covers: a preset's range, or the custom one (all dates when it is missing). */
+export function filterRange(filter: TransactionFilter, today: LocalDate): DateRange | null {
+  if (filter.period === 'custom') return filter.customRange;
+  return periodRange(filter.period, today);
+}
 
 export function toQuery(filter: TransactionFilter, today: LocalDate): TransactionQuery {
-  const range = periodRange(filter.period, today);
+  const range = filterRange(filter, today);
   return transactionQuerySchema.parse({
     type: filter.type,
     categoryId: filter.categoryId,
     from: range?.from ?? null,
     to: range?.to ?? null,
     search: normalizeSearch(filter.search),
+    source: filter.source,
   });
+}
+
+/**
+ * Route parameters that open the list already filtered (from a report bar or category, or a Home
+ * category). Untrusted: anything that does not parse is dropped, and the list opens unfiltered.
+ */
+const filterParamsSchema = z
+  .object({
+    type: z.enum(['income', 'expense']).optional(),
+    categoryId: z.string().min(1).max(64).optional(),
+    from: localDate.optional(),
+    to: localDate.optional(),
+    source: z.enum(FILTER_SOURCES).optional(),
+  })
+  .refine((params) => (params.from === undefined) === (params.to === undefined), { message: 'A range needs both ends' });
+
+export function filterFromParams(params: Readonly<Record<string, string | string[] | undefined>>): TransactionFilter | null {
+  const single = (value: string | string[] | undefined) => (Array.isArray(value) ? undefined : value);
+  const parsed = filterParamsSchema.safeParse({
+    type: single(params.type),
+    categoryId: single(params.categoryId),
+    from: single(params.from),
+    to: single(params.to),
+    source: single(params.source),
+  });
+  if (!parsed.success) return null;
+  const { type, categoryId, from, to, source } = parsed.data;
+  if (type === undefined && categoryId === undefined && from === undefined && source === undefined) return null;
+  const base: TransactionFilter = { ...NO_FILTER, type: type ?? null, categoryId: categoryId ?? null, source: source ?? null };
+  return from !== undefined && to !== undefined ? customRangeFilter(base, from, to) : base;
 }
 
 /** Position after the last row of a page, in the list order (newest date, newest entry, then id). */

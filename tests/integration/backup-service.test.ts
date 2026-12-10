@@ -178,4 +178,12 @@ describeSqlcipher('backup service', () => {
       '',
     ]);
   });
+
+  it('exports only the entries of a report period, named after it', async () => {
+    const count = await service.exportCsv(LABELS, (category) => category.name ?? 'None', { from: '2026-12-05', to: '2026-12-31' });
+    expect(count).toBe(1);
+    expect(shared[0]?.path.endsWith('pocketledger-transactions-2026-12-05-to-2026-12-31.csv')).toBe(true);
+    expect(shared[0]?.bytes.toString('utf8')).toContain(',t1');
+    expect(shared[0]?.bytes.toString('utf8')).not.toContain(',t2');
+  });
 });

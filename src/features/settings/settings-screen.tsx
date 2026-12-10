@@ -4,14 +4,18 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { useDatabase } from '@/db/database-provider';
-import { makeSampleEntries } from '@/dev/sample-entries';
+import { insertBulkTransactions } from '@/db/dev-bulk-insert';
+import { timeHomeAndReports, type Timing } from '@/dev/home-timing';
+import { makeSampleEntries, makeSampleTransactions } from '@/dev/sample-entries';
+import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
 import { languageSchema, themeModeSchema, weekStartSchema } from '@/domain/settings/settings';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useSettingsService, useTransactionServices } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
-import { systemClock } from '@/utils/clock';
+import { getDeviceFirstWeekday } from '@/localization/device-language';
+import { systemClock, toUtcTimestamp } from '@/utils/clock';
 
 import { OpeningBalanceSection } from './opening-balance-section';
 
@@ -166,12 +170,43 @@ export function SettingsScreen() {
 }
 
 const SAMPLE_COUNT = 150;
+/** The SRS §3 Home budget is set for this many entries. */
+const SPEED_COUNT = 20_000;
 
 /** Development builds only: fills the ledger with made-up entries to try the list, paging and filters. */
 function DeveloperTools() {
   const { t, language } = useTranslation();
   const { transactions, newId } = useTransactionServices();
+  const { executor } = useDatabase();
+  const weekStart = useSettingsStore((store) => store.weekStart);
   const [state, setState] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
+  const [bulk, setBulk] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
+  const [timing, setTiming] = useState<{ status: 'idle' | 'working' | 'failed' } | { status: 'done'; home: Timing; report: Timing }>({
+    status: 'idle',
+  });
+
+  const addSpeedEntries = async () => {
+    setBulk('working');
+    try {
+      const now = systemClock();
+      await insertBulkTransactions(executor, makeSampleTransactions(SPEED_COUNT, toLocalDate(now), newId), toUtcTimestamp(now));
+      setBulk('done');
+    } catch {
+      setBulk('failed');
+    }
+  };
+
+  const timeScreens = async () => {
+    setTiming({ status: 'working' });
+    try {
+      const result = await timeHomeAndReports(executor, resolveWeekStart(weekStart, getDeviceFirstWeekday()));
+      setTiming({ status: 'done', ...result });
+    } catch {
+      setTiming({ status: 'failed' });
+    }
+  };
+
+  const ms = (value: number) => formatCount(Math.round(value), language);
 
   const addSamples = async () => {
     setState('working');
@@ -205,6 +240,41 @@ function DeveloperTools() {
             n: formatCount(SAMPLE_COUNT, language),
           })}
         </HelperText>
+      ) : null}
+      <Button
+        mode="outlined"
+        icon="database-arrow-up"
+        loading={bulk === 'working'}
+        disabled={bulk === 'working'}
+        testID="settings-dev-bulk"
+        onPress={() => void addSpeedEntries()}>
+        {t('settings.dev.bulk', { n: formatCount(SPEED_COUNT, language) })}
+      </Button>
+      {bulk === 'done' || bulk === 'failed' ? (
+        <HelperText type={bulk === 'done' ? 'info' : 'error'} testID="settings-dev-bulk-result">
+          {t(bulk === 'done' ? 'settings.dev.sample.done' : 'settings.dev.sample.failed', { n: formatCount(SPEED_COUNT, language) })}
+        </HelperText>
+      ) : null}
+      <Button
+        mode="outlined"
+        icon="timer-outline"
+        loading={timing.status === 'working'}
+        disabled={timing.status === 'working'}
+        testID="settings-dev-timing"
+        onPress={() => void timeScreens()}>
+        {t('settings.dev.timing')}
+      </Button>
+      {timing.status === 'done' ? (
+        <HelperText type="info" testID="settings-dev-timing-result">
+          {t('settings.dev.timing.result', {
+            homeMedian: ms(timing.home.medianMs),
+            homeP95: ms(timing.home.p95Ms),
+            reportMedian: ms(timing.report.medianMs),
+            reportP95: ms(timing.report.p95Ms),
+          })}
+        </HelperText>
+      ) : timing.status === 'failed' ? (
+        <HelperText type="error">{t('settings.dev.timing.failed')}</HelperText>
       ) : null}
     </View>
   );

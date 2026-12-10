@@ -17,6 +17,7 @@ import { useLedgerService, useTransactionServices } from '@/services/use-service
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
+import { ReceiptPhotos } from './receipt-photos';
 import { UndoSnackbar } from './undo-snackbar';
 
 export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline' } as const;
@@ -287,6 +288,8 @@ function ReceiptCard({ receipt, money }: { receipt: ReceiptDetail; money: (minor
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
         {t('edit.lockedByReceipt')}
       </Text>
+
+      <ReceiptPhotos photos={receipt.photos} partCount={receipt.partCount} />
 
       {receipt.items.length === 0 ? (
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>

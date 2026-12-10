@@ -92,6 +92,8 @@ export function buildTransactionsCsv(rows: readonly ExportRow[], labels: CsvLabe
 }
 
 /** `pocketledger-transactions-2026-12-10.csv`. The date is the user's local date. */
-export function csvFileName(localDate: string): string {
+/** `pocketledger-transactions-2026-12-10.csv`, or `…-2026-12-01-to-2026-12-31.csv` for a report's period. */
+export function csvFileName(localDate: string, range?: { readonly from: string; readonly to: string }): string {
+  if (range !== undefined) return `pocketledger-transactions-${range.from}-to-${range.to}.csv`;
   return `pocketledger-transactions-${localDate}.csv`;
 }

@@ -81,6 +81,10 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         'SELECT name, quantity, unit_price_minor, total_minor FROM receipt_items WHERE receipt_id = ? ORDER BY line_no',
         [id],
       );
+      const photos = await db.getAll<{ part_no: number; path: string; width: number; height: number }>(
+        'SELECT part_no, path, width, height FROM receipt_images WHERE receipt_id = ? ORDER BY part_no',
+        [id],
+      );
       return {
         id: row.id,
         merchant: row.merchant,
@@ -96,6 +100,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           unitPriceMinor: line.unit_price_minor,
           totalMinor: line.total_minor,
         })),
+        photos: photos.map((photo) => ({ partNo: photo.part_no, path: photo.path, width: photo.width, height: photo.height })),
       };
     },
 

@@ -1,0 +1,786 @@
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  Icon,
+  IconButton,
+  Portal,
+  ProgressBar,
+  SegmentedButtons,
+  Surface,
+  Text,
+  TouchableRipple,
+  useTheme,
+} from 'react-native-paper';
+
+import { StateView } from '@/components/state-view';
+import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown } from '@/domain/dashboard/dashboard';
+import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
+import { formatAmount } from '@/domain/money/money';
+import { REPORT_PERIODS, shiftRange, type Bucket, type ReportPeriod, type ReportSnapshot } from '@/domain/report/report';
+import type { DateRange } from '@/domain/transaction/transaction-query';
+import type { TransactionType } from '@/domain/transaction/transaction';
+import { csvLabels } from '@/features/backup/csv-labels';
+import { AnimatedBar, FadeSwap, Reveal } from '@/features/dashboard/motion';
+import { categoryLabel } from '@/features/receipt/category-label';
+import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
+import { openFilteredList } from '@/features/transactions/open-filtered';
+import { TransactionRow } from '@/features/transactions/transactions-screen';
+import { getDeviceFirstWeekday } from '@/localization/device-language';
+import {
+  formatCompactAmount,
+  formatCount,
+  formatDate,
+  formatDateRange,
+  formatDayOfMonth,
+  formatMonth,
+  formatMonthShort,
+  formatWeekdayShort,
+  formatYear,
+} from '@/localization/format';
+import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { useBackupService, useReportService } from '@/services/use-services';
+import { useSettingsStore } from '@/stores/settings-store';
+
+import { ReportChart, type ChartColumn } from './report-chart';
+
+type LoadState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'error' }
+  | { readonly status: 'ready'; readonly snapshot: ReportSnapshot; readonly key: string };
+
+type Money = (minor: number) => string;
+type Language = 'en' | 'bn';
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Reports (SRS §6.4): a week, month or year at a glance. What was spent and received, how it
+ * compares with the period before, each day or month as a bar (tap one for its entries), the trend
+ * over recent periods, every category, the largest expenses, and a CSV of the period.
+ */
+export function ReportsScreen() {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const reports = useReportService();
+  const weekStartSetting = useSettingsStore((state) => state.weekStart);
+  const [period, setPeriod] = useState<ReportPeriod>('month');
+  const [anchor, setAnchor] = useState<LocalDate | null>(null);
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [categoryType, setCategoryType] = useState<TransactionType>('expense');
+  const request = useRef(0);
+  const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
+  const requestKey = `${period}:${anchor ?? 'today'}:${weekStart}`;
+
+  const load = useCallback(() => {
+    const token = ++request.current;
+    reports.load({ period, anchor, weekStart }).then(
+      (snapshot) => {
+        if (token !== request.current) return;
+        setState({ status: 'ready', snapshot, key: requestKey });
+        setRefreshing(false);
+      },
+      () => {
+        if (token !== request.current) return;
+        setState({ status: 'error' });
+        setRefreshing(false);
+      },
+    );
+  }, [reports, period, anchor, weekStart, requestKey]);
+
+  // Reload when the tab is shown (entries may have changed) and whenever the period changes.
+  useFocusEffect(load);
+
+  const money: Money = (minor) => formatAmount(minor, language, { alwaysShowFraction: true });
+
+  const step = (snapshot: ReportSnapshot, by: number) => {
+    setSelected(null);
+    setAnchor(shiftRange(snapshot.period, snapshot.range, by, weekStart).from);
+  };
+
+  const choosePeriod = (value: string) => {
+    const next = REPORT_PERIODS.find((option) => option === value);
+    if (next === undefined) return;
+    setSelected(null);
+    setPeriod(next);
+    // Keep looking at the same time: the week or year around the month being shown.
+    if (state.status === 'ready' && !state.snapshot.isCurrent) setAnchor(state.snapshot.range.from);
+  };
+
+  let body;
+  if (state.status === 'loading') {
+    body = <StateView loading title={t('reports.title')} />;
+  } else if (state.status === 'error') {
+    body = (
+      <StateView
+        tone="error"
+        icon="alert-circle-outline"
+        title={t('reports.loadError')}
+        testID="reports-load-error"
+        action={
+          <Button mode="contained" onPress={load}>
+            {t('common.retry')}
+          </Button>
+        }
+      />
+    );
+  } else if (!state.snapshot.hasTransactions) {
+    body = (
+      <StateView
+        icon="chart-box-outline"
+        title={t('reports.empty.title')}
+        body={t('reports.empty.body')}
+        testID="reports-empty"
+        action={
+          <Button mode="contained" icon="plus" testID="reports-empty-add" onPress={() => router.push('/transaction/new')}>
+            {t('transactions.add')}
+          </Button>
+        }
+      />
+    );
+  } else {
+    const { snapshot } = state;
+    const pending = state.key !== requestKey;
+    const openRange = (range: DateRange, extra: { type?: TransactionType; categoryId?: string } = {}) =>
+      openFilteredList(router, { ...extra, from: range.from, to: range.to });
+    body = (
+      <>
+        <ProgressBar indeterminate visible={pending} style={styles.progress} />
+        <Reveal index={0}>
+          <PeriodNavigator
+            snapshot={snapshot}
+            onPrevious={() => step(snapshot, -1)}
+            onNext={() => step(snapshot, 1)}
+            onToday={() => {
+              setSelected(null);
+              setAnchor(null);
+            }}
+          />
+        </Reveal>
+        <Reveal index={1}>
+          <SummaryCard snapshot={snapshot} money={money} onOpen={() => openRange(snapshot.range)} />
+        </Reveal>
+        <Reveal index={2}>
+          <BucketsCard
+            snapshot={snapshot}
+            money={money}
+            selected={selected}
+            onSelect={(key) => setSelected((current) => (current === key ? null : key))}
+            onOpen={(bucket) => openRange(bucket.range)}
+          />
+        </Reveal>
+        <Reveal index={3}>
+          <TrendCard
+            snapshot={snapshot}
+            money={money}
+            onOpenPeriod={(range) => {
+              setSelected(null);
+              setAnchor(range.from);
+            }}
+          />
+        </Reveal>
+        <Reveal index={4}>
+          <CategoriesCard
+            breakdowns={snapshot.categories}
+            type={categoryType}
+            onType={setCategoryType}
+            money={money}
+            onOpen={(categoryId) => openRange(snapshot.range, { type: categoryType, categoryId })}
+          />
+        </Reveal>
+        {snapshot.largest.length > 0 ? (
+          <Reveal index={5} style={styles.section}>
+            <Text variant="titleMedium" accessibilityRole="header">
+              {t('reports.largest.title')}
+            </Text>
+            <View testID="reports-largest">
+              {snapshot.largest.map((item, index) => (
+                <TransactionRow
+                  key={item.id}
+                  item={item}
+                  first={index === 0}
+                  last={index === snapshot.largest.length - 1}
+                  money={money}
+                  onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
+                />
+              ))}
+            </View>
+          </Reveal>
+        ) : null}
+        <Reveal index={6}>
+          <ExportCard range={snapshot.range} count={snapshot.totals.count} />
+        </Reveal>
+      </>
+    );
+  }
+
+  return (
+    <View style={[styles.fill, { backgroundColor: theme.colors.background }]} testID="reports-screen">
+      <View style={styles.periods}>
+        <SegmentedButtons
+          value={period}
+          onValueChange={choosePeriod}
+          buttons={REPORT_PERIODS.map((option) => ({
+            value: option,
+            label: t(`reports.period.${option}`),
+            testID: `reports-period-${option}`,
+          }))}
+        />
+      </View>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+          />
+        }>
+        {body}
+      </ScrollView>
+    </View>
+  );
+}
+
+function periodTitle(snapshot: ReportSnapshot, language: Language): string {
+  switch (snapshot.period) {
+    case 'week':
+      return formatDateRange(snapshot.range, language);
+    case 'month':
+      return formatMonth(snapshot.range.from, language);
+    case 'year':
+      return formatYear(snapshot.range.from, language);
+    default: {
+      const unknown: never = snapshot.period;
+      return String(unknown);
+    }
+  }
+}
+
+function PeriodNavigator({
+  snapshot,
+  onPrevious,
+  onNext,
+  onToday,
+}: {
+  snapshot: ReportSnapshot;
+  onPrevious: () => void;
+  onNext: () => void;
+  onToday: () => void;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const title = periodTitle(snapshot, language);
+  return (
+    <View style={styles.navigator}>
+      <IconButton
+        icon="chevron-left"
+        mode="contained-tonal"
+        accessibilityLabel={t(`reports.previous.${snapshot.period}`)}
+        testID="reports-previous"
+        onPress={onPrevious}
+      />
+      <View style={styles.navigatorTitle} accessibilityLiveRegion="polite">
+        <FadeSwap swapKey={title}>
+          <Text variant="titleLarge" style={styles.center} numberOfLines={1} adjustsFontSizeToFit testID="reports-period-title">
+            {title}
+          </Text>
+        </FadeSwap>
+        {snapshot.isCurrent ? (
+          <Text variant="labelMedium" style={[styles.center, { color: theme.colors.primary }]} testID="reports-current">
+            {t(`reports.current.${snapshot.period}`)}
+          </Text>
+        ) : (
+          <Chip compact icon="calendar-today" style={styles.todayChip} testID="reports-today" onPress={onToday}>
+            {t(`reports.current.${snapshot.period}`)}
+          </Chip>
+        )}
+      </View>
+      <IconButton
+        icon="chevron-right"
+        mode="contained-tonal"
+        disabled={!snapshot.canGoForward}
+        accessibilityLabel={t(`reports.next.${snapshot.period}`)}
+        testID="reports-next"
+        onPress={onNext}
+      />
+    </View>
+  );
+}
+
+function signed(minor: number, money: Money): string {
+  return minor > 0 ? `+${money(minor)}` : money(minor);
+}
+
+/** Spent, received and net for the period, the comparison with the one before, and the daily average. */
+function SummaryCard({ snapshot, money, onOpen }: { snapshot: ReportSnapshot; money: Money; onOpen: () => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const { totals, comparison } = snapshot;
+  const net = totals.incomeMinor - totals.expenseMinor;
+  const change = percentChange(comparison.currentTotals.expenseMinor, comparison.previousTotals.expenseMinor);
+  const onCard = theme.colors.onPrimaryContainer;
+  let verdict: string;
+  let icon: string;
+  if (change === null) {
+    verdict = t('home.compare.none');
+    icon = 'minus';
+  } else if (change === 0) {
+    verdict = t('home.compare.same');
+    icon = 'equal';
+  } else {
+    verdict = t(change > 0 ? 'home.compare.more' : 'home.compare.less', { percent: formatCount(Math.abs(change), language) });
+    icon = change > 0 ? 'trending-up' : 'trending-down';
+  }
+  const compareKey: TranslationKey = comparison.partial
+    ? `reports.compare.partial.${snapshot.period}`
+    : `reports.compare.full.${snapshot.period}`;
+  const spent = money(totals.expenseMinor);
+  return (
+    <Surface mode="flat" elevation={1} style={[styles.hero, { backgroundColor: theme.colors.primaryContainer }]} testID="reports-summary">
+      <TouchableRipple
+        borderless
+        style={styles.heroTap}
+        accessibilityRole="button"
+        accessibilityLabel={`${t('reports.spent')}, ${spent}`}
+        accessibilityHint={t('reports.openEntriesHint')}
+        testID="reports-summary-open"
+        onPress={onOpen}>
+        <View>
+          <Text variant="labelLarge" style={{ color: onCard }}>
+            {t('reports.spent')}
+          </Text>
+          <FadeSwap swapKey={spent}>
+            <Text
+              variant="displaySmall"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.heroValue, { color: onCard }]}
+              testID="reports-spent">
+              {spent}
+            </Text>
+          </FadeSwap>
+        </View>
+      </TouchableRipple>
+      <View style={styles.figures}>
+        <Figure label={t('reports.received')} value={`+${money(totals.incomeMinor)}`} color={onCard} testID="reports-received" />
+        <Figure label={t('reports.net')} value={signed(net, money)} color={onCard} testID="reports-net" />
+        <Figure
+          label={t('reports.perDay')}
+          value={money(snapshot.averagePerDayMinor)}
+          color={onCard}
+          testID="reports-per-day"
+        />
+      </View>
+      <View style={[styles.verdict, { backgroundColor: theme.colors.surface }]}>
+        <Icon source={icon} size={16} color={theme.colors.onSurface} />
+        <Text variant="labelLarge" style={[styles.flex, { color: theme.colors.onSurface }]} testID="reports-verdict">
+          {verdict}
+        </Text>
+      </View>
+      <Text variant="bodySmall" style={{ color: onCard }} testID="reports-compare-body">
+        {t(compareKey, {
+          amount: money(comparison.currentTotals.expenseMinor),
+          previous: money(comparison.previousTotals.expenseMinor),
+          days: formatCount(snapshot.daysCounted, language),
+        })}
+      </Text>
+    </Surface>
+  );
+}
+
+function Figure({ label, value, color, testID }: { label: string; value: string; color: string; testID: string }) {
+  return (
+    <View style={styles.figure} accessible accessibilityLabel={`${label}, ${value}`}>
+      <Text variant="labelMedium" style={{ color }}>
+        {label}
+      </Text>
+      <Text variant="titleMedium" numberOfLines={1} adjustsFontSizeToFit style={[styles.figureValue, { color }]} testID={testID}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function bucketLabel(bucket: Bucket, snapshot: ReportSnapshot, language: Language): string {
+  if (snapshot.unit === 'month') return formatMonthShort(bucket.range.from, language);
+  if (snapshot.period === 'week') return formatWeekdayShort(dayOfWeek(bucket.range.from), language);
+  const day = Number(bucket.range.from.slice(8, 10));
+  // A month has up to 31 bars: label the 1st and every 5th day so the labels never collide.
+  return day === 1 || day % 5 === 0 ? formatDayOfMonth(bucket.range.from, language) : '';
+}
+
+function bucketName(bucket: Bucket, snapshot: ReportSnapshot, language: Language): string {
+  return snapshot.unit === 'month' ? formatMonth(bucket.range.from, language) : formatDate(bucket.range.from, language);
+}
+
+/** One bar per day (week, month) or month (year). Tap a bar for its figures and its entries. */
+function BucketsCard({
+  snapshot,
+  money,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  snapshot: ReportSnapshot;
+  money: Money;
+  selected: string | null;
+  onSelect: (key: string) => void;
+  onOpen: (bucket: Bucket) => void;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const [show, setShow] = useState<TransactionType>('expense');
+  const value = (bucket: Bucket) => (show === 'expense' ? bucket.expenseMinor : bucket.incomeMinor);
+  const columns: ChartColumn[] = snapshot.buckets.map((bucket) => ({
+    key: bucket.range.from,
+    values: [value(bucket)],
+    label: bucketLabel(bucket, snapshot, language),
+    accessibilityLabel: t('reports.bar.label', {
+      name: bucketName(bucket, snapshot, language),
+      spent: money(bucket.expenseMinor),
+      received: money(bucket.incomeMinor),
+    }),
+    dim: bucket.range.from > snapshot.today,
+    mark: bucket.range.from <= snapshot.today && snapshot.today <= bucket.range.to,
+  }));
+  const top = snapshot.buckets.reduce((max, bucket) => (value(bucket) > max ? value(bucket) : max), 0);
+  const chosen = snapshot.buckets.find((bucket) => bucket.range.from === selected) ?? null;
+  return (
+    <Card mode="contained" testID="reports-buckets">
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.row}>
+          <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
+            {t(snapshot.unit === 'day' ? 'reports.byDay' : 'reports.byMonth')}
+          </Text>
+          <TypeToggle value={show} onChange={setShow} testID="reports-buckets-type" />
+        </View>
+        <ReportChart
+          columns={columns}
+          colors={[show === 'expense' ? theme.colors.primary : theme.colors.secondary]}
+          selected={selected}
+          onSelect={onSelect}
+          topLabel={top > 0 ? formatCompactAmount(top, language) : undefined}
+          testID="reports-chart"
+        />
+        {chosen !== null ? (
+          <View style={[styles.selection, { backgroundColor: theme.colors.surfaceVariant }]} testID="reports-selection">
+            <View style={styles.flex}>
+              <Text variant="labelLarge">{bucketName(chosen, snapshot, language)}</Text>
+              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="reports-selection-figures">
+                {t('reports.selection', { spent: money(chosen.expenseMinor), received: money(chosen.incomeMinor) })}
+              </Text>
+            </View>
+            <Button compact mode="contained-tonal" icon="format-list-bulleted" testID="reports-selection-open" onPress={() => onOpen(chosen)}>
+              {t('reports.seeEntries')}
+            </Button>
+          </View>
+        ) : (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t(snapshot.unit === 'day' ? 'reports.tapDay' : 'reports.tapMonth')}
+          </Text>
+        )}
+      </Card.Content>
+    </Card>
+  );
+}
+
+function TypeToggle({ value, onChange, testID }: { value: TransactionType; onChange: (type: TransactionType) => void; testID: string }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.toggle}>
+      {(['expense', 'income'] as const).map((type) => (
+        <Chip
+          key={type}
+          compact
+          mode={value === type ? 'flat' : 'outlined'}
+          selected={value === type}
+          showSelectedOverlay
+          accessibilityState={{ selected: value === type }}
+          testID={`${testID}-${type}`}
+          onPress={() => onChange(type)}>
+          {t(type === 'expense' ? 'reports.spent' : 'reports.received')}
+        </Chip>
+      ))}
+    </View>
+  );
+}
+
+function trendLabel(range: DateRange, period: ReportPeriod, language: Language): string {
+  switch (period) {
+    case 'week':
+      return formatDayOfMonth(range.from, language) + ' ' + formatMonthShort(range.from, language);
+    case 'month':
+      return formatMonthShort(range.from, language);
+    case 'year':
+      return formatYear(range.from, language);
+    default: {
+      const unknown: never = period;
+      return String(unknown);
+    }
+  }
+}
+
+/** Spent and received over the last few periods; tap one to open it. */
+function TrendCard({ snapshot, money, onOpenPeriod }: { snapshot: ReportSnapshot; money: Money; onOpenPeriod: (range: DateRange) => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const columns: ChartColumn[] = snapshot.trend.map((bucket) => ({
+    key: bucket.range.from,
+    values: [bucket.expenseMinor, bucket.incomeMinor],
+    label: trendLabel(bucket.range, snapshot.period, language),
+    accessibilityLabel: t('reports.bar.label', {
+      name: snapshot.period === 'week' ? formatDateRange(bucket.range, language) : trendLabel(bucket.range, snapshot.period, language),
+      spent: money(bucket.expenseMinor),
+      received: money(bucket.incomeMinor),
+    }),
+    mark: bucket.range.from === snapshot.range.from,
+  }));
+  const top = snapshot.trend.reduce((max, bucket) => Math.max(max, bucket.expenseMinor, bucket.incomeMinor), 0);
+  return (
+    <Card mode="contained" testID="reports-trend">
+      <Card.Content style={styles.cardContent}>
+        <Text variant="titleSmall" accessibilityRole="header">
+          {t(`reports.trend.${snapshot.period}`)}
+        </Text>
+        <ReportChart
+          columns={columns}
+          colors={[theme.colors.primary, theme.colors.secondary]}
+          selected={null}
+          onSelect={(key) => {
+            const bucket = snapshot.trend.find((item) => item.range.from === key);
+            if (bucket) onOpenPeriod(bucket.range);
+          }}
+          height={96}
+          topLabel={top > 0 ? formatCompactAmount(top, language) : undefined}
+          testID="reports-trend-chart"
+        />
+        <View style={styles.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <LegendDot color={theme.colors.primary} label={t('reports.spent')} />
+          <LegendDot color={theme.colors.secondary} label={t('reports.received')} />
+        </View>
+      </Card.Content>
+    </Card>
+  );
+}
+
+function LegendDot({ color, label }: { color: string; label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.row}>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Every category of the period, largest first, with written amounts and shares. */
+function CategoriesCard({
+  breakdowns,
+  type,
+  onType,
+  money,
+  onOpen,
+}: {
+  breakdowns: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
+  type: TransactionType;
+  onType: (type: TransactionType) => void;
+  money: Money;
+  onOpen: (categoryId: string) => void;
+}) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const breakdown = breakdowns[type];
+  const rows = [...breakdown.top];
+  return (
+    <Card mode="contained" testID="reports-categories">
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.row}>
+          <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
+            {t('reports.categories.title')}
+          </Text>
+          <TypeToggle value={type} onChange={onType} testID="reports-categories-type" />
+        </View>
+        {rows.length === 0 ? (
+          <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} testID="reports-categories-empty">
+            {t(type === 'expense' ? 'reports.categories.noExpenses' : 'reports.categories.noIncome')}
+          </Text>
+        ) : (
+          rows.map((item) => {
+            const label = categoryLabel({ id: item.categoryId, name: item.name, isDefault: item.isDefault }, t, t('transactions.uncategorized'));
+            const color = item.color ?? theme.colors.outline;
+            // Category colours are stored as #RRGGBB; Paper's theme colours are rgb() strings, which take no hex alpha.
+            const iconBackground = HEX_COLOR.test(color) ? `${color}26` : theme.colors.surfaceVariant;
+            const percent = sharePercent(item.totalMinor, breakdown.totalMinor);
+            const share = t('home.categories.share', { percent: formatCount(percent, language) });
+            const categoryId = item.categoryId;
+            const content = (
+              <View style={styles.categoryRow}>
+                <View style={styles.row}>
+                  <View style={[styles.categoryIcon, { backgroundColor: iconBackground }]}>
+                    <Icon source={item.icon ?? 'help-circle-outline'} size={18} color={color} />
+                  </View>
+                  <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
+                    {label}
+                  </Text>
+                  <Text variant="bodyMedium" style={styles.tabular}>
+                    {money(item.totalMinor)}
+                  </Text>
+                  <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
+                    {share}
+                  </Text>
+                  {categoryId !== null ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : null}
+                </View>
+                <View style={styles.barIndent}>
+                  <AnimatedBar percent={Math.max(percent, 1)} color={color} track={theme.colors.surfaceVariant} />
+                </View>
+              </View>
+            );
+            const spoken = `${label}, ${money(item.totalMinor)}, ${share}`;
+            return categoryId === null ? (
+              <View key="none" accessible accessibilityLabel={spoken} testID="reports-category-none">
+                {content}
+              </View>
+            ) : (
+              <TouchableRipple
+                key={categoryId}
+                borderless
+                style={styles.categoryTap}
+                accessibilityRole="button"
+                accessibilityLabel={spoken}
+                accessibilityHint={t('reports.openEntriesHint')}
+                testID={`reports-category-${categoryId}`}
+                onPress={() => onOpen(categoryId)}>
+                {content}
+              </TouchableRipple>
+            );
+          })
+        )}
+      </Card.Content>
+    </Card>
+  );
+}
+
+/** The period's entries as a CSV, after the same warning as Settings: the file is not encrypted. */
+function ExportCard({ range, count }: { range: DateRange; count: number }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const backup = useBackupService();
+  const [warningOpen, setWarningOpen] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'idle' } | { kind: 'working' } | { kind: 'done'; count: number } | { kind: 'failed' }>({
+    kind: 'idle',
+  });
+  const [shownFor, setShownFor] = useState(range.from);
+  if (shownFor !== range.from) {
+    setShownFor(range.from);
+    setStatus({ kind: 'idle' });
+  }
+
+  const exportCsv = async () => {
+    setWarningOpen(false);
+    setStatus({ kind: 'working' });
+    try {
+      const written = await backup.exportCsv(csvLabels(t), (category) => categoryLabel(category, t, t('backup.csv.noCategory')), range);
+      setStatus({ kind: 'done', count: written });
+      hapticConfirm();
+    } catch {
+      setStatus({ kind: 'failed' });
+      hapticWarn();
+    }
+  };
+
+  return (
+    <Card mode="outlined" testID="reports-export">
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.row}>
+          <Icon source="file-delimited-outline" size={20} color={theme.colors.primary} />
+          <Text variant="titleSmall" style={styles.flex} accessibilityRole="header">
+            {t('reports.export.title')}
+          </Text>
+        </View>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
+        </Text>
+        <Button
+          mode="contained-tonal"
+          icon="export-variant"
+          disabled={count === 0 || status.kind === 'working'}
+          loading={status.kind === 'working'}
+          testID="reports-export-csv"
+          onPress={() => setWarningOpen(true)}>
+          {t('reports.export.action')}
+        </Button>
+        {status.kind === 'done' ? (
+          <Text variant="bodySmall" style={{ color: theme.colors.primary }} testID="reports-export-done">
+            {t('backup.csv.done', { count: formatCount(status.count, language) })}
+          </Text>
+        ) : null}
+        {status.kind === 'failed' ? (
+          <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="reports-export-error">
+            {t('backup.csv.failed')}
+          </Text>
+        ) : null}
+      </Card.Content>
+      <Portal>
+        <Dialog visible={warningOpen} onDismiss={() => setWarningOpen(false)} testID="reports-export-dialog">
+          <Dialog.Icon icon="lock-open-alert-outline" />
+          <Dialog.Title>{t('backup.csv.warning.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{t('backup.csv.warning.body')}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setWarningOpen(false)} testID="reports-export-cancel">
+              {t('common.cancel')}
+            </Button>
+            <Button onPress={() => void exportCsv()} testID="reports-export-confirm">
+              {t('backup.csv.warning.confirm')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  flex: { flex: 1 },
+  center: { textAlign: 'center' },
+  periods: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  progress: { height: 2, marginTop: -8 },
+  content: { padding: 16, gap: 16, paddingBottom: 40 },
+  section: { gap: 8 },
+  navigator: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  navigatorTitle: { flex: 1, alignItems: 'center', gap: 2 },
+  todayChip: { alignSelf: 'center' },
+  hero: { padding: 20, paddingTop: 16, borderRadius: 28, gap: 12 },
+  heroTap: { borderRadius: 16, margin: -8, padding: 8 },
+  heroValue: { fontWeight: '700', fontVariant: ['tabular-nums'] },
+  figures: { flexDirection: 'row', gap: 8 },
+  figure: { flex: 1, gap: 2 },
+  figureValue: { fontWeight: '700', fontVariant: ['tabular-nums'] },
+  verdict: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  cardContent: { gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toggle: { flexDirection: 'row', gap: 6 },
+  selection: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 16 },
+  legend: { flexDirection: 'row', gap: 16 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  categoryRow: { gap: 6, paddingVertical: 4 },
+  categoryTap: { borderRadius: 12, marginHorizontal: -8, paddingHorizontal: 8 },
+  categoryIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  barIndent: { marginLeft: 40 },
+  tabular: { fontVariant: ['tabular-nums'] },
+  share: { minWidth: 40, textAlign: 'right', fontVariant: ['tabular-nums'] },
+});

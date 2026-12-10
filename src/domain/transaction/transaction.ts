@@ -66,6 +66,16 @@ export interface ReceiptDetail {
   /** Number of photos it was read from. */
   readonly partCount: number;
   readonly items: readonly ReceiptLine[];
+  /** Kept photos in capture order; empty when the user chose not to keep them. */
+  readonly photos: readonly ReceiptPhoto[];
+}
+
+/** A kept receipt photo. `path` is relative to the app's private document directory. */
+export interface ReceiptPhoto {
+  readonly partNo: number;
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** Everything the detail screen shows about one live transaction. */
