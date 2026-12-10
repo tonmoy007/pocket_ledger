@@ -28,6 +28,7 @@ import type { DashboardSnapshot } from '@/services/dashboard-service';
 import type { DueBill } from '@/services/recurring-service';
 import { useDashboardService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import { withAlpha } from '@/theme/color';
 
 import { AnimatedBar, FadeSwap, PressableScale, Reveal } from './motion';
 
@@ -289,7 +290,7 @@ function BalanceCard({
           : t('home.net.body')}
       </Text>
       <View style={styles.balanceBottom}>
-        <View style={[styles.pill, { backgroundColor: theme.colors.onPrimary + '26' }]} testID="home-today">
+        <View style={[styles.pill, { backgroundColor: withAlpha(theme.colors.onPrimary, 0.15) }]} testID="home-today">
           <Icon source="calendar-today" size={16} color={onCard} />
           <Text variant="labelLarge" style={{ color: onCard }}>
             {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
@@ -399,7 +400,7 @@ function PeriodCard({ snapshot, period, money }: { snapshot: DashboardSnapshot; 
             </View>
           ))}
         </View>
-        <AnimatedBar percent={spentShare} color={theme.colors.error} track={theme.colors.primary + '40'} />
+        <AnimatedBar percent={spentShare} color={theme.colors.error} track={withAlpha(theme.colors.primary, 0.25)} />
       </Card.Content>
     </Card>
   );
@@ -428,13 +429,13 @@ function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapsh
   return (
     <Card mode="contained" testID="home-comparison">
       <Card.Content style={styles.cardContent}>
-        <View style={styles.row}>
-          <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
+        <View style={styles.compareHeader}>
+          <Text variant="titleSmall" accessibilityRole="header" style={styles.compareTitle}>
             {t('home.compare.title')}
           </Text>
-          <View style={[styles.verdict, { backgroundColor: tint + '1F' }]}>
+          <View style={[styles.verdict, { backgroundColor: withAlpha(tint, 0.12) }]}>
             <Icon source={icon} size={16} color={tint} />
-            <Text variant="labelMedium" style={{ color: tint }} testID="home-comparison-verdict">
+            <Text variant="labelMedium" style={{ color: tint, flexShrink: 1 }} testID="home-comparison-verdict">
               {verdict}
             </Text>
           </View>
@@ -500,7 +501,7 @@ function CategoryCard({
             const content = (
               <>
                 <View style={styles.row}>
-                  <View style={[styles.categoryIcon, { backgroundColor: row.color + '26' }]}>
+                  <View style={[styles.categoryIcon, { backgroundColor: withAlpha(row.color, 0.15) }]}>
                     <Icon source={row.icon} size={18} color={row.color} />
                   </View>
                   <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
@@ -647,7 +648,20 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  // The verdict can be long (and longer in Bangla): it moves under the title instead of squeezing it.
+  compareHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  compareTitle: {
+    flexShrink: 0,
+  },
   verdict: {
+    maxWidth: '100%',
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

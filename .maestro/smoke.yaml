@@ -25,6 +25,11 @@ appId: com.tonmoy007.pocketledger
     id: "tab-home"
 - tapOn:
     id: "home-open-settings"
+# The encryption line sits below the Categories and Backup cards: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "settings-encryption-verified"
+    direction: DOWN
 - assertVisible:
     id: "settings-encryption-verified"
 - assertVisible:
