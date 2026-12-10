@@ -102,6 +102,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  // D-98: the new amount is below what the entry's receipts cover; ask before lowering them.
+  const [askLowerLinks, setAskLowerLinks] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [exit, setExit] = useState<Exit | null>(null);
   const suggester = useCategorySuggester();
@@ -222,8 +224,9 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     setSaveError(null);
   };
 
-  const save = async (duplicateAccepted: boolean) => {
+  const save = async (duplicateAccepted: boolean, lowerReceiptLinks = false) => {
     setConfirmDuplicate(false);
+    setAskLowerLinks(false);
     setShowErrors(true);
     const input = toManualEntryInput(form, evaluation, id);
     if (input === null) return;
@@ -240,7 +243,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
       if (editing) {
         const edit = toEditInput(input, editing);
         if (edit === null) return;
-        const result = await transactions.update(edit);
+        const result = await transactions.update(edit, { lowerReceiptLinks });
         // Offered only once the change is in the database.
         if (result.status === 'updated') {
           offerUndo({ undoId: result.undoId, kind: 'updated', type: input.type, transactionId: id });
@@ -251,6 +254,10 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         setExit({ kind: 'saved', type: input.type });
       }
     } catch (error) {
+      if (error instanceof TransactionSaveError && error.code === 'BELOW_RECEIPTS' && !lowerReceiptLinks) {
+        setAskLowerLinks(true);
+        return;
+      }
       setSaveError(error instanceof TransactionSaveError ? `entry.error.${error.code}` : 'entry.error.save');
     } finally {
       setSaving(false);
@@ -471,6 +478,21 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             </Button>
             <Button testID="entry-duplicate-save" onPress={() => void save(true)}>
               {t('entry.duplicate.save')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog visible={askLowerLinks} onDismiss={() => setAskLowerLinks(false)}>
+          <Dialog.Title>{t('entry.lowerLinks.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium" testID="entry-lower-links">
+              {t('entry.lowerLinks.body', { amount: evaluation.amountMinor === null ? '' : money(evaluation.amountMinor) })}
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setAskLowerLinks(false)}>{t('common.cancel')}</Button>
+            <Button testID="entry-lower-links-confirm" onPress={() => void save(true, true)}>
+              {t('entry.lowerLinks.confirm')}
             </Button>
           </Dialog.Actions>
         </Dialog>

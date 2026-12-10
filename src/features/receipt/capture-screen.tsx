@@ -24,6 +24,7 @@ import type { ScanHint, ScanSessionState } from '@/domain/receipt/scan-session';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { darkTheme } from '@/theme/theme';
 
 import { announce, confirm, tick, warn, watchMotion, type MotionWatch } from './feedback';
@@ -113,6 +114,15 @@ export function ReceiptCaptureScreen() {
   const [torch, setTorch] = useState(false);
   const [mountFailed, setMountFailed] = useState(false);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
+
+  // Leaving the camera without a scan drops the entry this scan was for (D-94).
+  useEffect(
+    () => () => {
+      const store = useReceiptScanStore.getState();
+      if (store.phase === 'idle') store.setTarget(null);
+    },
+    [],
+  );
 
   useEffect(() => {
     // The user reached this screen by choosing to scan, so this is the point of use.
@@ -235,6 +245,7 @@ interface CameraChromeProps {
 
 function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: CameraChromeProps) {
   const { t } = useTranslation();
+  const target = useReceiptScanStore((state) => state.target);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const hintColors =
@@ -267,6 +278,14 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
             onPress={camera.onToggleTorch}
           />
         </View>
+        {target ? (
+          <View style={[styles.hint, { backgroundColor: SCRIM }]} accessible testID="capture-attach-chip">
+            <Icon source="paperclip" size={18} color={ON_SCRIM} />
+            <Text variant="labelLarge" numberOfLines={1} style={[styles.hintText, { color: ON_SCRIM }]}>
+              {t('attach.chip', { title: target.title })}
+            </Text>
+          </View>
+        ) : null}
         {/* The hint has its own row, so a long Bangla hint can wrap without squeezing the buttons. */}
         <Animated.View
           key={hint}

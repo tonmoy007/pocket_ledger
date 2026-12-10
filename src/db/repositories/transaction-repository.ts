@@ -38,6 +38,7 @@ interface ListRow {
   source: TransactionSource;
   receipt_id: string | null;
   receipt_item_count: number;
+  receipt_count: number;
   created_at: string;
 }
 
@@ -107,8 +108,8 @@ export interface TransactionRepository {
   largest(range: DateRange, type: TransactionType, limit: number): Promise<TransactionListItem[]>;
   /** True when at least one live transaction exists. */
   hasAny(): Promise<boolean>;
-  /** One live transaction with its category, without the receipt. Null when missing or deleted. */
-  findDetail(id: string): Promise<Omit<TransactionDetail, 'receipt'> | null>;
+  /** One live transaction with its category, without its receipts. Null when missing or deleted. */
+  findDetail(id: string): Promise<Omit<TransactionDetail, 'receipts'> | null>;
   /** The stored state of any transaction, deleted or not, for edits and undo. */
   findSnapshot(id: string): Promise<TransactionSnapshot | null>;
   /** Writes the editable fields and the merchant key. Call inside a transaction. */
@@ -172,6 +173,7 @@ function toListItem(row: ListRow): TransactionListItem {
     source: row.source,
     receiptId: row.receipt_id,
     receiptItemCount: row.receipt_item_count,
+    receiptCount: row.receipt_count,
     createdAt: row.created_at,
   };
 }
@@ -254,7 +256,10 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
                 t.source, t.receipt_id, t.created_at,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 c.is_default AS category_is_default,
-                (SELECT count(*) FROM receipt_items i WHERE i.receipt_id = t.receipt_id) AS receipt_item_count
+                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
+                (SELECT count(*) FROM transaction_receipts l
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
           WHERE ${where.sql}${after}
@@ -346,7 +351,10 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
                 t.source, t.receipt_id, t.created_at,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 c.is_default AS category_is_default,
-                (SELECT count(*) FROM receipt_items i WHERE i.receipt_id = t.receipt_id) AS receipt_item_count
+                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
+                (SELECT count(*) FROM transaction_receipts l
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.deleted_at IS NULL AND t.type = ? AND t.transaction_date >= ? AND t.transaction_date <= ?
@@ -368,7 +376,10 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
                 t.source, t.receipt_id, t.created_at, t.updated_at,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 c.is_default AS category_is_default,
-                (SELECT count(*) FROM receipt_items i WHERE i.receipt_id = t.receipt_id) AS receipt_item_count
+                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
+                (SELECT count(*) FROM transaction_receipts l
+                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.id = ? AND t.deleted_at IS NULL`,

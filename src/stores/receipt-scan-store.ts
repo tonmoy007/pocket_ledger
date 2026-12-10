@@ -16,6 +16,30 @@ export interface SavedReceipt {
   readonly savedAt: string;
 }
 
+/** The entry a scan will be attached to instead of becoming a new expense (D-94). */
+export interface AttachTarget {
+  readonly transactionId: string;
+  /** The entry's `updated_at` when the scan started; the attach is refused if it changed. */
+  readonly expectedUpdatedAt: string;
+  /** What the chip shows: shop, description or category. */
+  readonly title: string;
+  readonly amountMinor: number;
+  readonly transactionDate: string;
+  readonly merchant: string | null;
+  /** What the entry's live receipts already cover; 0 for its first receipt. */
+  readonly coveredMinor: number;
+  readonly receiptCount: number;
+  /** A scanned entry keeps its amount and date (D-98): "Which is right?" asks only about the shop. */
+  readonly locked: boolean;
+}
+
+/** A receipt just attached, until a screen has offered Undo for it. */
+export interface AttachedReceipt {
+  readonly transactionId: string;
+  readonly title: string;
+  readonly undoGroupId: string;
+}
+
 interface ReceiptScanState {
   /** Changes on every new scan and on reset, so a late result of an abandoned scan is ignored. */
   readonly session: number;
@@ -24,6 +48,15 @@ interface ReceiptScanState {
   readonly outcome: ScanOutcome | null;
   /** Set when a receipt is saved, until a screen has shown the result. */
   readonly justSaved: SavedReceipt | null;
+  /** Set while a scan started from an entry ("Add the receipt"); kept through the scan. */
+  readonly target: AttachTarget | null;
+  readonly justAttached: AttachedReceipt | null;
+  /** Names the entry the next scan attaches to; null for a new expense. Call before `begin`. */
+  setTarget(target: AttachTarget | null): void;
+  /** Ends the scan after a successful attach. */
+  finishAttached(attached: AttachedReceipt | null): void;
+  /** Reads and clears `justAttached`. */
+  consumeAttached(): AttachedReceipt | null;
   /** Starts a scan and returns its session number. */
   begin(photoCount: number): number;
   /** Stores the result. Returns false when that scan was abandoned in the meantime. */
@@ -41,6 +74,16 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
   photoCount: 0,
   outcome: null,
   justSaved: null,
+  target: null,
+  justAttached: null,
+  setTarget: (target) => set({ target }),
+  finishAttached: (attached) =>
+    set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null, justAttached: attached }),
+  consumeAttached: () => {
+    const attached = get().justAttached;
+    if (attached) set({ justAttached: null });
+    return attached;
+  },
   begin: (photoCount) => {
     const session = get().session + 1;
     set({ session, phase: 'processing', photoCount, outcome: null });
@@ -51,8 +94,8 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
     set({ phase: 'review', outcome });
     return true;
   },
-  reset: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null }),
-  finishSaved: (saved) => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, justSaved: saved }),
+  reset: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null }),
+  finishSaved: (saved) => set({ session: get().session + 1, phase: 'idle', photoCount: 0, outcome: null, target: null, justSaved: saved }),
   consumeSaved: () => {
     const saved = get().justSaved;
     if (saved) set({ justSaved: null });

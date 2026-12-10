@@ -28,6 +28,7 @@ const EXPECTED_TABLES = [
   'recurring_expenses',
   'recurring_occurrences',
   'settings',
+  'transaction_receipts',
   'transactions',
 ];
 
@@ -49,6 +50,8 @@ const EXPECTED_INDEXES = [
   'idx_recurring_next_due',
   'idx_recurring_occurrences_open',
   'idx_recurring_occurrences_transaction',
+  'idx_transaction_receipts_live_pair',
+  'idx_transaction_receipts_receipt',
   'idx_transactions_category',
   'idx_transactions_live_order',
   'idx_transactions_merchant',

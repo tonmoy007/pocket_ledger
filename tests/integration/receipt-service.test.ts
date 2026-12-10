@@ -160,7 +160,9 @@ describe('receipt service', () => {
     expect(await count('receipts')).toBe(1);
     expect(await count('transactions')).toBe(1);
     expect(await count('receipt_items')).toBe(3);
-    expect(await count('action_logs')).toBe(1);
+    // The entry's create and its whole-receipt link (D-91), one group.
+    expect(await count('action_logs')).toBe(2);
+    expect(await count('transaction_receipts')).toBe(1);
   });
 
   it('leaves nothing behind when a line fails inside the transaction', async () => {

@@ -1,6 +1,6 @@
 import { createCategoryRepository } from '@/db/repositories/category-repository';
-import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { loadLinkedReceipts } from '@/services/receipt-link-service';
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { Category } from '@/domain/category/category';
 import { rankCategories, USAGE_WINDOW_DAYS } from '@/domain/category/category-ranking';
@@ -25,7 +25,7 @@ export interface LedgerService {
   listTransactions(filter: TransactionFilter, cursor: TransactionCursor | null): Promise<TransactionPage>;
   /** Count and totals of everything the filter matches, not only the loaded pages. */
   summarizeTransactions(filter: TransactionFilter): Promise<TransactionSummary>;
-  /** One live transaction with its receipt lines. Null when it does not exist or was deleted. */
+  /** One live transaction with its live receipts (D-91). Null when it does not exist or was deleted. */
   getTransaction(id: string): Promise<TransactionDetail | null>;
   /** Categories an expense can be filed under. */
   listExpenseCategories(): Promise<Category[]>;
@@ -54,8 +54,7 @@ export function createLedgerService(db: SqlExecutor, clock: Clock = systemClock)
     async getTransaction(id) {
       const transaction = await createTransactionRepository(db).findDetail(id);
       if (transaction === null) return null;
-      const receipt = transaction.receiptId === null ? null : await createReceiptRepository(db).findDetail(transaction.receiptId);
-      return { ...transaction, receipt };
+      return { ...transaction, receipts: await loadLinkedReceipts(db, id) };
     },
     listCategories: () => createCategoryRepository(db).listActive(),
     async rankCategories(type) {

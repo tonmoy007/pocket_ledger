@@ -7,18 +7,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
-import { formatAmount, toBengaliDigits } from '@/domain/money/money';
-import type { ReceiptDetail, TransactionDetail } from '@/domain/transaction/transaction';
+import { formatAmount } from '@/domain/money/money';
+import type { TransactionDetail } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
-import { formatCount, formatDate } from '@/localization/format';
+import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { TransactionSaveError } from '@/services/transaction-service';
 import { useLedgerService, useTransactionServices } from '@/services/use-services';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useUndoStore } from '@/stores/undo-store';
 import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
-import { ReceiptPhotos } from './receipt-photos';
+import { ReceiptsSection } from './receipts-section';
 import { UndoSnackbar } from './undo-snackbar';
 
 export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline', reconcile: 'wallet-outline' } as const;
@@ -60,8 +61,15 @@ export function TransactionDetailScreen() {
     );
   }, [ledger, id]);
 
-  // Reload whenever the screen comes back into view: the edit screen may have changed it.
-  useFocusEffect(load);
+  // Reload whenever the screen comes back into view: the edit screen may have changed it, or a
+  // receipt was just attached from the scanner (its Undo is offered here, D-97).
+  useFocusEffect(
+    useCallback(() => {
+      const attached = useReceiptScanStore.getState().consumeAttached();
+      if (attached) offerUndo({ undoId: attached.undoGroupId, kind: 'receipts', receiptAction: 'attached', type: 'expense', transactionId: attached.transactionId });
+      load();
+    }, [load, offerUndo]),
+  );
 
   if (state.status === 'loading') return <StateView loading title={t('detail.title')} />;
   if (state.status === 'error' || state.status === 'missing') {
@@ -211,11 +219,7 @@ export function TransactionDetailScreen() {
           </Surface>
         </Animated.View>
 
-        {transaction.receipt ? (
-          <Animated.View entering={enter(2)}>
-            <ReceiptCard receipt={transaction.receipt} money={money} />
-          </Animated.View>
-        ) : null}
+        <ReceiptsSection transaction={transaction} title={title} money={money} onChanged={load} />
       </ScrollView>
 
       <Surface elevation={2} style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
@@ -253,93 +257,6 @@ export function TransactionDetailScreen() {
       </Surface>
       <UndoSnackbar onUndone={load} bottomOffset={88 + insets.bottom} />
     </View>
-  );
-}
-
-function formatQuantity(quantity: number, language: 'en' | 'bn'): string {
-  // Display only: quantity is never multiplied into money (SRS §5.4).
-  const text = String(Number(quantity.toFixed(3)));
-  return language === 'bn' ? toBengaliDigits(text) : text;
-}
-
-function ReceiptCard({ receipt, money }: { receipt: ReceiptDetail; money: (minor: number) => string }) {
-  const { t, language } = useTranslation();
-  const theme = useTheme();
-  const figures: { key: string; label: TranslationKey; value: number | null }[] = [
-    { key: 'subtotal', label: 'detail.receipt.subtotal', value: receipt.subtotalMinor },
-    { key: 'tax', label: 'detail.receipt.tax', value: receipt.taxMinor },
-    { key: 'discount', label: 'detail.receipt.discount', value: receipt.discountMinor === null ? null : -receipt.discountMinor },
-    { key: 'rounding', label: 'detail.receipt.rounding', value: receipt.roundingMinor },
-  ];
-  const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
-
-  return (
-    <Surface elevation={0} style={[styles.card, styles.receipt, { backgroundColor: theme.colors.elevation.level1 }]} testID="detail-receipt">
-      <View style={styles.receiptHeader}>
-        <Icon source="receipt-text-outline" size={20} color={theme.colors.onSurfaceVariant} />
-        <Text variant="titleSmall" style={styles.flex} accessibilityRole="header">
-          {t('detail.receipt.title')}
-        </Text>
-        {receipt.items.length > 0 ? (
-          <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t('transactions.items', { n: formatCount(receipt.items.length, language) })}
-          </Text>
-        ) : null}
-      </View>
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('edit.lockedByReceipt')}
-      </Text>
-
-      <ReceiptPhotos photos={receipt.photos} partCount={receipt.partCount} />
-
-      {receipt.items.length === 0 ? (
-        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('detail.receipt.noItems')}
-        </Text>
-      ) : (
-        <View style={styles.lines}>
-          {receipt.items.map((item, index) => (
-            <View key={`${index}-${item.name}`} style={styles.line} accessible>
-              <View style={styles.flex}>
-                <Text variant="bodyMedium">{item.name}</Text>
-                {item.quantity !== null && item.unitPriceMinor !== null ? (
-                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {`${formatQuantity(item.quantity, language)} × ${money(item.unitPriceMinor)}`}
-                  </Text>
-                ) : null}
-              </View>
-              <Text variant="bodyMedium" style={styles.tabular}>
-                {signed(item.totalMinor)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <Divider />
-      {figures
-        .filter((figure): figure is { key: string; label: TranslationKey; value: number } => figure.value !== null && figure.value !== 0)
-        .map((figure) => (
-          <View key={figure.key} style={styles.line}>
-            <Text variant="bodyMedium" style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
-              {t(figure.label)}
-            </Text>
-            <Text variant="bodyMedium" style={styles.tabular}>
-              {signed(figure.value)}
-            </Text>
-          </View>
-        ))}
-      {receipt.totalMinor !== null ? (
-        <View style={styles.line}>
-          <Text variant="titleSmall" style={styles.flex}>
-            {t('detail.receipt.total')}
-          </Text>
-          <Text variant="titleSmall" style={styles.tabular} testID="detail-receipt-total">
-            {money(receipt.totalMinor)}
-          </Text>
-        </View>
-      ) : null}
-    </Surface>
   );
 }
 

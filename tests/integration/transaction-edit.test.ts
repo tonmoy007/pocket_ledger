@@ -83,7 +83,7 @@ describe('transaction service: edit, delete and undo', () => {
         description: 'Tea and snacks',
         notes: null,
         source: 'manual',
-        receipt: null,
+        receipts: [],
       });
       await expect(ledger.getTransaction('nope')).resolves.toBeNull();
       await service.delete('tx-1', await version());
@@ -298,9 +298,16 @@ describe('transaction service: edit, delete and undo', () => {
 
     it('shows the receipt lines in printed order with its figures', async () => {
       const detail = await ledger.getTransaction('t-r');
-      expect(detail?.receipt).toEqual({
+      expect(detail?.receipts).toHaveLength(1);
+      expect(detail?.receipts[0]).toMatchObject({
         id: 'r-1',
         merchant: 'Freshmart',
+        receiptDate: '2026-12-05',
+        linkAmountMinor: null,
+        coveredMinor: 49500,
+        sharedWith: 0,
+        origin: true,
+        deletedAt: null,
         subtotalMinor: 49500,
         taxMinor: null,
         discountMinor: null,
@@ -308,12 +315,13 @@ describe('transaction service: edit, delete and undo', () => {
         totalMinor: 49500,
         partCount: 0,
         items: [
-          { name: 'Rice 5kg', quantity: 1, unitPriceMinor: 42000, totalMinor: 42000 },
-          { name: 'Onion', quantity: 1.25, unitPriceMinor: 6000, totalMinor: 7500 },
+          { name: 'Rice 5kg', quantity: 1, unitPriceMinor: 42000, totalMinor: 42000, categoryId: null, sourcePart: null, sourceBox: null },
+          { name: 'Onion', quantity: 1.25, unitPriceMinor: 6000, totalMinor: 7500, categoryId: null, sourcePart: null, sourceBox: null },
         ],
         photos: [],
       });
       expect(detail?.receiptItemCount).toBe(2);
+      expect(detail?.receiptCount).toBe(1);
     });
 
     it('lets category, merchant, description and notes change, but never the total, date or type', async () => {
@@ -339,7 +347,7 @@ describe('transaction service: edit, delete and undo', () => {
 
       await service.undo(undoId);
       expect(await receiptDeleted()).toBeNull();
-      expect((await ledger.getTransaction('t-r'))?.receipt?.items).toHaveLength(2);
+      expect((await ledger.getTransaction('t-r'))?.receipts[0]?.items).toHaveLength(2);
     });
   });
 });

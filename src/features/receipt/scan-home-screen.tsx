@@ -8,6 +8,7 @@ import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 
 import { ReceiptSavedSnackbar } from './saved-snackbar';
 import { useScanFlow } from './use-scan-flow';
@@ -30,6 +31,8 @@ export function ScanHomeScreen() {
   const pick = async () => {
     setPicking(true);
     setNotice(null);
+    // From the Scan tab a scan is a new expense unless the user picks an entry on review.
+    useReceiptScanStore.getState().setTarget(null);
     const result = await flow.pickFromGallery('tab');
     setPicking(false);
     if (result === 'error') setNotice('scan.gallery.error');
@@ -60,7 +63,10 @@ export function ScanHomeScreen() {
             testID="scan-camera"
             contentStyle={styles.primaryAction}
             labelStyle={styles.primaryLabel}
-            onPress={() => router.push('/receipt/capture')}>
+            onPress={() => {
+              useReceiptScanStore.getState().setTarget(null);
+              router.push('/receipt/capture');
+            }}>
             {t('scan.camera')}
           </Button>
           <Button mode="text" icon="image-multiple" testID="scan-gallery" loading={picking} disabled={picking} onPress={pick}>

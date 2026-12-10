@@ -2,11 +2,19 @@ import { create } from 'zustand';
 
 import type { TransactionType } from '@/domain/transaction/transaction';
 
+/** What a grouped receipt action did, for its snackbar (D-97). */
+export type ReceiptUndoAction = 'attached' | 'linked' | 'removed' | 'split';
+
 /** An edit or delete that was saved and can still be undone from the snackbar. */
 export interface PendingUndo {
-  /** Action log id, passed to `TransactionService.undo`. */
+  /**
+   * Action log id, passed to `TransactionService.undo`; for `receipts`, the group id passed to
+   * `ReceiptLinkService.undo`.
+   */
   readonly undoId: string;
-  readonly kind: 'updated' | 'deleted';
+  readonly kind: 'updated' | 'deleted' | 'receipts';
+  /** Set for `receipts`. */
+  readonly receiptAction?: ReceiptUndoAction;
   readonly type: TransactionType;
   readonly transactionId: string;
 }

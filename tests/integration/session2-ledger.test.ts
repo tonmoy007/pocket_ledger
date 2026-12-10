@@ -36,6 +36,11 @@ describe('session 2 ledger reads', () => {
     await insert('t-manual', 'manual', '2026-12-01', 1000);
     await insert('t-voice', 'voice', '2026-12-05', 2000);
     await insert('t-receipt', 'receipt', '2026-12-07', 3000, false, 'r1');
+    await db.executor.run(
+      `INSERT INTO transaction_receipts (id, transaction_id, receipt_id, amount_minor, created_at, updated_at)
+       VALUES ('l1', 't-receipt', 'r1', NULL, ?, ?)`,
+      [STAMP, STAMP],
+    );
     await insert('t-old', 'manual', '2026-11-30', 4000);
     await insert('t-deleted', 'voice', '2026-12-05', 5000, true);
   });
@@ -89,7 +94,7 @@ describe('session 2 ledger reads', () => {
         );
       }
       const detail = await createLedgerService(db.executor, clock).getTransaction('t-receipt');
-      expect(detail?.receipt?.photos).toEqual([
+      expect(detail?.receipts[0]?.photos).toEqual([
         { partNo: 1, path: 'receipts/r1/part-1.jpg', width: 1080, height: 2400 },
         { partNo: 2, path: 'receipts/r1/part-2.jpg', width: 1080, height: 2400 },
       ]);

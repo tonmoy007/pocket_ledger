@@ -19,6 +19,7 @@ import { createLedgerService, type LedgerService } from './ledger-service';
 import { expoReceiptImageStore } from './receipt-image-store';
 import { createRecurringService, type RecurringService } from './recurring-service';
 import { createReportService, type ReportService } from './report-service';
+import { createReceiptLinkService, type ReceiptLinkService } from './receipt-link-service';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
 import { createSettingsService, type SettingsService } from './settings-service';
@@ -58,6 +59,11 @@ export function useRecurringService(): RecurringService {
 export function useHabitService(): HabitService {
   const { executor } = useDatabase();
   return useMemo(() => createHabitService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useReceiptLinkService(): ReceiptLinkService {
+  const { executor } = useDatabase();
+  return useMemo(() => createReceiptLinkService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useReportService(): ReportService {

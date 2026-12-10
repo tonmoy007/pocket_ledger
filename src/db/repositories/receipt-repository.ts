@@ -1,4 +1,5 @@
-import { LEDGER_CURRENCY, type ReceiptDetail } from '@/domain/transaction/transaction';
+import type { ReceiptStateSnapshot } from '@/domain/receipt-link/link-snapshot';
+import { LEDGER_CURRENCY, type ReceiptDetail, type ReceiptSourceBox } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -26,6 +27,9 @@ export interface NewReceiptItem {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly totalMinor: number;
+  /** Photo the line was read from, 1 = top (D-100). */
+  readonly sourcePart?: number | null;
+  readonly sourceBox?: ReceiptSourceBox | null;
 }
 
 export interface NewReceiptImage {
@@ -41,13 +45,23 @@ export interface ReceiptRepository {
   insert(receipt: NewReceipt, now: string): Promise<void>;
   /** The receipt's figures and item lines in printed order, deleted or not. Null when missing. */
   findDetail(id: string): Promise<ReceiptDetail | null>;
-  /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt along with its expense. */
+  /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt. */
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
+  /** Total, date and delete state of any receipt. Null when missing. */
+  findFacts(id: string): Promise<ReceiptFacts | null>;
+}
+
+export interface ReceiptFacts extends ReceiptStateSnapshot {
+  readonly totalMinor: number | null;
+  readonly receiptDate: string | null;
+  readonly merchant: string | null;
 }
 
 interface ReceiptDetailRow {
   id: string;
   merchant: string | null;
+  receipt_date: string | null;
+  deleted_at: string | null;
   subtotal_minor: number | null;
   tax_minor: number | null;
   discount_minor: number | null;
@@ -57,7 +71,11 @@ interface ReceiptDetailRow {
 }
 
 interface ReceiptLineRow {
+  id: string;
   name: string;
+  category_id: string | null;
+  source_part: number | null;
+  source_box: string | null;
   quantity: number | null;
   unit_price_minor: number | null;
   total_minor: number;
@@ -72,13 +90,15 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
 
     async findDetail(id) {
       const row = await db.getFirst<ReceiptDetailRow>(
-        `SELECT id, merchant, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor, part_count
+        `SELECT id, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
+                part_count, deleted_at
            FROM receipts WHERE id = ?`,
         [id],
       );
       if (row === null) return null;
       const lines = await db.getAll<ReceiptLineRow>(
-        'SELECT name, quantity, unit_price_minor, total_minor FROM receipt_items WHERE receipt_id = ? ORDER BY line_no',
+        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, source_part, source_box
+           FROM receipt_items WHERE receipt_id = ? ORDER BY line_no`,
         [id],
       );
       const photos = await db.getAll<{ part_no: number; path: string; width: number; height: number }>(
@@ -88,6 +108,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       return {
         id: row.id,
         merchant: row.merchant,
+        receiptDate: row.receipt_date,
         subtotalMinor: row.subtotal_minor,
         taxMinor: row.tax_minor,
         discountMinor: row.discount_minor,
@@ -95,13 +116,39 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         totalMinor: row.total_minor,
         partCount: row.part_count,
         items: lines.map((line) => ({
+          id: line.id,
           name: line.name,
           quantity: line.quantity,
           unitPriceMinor: line.unit_price_minor,
           totalMinor: line.total_minor,
+          categoryId: line.category_id,
+          sourcePart: line.source_part,
+          sourceBox: parseBox(line.source_box),
         })),
         photos: photos.map((photo) => ({ partNo: photo.part_no, path: photo.path, width: photo.width, height: photo.height })),
+        deletedAt: row.deleted_at,
       };
+    },
+
+    async findFacts(id) {
+      const row = await db.getFirst<{
+        id: string;
+        total_minor: number | null;
+        receipt_date: string | null;
+        merchant: string | null;
+        updated_at: string;
+        deleted_at: string | null;
+      }>('SELECT id, total_minor, receipt_date, merchant, updated_at, deleted_at FROM receipts WHERE id = ?', [id]);
+      return row === null
+        ? null
+        : {
+            id: row.id,
+            totalMinor: row.total_minor,
+            receiptDate: row.receipt_date,
+            merchant: row.merchant,
+            updatedAt: row.updated_at,
+            deletedAt: row.deleted_at,
+          };
     },
 
     async setDeleted(id, deletedAt, now) {
@@ -134,9 +181,21 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       );
       for (const [index, item] of receipt.items.entries()) {
         await db.run(
-          `INSERT INTO receipt_items (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [item.id, receipt.id, index, item.name, item.quantity, item.unitPriceMinor, item.totalMinor, now],
+          `INSERT INTO receipt_items
+             (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, source_part, source_box, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            item.id,
+            receipt.id,
+            index,
+            item.name,
+            item.quantity,
+            item.unitPriceMinor,
+            item.totalMinor,
+            item.sourcePart ?? null,
+            item.sourceBox ? JSON.stringify(item.sourceBox) : null,
+            now,
+          ],
         );
       }
       for (const [index, image] of receipt.images.entries()) {
@@ -148,4 +207,18 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       }
     },
   };
+}
+
+/** A stored box is shown only when it is four fractions in order; anything else is ignored. */
+function parseBox(text: string | null): ReceiptSourceBox | null {
+  if (text === null) return null;
+  try {
+    const value = JSON.parse(text) as Partial<Record<keyof ReceiptSourceBox, unknown>>;
+    const { left, top, right, bottom } = value;
+    const inRange = (n: unknown): n is number => typeof n === 'number' && n >= 0 && n <= 1;
+    if (!inRange(left) || !inRange(top) || !inRange(right) || !inRange(bottom) || left >= right || top >= bottom) return null;
+    return { left, top, right, bottom };
+  } catch {
+    return null;
+  }
 }
