@@ -88,6 +88,11 @@ appId: com.tonmoy007.pocketledger
 # Hide and undo.
 - tapOn:
     id: "manage-row-cat_family"
+# Merge and Hide sit at the end of the editor, below the icons and colours.
+- scrollUntilVisible:
+    element:
+      id: "category-editor-hide"
+    direction: DOWN
 - tapOn:
     id: "category-editor-hide"
 - assertVisible:
@@ -102,6 +107,11 @@ appId: com.tonmoy007.pocketledger
 # Merge Gym into Food and undo.
 - tapOn:
     text: "Gym"
+# Merge and Hide sit at the end of the editor, below the icons and colours.
+- scrollUntilVisible:
+    element:
+      id: "category-editor-merge"
+    direction: DOWN
 - tapOn:
     id: "category-editor-merge"
 - tapOn:

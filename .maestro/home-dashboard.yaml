@@ -73,7 +73,7 @@ appId: com.tonmoy007.pocketledger
     id: "home-category-cat_food"
 - scrollUntilVisible:
     element:
-      id: "home-period-week"
+      id: "home-toggle-amounts"
     direction: UP
 - assertVisible:
     id: "home-period-expense"

@@ -82,6 +82,11 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "home-bills-upcoming"
     timeout: 10000
+# Recent transactions sit below the bills, period and category cards.
+- scrollUntilVisible:
+    element:
+      id: "home-recent"
+    direction: DOWN
 - assertVisible:
     id: "home-recent"
 - takeScreenshot: bills-5-home
