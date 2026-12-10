@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.6 · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.7 · **Phased plan:** [`execution-plan.md`](./execution-plan.md) · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -15,14 +15,27 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 | M1 core ledger + backup | **Built, not accepted.** What the scanner needed, manual entry, the transaction list, transaction detail with edit, delete and undo, opening balance, the Home dashboard and category management (2026-12-09); session 1, safe ledger: migration 005, encrypted backup, restore and CSV export (2026-12-10, [`milestones/m1-safe-ledger.md`](./milestones/m1-safe-ledger.md)); session 2, close M1: reports, `derived_cache` and the 20,000-entry check, custom date range, source filter, tap-through to filtered lists, receipt photos on the detail screen (2026-12-10, [`milestones/m1-close.md`](./milestones/m1-close.md)) | Session 2's new flows (`e2e:reports`, `e2e:filters`) and screens on the emulator, in both languages; the backup checks and Home speed on the reference phone (D-44) |
 | M2 voice | Blocked | Android: M0-S-A accepted (D-43). iOS: M0 iOS and M0-S-i |
 | M4a recurring and bills foundation | **Built, not accepted** (session 3, 2026-12-10, [`milestones/m4a-recurring.md`](./milestones/m4a-recurring.md)): bills with one row per due date, detection and the review screen, upcoming payments, the income cycle, the essentials flag, and Bill Diyechi? cards with one-tap Paid (D-79) | `e2e:bills` and the new screens on the emulator, in both languages |
-| M4b intelligence + hardening | Blocked | M1 to M3, M4a |
-| Local models (LLM) | Planned (`models.md`), nothing built. Moved after M6 (D-59) | A 6 GB Android phone for the spike |
+| M3b receipts and entries, line categories (new, D-91 to D-112) | Designed 2026-12-10 (three canvases), nothing built. Sessions 5 and 6 of D-140 | Owner's answers on the proposed decisions; the curated lists and accuracy targets wait for the ~30 receipts (session R) |
+| M4b intelligence + hardening | Not started. Budgets become category and group limits (D-113, session 6); the rest with the helper foundation (session 7, D-140) | M1 to M3, M4a accepted before release |
+| Local models (LLM) and helpers | Planned (`models.md`, D-124 to D-139), nothing built. Rules-only helper registry and workflow runner in session 7; model paths after the spike (D-59, D-139) | A 6 GB Android phone for the spike; receipt evaluation sets (D-122) |
 | M5 Money Habit Loop H1 (SRS §23) | **Built, not accepted** (session 4, 2026-12-10, [`milestones/m5-habit-h1.md`](./milestones/m5-habit-h1.md)): money places and Pocket Check with "Lent", Aaj Koto?, pots and Beton Din 60, the Plan screen, the quarterly "Still using it?" check, beta feedback and build script (D-86 to D-90) | `e2e:habit` and the new screens on the emulator, in both languages; the owner's signing-key choice, then the beta (`docs/beta/README.md`) |
 | M6 to M8 Money Habit Loop | Specified, nothing built | M6: M4b |
 
+### Phased order from 2026-12-10 (D-140, proposed)
+
+The ideas of 10 December (receipts and entries, line categories with groups and limits, helpers and workflows) are joined to the plan in [`execution-plan.md`](./execution-plan.md). It replaces sessions 5 to 7 of D-62 below; sessions 1 to 4 are built. Work that needs the owner's ~30 real receipts waits for them; everything else comes first.
+
+| Phase | Sessions |
+|---|---|
+| A. Before the receipts | 5 receipts and entries (D-91 to D-102, migration 009) · 6 line categories, groups and limits = M4b budgets (D-103 to D-120, migration 010) · 7 rest of M4b with the rules-only helper foundation (D-111, D-124 to D-139, migration 011) · 8 H3 then H2 |
+| B. When the receipts arrive | R receipt data session (test set, parser, curated brand and shop lists, measured targets, helper evaluation sets) · phone day · M2 on Android · Phase 1 Android release |
+| C. After the 6 GB phone | 9 local models, governor, router, helper model paths behind their gates · 10 H4 · later: custom workflows (D-129) |
+
+Conflicts found while joining the three designs to this plan, and how each is resolved, are in section 9.
+
 The owner changed the order on 2026-12-08: the receipt scanner comes first (D-26). On 2026-12-10 the owner adopted the order below, from the architecture review (section 8); the same day it was grouped into sessions (D-62).
 
-### Order of work (D-43 to D-46, D-59), batched into sessions (D-62)
+### Order of work (D-43 to D-46, D-59), batched into sessions (D-62). Sessions 1 to 4 built; 5 to 7 replaced by D-140
 
 Later on 2026-12-10 the owner asked for fewer, larger working sessions. The order below is the same as the one adopted on 2026-12-10, grouped into seven build sessions and two hardware days. Each build session ships as one pull request, or a few stacked ones, and ends with its Maestro flows run on the emulator. The owner says which session starts next.
 
@@ -117,6 +130,14 @@ Left before acceptance:
 5. ~~Receipt photos on the detail screen.~~ Built in session 2: a strip of the kept photos, tap for full size. Edit and delete with undo arrived with M1's transaction detail.
 6. The scanner polish session (D-63 to D-68) on the phone day: time from opening the camera to the review, photos per receipt, how often a scan has to go back up, the APK size saved by dropping three ML Kit scripts, and a short test with about five people (open the scanner, scan, save) watching for where they hesitate.
 
+### M3b — receipts and entries, line categories (new, designed 2026-12-10)
+
+Sessions 5 and 6 of D-140; details in [`execution-plan.md`](./execution-plan.md) §5 and SRS §8.8, §8.9.
+
+1. Session 5: migration 009 (`transaction_receipts`, line positions), attach, unlink and split with grouped undo, "Already logged this?", attach mode of the scan review, receipts on the detail screen, the receipt screen with stitched copy and Shop sheet (D-91 to D-102).
+2. Session 6: migration 010 (groups, three new categories, item kinds, `item_aliases`, `merchant_aliases`, `budgets` rebuilt), normaliser and starter list, detector layers 1 to 4, shop reader rules path, review grouping and learning, limits and alerts (D-103 to D-120, D-141 to D-143).
+3. Session R, when the receipts arrive: curated lists and the measured targets (D-112, D-119, D-122).
+
 ### Local models (LLM) — planned 2026-12-10
 
 Plan: [`models.md`](./models.md). Moved after M6 and limited to llama.rn for the first spike (D-59, step 11 above). A model call ships only if it beats the model-free path by 10 points on the repository's evaluation sets. The spike needs a 6 GB Android phone (D-58).
@@ -164,7 +185,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-08 | 2026-12-08 | Passphrase-encrypted backup and restore, built in M1. CSV export stays, with a plaintext warning | Owner |
 | D-09 | 2026-12-08 | Android release builds declare no `INTERNET` permission. iOS OCR engine is evaluated in M0-S | Owner |
 | D-10 | 2026-12-08 | The speech model is bundled or imported from a file, never downloaded (follows from D-09). Which model: after M0-S | Owner |
-| D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5. Amended by D-45: budgets are in M4b; the forecast is replaced by upcoming payments in M4a and Aaj Koto? in M5 | Owner |
+| D-11 | 2026-12-08 | Monthly per-category budgets in M4. Cash-flow forecast moves to Phase 1.5. Amended by D-45: budgets are in M4b; the forecast is replaced by upcoming payments in M4a and Aaj Koto? in M5. Proposed amendment D-113: budgets become category or group limits, monthly or weekly, with alert levels | Owner |
 | D-12 | 2026-12-08 | Amounts use South Asian grouping. Latin digits in English, Bengali digits in Bangla | Owner |
 | D-13 | 2026-12-08 | Phase 1 is BDT only. Services reject other currencies | Owner (delegated) |
 | D-14 | 2026-12-08 | Week start follows the device calendar and can be changed in Settings | Owner (delegated) |
@@ -183,13 +204,13 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-27 | 2026-12-08 | Receipt reading targets receipts printed in English | Owner |
 | D-28 | 2026-12-08 | Long receipts: several overlapping photos, read separately and joined on the printed rows they share (text, not images). Up to 8 photos. At least two matching text rows are needed to trust a join | Owner asked for the feature; design delegated |
 | D-29 | 2026-12-08 | A receipt whose numbers do not add up can still be saved; a receipt without a total cannot. The saved amount is always the total as read or typed | Default |
-| D-30 | 2026-12-08 | The duplicate warning covers any earlier expense with the same date and amount, not only ones from another source | Default |
+| D-30 | 2026-12-08 | The duplicate warning covers any earlier expense with the same date and amount, not only ones from another source. Proposed amendment D-94: the warning becomes the "Already logged this?" card, which offers to attach the receipt | Default |
 | D-31 | 2026-12-08 | Until the iOS OCR engine is decided, iOS lets the user photograph a receipt and type it in | Default |
 | D-32 | 2026-12-09 | Categories are hidden (soft-deleted), never removed: their entries keep them and still count in totals. Defaults can be renamed, recoloured, hidden and merged; their ids never change | Owner (delegated) |
 | D-33 | 2026-12-09 | A renamed default shows the user's name in both languages; one name per custom category, as typed | Owner (delegated) |
 | D-34 | 2026-12-09 | Category suggestions run on the phone from the user's own entries (payee and keyword memory, then a small learned classifier). No bundled LLM for now | Owner (delegated) |
 | D-35 | 2026-12-10 | The offline promise stays: model files reach the phone through the browser and a file import. The app keeps no `INTERNET` permission. In-app download and a separate installer app were rejected | Owner |
-| D-36 | 2026-12-10 | Optional local LLM, built-in (Gemini Nano, Apple Foundation Models) or installed on demand from Settings → AI models: pinned catalog, exact size and SHA-256, device check, resource comparison, user confirmation, off by default (`models.md`) | Owner (feature); default (checks) |
+| D-36 | 2026-12-10 | Optional local LLM, built-in (Gemini Nano, Apple Foundation Models) or installed on demand from Settings → AI models: pinned catalog, exact size and SHA-256, device check, resource comparison, user confirmation, off by default (`models.md`). Proposed amendment D-137: the screen is renamed Settings › AI on this phone and also holds Helpers and Workflows | Owner (feature); default (checks) |
 | D-37 | 2026-12-10 | No text-to-speech | Owner |
 | D-38 | 2026-12-10 | Every AI part (suggester, voice parser, Ask Your Money, Spending Memory, LLM uses) follows the on-device rules in `models.md`: deterministic first, works with no model, one small structured call, latency and memory budgets, built-in phone models preferred | Owner (direction); default (rules) |
 | D-39 | 2026-12-10 | The AI layer is reorganised around a Money Habit Loop (SRS §23): all fourteen researched ideas are specified, in phases H1 to H4 after the MVP | Owner |
@@ -215,11 +236,11 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-59 | 2026-12-10 | The LLM spike, catalog and import move to after M6, with llama.rn only in the first spike; built-in providers are evaluated again after M6. A model call ships only if it beats the model-free path by 10 points on the repository's evaluation sets | Owner (adopted from the review) |
 | D-60 | 2026-12-10 | An SRS section is frozen when its milestone starts. Later changes go through this decision log and a new SRS version | Owner (adopted from the review) |
 | D-61 | 2026-12-10 | `fast-check` (dev dependency) for property tests, and these CI checks: three time zones, migration upgrades from every shipped version, backup table coverage, query plans without full scans of `transactions`, a wording check on habit-loop copy, and the JavaScript bundle size | Owner (adopted from the review) |
-| D-62 | 2026-12-10 | The remaining work is grouped into seven build sessions and two hardware days (section 1). Each session ships as one pull request or a few stacked ones; `ledger_version` moves into migration 005 | Owner |
+| D-62 | 2026-12-10 | The remaining work is grouped into seven build sessions and two hardware days (section 1). Each session ships as one pull request or a few stacked ones; `ledger_version` moves into migration 005. Sessions 5 to 7 replaced by D-140 (proposed) | Owner |
 | D-63 | 2026-12-09 | Android builds set `expo.camera.document-scanner-enabled=false` (`plugins/with-no-document-scanner.js`), so the Play-services document scanner, which downloads at first use, is not linked. ML Kit text recognition is patched (`patch-package`) to bundle Latin and Devanagari only; Chinese, Japanese and Korean are removed | Owner (scanner polish session, option A) |
 | D-64 | 2026-12-09 | The live scan starts when the camera is ready, with no Start step. A Home tile and an Android launcher shortcut (`pocketledger://receipt/capture`) open the camera directly | Owner (option A); default (detail) |
 | D-65 | 2026-12-09 | Capture waits for the phone to be steady (`expo-sensors` gyroscope, 0.3 rad/s for 150 ms, at most 1.2 s) and uses a picture size with a short side of 1080 to 1600 pixels at quality 0.7, instead of full resolution. `ACTIVITY_RECOGNITION`, which `expo-sensors` would add, is blocked; the gyroscope needs no permission | Owner (option A); default (values, to be tuned on the phone day) |
-| D-66 | 2026-12-09 | The review leads with a ready state, the lines that need a look and fixes proven from the numbers; fixes and saves are undoable and nothing is changed without a tap. After saving, the user stays where the scan started, with an 8-second Undo | Owner (option A); default (detail) |
+| D-66 | 2026-12-09 | The review leads with a ready state, the lines that need a look and fixes proven from the numbers; fixes and saves are undoable and nothing is changed without a tap. After saving, the user stays where the scan started, with an 8-second Undo. Proposed amendment D-94: the inline duplicate notice and "Save anyway" dialog become the "Already logged this?" card | Owner (option A); default (detail) |
 | D-67 | 2026-12-09 | Until Bengali OCR exists, item names that look like misread Bengali are marked for review | Owner (option A); default (rule) |
 | D-68 | 2026-12-09 | New dependencies `expo-haptics`, `expo-sensors`, `@react-native-community/datetimepicker` (SDK 58 versions) and the development tool `patch-package` | Owner (option A) |
 | D-69 | 2026-12-10 | `ledger_version` lives in a one-row `ledger_state` table and is bumped by `AFTER INSERT / UPDATE / DELETE` triggers on every backed-up table except `action_logs`, so no write path can forget it; a test checks every ledger table has the three triggers. `action_logs.action_type` keeps its CHECK (only the entity-type CHECK goes, as D-47 says) | Default (session 1, detail) |
@@ -244,6 +265,59 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-88 | 2026-12-10 | Pocket Check: the first count is only the starting point. Gap = expected − counted. The screen asks "Count again?" once when the difference is more than half of the week's logged spending, or more than ৳500 when less than ৳1,000 was logged. Up to 4 chips: the most used non-essential, unhidden expense categories of the last 60 days (fallback Food, Transportation, Groceries), plus "Lent"; what is left goes to Untracked. Extra money is saved as income (Other) or as "not counted before" (no entry). The Home card shows on the chosen weekday (default Friday) from 16:00, not within 3 days of a count, and not after "Not now" that day. An entry saved later but dated inside a counted week is offered against that week's Untracked entry (reduce it, or remove it when fully covered), undoable | Default (session 4), following SRS §23.5.2 and §23.3 starting values |
 | D-89 | 2026-12-10 | Beton Din 60: the split opens on Home for an income at least 0.8 × the median of the previous 3 incomes (the first income always); a smaller one gets a quiet "Plan this?" link. Prefill: the bills pot gets the bills due before the next income, other pots their last amount (scaled down with integers when the income is smaller), the rest goes to "For me". Allocations must add up to the income exactly. Starter pots (Rent and bills, Family, For me) are created only when the user confirms. An income edited after its split marks the split stale and offers it again; deleting the income hides the split, undo brings it back | Default (session 4), following SRS §23.5.3 |
 | D-90 | 2026-12-10 | Beta (open item 8): the feedback path stays offline. Settings → Beta feedback builds a plain-text report (counts of entries, Pocket Checks, planned incomes and Paid bills over 21 days, the untracked share in bands, app and OS version, the tester's notes) shown in full before the phone's share sheet; no amounts, names, categories or entry dates. Release signing reads an owner key from `~/.gradle/gradle.properties` when present (`plugins/with-release-signing.js`), otherwise the debug key; `npm run beta:apk` builds and checks for `INTERNET`. Version 0.2.0, `versionCode` 2. See `docs/beta/README.md` | Default (session 4). Owner decided 2026-12-10: the beta is signed with the owner's own key, never the debug key |
+| D-91 | 2026-12-10 | Receipts and entries are linked many to many through `transaction_receipts` (id, transaction_id, receipt_id, amount_minor, timestamps, soft delete; one live link per pair; ledger triggers), migration 009. `amount_minor` null means "the whole receipt" and is allowed only while the receipt has one live link. Every scanned entry is backfilled with a null-amount link. `transactions.receipt_id` and its CHECK stay and now mean only "made by scanning this receipt"; reads of an entry's receipts go through links. Amends SRS §5.3 | Owner asked for many-to-many; detail proposed, awaiting owner |
+| D-92 | 2026-12-10 | Any live expense can take receipts, scanned ones included; not income, not Pocket Check (reconcile) entries. At most 10 receipts per entry and 10 entries per receipt | Proposed |
+| D-93 | 2026-12-10 | Totals still come from entries only. Per receipt, live link amounts never add up to more than its total; a split equals it exactly. Every amount the app proposes is shown before saving | Proposed |
+| D-94 | 2026-12-10 | Ways in: detail card and "+ Add another receipt", the scan review's "Already logged this?" card (up to 3 expenses within 2 days and 15% of the total, or the same shop), ⋯ on a receipt for Link and Split. Attach reuses the live capture and "Review receipt" screens in attach mode (chip, entry category kept, no duplicate warning, "Attach receipt"); the scanner's adds-up check still gates first. Replaces today's inline duplicate notice and "Save anyway" dialog (amends D-30, D-66) | Proposed |
+| D-95 | 2026-12-10 | When the entry and what its receipts cover differ: one "Which is right?" sheet, receipts pre-selected, with the limit meter (D-115) for each choice. Date asked only for an entry's first receipt. Shop name fills in only when the entry has none; otherwise "Receipt says X · Use it" | Proposed |
+| D-96 | 2026-12-10 | Split by category: parts start from item categories; VAT, discount, rounding and unsorted lines go to the largest part and move with a tap; parts equal the receipt total. The original entry becomes the first part (same id); other parts are new `receipt` entries on the same receipt, locked like scanned entries. A part can point at an entry already logged instead | Proposed |
+| D-97 | 2026-12-10 | Attach, unlink and split are grouped log entries (D-48) with the 8-second Undo, only while newest and unchanged (D-16). Deleting an entry soft-deletes its links; a receipt is soft-deleted only when its last live link goes | Proposed |
+| D-98 | 2026-12-10 | Typed, spoken and bill entries stay fully editable with receipts; scanned entries keep their locks. Lowering an amount below what its links cover asks to lower the link amounts too | Proposed |
+| D-99 | 2026-12-10 | `transaction_receipts` joins the backup; photos stay out as today. CSV gains a receipts (count) column. "Delete receipt photos after saving" applies to attaching too | Proposed |
+| D-100 | 2026-12-10 | Migration 009 adds `receipt_items.source_part` and `source_box` (line position on its photo, as fractions) for the stitched scanned copy; older receipts show it without tap-to-highlight | Proposed (owner asked for the stitched copy) |
+| D-101 | 2026-12-10 | Receipt categories are a view, not money: the receipt's Categories tab and a shop's "what you buy" use item categories, labelled so; reports count entries only (D-23); VAT, discount and rounding shown apart | Proposed |
+| D-102 | 2026-12-10 | Shop sheet: grouped by the shop of D-119 (`merchant_aliases`), falling back to `merchant_key` (and only that until migration 010 lands); money from entries, "what you buy" from the last 90 days of receipt items; checked in the 20,000-entry test | Proposed |
+| D-103 | 2026-12-10 | Parent groups: `category_groups` (migration 010) seeded with seven expense groups (Food & bazaar, Home & bills, Health & care, Getting around, Family & learning, Lifestyle, Other) and Earnings; `categories.group_id`. Renamable, reorderable, up to 12; display only, a group total is the sum of its categories; in the backup | Owner (seven groups approved); detail proposed |
+| D-104 | 2026-12-10 | Three new default categories with stable ids: Household, Personal care, Eating out (Eating out under Getting around). "Food" keeps its name | Owner |
+| D-105 | 2026-12-10 | About 25 hidden item kinds in code, stored on `receipt_items.item_kind`, each mapped to a default category; never in pickers; used by ideas 4 to 6 and Bazaar Memory | Proposed |
+| D-106 | 2026-12-10 | Line category detection order: your memory, built-in list, shop hint, learned 3-gram naive Bayes, optional model tie-break, then the entry's category. Layers 1 to 4 pure TypeScript, under 50 ms for 40 lines. `receipt_items.category_source` and a sure / unsure band | Proposed |
+| D-107 | 2026-12-10 | Review groups items by category with a share bar and each line's reason; unsure lines get a "? Check" chip and count toward "needs a look"; saving is never blocked | Proposed |
+| D-108 | 2026-12-10 | Learning: on save, changed and confirmed-unsure lines go to `item_aliases` (pulled forward from Bazaar Memory, see D-141) with a toast and Undo, no question; latest fix wins; Settings › Categories › Learned items can forget one | Proposed |
+| D-109 | 2026-12-10 | Entry category = the largest item share (ties: your usual at that shop). With two or more categories each at least ৳100 and 15%, the share bar offers "Keep as one" or "Split into N" (opens D-96). Keep as one is the default | Owner (keep as one); thresholds proposed |
+| D-110 | 2026-12-10 | Totals, budgets, Home and Aaj Koto? come only from entries; item-level figures only on cards labelled "inside your receipts"; the receipt Categories tab shows leaf categories | Proposed |
+| D-111 | 2026-12-10 | Ideas engine: deterministic rules (pace against usual, budget from usual, hidden inside one entry, a kind growing, price or more, pack size and shop, weekly story line), minimum history each, never on essentials beyond plain numbers, at most three cards, "Not now" hides one for 30 days. Part of Spending Memory (M4b); ideas 5 and 6 with Bazaar Memory (H4). No model | Proposed |
+| D-112 | 2026-12-10 | Built-in brand and word list: a versioned JSON asset with a test that no key maps to two categories; not Open Food Facts; never overrides your memory. A starter list ships first; the curated list and the accuracy targets (3 in 4 right on first scan, 9 in 10 after a month, at most 1 in 5 unsure) come from the owner's ~30 receipts (D-140, session R) | Owner (receipts to seed it); detail proposed |
+| D-113 | 2026-12-10 | Limits are the M4b budgets: one `budgets` table, scope category or group, period month or week, amount, alert levels on. No second alert system; "left" is never called a balance; no rollover in the first version. Amends D-11 and SRS §6.6 (weekly and group limits now in Phase 1; an overall budget still out) | Proposed |
+| D-114 | 2026-12-10 | Alert levels: Close 80% and Reached 100% on; Halfway 50% off; Pace from day 7 of a month (day 3 of a week) when the projection ends 10% or more above, at most once a week. Each fires once per period per limit; dropping below resets it | **Proposed, not confirmed by the owner** |
+| D-115 | 2026-12-10 | Where alerts show: live meter on the entry screen (manual, voice, scan review), one Home card at a time (D-143), ticks in Reports. Notifications wait for D-55 and never carry an amount or category. Checks run on save and app open only | Proposed |
+| D-116 | 2026-12-10 | Set-limit screen starts at your usual (median of 3 months, rounded up to ৳500), ± ৳500 steps. No suggested limit for essentials; you can still set one | Proposed |
+| D-117 | 2026-12-10 | No red, no "overspent" or "warning": teal below 80%, amber from 80%; past the limit "This takes you ৳150 past the limit you set" with Raise it, Keep it, Hide till next month; same rules in Bangla | Proposed |
+| D-118 | 2026-12-10 | Limits count confirmed expense entries by entry date; Untracked counts only toward an Other limit; a split receipt counts per part. Single-purchase caps stay Nijer Niyom's job. Limits do not change Aaj Koto? | Proposed |
+| D-119 | 2026-12-10 | Shop reader order: memory (BIN / VAT number, phone, then name) in a new `merchant_aliases` table, built-in shop list (JSON asset with shop types, about 300 chains), header parser (skips greetings and M/S, PROP), model picks a header line index, then ask with header chips | Proposed |
+| D-120 | 2026-12-10 | Invoice category order: items, your usual at the shop, shop type, model pick, you | Proposed |
+| D-121 | 2026-12-10 | Model contract for receipt calls: only when the parser is unsure and a model is available; at most 150 prompt tokens; output an index or id from what was supplied, schema-constrained; past 2 s the no-model answer stands silently; output is a suggestion | Proposed, following D-38 |
+| D-122 | 2026-12-10 | Each helper's model path ships only after it beats its no-model path by 10 points on a test set built from the owner's real receipts (D-59 rule) | Proposed, following D-59 |
+| D-123 | 2026-12-10 | Agent list: shop and category reader, unsure line labeller, "Already logged this?" matcher, limit from words, same-item matcher join the plan; messy note, pasted message and card order were already specified. All model paths wait for the local-model spike | Proposed |
+| D-124 | 2026-12-10 | Every on-device "agent" is a helper registered in code with a manifest (purpose, reads, suggests, Zod output, rules path, budget, languages, gate), including today's category suggester and the SRS §23.4 calls. None can be added from a file or settings. UI word: Helpers | Proposed |
+| D-125 | 2026-12-10 | Tool gateway: helpers reach app data only through narrow, listed read tools and suggest-only outputs (pick, spans, order); never records, SQL, sums, amounts, Bangla text, the whole ledger, the network. The model never chooses a tool or a step (D-38 rule 3) | Proposed |
+| D-126 | 2026-12-10 | Switches: master "Use AI helpers", per helper on/off and "Model when ready / Rules only". Helpers on with rules by default; a model only when available and the helper passed its gate | Proposed |
+| D-127 | 2026-12-10 | Model router per call: built-in model if available and the input is English or Latin text, else the active imported model, else rules; Bangla always rules (D-40). Until D-59's evaluation of built-in providers passes, the router uses imported models or rules only (D-140 conflict note C6) | Proposed |
+| D-128 | 2026-12-10 | Six built-in workflows run by one workflow runner: Receipt to entry, Salary day, Bills check, Quick note, New month, Weekly story. They can be switched off, not edited | Proposed |
+| D-129 | 2026-12-10 | Custom workflows (one trigger, at most one condition, up to 5 blocks, an ending, up to 10, "Ask me first" when they suggest a change; `workflows` table in the backup) come in a later version | Owner (built-in only first) |
+| D-130 | 2026-12-10 | Triggers are foreground events only: after scan, after save, income logged, app open, first open of a week or month, Run. No timers, background work or notification triggers | Proposed, following SRS §3 |
+| D-131 | 2026-12-10 | Resource governor before each model step: rules instead when battery is under the user's cut-off and not charging, Battery Saver is on, the phone is hot, or free memory is under the model's peak × 1.25. The cut-off is a setting in Settings › AI on this phone, 5% to 50% in steps of 5, default 15% | Owner (setting, default 15%); rest proposed |
+| D-132 | 2026-12-10 | Phone profile (memory, battery, heat, model gauges) shown only when "Show phone details" is on, off by default; refreshed every 2 s only while that screen is open; never logged | Owner |
+| D-133 | 2026-12-10 | Startup queue after unlock: settings, run journal, app-open workflows, card order; rules only; no model load at startup; its own work within 250 ms after unlock on the reference phone (added to SRS §3 alongside the existing Home targets, C7) | Proposed |
+| D-134 | 2026-12-10 | Run journal `workflow_runs`: checkpoint after each step; ids, indices and status only; on the backup exclusion list (D-54); cleared after 7 days | Proposed |
+| D-135 | 2026-12-10 | Resume: a run you started resumes from the first unfinished step after Continue on a Home card; app-open runs rerun silently; Discard keeps photos and drafts | Proposed |
+| D-136 | 2026-12-10 | Helper stats per helper over 30 days, counts only (runs, kept, fell back, average time) | Proposed |
+| D-137 | 2026-12-10 | Settings › **AI on this phone** (master switch, phone check, built-in, import, Compare), then Helpers, then Workflows. Replaces the "AI models" screen name of D-36 and `models.md`; the install flow is unchanged (D-35, D-36) | Proposed |
+| D-138 | 2026-12-10 | Battery and device facts from Expo modules; heat and available memory from a small local native module, through the AGENTS.md §4 dependency check when built (session 9) | Proposed |
+| D-139 | 2026-12-10 | Registry, gateway, runner and journal ship first with rules only, wrapping today's suggester, bills check and scan pipeline. Router, governor and the import screen follow the local-model spike | Proposed |
+| D-140 | 2026-12-10 | Phased order replacing D-62's remaining sessions 5 to 7 (`execution-plan.md`). Phase A, before the receipts: session 5 receipts and entries; session 6 line categories, groups and limits (M4b budgets); session 7 rest of M4b with the rules-only helper foundation; session 8 H3 then H2. Phase B, when the receipts arrive: receipt data session (test set, parser, curated lists, measured targets, evaluation sets), phone day, M2 on Android, Phase 1 Android release. Phase C, after the 6 GB phone: local models and helper model paths, then H4. Work that needs the receipts waits for them; everything else comes first | Proposed (owner asked for phases and to keep receipt-dependent scope after the receipts) |
+| D-141 | 2026-12-10 | `item_aliases` arrives in migration 010 (D-108), not H4: normalised name → category and item kind, with a use count and a nullable `item_id`, so H4 adds `items` and `price_points` and fills `item_id` without rebuilding it. Amends SRS §23.9 | Proposed |
+| D-142 | 2026-12-10 | Migration 010 rebuilds `budgets` (created empty in migration 001, never written, nothing references it) for limits: category or group scope with exactly one set, alert levels, fired-level state per period. No data to carry | Proposed |
+| D-143 | 2026-12-10 | The limit card on Home uses the Spending Memory insight slot of SRS §23.6 (at most one), not the loop card slot, so the loop card priority is unchanged | Proposed |
 
 ## 4. M0-S report format
 
@@ -310,7 +384,7 @@ Go / no-go:
 
 Needed now, to accept the receipt scanner:
 
-1. Real English supershop receipts to test with: at least 30, at least 10 of them long. Photos are enough; say whether they may be kept in the repository.
+1. Real English supershop receipts to test with: at least 30, at least 10 of them long. Photos are enough; say whether they may be kept in the repository. Since 2026-12-10 they also start Phase B of D-140: the curated brand and shop lists, the line-category targets and the helper evaluation sets (session R).
 2. One physical Android phone with 4 GB of RAM (Helio G85 / G99 or Snapdragon 680 class, Android 12 to 14). It runs the scanner, M0-S-A and every performance target (D-43).
 
 Deferred by the owner until the receipt scanner works:
@@ -324,6 +398,13 @@ Whenever convenient:
 6. D-29 to D-31 are defaults; change any of them.
 7. Which local notification library, if any, may be added for the habit loop (SRS §23.7, D-55)? Not needed before H1 ships with cards.
 8. About five people for a sideloaded Android beta after H1.
+
+Raised by the designs of 2026-12-10:
+
+9. The phased order (D-140) and the proposed decisions D-91 to D-143 not yet answered (section 3 marks each "Proposed").
+10. Limit alert levels (D-114): Close 80%, Reached 100%, Pace from day 7, Halfway off.
+11. Should Reports open on By group?
+12. D-71: keep shared backup and CSV files in private storage until the next export?
 
 ## 7. Review of 2026-12-08: what happened to each item
 
@@ -394,3 +475,26 @@ An independent review, briefed as a local-first mobile and on-device AI architec
 | L-6 Hijri dates need an owner and a window | SRS §23.5.4 |
 | L-7 CI runs twice per PR push | `ci.yml`: push runs on `main` only |
 | L-8 Time zones in tests | D-61 |
+
+## 9. Joining the designs of 2026-12-10: conflicts and resolutions
+
+Three designs were joined to this plan on 2026-12-10: receipts and entries (D-91 to D-102), auto categories, groups, limits and shop reader (D-103 to D-123), helpers and workflows (D-124 to D-139). Their numbers follow the log without gaps or duplicates (D-99 sits after D-102 on its canvas only). Each conflict with an earlier decision or SRS text, and its resolution:
+
+| # | Conflict | Resolution |
+|---|---|---|
+| C1 | SRS §5.3 "one receipt creates one expense transaction with one category" vs many-to-many links and split (D-91, D-96) | SRS §5.3 amended in v1.7. `transactions.receipt_id` keeps its column and CHECK as "made by scanning"; it has no UNIQUE index, so split parts can share it |
+| C2 | D-30 and D-66 (duplicate warning, inline notice, "Save anyway") vs D-94 "Already logged this?" | D-94 replaces both screens; the same-date, same-amount rule remains as the save dialog's fallback. D-30 and D-66 marked amended |
+| C3 | SRS §6.6 and D-11: monthly per-category budgets only, weekly and overall out of Phase 1, vs D-113 limits on a category or a group, monthly or weekly, with alerts | D-113 amends D-11 and §6.6; an overall budget stays out. Levels (D-114) still need the owner |
+| C4 | SRS §23.9 places `item_aliases` in H4 (Bazaar Memory), D-108 needs it in migration 010 | D-141: created in 010 with a nullable `item_id`, so H4 adds `items` and `price_points` without a rebuild (D-47 spirit) |
+| C5 | The `budgets` table of migration 001 has no group scope or alert state | D-142: rebuilt in 010; it is empty and unreferenced |
+| C6 | D-127 routes to the phone's built-in model first; D-59 limits the first spike to llama.rn and re-evaluates built-in providers after M6 | D-127 kept as the routing rule; built-in models join the router only once D-59's evaluation passes |
+| C7 | D-133 "Home within 250 ms after unlock" vs SRS §3 (open and checks 600 ms, balance card within 1.5 s) | 250 ms is the startup queue's own budget after unlock, added to §3 as a new row; the existing targets stay |
+| C8 | D-137 renames Settings → AI models (D-36, `models.md`, SRS §2.1, §3, §17 M6, §23.10) | Text updated to "AI on this phone"; the install flow and its checks are unchanged |
+| C9 | New tables vs the backup coverage rule (D-54) | `transaction_receipts`, `category_groups`, `item_aliases`, `merchant_aliases`, new `budgets` and later `workflows` are backed up; `workflow_runs` goes on the exclusion list |
+| C10 | D-138 adds a local native module; until now every native piece came from Expo or a vetted library | Built only in session 9, after the AGENTS.md §4 dependency check; nothing before the spike needs it |
+| C11 | D-102 groups the Shop sheet by `merchant_aliases` (migration 010), but receipts and entries (009) are built first | Session 5 groups by `merchant_key`; session 6 switches it to `merchant_aliases` |
+| C12 | §23.4 lists six model calls; D-123 adds five agents and D-124 wraps all of them as helpers; the same-item matcher is the §23.4 Bazaar Memory call | One registry; the Bazaar Memory call and agent 5 are the same helper. SRS §23.4 points to the new §24 |
+| C13 | Ideas engine (D-111) vs Spending Memory insights (SRS §9.3 E, M4b) | The ideas engine is the category part of Spending Memory and is built with it in session 7 |
+| C14 | One Home card for limits (D-115) vs "at most one loop card" (§23.6) | D-143: it uses the Spending Memory insight slot, so loop card priority is unchanged |
+| C15 | D-115 puts the limit meter on the voice review, but M2 is not built | Added to the voice review when M2 lands (Phase B) |
+| C16 | D-62 had M4b as session 5 | D-140 splits M4b: budgets as limits in session 6 (they need groups), the rest in session 7 |

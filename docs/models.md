@@ -4,7 +4,7 @@
 
 ## What it adds
 
-Settings → **AI models**: one card per capability (local assistant / LLM; voice entry / speech to text when M2 lands). Each has a switch, off by default. With every switch off the app behaves exactly as today (AGENTS.md invariant 8).
+Settings → **AI on this phone** (named "AI models" before 2026-12-10; proposed D-137, which also adds Helpers and Workflows under it, SRS §24): one card per capability (local assistant / LLM; voice entry / speech to text when M2 lands). Each has a switch, off by default. With every switch off the app behaves exactly as today (AGENTS.md invariant 8).
 
 ## Providers
 

@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.6  
-**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; see Appendix A)  
+**Version:** 1.7  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -61,11 +61,12 @@ The habit principle, added in version 1.4: **the app earns its place by changing
 | Financial query | Basic natural-language financial questions | P1 |
 | Recurring expenses | Manual recurring entries and basic recurring-payment suggestions | P1 |
 | Spending Memory | Basic patterns and weekly insights | P1 |
-| Budgets | Monthly per-category budgets and remaining amount | P1 |
+| Budgets (limits) | Monthly or weekly limits on a category or a parent group, the amount left and calm threshold alerts (§6.6, version 1.7) | P1 |
 | Data management | Passphrase-encrypted backup and restore, CSV export (§16.4) | P0 |
 | Localization | Bangla and English UI | P0 |
 | Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
-| Local models | Settings → AI models: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
+| Receipts and entries, line categories | A receipt can be attached to any expense and split by category; each receipt line gets a category on the phone; categories sit in parent groups (§8.8, §8.9, version 1.7) | P1 |
+| Local models | Settings → AI on this phone: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
 
 The Money Habit Loop (§23) is not part of the Phase 1 scope. It is built in phases H1 to H4 (milestones M5 to M8, §17); since version 1.5 its first phase may be built on Android before Phase 1 is released.
 
@@ -159,6 +160,7 @@ Initial targets proposed in the 2026-12-08 review and extended in version 1.5. T
 | Whole-app memory peak | 700 MB or less on the reference phone |
 | Optional local LLM | Answer within 2 s with the model already loaded, at most 150 prompt tokens and 16 output tokens, output constrained to the schema. Installed models need 6 GB of RAM by default. Whisper and the LLM are never loaded together (`docs/models.md`) |
 | Background work | None: no background CPU, no wakelocks, nothing on a timer |
+| Startup queue (version 1.7, proposed D-133) | The rules-only work after unlock (settings, run journal, app-open workflows, card order) within 250 ms on the reference phone; no model loads at startup. Adds to the Home row, does not replace it |
 
 ### AI architecture decision
 
@@ -170,7 +172,7 @@ Use a hybrid architecture:
 - Statistical calculations for financial insights.
 - Optional local LLM integration through a replaceable interface.
 
-Models beyond the speech model are installed on demand from Settings → AI models, off by default (`docs/models.md`). The local LLM is not a Phase 1 dependency. It must never directly write transactions or independently determine financial totals.
+Models beyond the speech model are installed on demand from Settings → AI on this phone, off by default (`docs/models.md`). The local LLM is not a Phase 1 dependency. It must never directly write transactions or independently determine financial totals.
 
 Role of each layer, from version 1.4:
 
@@ -362,7 +364,7 @@ Suggested default categories:
 
 A receipt row is written only when the user confirms (§8.1). Phase 1 stores no drafts. `completed` means OCR produced the data the user reviewed. `failed` means OCR failed and the user typed the receipt in. `pending` is reserved and not written in Phase 1.
 
-One receipt creates one expense transaction with one category. Category totals everywhere (dashboard, reports, budgets, insights, queries) are computed from `transactions.category_id` only. The item categories in §5.4 describe items and are never added to category totals.
+A scanned receipt creates one expense transaction with one category, unless the user splits it. Since version 1.7 receipts and entries are linked many to many (§8.8): an entry can hold several receipts and a receipt can be split across several entries. `transactions.receipt_id` keeps meaning "made by scanning this receipt"; which receipts an entry holds is read from the `transaction_receipts` links. Category totals everywhere (dashboard, reports, budgets, insights, queries) are computed from `transactions.category_id` only. The item categories in §5.4 describe items and are never added to category totals.
 
 ## 5.4 Receipt Items
 
@@ -375,6 +377,10 @@ One receipt creates one expense transaction with one category. Category totals e
 | unit_price_minor | INTEGER | Unit price |
 | total_minor | INTEGER | Line total |
 | category_id | TEXT | Optional category |
+| item_kind | TEXT | Hidden item kind (about 25, in code), version 1.7 (§8.9) |
+| category_source | TEXT | memory / list / shop / learned / model / user / fallback, version 1.7 |
+| category_confidence | TEXT | sure / unsure, version 1.7 |
+| source_part, source_box | INTEGER, TEXT | Photo the line was read from and its position on it, as fractions, version 1.7 (§8.8) |
 
 `total_minor` is the line total as read from the receipt or edited by the user. It is never recomputed from quantity × unit price, because quantity is not an integer. Quantity and unit price are stored and shown for reference only.
 
@@ -397,7 +403,12 @@ Store relevant user-confirmed actions for undo and recovery.
 | Table | Purpose |
 |---|---|
 | settings | App settings as key and value: language, theme, opening balance, week start, speech language mode |
-| budgets | Monthly budget per category (§6.6) |
+| budgets | Limit on a category or a parent group, monthly or weekly, with alert levels (§6.6; rebuilt in migration 010, version 1.7) |
+| transaction_receipts | Links between entries and receipts, with the amount of the receipt each entry covers (§8.8, version 1.7) |
+| category_groups | Parent groups of categories; `categories.group_id` (§8.9, version 1.7) |
+| item_aliases | Learned receipt-line names → category and item kind; later items for Bazaar Memory (§8.9, §23.9) |
+| merchant_aliases | Shop identity by BIN / VAT number, phone or printed name (§8.9, version 1.7) |
+| workflow_runs | Run journal of the helper workflows; ids and status only; not backed up (§24, version 1.7) |
 | recurring_expenses | Recurring entries the user created or confirmed (§6.5) |
 | insight_dismissals | Insight cards the user dismissed (§9.4) |
 | receipt_images | One row per kept photo of a receipt, in top-to-bottom order (§8.7) |
@@ -526,14 +537,18 @@ Manual recurring configuration, the suggestions of §9.3 C and the review screen
 
 Reminders before a bill is due and one-tap recording when it is paid are specified in §23.5.15 (phase H1).
 
-## 6.6 Budgets
+## 6.6 Budgets (limits)
 
-Phase 1 (M4b) lets the user set a monthly budget per expense category and shows the amount remaining.
+Phase 1 (M4b) lets the user set a limit on an expense category or a parent group (§8.9), monthly or weekly, and shows the amount left. Version 1.7 (proposed D-113 to D-118, D-142) widens the original monthly per-category budget.
 
-- A budget exists only if the user created it. Never imply one.
-- Remaining = budget − expenses in that category for the current month.
-- Budget remaining is not a cash balance and must not be labelled as one.
-- Weekly budgets and an overall budget are out of Phase 1.
+- A limit exists only if the user created it. Never imply one. The set-limit screen starts at the user's usual (median of the last 3 months, rounded up to ৳500); none is suggested for essentials.
+- Left = limit − confirmed expenses in that category or group for the current period, by entry date. A split receipt counts per part; Untracked counts only toward an Other limit.
+- The amount left is not a cash balance and must not be labelled as one. No rollover.
+- Alert levels (proposed, not yet confirmed by the owner): Close at 80% and Reached at 100% on, Halfway at 50% off, Pace from day 7 of a month (day 3 of a week) when the projection ends 10% or more above, at most once a week. Each fires once per period per limit.
+- Where: a live meter on the entry screen and the scan and voice reviews ("After this: ৳400 left for 21 days"), one Home card in the Spending Memory slot (§23.6), ticks in Reports. Checks run on save and app open only. Phone notifications wait for the library decision (§23.7) and never carry an amount or category.
+- Wording follows §23.2: no red, no "overspent" or "warning"; past the limit "This takes you ৳150 past the limit you set", with Raise it, Keep it, Hide till next month. Saving is never blocked.
+- Limits do not change Aaj Koto? (§23.5.1). A cap on a single purchase is Nijer Niyom's job (§23.5.9).
+- An overall budget is out of Phase 1.
 
 ---
 
@@ -823,7 +838,7 @@ The review is built for a busy day (D-66):
 - When the items do not match the subtotal, the review offers fixes it can prove from the numbers: remove a line that is repeated or whose amount equals the difference, add a line for the difference, or use quantity × unit price where that closes the gap. A fix is applied only when the user taps it, and can be undone. Nothing is changed by the app on its own.
 - The date is chosen from chips (the date read, today, yesterday) or a date picker; the review says when the date was not read.
 - Categories are shown as chips with the suggestion first and its reason. A high-confidence suggestion is preselected until the user taps another chip.
-- The duplicate warning is shown inline in the review, not only as a dialog on save.
+- The duplicate warning is shown inline in the review, not only as a dialog on save. From version 1.7 it becomes the "Already logged this?" card of §8.8.
 - After saving, the app goes back to where the scan started and shows "Receipt saved" with Undo for 8 seconds. Undo deletes the entry by the same rules as §6 delete.
 
 ## 8.5 Language scope
@@ -892,6 +907,31 @@ Native document scanners (ML Kit Document Scanner, VisionKit) were considered an
 - If the bottom of the receipt was not photographed there is no total. The review says so and the receipt cannot be saved until the user types the total.
 
 Nothing is guessed in any of these cases. The user corrects the items or retakes the photos.
+
+---
+
+## 8.8 Receipts and entries (version 1.7)
+
+Added from the 2026-12-10 design (decisions D-91 to D-102 in `docs/plan.md`, proposed unless marked). Milestone M3b.
+
+- **Many to many.** An expense can hold up to 10 receipts and a receipt can feed up to 10 entries, through `transaction_receipts` links that each carry the amount of the receipt the entry covers (null only while the receipt has one link). Links never add money: totals still come from entries only (§5.3, D-23). Live link amounts of a receipt never add up to more than its total; a split equals it exactly. Income and Pocket Check entries take no receipts.
+- **Ways in.** "Add the receipt" on the entry's detail screen, "+ Add another receipt", and the scan review's **"Already logged this?"** card: up to 3 expenses within 2 days of the receipt date and within 15% of its total, or at the same shop. It replaces the old inline duplicate notice and "Save anyway" dialog. Attaching reuses the live capture and review screens in attach mode: an "Attaching to" chip, the entry's category kept, no duplicate warning, "Attach receipt". The adds-up check of §8.3 still gates first.
+- **When totals differ.** One "Which is right?" sheet with the receipts pre-selected and the limit meter (§6.6) for each choice. The date is asked only for an entry's first receipt. A typed shop name is kept; "Receipt says X · Use it" offers the read one.
+- **Split by category.** Parts start from the items' categories (§8.9); VAT, discount, rounding and unsorted lines go to the largest part, shown on it. The original entry becomes the first part; the others are new receipt entries on the same receipt, locked like scanned entries. Every step is one grouped, undoable action (D-48).
+- **Delete.** Deleting an entry removes its links; a receipt is hidden only when its last link goes. Undo brings both back.
+- **Receipt screen.** A long receipt's photos shown as one tall paper with thin seams, tap a line to see what it was read as; Items; Categories (item categories, labelled as such, never in totals); a Shop sheet with this month, visits, a 6-month chart and what you buy there.
+- **Backup and CSV.** Links are backed up; photos are not (§8.6). CSV gains a receipts (count) column.
+
+## 8.9 Line categories, parent groups and the shop reader (version 1.7)
+
+Added from the 2026-12-10 design (decisions D-103 to D-123). Milestone M3b, with limits in M4b.
+
+- **Parent groups.** Seven expense groups (owner-approved): Food & bazaar (Groceries, Food), Home & bills (Housing, Utilities, Household), Health & care (Healthcare, Personal care), Getting around (Transportation, Eating out), Family & learning (Family, Education), Lifestyle (Shopping, Entertainment), Other (Other, Untracked); and Earnings for income. Household, Personal care and Eating out are new default categories; Food keeps its name. Groups are display only: a group total is the sum of its categories. Users can rename, reorder and move categories, up to 12 groups.
+- **Line categories.** Every receipt line gets a category on the phone, trying in order: the user's own memory of that item, a built-in Bangladesh brand and word list (English, Banglish, Bangla), the shop's type, a small learned model trained on the user's fixes, an optional local model tie-break (§24), then the entry's category. Each line shows its reason; unsure lines show "? Check" but never block saving. A fix is remembered with Undo.
+- **Entry category and split offer.** The suggested entry category is the one with the largest item share. When two or more categories each have at least ৳100 and 15%, the review offers "Keep as one" (the default, owner) or "Split into N" (§8.8).
+- **Shop reader.** Memory by BIN / VAT number, phone or name; a built-in list of Bangladeshi chains with their type; the header parser; an optional model that points at one of the header lines; then header chips to tap. Invoice category: items, the user's usual at that shop, shop type, optional model, the user.
+- **Money stays honest.** Item-level figures appear only on cards labelled "inside your receipts", never in totals, limits, Home or Aaj Koto?.
+- **Data from real receipts.** The curated lists and the accuracy targets (at least 3 in 4 lines right on first scan, 9 in 10 after a month of fixes, at most 1 in 5 unsure) are set from the owner's real receipts. They are targets to measure, not acceptance promises, until measured.
 
 ---
 
@@ -1548,6 +1588,25 @@ Acceptance:
 - The targets of §18.4 are met on real receipts, including receipts long enough to need several photos.
 - The English-only scope is communicated.
 
+## M3b — Receipts and entries, line categories
+
+**Added in version 1.7. After M3 is built; Phase A sessions 5 and 6 of `docs/execution-plan.md`. The parts that need real receipts are finished in Phase B.**
+
+Tasks:
+
+- Migration 009: `transaction_receipts` with the backfill of scanned entries; line positions on `receipt_items` (§8.8).
+- Attach, unlink and split with grouped undo; "Already logged this?"; attach mode of the review; receipts on the detail screen; the receipt screen and Shop sheet.
+- Migration 010: parent groups, the three new categories, item kinds, line category source, `item_aliases`, `merchant_aliases`, `budgets` rebuilt for limits (§8.9, §6.6).
+- Normaliser, built-in list (starter first, curated from real receipts later), detector layers, shop reader rules path, review grouping and learning.
+
+Acceptance:
+
+- No total, limit or Home figure changes because of a link or an item category.
+- Every attach, unlink and split undoes as a whole; a changed entry is refused.
+- Migrations upgrade from version 8 and from an old backup; new tables are covered by the backup test.
+- Line categories run under 50 ms for a 40-line receipt without a model, and work with every model switch off.
+- The line-category targets of §8.9 are measured on the owner's real receipts (Phase B) and reported.
+
 ## M4a — Recurring and bills foundation
 
 **Added in version 1.5. After M1; before M5 and the rest of M4.**
@@ -1576,7 +1635,9 @@ Tasks:
 - Implement Spending Memory aggregation.
 - Implement weekly spending insights.
 - Implement basic anomaly detection.
-- Implement monthly category budgets and the remaining-budget insight (§6.6).
+- Implement category and group limits with their alerts (§6.6); in version 1.7 they are built with M3b's groups, ahead of the rest of M4b.
+- Implement the category ideas of the Spending Memory (proposed D-111): pace against your usual, budget from your usual, hidden inside one entry, a kind growing.
+- Build the helper registry, tool gateway, workflow runner, run journal, startup queue and resume card with rules only (§24).
 - Implement basic financial query intents and the Ask box on the Reports tab.
 - Verify encryption.
 - Re-test backup and restore with receipts, budgets and recurring entries present.
@@ -1629,7 +1690,7 @@ Tasks:
 - Nijer Niyom with rolling-count check-in.
 - Occasion table, Eid Tohobil, family and giving pots.
 - How am I doing screen.
-- Optional model call for the weekly story order and for rule text, behind the AI models switch.
+- Optional model call for the weekly story order and for rule text, behind its helper switch in Settings › AI on this phone (§24).
 
 Acceptance:
 
@@ -1920,6 +1981,8 @@ Version 1.5 order (owner, 2026-12-10). Steps 1 and 2 are already done on Android
 11. Optional local LLM: spike, catalog and import, first calls if they beat the model-free path (`docs/models.md`).
 12. Habit loop H4 (M8).
 
+Version 1.7 (proposed D-140, `docs/execution-plan.md`): before step 8, receipts and entries and line categories with groups and limits (M3b) are built, then the rest of M4b together with the rules-only helper foundation (§24). Work that needs the owner's real receipts (curated lists, measured line-category targets, helper evaluation sets, M3 acceptance) waits until they arrive; everything else comes first.
+
 The application must remain useful even if speech recognition, OCR, or optional local AI is unavailable.
 
 **Final product definition:** PocketLedger is a private, offline-first personal finance application that combines conventional expense tracking with multilingual voice entry, receipt intelligence, and Spending Memory. Its intelligence layer helps users understand spending patterns and upcoming expenses without sending their financial data to external services. After the MVP, the Money Habit Loop (§23) turns that understanding into small weekly habits.
@@ -2003,6 +2066,7 @@ The rules of `docs/models.md` apply in full. This section adds a narrower contra
 - Output schemas contain only enums, ids, indices and booleans. Each is validated with Zod; an invalid, slow or missing answer falls back to the model-free path without a message.
 - An index or id returned by the model must exist in the list it was given. A character span must lie inside the supplied text.
 - At most one model call per user action.
+- Since version 1.7 every model call in this table is a registered helper of §24; the Bazaar Memory call is the same helper as §24's same-item matcher.
 
 Model use across the fifteen features:
 
@@ -2239,7 +2303,8 @@ New tables and columns, added by migration in the phase that first needs them. C
 | `parties`, `iou_entries` | H3 | People and shops; lent, borrowed, shop credit, repayments |
 | `wishes` | H3 | 48-hour list |
 | `transactions.external_ref_hash` | H3 | Duplicate warning for pasted messages |
-| `items`, `item_aliases`, `price_points` | H4 | Bazaar Memory |
+| `item_aliases` | M3b (migration 010, version 1.7) | Learned line names → category and item kind; a nullable `item_id` is filled by Bazaar Memory in H4 (proposed D-141) |
+| `items`, `price_points` | H4 | Bazaar Memory |
 
 ## 23.10 Phases
 
@@ -2252,7 +2317,7 @@ The habit layer follows the Phase 1 MVP. Each phase is usable on its own and has
 | H3: the real flows of money | M7 | Baki Khata, Paste-a-Message, 48-Ghonta List, Dokan / Ghor | H1 |
 | H4: price and time | M8 | Bazaar Memory, Koto Ghonta? | Receipt items (M3), H3 for wishes |
 
-Model calls are added last in each phase, behind the Settings → AI models switch, after the model-free path is accepted.
+Model calls are added last in each phase, behind their helper switch in Settings › AI on this phone (§24), after the model-free path is accepted.
 
 ## 23.11 Evidence basis
 
@@ -2274,7 +2339,38 @@ Rejected, and not to be added without a new decision: daily logging streaks and 
 
 ---
 
+# 24. On-device helpers and workflows (version 1.7)
+
+Added from the 2026-12-10 design (decisions D-124 to D-139, proposed unless marked). It organises every on-device AI part under one set of rules, keeping §23.4 and `docs/models.md`.
+
+- **The app is the agent; the model is a picker.** Each "agent" is a **helper** registered in code with a manifest: purpose, what it reads, what it may suggest, its Zod output, its rules path, its budget, its languages and its gate. No helper can be added from a file or settings. A helper with a model makes at most one small call that returns an index, an id, spans or an order from what it was given; anything else falls back to the rules answer silently.
+- **Tool gateway.** Helpers reach app data only through narrow listed reads (such as the receipt's header lines or 3 shortlisted entries) and give back suggestions only. Never: writing records, SQL, sums or amounts, Bangla text for the user, the whole ledger, the network. The model never chooses a tool or a step.
+- **Helpers in the plan.** Shop and category reader, unsure line labeller, "Already logged this?" matcher, limit from words, same-item matcher, messy note to drafts, pasted message reader, card orderer, the category suggester and the §23.4 calls.
+- **Workflows.** Fixed chains run by the app: Receipt to entry, Salary day, Bills check, Quick note, New month, Weekly story. They can be switched off, not edited. Custom workflows come in a later version (owner). Triggers are foreground events only; nothing runs while the app is closed.
+- **Switches.** A master "Use AI helpers" switch; per helper on/off and "Model when ready / Rules only". With every switch off the app works by hand exactly as before.
+- **Resource governor** (session 9). Before each model step the app uses rules instead when the battery is under the user's cut-off and not charging (a setting, 5% to 50%, default 15%, owner), Battery Saver is on, the phone is hot, or free memory is under the model's measured peak × 1.25. The phone profile gauges are shown only when "Show phone details" is turned on (off by default, owner).
+- **Startup and resume.** After unlock a fixed queue runs with rules only (§3 startup row); no model loads at startup. A run journal keeps ids and status after each step, is not backed up and is cleared after 7 days; a run the user started and that was interrupted offers Continue or Discard on Home.
+- **Gate.** A helper's model path ships only after it beats its rules path by 10 points on a test set built from real receipts or entries (D-59, D-122).
+- **Settings.** Settings › AI on this phone (master switch, phone check, built-in, import, Compare), then Helpers, then Workflows. This replaces the "AI models" screen name; the install flow of `docs/models.md` is unchanged.
+
+---
+
 # Appendix A — Revision history
+
+## 1.7 — 2026-12-10
+
+Three designs of 2026-12-10 joined to the plan: receipts and entries, auto categories with parent groups, limits and the shop reader, and on-device helpers and workflows. Decisions D-91 to D-143 in `docs/plan.md` hold the details; most are proposed and waiting for the owner. Conflicts with earlier text are listed in `docs/plan.md` §9.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §2.1, §3, §17 M6, §23.10 | "Settings → AI models" becomes "Settings › AI on this phone"; startup queue target added to §3 | Proposed (D-133, D-137) |
+| §5.3, §5.4, §5.6 | Receipts and entries many to many; new line columns; budgets widened; new tables | Owner asked for many-to-many; detail proposed (D-91, D-100, D-105, D-106, D-142) |
+| §6.6 | Budgets become category or group limits, monthly or weekly, with calm alerts; levels not yet confirmed | Proposed (D-113 to D-118) |
+| §8.4, §8.8 | "Already logged this?", attach, split, receipt screen | Proposed (D-91 to D-102) |
+| §8.9 | Seven parent groups, three new categories, line categories, shop reader | Owner (groups, categories, keep as one); rest proposed (D-103 to D-123) |
+| §17 M3b, M4b; §22 | New milestone M3b; M4b gains limits, category ideas and the helper foundation; phased order with receipt-dependent work after the receipts | Proposed (D-140) |
+| §23.4, §23.9 | Model calls become helpers; `item_aliases` moves to migration 010 | Proposed (D-124, D-141) |
+| §24 | On-device helpers and workflows | Owner (built-in workflows first, battery cut-off setting, phone details off by default); rest proposed |
 
 ## 1.6 — 2026-12-09
 

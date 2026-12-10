@@ -73,8 +73,19 @@ H1 is built (migration 008, see Tables). Before it: migration 005 and the M4a ta
 | H1 (M5) | Built in migration 008 (see Tables), with `pocket_checks` as the parent of `balance_snapshots`, `reconcile_links`, and `parties` and `iou_entries` brought forward from H3 (D-86); `cat_untracked` is seeded by the category seed |
 | H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
 | H3 (M7) | `wishes` (`parties` and `iou_entries` arrived in H1, D-86), `transactions.external_ref_hash` |
-| H4 (M8) | `items`, `item_aliases`, `price_points` |
+| H4 (M8) | `items`, `price_points`; fills `item_aliases.item_id` (D-141) |
 | Local models | `installed_models` (`docs/models.md`); never in backups |
+
+## Planned: receipts, line categories, limits and helpers (SRS §8.8, §8.9, §6.6, §24; version 1.7, proposed)
+
+| Migration | Session (D-140) | Tables and columns |
+|---|---|---|
+| 009 | 5 | `transaction_receipts` (id, transaction_id, receipt_id, amount_minor null = whole receipt while it has one link, timestamps, deleted_at; unique live pair; ledger triggers; backfill one link per scanned entry) (D-91); `receipt_items.source_part`, `source_box` (D-100). `transactions.receipt_id` and its CHECK stay as "made by scanning"; no UNIQUE on it, so split parts share it |
+| 010 | 6 | `category_groups` and `categories.group_id` (D-103); default categories `cat_household`, `cat_personal_care`, `cat_eating_out` (D-104); `receipt_items.item_kind`, `category_source`, `category_confidence` (D-105, D-106); `item_aliases` with nullable `item_id` (D-108, D-141); `merchant_aliases` by BIN / VAT number, phone or name (D-119); `budgets` rebuilt for category-or-group limits with alert levels and fired-level state (D-142; empty, unreferenced) |
+| 011 | 7 | `workflow_runs` run journal: ids, indices and status only, on the backup exclusion list, cleared after 7 days (D-134) |
+| later | — | `workflows` for custom workflows, backed up (D-129) |
+
+Every new table above except `workflow_runs` joins the backup list (D-54, D-99).
 
 Schema facts that shape these migrations:
 
