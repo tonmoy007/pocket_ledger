@@ -2,9 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { formatAmount } from '@/domain/money/money';
@@ -111,7 +112,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
         </Text>
 
         {shown.map((part, index) => (
-          <Animated.View key={part.categoryId} entering={FadeInDown.duration(220).delay(40 * index).reduceMotion(ReduceMotion.System)} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
+          <MotionView key={part.categoryId} entering={FadeInDown.duration(220).delay(40 * index).reduceMotion(ReduceMotion.System)} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
             <Surface elevation={0} style={[styles.part, { backgroundColor: theme.colors.elevation.level1, borderLeftColor: colorOf(part.categoryId) }]} testID={`split-part-${index}`}>
               <View style={styles.row}>
                 <View style={[styles.partIcon, { backgroundColor: withAlpha(colorOf(part.categoryId), 0.15) }]}>
@@ -163,7 +164,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
                 </Text>
               ) : null}
             </Surface>
-          </Animated.View>
+          </MotionView>
         ))}
 
         {adding ? (

@@ -11,6 +11,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
+
 /**
  * Small, quiet motion for Home. Every animation follows the system "reduce motion" setting,
  * and none of them carries information that the text does not also show.
@@ -21,23 +23,23 @@ const EASE_OUT = Easing.out(Easing.cubic);
 /** Slides a section up into place once, staggered by its position on the screen. */
 export function Reveal({ index, style, children }: { index: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   return (
-    <Animated.View
+    <MotionView
       style={style}
       entering={FadeInDown.duration(320)
         .delay(Math.min(index, 6) * 50)
         .easing(EASE_OUT)
         .reduceMotion(ReduceMotion.System)}>
       {children}
-    </Animated.View>
+    </MotionView>
   );
 }
 
 /** Cross-fades its content whenever `swapKey` changes, so a new figure reads as new. */
 export function FadeSwap({ swapKey, children }: { swapKey: string; children: ReactNode }) {
   return (
-    <Animated.View key={swapKey} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}>
+    <MotionView key={swapKey} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}>
       {children}
-    </Animated.View>
+    </MotionView>
   );
 }
 

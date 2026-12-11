@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon, IconButton, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import type { ReceiptPhoto } from '@/domain/transaction/transaction';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
@@ -105,7 +106,7 @@ function PhotoViewer({ photos, index, onIndex }: { photos: readonly ResolvedPhot
         </View>
         <View style={styles.viewerBody}>
           {photo?.uri ? (
-            <Animated.View key={photo.path} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
+            <MotionView key={photo.path} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
               <Image
                 source={{ uri: photo.uri }}
                 style={{ width: photo.width * scale, height: photo.height * scale }}
@@ -113,7 +114,7 @@ function PhotoViewer({ photos, index, onIndex }: { photos: readonly ResolvedPhot
                 accessibilityIgnoresInvertColors
                 accessibilityLabel={t('detail.photos.part', { n: formatCount((index ?? 0) + 1, language), total: formatCount(photos.length, language) })}
               />
-            </Animated.View>
+            </MotionView>
           ) : null}
         </View>
         <View style={styles.viewerBar}>

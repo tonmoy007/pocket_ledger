@@ -2,8 +2,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Snackbar, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { Weekday } from '@/domain/dashboard/dashboard';
 import type { Idea } from '@/domain/insights/ideas';
 import type { Insight } from '@/domain/insights/spending-memory';
@@ -119,9 +120,9 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
         </Text>
       ) : null}
       {view.insights.map((traced) => (
-        <Animated.View key={traced.key} entering={enter} exiting={leave} layout={layout}>
+        <MotionView key={traced.key} entering={enter} exiting={leave} layout={layout}>
           <InsightCard traced={traced} context={context} onOpen={() => openWorking(traced.working)} onNotNow={() => notNow(traced.key)} />
-        </Animated.View>
+        </MotionView>
       ))}
       {view.ideas.length > 0 ? (
         <View style={styles.section} testID="ideas-section">
@@ -132,7 +133,7 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
             {t('ideas.subtitle')}
           </Text>
           {view.ideas.map((traced) => (
-            <Animated.View key={traced.key} entering={enter} exiting={leave} layout={layout}>
+            <MotionView key={traced.key} entering={enter} exiting={leave} layout={layout}>
               <IdeaCard
                 traced={traced}
                 context={context}
@@ -143,7 +144,7 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
                   if (idea.type === 'hidden') router.push({ pathname: '/receipt/split', params: { receiptId: idea.receiptId, entryId: idea.entryId } });
                 }}
               />
-            </Animated.View>
+            </MotionView>
           ))}
         </View>
       ) : null}

@@ -3,8 +3,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Dialog, HelperText, Icon, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { POT_KINDS, POT_NAME_MAX, type PotKind } from '@/domain/habit/pots';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
@@ -147,9 +148,9 @@ export function PlanScreen() {
             </Card>
           ) : (
             plan.pots.map((item, index) => (
-              <Animated.View key={item.pot.id} layout={LAYOUT} exiting={EXIT}>
+              <MotionView key={item.pot.id} layout={LAYOUT} exiting={EXIT}>
                 <PotCard item={item} money={money} index={index} onPress={() => setEditing(item)} />
-              </Animated.View>
+              </MotionView>
             ))
           )}
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -252,7 +253,7 @@ export function PlanScreen() {
             <Card mode="contained" testID="plan-subs">
               <Card.Content style={styles.card}>
                 {pendingSubscriptions.map((item) => (
-                  <Animated.View key={item.billId} layout={LAYOUT} exiting={EXIT} style={styles.sub}>
+                  <MotionView key={item.billId} layout={LAYOUT} exiting={EXIT} style={styles.sub}>
                     <Text variant="bodyMedium">
                       {t('plan.subs.row', {
                         name: item.name,
@@ -272,7 +273,7 @@ export function PlanScreen() {
                         {t('common.yes')}
                       </Button>
                     </View>
-                  </Animated.View>
+                  </MotionView>
                 ))}
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                   {t('plan.subs.note')}

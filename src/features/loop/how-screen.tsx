@@ -1,8 +1,9 @@
 import { useCallback } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Signal } from '@/domain/habit/how-am-i-doing';
 import { formatCount } from '@/localization/format';
@@ -130,7 +131,7 @@ function Bars({ signal, max, label }: { signal: Extract<Signal, { status: 'ready
   return (
     <View style={styles.bars} accessible accessibilityLabel={label}>
       {signal.points.map((point, index) => (
-        <Animated.View
+        <MotionView
           key={`${point.label}-${index}`}
           entering={GROW}
           style={[

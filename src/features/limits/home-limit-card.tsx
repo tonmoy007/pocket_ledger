@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
@@ -74,7 +75,7 @@ export function HomeLimitCard({ version, money, onShown }: { version: number; mo
   };
 
   return (
-    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+    <MotionView entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
       <Card mode="contained" testID="home-limit-card">
         <Card.Content style={styles.content}>
           <View style={styles.row}>
@@ -104,7 +105,7 @@ export function HomeLimitCard({ version, money, onShown }: { version: number; mo
           </Button>
         </Card.Actions>
       </Card>
-    </Animated.View>
+    </MotionView>
   );
 }
 

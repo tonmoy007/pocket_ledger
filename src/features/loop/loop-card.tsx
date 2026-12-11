@@ -3,8 +3,9 @@ import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, IconButton, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { amountInputText } from '@/domain/transaction/manual-entry';
 import { shortDate } from '@/features/bills/bill-text';
@@ -168,7 +169,7 @@ export function LoopCard({
   }
 
   return (
-    <Animated.View entering={ENTER} exiting={EXIT} layout={LAYOUT}>
+    <MotionView entering={ENTER} exiting={EXIT} layout={LAYOUT}>
       <Card mode="contained" style={{ backgroundColor: theme.colors.tertiaryContainer }} testID={testID}>
         <Card.Content style={styles.content}>
           <View style={styles.row}>
@@ -202,7 +203,7 @@ export function LoopCard({
           </View>
         </Card.Content>
       </Card>
-    </Animated.View>
+    </MotionView>
   );
 }
 
@@ -231,7 +232,7 @@ function WorthRows({ items, money, onAllAnswered }: { items: readonly WorthItem[
       {items.map((item) => {
         const given = answers.get(item.id);
         return (
-          <Animated.View key={item.id} layout={LAYOUT} style={[styles.worthRow, { backgroundColor: theme.colors.surface }]} testID={`home-worth-row-${item.id}`}>
+          <MotionView key={item.id} layout={LAYOUT} style={[styles.worthRow, { backgroundColor: theme.colors.surface }]} testID={`home-worth-row-${item.id}`}>
             <View style={styles.flex}>
               <Text variant="bodyMedium" numberOfLines={1}>
                 {item.merchant ?? item.description ?? t('worth.card.purchase')}
@@ -259,14 +260,14 @@ function WorthRows({ items, money, onAllAnswered }: { items: readonly WorthItem[
                 />
               </>
             ) : (
-              <Animated.View entering={ENTER} style={styles.row}>
+              <MotionView entering={ENTER} style={styles.row}>
                 <Icon source={given ? 'thumb-up' : 'thumb-down'} size={18} color={fg} />
                 <Text variant="labelLarge" style={{ color: theme.colors.onSurface }}>
                   {t(given ? 'worth.yes' : 'worth.no')}
                 </Text>
-              </Animated.View>
+              </MotionView>
             )}
-          </Animated.View>
+          </MotionView>
         );
       })}
     </View>

@@ -3,8 +3,9 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Dialog, HelperText, Icon, IconButton, Portal, RadioButton, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import {
@@ -207,7 +208,7 @@ export function PocketCheckScreen() {
         <Card mode="contained">
           <Card.Content style={styles.card}>
             {places.map((place, index) => (
-              <Animated.View key={place.id} layout={LAYOUT} entering={ENTER} style={styles.placeRow}>
+              <MotionView key={place.id} layout={LAYOUT} entering={ENTER} style={styles.placeRow}>
                 <Icon source={PLACE_ICON[place.kind]} size={22} color={theme.colors.primary} />
                 <TextInput
                   mode="outlined"
@@ -232,7 +233,7 @@ export function PocketCheckScreen() {
                   testID={`pocket-place-edit-${index}`}
                   onPress={() => setPlaceDialog(place)}
                 />
-              </Animated.View>
+              </MotionView>
             ))}
             <Button compact icon="plus" style={styles.start} testID="pocket-place-add" onPress={() => setPlaceDialog('new')}>
               {t('pocket.place.add')}
@@ -250,7 +251,7 @@ export function PocketCheckScreen() {
         </Card>
 
         {result !== null ? (
-          <Animated.View layout={LAYOUT} entering={ENTER} key={result.kind}>
+          <MotionView layout={LAYOUT} entering={ENTER} key={result.kind}>
             <ResultCard
               result={result}
               money={money}
@@ -263,7 +264,7 @@ export function PocketCheckScreen() {
               onRemovePart={(index) => setParts((current) => current.filter((_, at) => at !== index))}
               onExtra={setExtra}
             />
-          </Animated.View>
+          </MotionView>
         ) : null}
 
         {error !== null ? (
@@ -410,7 +411,7 @@ function ResultCard({
               </Chip>
             </View>
             {parts.map((part, index) => (
-              <Animated.View key={`${part.kind}-${index}`} entering={ENTER} exiting={EXIT} layout={LAYOUT} style={styles.partRow}>
+              <MotionView key={`${part.kind}-${index}`} entering={ENTER} exiting={EXIT} layout={LAYOUT} style={styles.partRow}>
                 <Text variant="bodyMedium" style={[styles.flex, { color: fg }]}>
                   {part.kind === 'lent'
                     ? t('pocket.part.lent', { name: part.partyName })
@@ -422,7 +423,7 @@ function ResultCard({
                   {money(part.amountMinor)}
                 </Text>
                 <IconButton icon="close" size={18} iconColor={fg} accessibilityLabel={t('common.remove')} onPress={() => onRemovePart(index)} />
-              </Animated.View>
+              </MotionView>
             ))}
             {left > 0 ? (
               <View style={styles.partRow}>
@@ -603,7 +604,7 @@ function SavedView({
   const theme = useTheme();
   return (
     <View style={[styles.saved, { backgroundColor: theme.colors.background }]} testID="pocket-saved">
-      <Animated.View entering={ENTER} style={styles.savedInner}>
+      <MotionView entering={ENTER} style={styles.savedInner}>
         <Icon source={state.undone ? 'undo' : 'check-circle-outline'} size={56} color={theme.colors.primary} />
         <Text variant="headlineSmall" style={styles.center}>
           {t(state.undone ? 'pocket.saved.undone' : 'pocket.saved.title')}
@@ -624,7 +625,7 @@ function SavedView({
             {t('common.done')}
           </Button>
         </View>
-      </Animated.View>
+      </MotionView>
     </View>
   );
 }

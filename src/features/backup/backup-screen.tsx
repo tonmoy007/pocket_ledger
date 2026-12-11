@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Button, Dialog, HelperText, Icon, Portal, Surface, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LedgerSummary } from '@/db/backup';
 import type { BackupErrorCode } from '@/db/errors';
 import { checkNewPassphrase } from '@/domain/backup/passphrase';
@@ -95,7 +96,7 @@ function Card({ icon, title, body, highlight = false, testID, children }: {
       elevation={1}
       style={[styles.card, highlight ? { borderColor: theme.colors.primary, borderWidth: 2 } : null]}
       testID={testID}>
-      <Animated.View layout={LAYOUT} style={styles.cardBody}>
+      <MotionView layout={LAYOUT} style={styles.cardBody}>
         <View style={styles.row}>
           <Icon source={icon} size={22} color={theme.colors.primary} />
           <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
@@ -106,7 +107,7 @@ function Card({ icon, title, body, highlight = false, testID, children }: {
           {body}
         </Text>
         {children}
-      </Animated.View>
+      </MotionView>
     </Surface>
   );
 }
@@ -177,7 +178,7 @@ function Notice({ tone, text, testID }: { tone: 'ok' | 'error' | 'warn'; text: s
     warn: { bg: theme.colors.tertiaryContainer, fg: theme.colors.onTertiaryContainer, icon: 'information-outline' },
   }[tone];
   return (
-    <Animated.View
+    <MotionView
       entering={APPEAR}
       exiting={LEAVE}
       style={[styles.notice, { backgroundColor: colors.bg }]}
@@ -187,7 +188,7 @@ function Notice({ tone, text, testID }: { tone: 'ok' | 'error' | 'warn'; text: s
       <Text variant="bodyMedium" style={[styles.flex, { color: colors.fg }]}>
         {text}
       </Text>
-    </Animated.View>
+    </MotionView>
   );
 }
 
@@ -433,7 +434,7 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
   return (
     <Card icon="backup-restore" title={t('backup.restore.title')} body={t('backup.restore.body')} testID="backup-restore-card">
       {state.step === 'idle' || state.step === 'failed' || state.step === 'done' ? (
-        <Animated.View entering={APPEAR} style={styles.stack}>
+        <MotionView entering={APPEAR} style={styles.stack}>
           {state.step === 'done' ? (
             <Notice
               tone="ok"
@@ -459,11 +460,11 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
               {t('backup.restore.choose')}
             </Button>
           )}
-        </Animated.View>
+        </MotionView>
       ) : null}
 
       {state.step === 'picked' || state.step === 'checking' ? (
-        <Animated.View entering={APPEAR} style={styles.stack}>
+        <MotionView entering={APPEAR} style={styles.stack}>
           <Text variant="bodyMedium" numberOfLines={1} ellipsizeMode="middle" testID="backup-restore-file">
             {t('backup.restore.chosen', { name: state.file.name })}
           </Text>
@@ -495,11 +496,11 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
               {state.step === 'checking' ? t('backup.restore.checking') : t('backup.restore.check')}
             </Button>
           </View>
-        </Animated.View>
+        </MotionView>
       ) : null}
 
       {state.step === 'ready' || state.step === 'restoring' ? (
-        <Animated.View entering={APPEAR} style={styles.stack}>
+        <MotionView entering={APPEAR} style={styles.stack}>
           <View style={styles.compare}>
             <SummaryColumn
               title={t('backup.restore.incoming')}
@@ -531,7 +532,7 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
               {state.step === 'restoring' ? t('backup.restore.working') : t('backup.restore.confirm')}
             </Button>
           </View>
-        </Animated.View>
+        </MotionView>
       ) : null}
 
       <Portal>

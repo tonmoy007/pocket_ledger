@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { shortDate } from '@/features/bills/bill-text';
 import { LoopCard } from '@/features/loop/loop-card';
@@ -38,7 +39,7 @@ export function HomeLoopCard({
   if (card === null) {
     if (planLink === null) return null;
     return (
-      <Animated.View entering={ENTER} exiting={EXIT}>
+      <MotionView entering={ENTER} exiting={EXIT}>
         <TouchableRipple
           borderless
           style={[styles.link, { backgroundColor: theme.colors.surfaceVariant }]}
@@ -53,7 +54,7 @@ export function HomeLoopCard({
             <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} />
           </View>
         </TouchableRipple>
-      </Animated.View>
+      </MotionView>
     );
   }
 
@@ -75,7 +76,7 @@ export function HomeLoopCard({
       : t('pocket.card.body', { date: date(card.lastCheckDate) });
 
   return (
-    <Animated.View key={key} entering={ENTER} exiting={EXIT}>
+    <MotionView key={key} entering={ENTER} exiting={EXIT}>
       <Card mode="contained" style={{ backgroundColor: theme.colors.tertiaryContainer }} testID={split ? 'home-split-card' : 'home-pocket-card'}>
         <Card.Content style={styles.content}>
           <View style={styles.row}>
@@ -103,7 +104,7 @@ export function HomeLoopCard({
           </View>
         </Card.Content>
       </Card>
-    </Animated.View>
+    </MotionView>
   );
 }
 

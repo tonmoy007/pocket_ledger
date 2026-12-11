@@ -3,9 +3,10 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, FAB, IconButton, List, Portal, SegmentedButtons, Snackbar, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { canMergeInto, fitsType, usesDefaultLabel, type ManagedCategory } from '@/domain/category/category';
 import { categoryLabel } from '@/features/receipt/category-label';
@@ -227,7 +228,7 @@ export function CategoriesScreen() {
 
         <View>
           {visible.map((category, index) => (
-            <Animated.View key={category.id} layout={LAYOUT} entering={ENTER} exiting={EXIT}>
+            <MotionView key={category.id} layout={LAYOUT} entering={ENTER} exiting={EXIT}>
               <Pressable
                 onPress={() => {
                   if (reordering) return;
@@ -287,7 +288,7 @@ export function CategoriesScreen() {
                   />
                 )}
               </Pressable>
-            </Animated.View>
+            </MotionView>
           ))}
         </View>
 

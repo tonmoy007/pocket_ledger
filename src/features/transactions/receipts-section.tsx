@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, Divider, HelperText, Icon, IconButton, Menu, Portal, ProgressBar, RadioButton, Surface, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 import { MAX_ENTRIES_PER_RECEIPT, MAX_RECEIPTS_PER_ENTRY } from '@/domain/receipt-link/link-rules';
 import type { LinkedReceipt, TransactionDetail } from '@/domain/transaction/transaction';
@@ -97,16 +98,16 @@ export function ReceiptsSection({
   return (
     <View style={styles.section} testID="detail-receipts">
       {receipts.length === 0 ? (
-        <Animated.View entering={enter(2)}>
+        <MotionView entering={enter(2)}>
           <AddReceiptCard onScan={() => void scan('camera')} onGallery={() => void scan('gallery')} />
-        </Animated.View>
+        </MotionView>
       ) : (
         <>
-          <Animated.View entering={enter(2)}>
+          <MotionView entering={enter(2)}>
             <ReceiptsBar transaction={transaction} money={money} />
-          </Animated.View>
+          </MotionView>
           {receipts.map((receipt, index) => (
-            <Animated.View key={receipt.linkId} entering={enter(3 + index)} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
+            <MotionView key={receipt.linkId} entering={enter(3 + index)} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
               <ReceiptSummaryCard
                 receipt={receipt}
                 index={index}
@@ -116,7 +117,7 @@ export function ReceiptsSection({
                 onSplit={() => router.push({ pathname: '/receipt/split', params: { receiptId: receipt.id, entryId: transaction.id } })}
                 onRemove={() => void remove(receipt)}
               />
-            </Animated.View>
+            </MotionView>
           ))}
           {full ? (
             <HelperText type="info" testID="detail-receipts-full">

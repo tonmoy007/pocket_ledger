@@ -2,8 +2,9 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Divider, List, Snackbar, Surface, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { categoryLabel } from '@/features/receipt/category-label';
@@ -80,7 +81,7 @@ export function LearnedItemsScreen() {
               {lines.map((line, index) => {
                 const category = byId.get(line.categoryId);
                 return (
-                  <Animated.View key={line.id} layout={LAYOUT} exiting={EXIT}>
+                  <MotionView key={line.id} layout={LAYOUT} exiting={EXIT}>
                     {index > 0 ? <Divider /> : null}
                     <List.Item
                       title={line.aliasKey}
@@ -97,7 +98,7 @@ export function LearnedItemsScreen() {
                       testID={`learned-line-${line.id}`}
                       style={styles.item}
                     />
-                  </Animated.View>
+                  </MotionView>
                 );
               })}
             </Surface>

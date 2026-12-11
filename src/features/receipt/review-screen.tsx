@@ -20,9 +20,10 @@ import {
   TouchableRipple,
   useTheme,
 } from 'react-native-paper';
-import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
@@ -667,7 +668,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         {failureKey ? <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" /> : null}
         {target ? <AttachChip target={target} money={money} onClear={startedFromEntry ? null : () => setTarget(null)} /> : null}
 
-        <Animated.View entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}>
+        <MotionView entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}>
           <Surface mode="flat" elevation={1} style={styles.summary} testID="review-summary">
             <AmountInput
               label={t('review.total')}
@@ -778,7 +779,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
             </View>
             )}
           </Surface>
-        </Animated.View>
+        </MotionView>
 
         {target === null && checkTotal !== null ? (
           <AlreadyLoggedCard candidates={candidates} money={money} titleOf={candidateTitle} onPick={pickCandidate} />
@@ -820,12 +821,12 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         ) : null}
 
         {fixes.length > 0 ? (
-          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.section} testID="review-fixes">
+          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.section} testID="review-fixes">
             <Text variant="titleSmall">{t('review.fixes.title')}</Text>
             {fixes.map((fix) => (
               <FixButton key={fix.kind === 'add_line' ? 'add' : `${fix.kind}-${fix.itemId}`} fix={fix} form={form} money={money} onApply={() => applyFix(fix)} />
             ))}
-          </Animated.View>
+          </MotionView>
         ) : null}
 
         {attention.length > 0 ? (

@@ -4,8 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, HelperText, Icon, IconButton, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { askOn, WISH_NAME_MAX, WISH_NOTE_MAX, type Wish } from '@/domain/habit/wishes';
 import { formatAmount, parseAmountToMinor } from '@/domain/money/money';
@@ -128,7 +129,7 @@ export function WishesScreen() {
         {waiting.map((wish) => {
           const ready = askOn(wish) <= today;
           return (
-            <Animated.View key={wish.id} entering={ENTER} exiting={EXIT} layout={LAYOUT}>
+            <MotionView key={wish.id} entering={ENTER} exiting={EXIT} layout={LAYOUT}>
               <Card mode="contained" testID={`wish-${wish.id}`}>
                 <Card.Content style={styles.wish}>
                   <View style={styles.row}>
@@ -159,7 +160,7 @@ export function WishesScreen() {
                   </View>
                 </Card.Content>
               </Card>
-            </Animated.View>
+            </MotionView>
           );
         })}
       </Reveal>

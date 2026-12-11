@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { WorkflowRun } from '@/db/repositories/workflow-run-repository';
 import { useScanFlow } from '@/features/receipt/use-scan-flow';
 import { formatCount } from '@/localization/format';
@@ -44,7 +45,7 @@ export function HomeResumeCard({ version }: { version: number }) {
   if (run === null) return null;
   const photos = photosOf(run);
   return (
-    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+    <MotionView entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
       <Card mode="outlined" testID="home-resume-card">
         <Card.Content style={styles.content}>
           <View style={styles.row}>
@@ -77,7 +78,7 @@ export function HomeResumeCard({ version }: { version: number }) {
           </Button>
         </Card.Actions>
       </Card>
-    </Animated.View>
+    </MotionView>
   );
 }
 

@@ -4,8 +4,9 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, IconButton, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
@@ -215,7 +216,7 @@ function EditorForm({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         testID="bill-editor">
-        <Animated.View entering={ENTER} style={styles.section}>
+        <MotionView entering={ENTER} style={styles.section}>
           <TextInput
             mode="outlined"
             label={t('bills.editor.name')}
@@ -246,7 +247,7 @@ function EditorForm({
             testID="bill-editor-merchant"
             onChangeText={(merchant) => set({ merchant })}
           />
-        </Animated.View>
+        </MotionView>
 
         <View style={styles.section}>
           <Text variant="titleSmall">{t('entry.category')}</Text>
@@ -277,7 +278,7 @@ function EditorForm({
             ))}
           </View>
           {form.frequency === 'custom' ? (
-            <Animated.View entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
+            <MotionView entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
               <TextInput
                 mode="outlined"
                 label={t('bills.editor.interval')}
@@ -288,7 +289,7 @@ function EditorForm({
                 onChangeText={(interval) => set({ interval })}
               />
               {showErrors && !intervalOk ? <HelperText type="error">{t('bills.editor.interval.invalid')}</HelperText> : null}
-            </Animated.View>
+            </MotionView>
           ) : null}
         </View>
 
