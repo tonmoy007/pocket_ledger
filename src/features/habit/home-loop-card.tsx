@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated
 
 import type { LocalDate } from '@/domain/date/local-date';
 import { shortDate } from '@/features/bills/bill-text';
+import { LoopCard } from '@/features/loop/loop-card';
 import { useTranslation } from '@/localization/i18n';
 import type { HabitHome } from '@/services/habit-service';
 
@@ -20,10 +21,13 @@ export function HomeLoopCard({
   home,
   money,
   onDismiss,
+  onChanged,
 }: {
   home: HabitHome;
   money: (minor: number) => string;
   onDismiss: (key: string) => void;
+  /** An H2 or H3 card was answered: Home loads the next one. */
+  onChanged: () => void;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
@@ -52,6 +56,8 @@ export function HomeLoopCard({
       </Animated.View>
     );
   }
+
+  if (card.kind === 'extra') return <LoopCard card={card.card} today={today} money={money} onDone={onChanged} />;
 
   const split = card.kind === 'split';
   const key = split ? (card.stale ? `split-stale:${card.incomeId}:${card.amountMinor}` : `split:${card.incomeId}`) : `pocket_check:${today}`;

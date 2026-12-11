@@ -24,6 +24,7 @@ import { createInsightService, type InsightService } from './insight-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { createLimitService, type LimitService } from './limit-service';
 import { createLineCategoryService, type LineCategoryService } from './line-category-service';
+import { createLoopService, type LoopService } from './loop-service';
 import { expoReceiptImageStore } from './receipt-image-store';
 import { createRecurringService, type RecurringService } from './recurring-service';
 import { createReportService, type ReportService } from './report-service';
@@ -67,6 +68,11 @@ export function useRecurringService(): RecurringService {
 export function useHabitService(): HabitService {
   const { executor } = useDatabase();
   return useMemo(() => createHabitService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useLoopService(): LoopService {
+  const { executor } = useDatabase();
+  return useMemo(() => createLoopService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useReceiptLinkService(): ReceiptLinkService {

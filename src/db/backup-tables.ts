@@ -16,7 +16,9 @@ export const BACKED_UP_TABLES = [
   'iou_entries',
   'item_aliases',
   'loop_card_state',
+  'habit_rules',
   'merchant_aliases',
+  'occasions',
   'money_places',
   'parties',
   'pocket_checks',
@@ -30,8 +32,11 @@ export const BACKED_UP_TABLES = [
   'recurring_expenses',
   'recurring_occurrences',
   'settings',
+  'story_log',
   'transaction_receipts',
+  'transaction_tags',
   'transactions',
+  'wishes',
 ] as const;
 
 /**

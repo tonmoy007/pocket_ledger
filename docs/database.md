@@ -77,7 +77,7 @@ H1 is built (migration 008, see Tables). Before it: migration 005 and the M4a ta
 | M4a | Built in migration 007 (see Tables). (`derived_cache` arrived early, in migration 006 with the reports, D-75) |
 | H1 (M5) | Built in migration 008 (see Tables), with `pocket_checks` as the parent of `balance_snapshots`, `reconcile_links`, and `parties` and `iou_entries` brought forward from H3 (D-86); `cat_untracked` is seeded by the category seed |
 | H2 (M6) | `occasions` (bundled and user rows), `pots.target_minor`, `pots.target_date`, `transaction_tags` (D-57), `story_log`, `habit_rules` |
-| H3 (M7) | `wishes` (`parties` and `iou_entries` arrived in H1, D-86), `transactions.external_ref_hash` |
+| H3 (M7) | Built in migration 012 (session 8, D-148): `wishes`, `transactions.external_ref_hash`, `iou_entries.transaction_id` (`parties` and `iou_entries` arrived in H1, D-86) |
 | H4 (M8) | `items`, `price_points`; fills `item_aliases.item_id` (D-141) |
 | Local models | `installed_models` (`docs/models.md`); never in backups |
 
@@ -111,6 +111,7 @@ Schema facts that shape these migrations:
 | 8 | `008-habit-loop-h1.ts` | `money_places`, `pocket_checks`, `balance_snapshots`, `reconcile_links`, `parties`, `iou_entries`, `pots`, `pot_allocations`, `pot_links`, `loop_card_state`, all STRICT, backed up, with `ledger_version` triggers |
 | 9 | `009-receipt-links.ts` | `transaction_receipts` with backfill (D-91); `receipt_items.source_part`, `source_box` (D-100). Tested by upgrading a version 8 ledger with a live and a deleted scanned entry (`tests/integration/migration-009.test.ts`) |
 | 10 | `010-line-categories.ts` | `category_groups` (seeded) and `categories.group_id`; `receipt_items.item_kind`, `category_source`, `category_band`; `item_aliases`, `merchant_aliases`; `budgets` dropped (empty, never written) and rebuilt for limits; `budget_alerts`. All backed up with `ledger_version` triggers. Household, Personal care and Eating out are seeded by `seedDefaultCategories` at the end of the user's order. Tested by upgrading a version 9 ledger (`tests/integration/migration-010.test.ts`) |
+| 12 | `012-habit-loop-h3-h2.ts` | `transactions.external_ref_hash` (SHA-256 of a pasted message's reference, 64 hex characters, partial index) and `iou_entries.transaction_id` (shop credit's expense, indexed with `party_id`); `pots.target_minor`, `target_date`; `wishes` (state CHECK, never in a total), `transaction_tags` (Worth it?, one per entry), `occasions` (bundled key or the user's name and date, unique bundled key), `habit_rules` (rule type, category or shop key, cap only when needed, one active rule by a partial unique index), `story_log` (fact keys per week, unique week). All STRICT, backed up, with `ledger_version` triggers (D-148) |
 | 11 | `011-helpers-workflows.ts` | `workflow_runs` (CHECKs on workflow, trigger and status; `refs` JSON of ids and photo file names, at most 4,000 characters; indexes on status and workflow) and `helper_stats` (primary key helper and day, WITHOUT ROWID). Both on the backup exclusion list, no `ledger_version` triggers |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
@@ -238,3 +239,13 @@ Built 2026-12-10 (session 1). Proven on the SQLCipher that expo-sqlite vendors, 
 - The working screen reads `transactionRepository.listWorking(working)`: a Zod-checked filter (type, dates, categories, shop key or exact ids), at most 50 rows plus the count.
 - Ask Your Money runs one fixed query per intent through the same repositories; no SQL is built from the question.
 - Clean-up (`cleanup-repository.ts`, D-144) removes, in one transaction and only after the user confirms: deleted transactions older than 90 days that nothing references, deleted `transaction_receipts` rows and `action_logs` older than 90 days. Receipts and photos stay.
+
+## Habit loop H3 and H2 (M7, M6; session 8)
+
+`createLoopService(...)` (`src/services/loop-service.ts`), with `loop-repository.ts`; pure rules in `src/domain/habit/` (`baki`, `paste-message`, `wishes`, `worth-it`, `rules`, `occasions`, `weekly-story`, `how-am-i-doing`).
+
+- **Baki Khata:** a record is one `iou_entries` row with its party found or made by name key, in one transaction with its action log entry (undo by group). Balances are computed, oldest first, never stored. Lending and borrowing never touch `transactions` (D-152 for shop credit, which does).
+- **Paste:** only `external_ref_hash` is stored; `TransactionService.findPasted` looks it up for the duplicate warning (D-149).
+- **Wishes, tags, rules, occasions and the story log** are written by the loop service only; dismissing a card writes `loop_card_state`, never ledger data.
+- **Weekly story** is cached in `derived_cache` per week and week start; **How am I doing** reads Pocket Check gaps, income splits, pot targets, Worth it? tags and daily totals through fixed queries.
+

@@ -19,6 +19,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-crypto | 58.0.9 | MIT | Random key bytes, UUIDs | ✓ |
 | expo-file-system | 58.0.16 | MIT | DB header check; receipt photos in private storage; backup and CSV files in the cache; picking a backup to restore (`File.pickFileAsync`, D-72); later models | ✓ |
 | expo-sharing | 58.0.24 | MIT | Hands a backup or CSV file to the system share sheet (SRS §16.4, D-72). No permissions; adds a private FileProvider and a `SEND` query on Android. Its share-extension config plugin is not enabled | ✓ |
+| expo-clipboard | 58.0.4 | MIT | Paste-a-Message (SRS §23.5.12, D-149): one read when the user presses Paste. No permissions; adds a private FileProvider on Android. Installed with `npm install` because `npx expo install` could not reach api.expo.dev from the cloud container; the version is the SDK 58 one | ✓ |
 | expo-localization | 58.0.5 | MIT | Device language/calendar | ✓ |
 | expo-audio | 58.0.12 | MIT | Microphone capture (M2) | ✓ |
 | expo-camera | 58.0.14 | MIT | Receipt capture, several photos per receipt | ✓ |
@@ -75,6 +76,8 @@ Local config plugins:
 In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermission: false` does not just leave a permission out: it adds a manifest rule that **removes** `CAMERA` or `RECORD_AUDIO` from the whole app, including for `expo-camera` and `expo-audio`. That happened once here and silently disabled the camera. The three plugins therefore all get the same explanation strings, and `tests/unit/app-config.test.ts` fails if any of them is set to `false`.
 
 `patch-package` runs on `postinstall` and applies `patches/@react-native-ml-kit+text-recognition+2.0.0.patch` (D-63). Upgrading the ML Kit wrapper means redoing the patch; `tests/unit/app-config.test.ts` fails if the patch is not applied.
+
+Session 8: `expo-clipboard` added (D-149).
 
 Backup and CSV (M1, session 1): `expo-sharing` added. `expo-document-picker` is not needed, because expo-file-system 58 has its own file picker (D-72).
 

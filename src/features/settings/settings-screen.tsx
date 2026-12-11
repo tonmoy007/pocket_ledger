@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, Chip, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { useDatabase } from '@/db/database-provider';
 import { insertBulkTransactions } from '@/db/dev-bulk-insert';
@@ -10,7 +10,7 @@ import { makeSampleEntries, makeSampleTransactions } from '@/dev/sample-entries'
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
 import { languageSchema, themeModeSchema, weekStartSchema } from '@/domain/settings/settings';
-import { formatCount } from '@/localization/format';
+import { formatCount, formatWeekdayShort } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useSettingsService, useTransactionServices } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -28,6 +28,9 @@ export function SettingsScreen() {
   const themeMode = useSettingsStore((state) => state.themeMode);
   const deleteReceiptImages = useSettingsStore((state) => state.deleteReceiptImagesAfterSave);
   const weekStart = useSettingsStore((state) => state.weekStart);
+  const businessMode = useSettingsStore((state) => state.businessMode);
+  const worthItCard = useSettingsStore((state) => state.worthItCard);
+  const storyDay = useSettingsStore((state) => state.storyDay);
   const [saveFailed, setSaveFailed] = useState(false);
   const router = useRouter();
 
@@ -192,6 +195,51 @@ export function SettingsScreen() {
         </Text>
       </View>
 
+      <View style={styles.section}>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t('settings.loop')}
+        </Text>
+        <View style={styles.row}>
+          <Text variant="bodyLarge" style={styles.flex}>
+            {t('settings.loop.business')}
+          </Text>
+          <Switch
+            value={businessMode}
+            accessibilityLabel={t('settings.loop.business')}
+            testID="settings-business-mode"
+            onValueChange={(enabled) => persist(settingsService.setBusinessMode(enabled))}
+          />
+        </View>
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('settings.loop.business.body')}
+        </Text>
+        <View style={styles.row}>
+          <Text variant="bodyLarge" style={styles.flex}>
+            {t('settings.loop.worthIt')}
+          </Text>
+          <Switch
+            value={worthItCard}
+            accessibilityLabel={t('settings.loop.worthIt')}
+            testID="settings-worth-it"
+            onValueChange={(enabled) => persist(settingsService.setWorthItCard(enabled))}
+          />
+        </View>
+        <Text variant="bodyLarge">{t('settings.loop.storyDay')}</Text>
+        <View style={styles.chips}>
+          {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+            <Chip
+              key={day}
+              compact
+              selected={storyDay === day}
+              showSelectedOverlay
+              testID={`settings-story-day-${day}`}
+              onPress={() => persist(settingsService.setStoryDay(day))}>
+              {formatWeekdayShort(day, language)}
+            </Chip>
+          ))}
+        </View>
+      </View>
+
       <HelperText type="error" visible={saveFailed}>
         {t('settings.saveError')}
       </HelperText>
@@ -347,6 +395,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   flex: {
     flex: 1,
   },

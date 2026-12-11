@@ -44,6 +44,14 @@ export interface AppSettings {
   readonly subscriptionsCheckedOn: LocalDate | null;
   /** Helpers, workflows and phone settings for models (D-126 to D-132); device-only. */
   readonly ai: AiSettings;
+  /** Dokan / Ghor (SRS §23.5.13): off by default; the entry form then shows the toggle. */
+  readonly businessMode: boolean;
+  /** The toggle starts on the sphere used last. */
+  readonly lastSphere: 'household' | 'business';
+  /** The Worth it? card next morning (SRS §23.5.5); it can be turned off. */
+  readonly worthItCard: boolean;
+  /** Weekday of the weekly story card, 0 = Sunday (SRS §23.5.8; Friday afternoon by default). */
+  readonly storyDay: number;
 }
 
 export const SETTING_SCHEMAS = {
@@ -56,6 +64,10 @@ export const SETTING_SCHEMAS = {
   pocketCheckDay: z.number().int().min(0).max(6),
   subscriptionsCheckedOn: z.string().refine(isValidLocalDate, 'Not a calendar date').nullable(),
   ai: aiSettingsSchema,
+  businessMode: z.boolean(),
+  lastSphere: z.enum(['household', 'business']),
+  worthItCard: z.boolean(),
+  storyDay: z.number().int().min(0).max(6),
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -88,6 +100,10 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     pocketCheckDay: pick(SETTING_SCHEMAS.pocketCheckDay, stored.pocketCheckDay, defaults.pocketCheckDay),
     subscriptionsCheckedOn: pick(SETTING_SCHEMAS.subscriptionsCheckedOn, stored.subscriptionsCheckedOn, defaults.subscriptionsCheckedOn),
     ai: pick(SETTING_SCHEMAS.ai, stored.ai, defaults.ai),
+    businessMode: pick(SETTING_SCHEMAS.businessMode, stored.businessMode, defaults.businessMode),
+    lastSphere: pick(SETTING_SCHEMAS.lastSphere, stored.lastSphere, defaults.lastSphere),
+    worthItCard: pick(SETTING_SCHEMAS.worthItCard, stored.worthItCard, defaults.worthItCard),
+    storyDay: pick(SETTING_SCHEMAS.storyDay, stored.storyDay, defaults.storyDay),
   };
 }
 
@@ -103,5 +119,9 @@ export function defaultSettings(language: Language): AppSettings {
     pocketCheckDay: 5,
     subscriptionsCheckedOn: null,
     ai: DEFAULT_AI_SETTINGS,
+    businessMode: false,
+    lastSphere: 'household',
+    worthItCard: true,
+    storyDay: 5,
   };
 }

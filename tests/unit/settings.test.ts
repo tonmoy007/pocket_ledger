@@ -19,6 +19,10 @@ describe('resolveSettings', () => {
       nextIncomeDate: '2027-01-01',
       pocketCheckDay: 6,
       subscriptionsCheckedOn: '2026-11-01',
+      businessMode: true,
+      lastSphere: 'business',
+      worthItCard: false,
+      storyDay: 0,
       ai: { helpersOn: false, helpers: { shop_reader: { on: false, mode: 'rules_only' } }, workflows: { bills_check: false }, batteryCutoff: 30, showPhoneDetails: true },
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
@@ -38,6 +42,8 @@ describe('resolveSettings', () => {
     expect(resolveSettings({ weekStart: 'friday' }, DEFAULTS).weekStart).toBe('device');
     expect(resolveSettings({ ai: { ...DEFAULTS.ai, batteryCutoff: 13 } }, DEFAULTS).ai).toEqual(DEFAULTS.ai);
     expect(resolveSettings({}, DEFAULTS)).toEqual(DEFAULTS);
+    expect(resolveSettings({ businessMode: 'yes', lastSphere: 'office', worthItCard: 1, storyDay: 7 }, DEFAULTS)).toEqual(DEFAULTS);
+    expect(DEFAULTS).toMatchObject({ businessMode: false, lastSphere: 'household', worthItCard: true, storyDay: 5 });
   });
 });
 
@@ -157,5 +163,38 @@ describe('default categories', () => {
       'cat_freelance',
     ]);
     expect(DEFAULT_CATEGORIES.find((category) => category.id === 'cat_other')?.type).toBe('both');
+  });
+});
+
+describe('habit loop settings (session 8)', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ ...defaultSettings('en'), hydrated: false });
+  });
+
+  it('saves business mode, the last sphere, the Worth it card and the story day, then updates the store', async () => {
+    const writes: [string, unknown][] = [];
+    const service = createSettingsService({
+      readAll: async () => ({}),
+      write: async (key, value) => {
+        writes.push([key, value]);
+      },
+    });
+    await service.setBusinessMode(true);
+    await service.setLastSphere('business');
+    await service.setWorthItCard(false);
+    await service.setStoryDay(0);
+    expect(writes).toEqual([
+      ['businessMode', true],
+      ['lastSphere', 'business'],
+      ['worthItCard', false],
+      ['storyDay', 0],
+    ]);
+    expect(useSettingsStore.getState()).toMatchObject({ businessMode: true, lastSphere: 'business', worthItCard: false, storyDay: 0 });
+  });
+
+  it('refuses a story day outside the week', async () => {
+    const service = createSettingsService({ readAll: async () => ({}), write: async () => undefined });
+    await expect(service.setStoryDay(7)).rejects.toThrow(RangeError);
+    expect(useSettingsStore.getState().storyDay).toBe(5);
   });
 });

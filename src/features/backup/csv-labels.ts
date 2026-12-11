@@ -26,6 +26,7 @@ export function csvLabels(t: T): CsvLabels {
       receipt: t('backup.csv.source.receipt'),
       recurring: t('backup.csv.source.recurring'),
       reconcile: t('backup.csv.source.reconcile'),
+      paste: t('backup.csv.source.paste'),
     },
   };
 }

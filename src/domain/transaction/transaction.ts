@@ -5,7 +5,11 @@ export type TransactionType = 'income' | 'expense';
  * `recurring`: recorded from a bill's Paid button (SRS §23.5.15). `reconcile`: recorded by a
  * Pocket Check for money that went untracked (SRS §23.5.2).
  */
-export type TransactionSource = 'manual' | 'voice' | 'receipt' | 'recurring' | 'reconcile';
+export type TransactionSource = 'manual' | 'voice' | 'receipt' | 'recurring' | 'reconcile' | 'paste';
+
+/** Household or business money (Dokan / Ghor, SRS §23.5.13). Household unless business mode is on. */
+export type Sphere = 'household' | 'business';
+export const SPHERES = ['household', 'business'] as const satisfies readonly Sphere[];
 
 /** Phase 1 keeps one currency so totals never mix currencies. */
 export const LEDGER_CURRENCY = 'BDT';
@@ -22,6 +26,10 @@ export interface NewTransaction {
   readonly transactionDate: LocalDate;
   readonly source: TransactionSource;
   readonly receiptId: string | null;
+  /** Household unless given (SRS §23.5.13). */
+  readonly sphere?: Sphere;
+  /** SHA-256 hex of a pasted message's reference, never the text (SRS §23.5.12). */
+  readonly externalRefHash?: string | null;
 }
 
 export interface TransactionListItem {
@@ -44,6 +52,8 @@ export interface TransactionListItem {
   readonly receiptCount: number;
   /** UTC ISO timestamp of the first save; orders entries within a day. */
   readonly createdAt: string;
+  /** Household or business (SRS §23.5.13); optional for rows read before H3. */
+  readonly sphere?: Sphere;
 }
 
 export interface TransactionMatch {

@@ -1,4 +1,4 @@
-import { useFocusEffect, usePreventRemove, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -22,12 +22,13 @@ import { normalizeCategoryName, type Category } from '@/domain/category/category
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
-import { addDays, toLocalDate } from '@/domain/date/local-date';
+import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
   ENTRY_TEXT_LIMITS,
   QUICK_AMOUNTS_MINOR,
   addToAmount,
+  amountInputText,
   emptyEntryForm,
   evaluateEntry,
   isEntryDirty,
@@ -37,7 +38,7 @@ import {
   type EntryForm,
   type EntryProblem,
 } from '@/domain/transaction/manual-entry';
-import type { TransactionDetail, TransactionType } from '@/domain/transaction/transaction';
+import type { Sphere, TransactionDetail, TransactionType } from '@/domain/transaction/transaction';
 import {
   entryFormFromTransaction,
   hasEntryChanged,
@@ -48,13 +49,24 @@ import {
 import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
 import { suggestionText } from '@/features/categories/suggestion-text';
 import { LimitMeters } from '@/features/limits/limit-meter';
+import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { CategoryError } from '@/services/category-service';
 import { TransactionSaveError } from '@/services/transaction-service';
-import { useCategoryService, useCategorySuggester, useHelperStats, useLedgerService, useTransactionServices, useWorkflowRunner } from '@/services/use-services';
+import {
+  useCategoryService,
+  useCategorySuggester,
+  useHelperStats,
+  useLedgerService,
+  useLoopService,
+  useSettingsService,
+  useTransactionServices,
+  useWorkflowRunner,
+} from '@/services/use-services';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
@@ -74,6 +86,27 @@ const NOTHING_LOCKED = lockedFields('manual');
 /** Long enough not to re-suggest on every key press, short enough to feel live. */
 const SUGGEST_DELAY_MS = 300;
 
+/** Route params that pre-fill a new entry: a wish being bought, a family pot's "Add it" (SRS §23.5). */
+interface EntryParams {
+  readonly amount?: string;
+  readonly description?: string;
+  readonly categoryId?: string;
+  readonly wishId?: string;
+  [key: string]: string | string[] | undefined;
+}
+
+function prefilled(today: LocalDate, params: EntryParams, sphere: Sphere | undefined): EntryForm {
+  const base = emptyEntryForm(today);
+  const text = (value: string | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+  return {
+    ...base,
+    amount: text(params.amount, 16),
+    description: text(params.description, ENTRY_TEXT_LIMITS.description),
+    categoryId: typeof params.categoryId === 'string' && params.categoryId.length > 0 ? params.categoryId : null,
+    ...(sphere === undefined ? {} : { sphere }),
+  };
+}
+
 interface TransactionEntryScreenProps {
   /** A saved transaction to edit. Without it the screen makes a new manual entry. */
   readonly editing?: TransactionDetail;
@@ -92,11 +125,19 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const categoryService = useCategoryService();
   const { transactions, newId } = useTransactionServices();
   const offerUndo = useUndoStore((state) => state.offer);
+  const loop = useLoopService();
+  const settingsService = useSettingsService();
+  const businessMode = useSettingsStore((state) => state.businessMode);
+  const lastSphere = useSettingsStore((state) => state.lastSphere);
+  const params = useLocalSearchParams<EntryParams>();
+  const wishId = editing === undefined && typeof params.wishId === 'string' ? params.wishId : null;
 
   const today = useMemo(() => toLocalDate(systemClock()), []);
   const yesterday = useMemo(() => addDays(today, -1), [today]);
   const [id] = useState(() => editing?.id ?? newId());
-  const [initial] = useState<EntryForm>(() => (editing ? entryFormFromTransaction(editing) : emptyEntryForm(today)));
+  const [initial] = useState<EntryForm>(() =>
+    editing ? entryFormFromTransaction(editing) : prefilled(today, params, businessMode ? lastSphere : undefined),
+  );
   const [form, setForm] = useState<EntryForm>(initial);
   const locked = editing ? lockedFields(editing.source) : NOTHING_LOCKED;
   const [loaded, setLoaded] = useState<CategoriesState>({ status: 'loading' });
@@ -107,6 +148,11 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   // D-98: the new amount is below what the entry's receipts cover; ask before lowering them.
   const [askLowerLinks, setAskLowerLinks] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [pasted, setPasted] = useState<PastedFill | null>(null);
+  const [feeAdded, setFeeAdded] = useState(false);
+  const [shopCredit, setShopCredit] = useState(false);
+  // Lending, borrowing or a wish: the typed amount moves to that screen, so nothing is discarded.
+  const [handoff, setHandoff] = useState<Href | null>(null);
   const [exit, setExit] = useState<Exit | null>(null);
   const suggester = useCategorySuggester();
   const workflows = useWorkflowRunner();
@@ -215,7 +261,11 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   };
 
   const dirty = editing ? hasEntryChanged(form, initial) : isEntryDirty(form);
-  usePreventRemove(exit === null && dirty, () => setConfirmDiscard(true));
+  usePreventRemove(exit === null && handoff === null && dirty, () => setConfirmDiscard(true));
+
+  useEffect(() => {
+    if (handoff !== null) router.replace(handoff);
+  }, [handoff, router]);
 
   useEffect(() => {
     if (exit === null) return;
@@ -232,8 +282,14 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     setConfirmDuplicate(false);
     setAskLowerLinks(false);
     setShowErrors(true);
-    const input = toManualEntryInput(form, evaluation, id);
-    if (input === null) return;
+    const base = toManualEntryInput(form, evaluation, id);
+    if (base === null) return;
+    if (shopCredit && form.type === 'expense' && base.merchant === null) return;
+    const input = {
+      ...base,
+      ...(pasted === null ? {} : { pasted: true, externalRefHash: pasted.hash }),
+      ...(shopCredit && form.type === 'expense' ? { shopCredit: true } : {}),
+    };
     setSaving(true);
     setSaveError(null);
     try {
@@ -255,6 +311,9 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         setExit({ kind: 'edited' });
       } else {
         await transactions.addManual(input);
+        // The entry is saved; the rest only follows it and never holds it up.
+        if (wishId !== null) loop.markWishBought(wishId, input.id).catch(() => undefined);
+        if (form.sphere !== undefined && form.sphere !== lastSphere) settingsService.setLastSphere(form.sphere).catch(() => undefined);
         // Counts and the journal never hold up the saved entry (D-134, D-136).
         if (!categoryTouched && suggestions[0] !== undefined && suggestions[0].categoryId === input.categoryId) {
           helperStats.kept('category_suggester').catch(() => undefined);
@@ -339,6 +398,55 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           ]}
         />
 
+        {editing === undefined ? (
+          <>
+            <PasteButton
+              today={today}
+              findPasted={(hash) => transactions.findPasted(hash)}
+              onFill={(fill) => {
+                setPasted(fill);
+                setFeeAdded(false);
+                // Cash out fills only its fee (D-153); with no fee the amount stays empty for the user.
+                const amountMinor = fill.draft.amountMinor;
+                setForm((current) => {
+                  const typed = withType(current, fill.draft.type, categories);
+                  const best = loaded.status === 'ready' ? loaded.ranked[fill.draft.type][0]?.id : undefined;
+                  return {
+                    ...typed,
+                    categoryId: typed.categoryId ?? best ?? null,
+                    amount: amountMinor > 0 ? amountInputText(amountMinor) : '',
+                    merchant: fill.draft.merchant ?? current.merchant,
+                    date: fill.draft.date ?? current.date,
+                  };
+                });
+                setSaveError(null);
+              }}
+            />
+            {pasted !== null ? (
+              <PastedNote
+                fill={pasted}
+                feeAdded={feeAdded}
+                money={money}
+                onAddFee={() => {
+                  const fee = pasted.draft.feeMinor;
+                  if (fee === null) return;
+                  setFeeAdded(true);
+                  setForm((current) => ({ ...current, amount: addToAmount(current.amount, fee) }));
+                }}
+              />
+            ) : null}
+            {form.type === 'expense' && pasted === null ? (
+              <EntryShortcuts
+                onLent={() => setHandoff({ pathname: '/baki/new', params: { kind: 'lent', amount: form.amount } })}
+                onBorrowed={() => setHandoff({ pathname: '/baki/new', params: { kind: 'borrowed', amount: form.amount } })}
+                onWish={() => setHandoff({ pathname: '/wishes', params: { amount: form.amount, name: form.description || form.merchant } })}
+              />
+            ) : null}
+          </>
+        ) : null}
+
+        {businessMode && form.sphere !== undefined ? <SphereToggle value={form.sphere} onChange={(sphere) => set({ sphere })} /> : null}
+
         <AmountField
           type={form.type}
           value={form.amount}
@@ -360,6 +468,9 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             testID="entry-merchant"
             onChangeText={(merchant) => set({ merchant })}
           />
+          {editing === undefined && form.type === 'expense' ? (
+            <ShopCreditSwitch value={shopCredit} merchantMissing={showErrors && form.merchant.trim().length === 0} onChange={setShopCredit} />
+          ) : null}
         </View>
 
         <View style={styles.section}>

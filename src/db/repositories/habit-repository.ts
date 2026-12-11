@@ -82,9 +82,18 @@ export interface HabitRepository {
 
   // Lending
   findPartyByKey(nameKey: string): Promise<{ id: string } | null>;
-  insertParty(row: { id: string; name: string; nameKey: string }, now: string): Promise<void>;
+  insertParty(row: { id: string; name: string; nameKey: string; kind?: 'person' | 'shop' }, now: string): Promise<void>;
   insertIou(
-    row: { id: string; partyId: string; kind: IouKind; amountMinor: number; date: LocalDate; checkId: string | null },
+    row: {
+      id: string;
+      partyId: string;
+      kind: IouKind;
+      amountMinor: number;
+      date: LocalDate;
+      checkId: string | null;
+      note?: string | null;
+      transactionId?: string | null;
+    },
     now: string,
   ): Promise<void>;
   /** Per person: money lent minus money repaid to me, live records only. */
@@ -268,10 +277,11 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
     },
 
     async insertParty(row, now) {
-      await db.run('INSERT INTO parties (id, name, name_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
+      await db.run('INSERT INTO parties (id, name, name_key, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', [
         row.id,
         row.name,
         row.nameKey,
+        row.kind ?? 'person',
         now,
         now,
       ]);
@@ -279,9 +289,9 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
 
     async insertIou(row, now) {
       await db.run(
-        `INSERT INTO iou_entries (id, party_id, kind, amount_minor, entry_date, check_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, row.partyId, row.kind, row.amountMinor, row.date, row.checkId, now, now],
+        `INSERT INTO iou_entries (id, party_id, kind, amount_minor, entry_date, check_id, note, transaction_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, row.partyId, row.kind, row.amountMinor, row.date, row.checkId, row.note ?? null, row.transactionId ?? null, now, now],
       );
     },
 
@@ -340,7 +350,7 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
       const rows = await db.getAll<{ id: string; amount_minor: number; created_at: string; source: string; spend_class: string | null }>(
         `SELECT t.id, t.amount_minor, t.created_at, t.source, c.spend_class
            FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.transaction_date = ?`,
+          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.sphere = 'household' AND t.transaction_date = ?`,
         [today],
       );
       return rows.map((row) => ({ id: row.id, amountMinor: row.amount_minor, createdAt: row.created_at, source: row.source, spendClass: row.spend_class }));
@@ -350,7 +360,7 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
       const rows = await db.getAll<{ date: string; total: number }>(
         `SELECT t.transaction_date AS date, SUM(t.amount_minor) AS total
            FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.source NOT IN ('reconcile', 'recurring')
+          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.source NOT IN ('reconcile', 'recurring') AND t.sphere = 'household'
             AND (c.spend_class IS NULL OR c.spend_class <> 'essential')
             AND t.transaction_date >= ? AND t.transaction_date <= ?
           GROUP BY t.transaction_date ORDER BY t.transaction_date`,
