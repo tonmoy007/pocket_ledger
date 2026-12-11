@@ -11,11 +11,15 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "home-balance-label-net"
     timeout: 60000
-- assertVisible:
-    id: "home-empty"
-- assertVisible:
-    id: "home-balance-value"
-    text: "৳0.00"
+# Today's number (H1) sits above the empty card: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "home-empty"
+- scrollUntilVisible:
+    element:
+      id: "home-balance-value"
+      text: "৳0.00"
+    direction: UP
 - takeScreenshot: home-1-empty
 
 # An income and an expense dated today.

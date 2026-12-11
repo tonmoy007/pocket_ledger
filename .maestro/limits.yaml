@@ -76,7 +76,15 @@ appId: com.tonmoy007.pocketledger
 # Bangla.
 - tapOn:
     id: "home-open-settings"
-- tapOn: "বাংলা"
+- scrollUntilVisible:
+    element:
+      id: "settings-language-bn"
+- tapOn:
+    id: "settings-language-bn"
+- scrollUntilVisible:
+    element:
+      id: "settings-limits"
+    direction: UP
 - tapOn:
     id: "settings-limits"
 - extendedWaitUntil:
