@@ -23,7 +23,7 @@ const COUNT_ROW =
   /\b(total|no\.?|nos\.?|number)\s*(of\s*)?(items?|qty|quantity|pcs|pieces|lines?|sku|products?)\b|\bitems?\s*(count|sold|purchased)\b/i;
 const PAYMENT_ROW =
   /\b(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master\s*card|amex|return(ed)?|points?|loyalty|you\s*saved?|savings?)\b/i;
-const SUBTOTAL_ROW = /\bsub\s*[-.]?\s*total\b|\bgross\s*(total|amount)\b/i;
+const SUBTOTAL_ROW = /\bsub\s*[-.]?\s*total\b|\bgross\s*(total|amount)\b|\bitems?\s*total\b/i;
 /** Payment lines that follow the totals. Only these, at the start of a row, end the item list. */
 const PAYMENT_START = /^\W*(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master|amex|return(ed)?|points?)\b/i;
 const ROUNDING_ROW = /\bround(ing|ed)\b|\bround\s*off\b|\badjust(ment)?\b/i;
@@ -42,6 +42,18 @@ const TABLE_HEADER_COLUMNS: readonly RegExp[] = [
 ];
 const UNIT_WORD = /^(kg|kgs|g|gm|gms|pc|pcs|pkt|ltr|lt|l|ml|ea|nos|units?|dz|doz|pack|box|btl)\.?$/i;
 const SERIAL_COLUMN = /^\W*(sl|s\.?\s*n|sr|no|#)\b/i;
+/** "Act. MRP= 25.00" under an item: the printed retail price, repeated for reference. */
+const MRP_REFERENCE = /^\W*(act(ual)?\.?\s*)?m\.?r\.?p\.?\s*[=:]/i;
+/** A serial number ("1", "2.") or a product code ("A151891206", "2814737") printed before the numbers. */
+const SERIAL_TOKEN = /^\d{1,3}[.)]?$/;
+const CODE_TOKEN = /^[A-Za-z]{0,3}-?\d{4,}[A-Za-z]?$/;
+/** An article code in capitals and digits ("GBVTELERE0141"), printed before the name under an "Article" column. */
+const ARTICLE_CODE_TOKEN = /^[A-Z]{3,}[A-Z0-9]*\d{3,}$/;
+const ARTICLE_COLUMN = /\b(article|code|sku|barcode)\b/i;
+/** A unit column ("UM", "Unit") printed after the name: "... 500gm EA". */
+const UNIT_COLUMN = /\b(um|uom)\b/i;
+/** A currency word printed after an amount as its own word: "310.00 Tk." */
+const CURRENCY_TOKEN = /^(tk\.?|taka|bdt|৳|\/-)$/i;
 
 const META_ROW =
   /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
@@ -94,10 +106,11 @@ function readNumber(token: string): NumberToken | null {
     negative = true;
     text = text.slice(0, -1);
   }
-  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3}))?$/.exec(text);
+  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3})(0?))?$/.exec(text);
   if (!match) return null;
   const whole = (match[1] ?? '').replace(/,/g, '');
-  const fraction = match[2] ?? '';
+  // A fourth decimal is only accepted as a trailing zero ("1.0000"): a quantity, never money.
+  const fraction = match[3] === '0' ? (match[2] ?? '').padEnd(3, '0') : (match[2] ?? '');
   if (fraction.length === 0 && whole.length > MAX_PLAIN_INTEGER_DIGITS) return null;
   if (whole.length > 10) return null;
   const magnitude = Number(whole);
@@ -129,6 +142,9 @@ function splitTail(text: string): RowTail {
   const tokens = joinSplitNumbers(text)
     .split(/\s+/)
     .filter((token) => token.length > 0);
+  while (tokens.length > 1 && CURRENCY_TOKEN.test(tokens[tokens.length - 1] ?? '') && readNumber(tokens[tokens.length - 2] ?? '') !== null) {
+    tokens.pop();
+  }
   const numbers: PositionedNumber[] = [];
   for (let index = tokens.length - 1; index >= 0; index--) {
     const token = tokens[index] ?? '';
@@ -255,6 +271,23 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
   if (!total || !middle) return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
   if (!outer) return readPair(middle, totalMinor);
 
+  // Quantity, price, discount, amount: quantity × price − discount = amount, exactly.
+  const first = numbers[numbers.length - 4];
+  if (
+    first &&
+    // "1.00" is a quantity here too: the exact sum below rules out a misread.
+    (looksLikeQuantity(first) || (first.decimals === 2 && !first.negative && first.milli <= MAX_QUANTITY_MILLI)) &&
+    outer.minor !== null &&
+    outer.minor >= 0 &&
+    middle.minor !== null &&
+    middle.minor >= 0 &&
+    middle.decimals === 2 &&
+    total.minor !== null &&
+    Math.round((first.milli * outer.minor) / 1000) - middle.minor === total.minor
+  ) {
+    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false };
+  }
+
   if (productMatches(outer, middle, total) || productMatches(middle, outer, total)) {
     const quantityFirst = looksLikeQuantity(outer) || !looksLikeQuantity(middle) || outer.minor === null;
     const quantityToken = quantityFirst ? outer : middle;
@@ -294,6 +327,15 @@ function readItem(tail: RowTail, nameOverride?: readonly string[], dropSerial = 
     totalMinor,
     needsReview: columns.needsReview,
   };
+}
+
+/** True when only a serial number or product code stands before the row's numbers. */
+function hasOnlyCodeBeforeNumbers(tail: RowTail): boolean {
+  const values = tail.numbers.map((entry) => entry.value);
+  const totalMinor = values[values.length - 1]?.minor;
+  if (totalMinor === null || totalMinor === undefined || values.length < 2) return false;
+  const before = tokensBefore(tail, readColumns(values, totalMinor).consumed);
+  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token));
 }
 
 function hasMatchingColumns(tail: RowTail): boolean {
@@ -406,7 +448,22 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
   };
 
   const headerIndex = rows.findIndex((row) => isTableHeader(row.text));
-  const stripSerial = headerIndex >= 0 && SERIAL_COLUMN.test(rows[headerIndex]?.text ?? '');
+  // A header printed on two rows ("Sl. Article Description UM" over "Quantity Unit Price …").
+  const aboveHeader = headerIndex > 0 ? (rows[headerIndex - 1]?.text ?? '') : '';
+  const headerText =
+    headerIndex < 0 ? '' : `${/\d/.test(aboveHeader) ? '' : aboveHeader} ${rows[headerIndex]?.text ?? ''}`.trim();
+  const stripSerial =
+    headerIndex >= 0 && (SERIAL_COLUMN.test(rows[headerIndex]?.text ?? '') || (!/\d/.test(aboveHeader) && SERIAL_COLUMN.test(aboveHeader)));
+  const stripArticle = ARTICLE_COLUMN.test(headerText);
+  const stripUnit = UNIT_COLUMN.test(headerText);
+  /** The name tokens of a name row, without the serial, article code and unit columns around it. */
+  const nameColumn = (text: string, dropSerial: boolean): string[] => {
+    let tokens = text.split(/\s+/).filter((token) => token.length > 0);
+    if (dropSerial && stripSerial && tokens.length > 1 && SERIAL_TOKEN.test(tokens[0] ?? '')) tokens = tokens.slice(1);
+    if (stripArticle && tokens.length > 1 && ARTICLE_CODE_TOKEN.test(tokens[0] ?? '')) tokens = tokens.slice(1);
+    if (stripUnit && tokens.length > 1 && UNIT_WORD.test(tokens[tokens.length - 1] ?? '')) tokens = tokens.slice(0, -1);
+    return tokens;
+  };
 
   let itemsStart: number;
   if (headerIndex >= 0) {
@@ -462,7 +519,29 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
 
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {
       // Two-line layout: the name on one row, quantity, price and amount on the next.
-      const combined = readItem(nextTail, row.text.split(/\s+/));
+      const combined = readItem(nextTail, nameColumn(row.text, true));
+      if (combined) {
+        pushItem(combined, [index, index + 1]);
+        index += 1;
+        continue;
+      }
+    }
+
+    if (MRP_REFERENCE.test(row.text)) continue;
+
+    const nextRow = index + 1 < itemsEnd ? rows[index + 1] : undefined;
+    if (
+      nextRow &&
+      nextTail &&
+      endsInDecimalAmount(tail) &&
+      hasOnlyCodeBeforeNumbers(tail) &&
+      hasLetters(nextRow.text) &&
+      !endsInDecimalAmount(nextTail) &&
+      !MRP_REFERENCE.test(nextRow.text)
+    ) {
+      // Numbers first, name below: "1 A151891206 1.0000 25.00 0.00 25.00", then the name.
+      // The serial is on the numbers row, so a leading number in the name ("7 Up") is kept.
+      const combined = readItem(tail, nameColumn(nextRow.text, false));
       if (combined) {
         pushItem(combined, [index, index + 1]);
         index += 1;

@@ -232,3 +232,137 @@ describe('parseReceipt: header', () => {
     expect(noise.totalMinor).toBeNull();
   });
 });
+
+describe('parseReceipt: numbers first, name below (supershop POS with a code column)', () => {
+  // Synthetic copy of a real layout: serial, product code, Qty (four decimals), MRP, Dis Amt,
+  // Amount on one row; the name on the next; then "Act. MRP= …" for reference.
+  const rows = [
+    'SAMPLE FAMILY MART',
+    'UNIT-2',
+    'INVOICE DATE : 05-Dec-2026 12:52:10',
+    'Sl Description Qty MRP Dis Amt Amount',
+    '1 A100000001 1.0000 25.00 0.00 25.00',
+    'Spicy Corn Chips 31gm',
+    'Act. MRP= 25.00',
+    '2 2000002 2.0000 115.00 10.00 220.00',
+    'Cheese Crackers 400gm',
+    'Act. MRP= 115.00',
+    '3 123456 1.0000 220.00 0.00 220.00',
+    'Sesame Biscuits 400gm',
+    'Act. MRP= 220.00',
+    'Sub-Total: 465.00',
+    'Discount: 0.00',
+    'VAT: 0.00',
+    'Net Amount: 465.00',
+    'Paid Amount 0.00',
+    'Previous Point: 1,604.98',
+    'Earned Point: 4.65',
+  ];
+
+  it('reads each item from its numbers row and the name below it', () => {
+    const parsed = parse(rows);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor, item.needsReview])).toEqual([
+      ['Spicy Corn Chips 31gm', 1, 2500, 2500, false],
+      ['Cheese Crackers 400gm', 2, 11500, 22000, false],
+      ['Sesame Biscuits 400gm', 1, 22000, 22000, false],
+    ]);
+    expect(parsed.itemRows).toEqual([
+      [4, 5],
+      [7, 8],
+      [10, 11],
+    ]);
+    expect(parsed.unreadRows).toEqual([]);
+    expect(parsed.totalMinor).toBe(46500);
+    expect(parsed.subtotalMinor).toBe(46500);
+    expect(parsed.receiptDate).toBe('2026-12-05');
+    expect(parsed.merchant).toBe('SAMPLE FAMILY MART');
+  });
+
+  it('never reads an "Act. MRP=" line as a purchase', () => {
+    const parsed = parse(['Sl Description Qty MRP Amount', 'Tea Leaves 1 50.00 50.00', 'Act. MRP= 55.00', 'MRP: 55.00', 'Total 50.00']);
+    expect(parsed.items.map((item) => item.name)).toEqual(['Tea Leaves']);
+    expect(parsed.unreadRows).toEqual([]);
+  });
+
+  it('accepts a fourth decimal only as a trailing zero', () => {
+    const parsed = parse(['Sl Description Qty MRP Amount', 'Rice 2.5000 80.00 200.00', 'Flour 1.2345 80.00 98.76', 'Total 298.76']);
+    expect(parsed.items[0]).toMatchObject({ name: 'Rice', quantity: 2.5, unitPriceMinor: 8000, totalMinor: 20000 });
+    // "1.2345" is not a number the parser reads, so it stays part of the name rather than a guessed quantity.
+    expect(parsed.items[1]?.name).toContain('1.2345');
+  });
+
+  it('keeps the name-first layout and a coded row with a name on the same line working', () => {
+    const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 A100000001 Green Tea 1.0000 60.00 0.00 60.00', 'Total 60.00']);
+    expect(parsed.items.map((item) => [item.name, item.totalMinor])).toEqual([['A100000001 Green Tea', 6000]]);
+  });
+});
+
+describe('parseReceipt: layouts from real Dhaka supershop receipts (synthetic copies)', () => {
+  it('reads a weighed item with a four-decimal quantity and a rounded net amount', () => {
+    const parsed = parse([
+      'SAMPLE FAMILY MART',
+      'INVOICE DATE : 23-Oct-2026 12:39:49',
+      'Customer Name:',
+      'Mobile No.:',
+      'Sl Description Qty MRP Dis Amt Amount',
+      '1 30001 0.6300 90.00 0.00 56.70',
+      'Fresh Cucumber Local',
+      'Act. MRP= 90.00',
+      'Sub-Total: 56.70',
+      'Discount: 0.00',
+      'VAT: 0.00',
+      'Net Amount: 57.00',
+      'Paid Amount 100.00',
+      'Change Amount: 43.00',
+      'In Word: Taka. fifty-seven only.',
+      'CASH',
+      '57.00',
+      'Previous Point: 0.00',
+    ]);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor])).toEqual([
+      ['Fresh Cucumber Local', 0.63, 9000, 5670],
+    ]);
+    expect(parsed.subtotalMinor).toBe(5670);
+    expect(parsed.totalMinor).toBe(5700);
+    expect(parsed.receiptDate).toBe('2026-10-23');
+    expect(parsed.unreadRows).toEqual([]);
+  });
+
+  it('reads a cash memo with a two-row header, article codes, a unit column and "Tk." after amounts', () => {
+    const parsed = parse([
+      'Mushak-6.3',
+      'SAMPLE BAZAR',
+      'Sample Tower, Plot: 1/A, Sample Street',
+      '---- Sample Bazar Cash Memo ----',
+      'Invoice#: INV\\000002\\POS000002 Cashier: 100001',
+      'Bill Date: 05-12-2026 Time: 12:19',
+      'Sl. Article Description UM',
+      'Quantity Unit Price Discount Total(TK)',
+      '1 ABCDEFGH0126 Sample Petroleum Jelly Pure&Care 1 EA',
+      '1.00 30.00 0.00 30.00',
+      '2 ABCDEFGH0070 Sample Soft Moist Crea EA',
+      '2.00 220.00 11.00 429.00',
+      'Item Total : 459.00 Tk.',
+      'Bill Summary',
+      'Sub Total (Qty x Price) : 470.00 Tk.',
+      'Total Discount Amount : 11.00 Tk.',
+      'Net Payable Amount : 459.00 Tk.',
+      'Payment Details',
+      'CBL Amount : 459.00 Tk.',
+      'Applicable VAT is included in the price',
+    ]);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor, item.needsReview])).toEqual([
+      ['Sample Petroleum Jelly Pure&Care 1', 1, 3000, 3000, false],
+      ['Sample Soft Moist Crea', 2, 22000, 42900, false],
+    ]);
+    expect(parsed.unreadRows).toEqual([]);
+    expect(parsed.totalMinor).toBe(45900);
+    expect(parsed.discountMinor).toBe(1100);
+    expect(parsed.receiptDate).toBe('2026-12-05');
+  });
+
+  it('keeps a number at the start of a name printed below its numbers row', () => {
+    const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 50000001 1.0000 40.00 0.00 40.00', '7 Up 250ml', 'Net Amount: 40.00']);
+    expect(parsed.items.map((item) => item.name)).toEqual(['7 Up 250ml']);
+  });
+});
