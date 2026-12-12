@@ -50,6 +50,9 @@ appId: com.tonmoy007.pocketledger
 # An expense that goes past the limit: the meter says by how much, and saving is never blocked.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "1650"

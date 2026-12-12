@@ -145,6 +145,9 @@ appId: com.tonmoy007.pocketledger
 - back
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "60"

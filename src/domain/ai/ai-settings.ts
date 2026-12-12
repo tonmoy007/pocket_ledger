@@ -20,7 +20,7 @@ export const helperSwitchSchema = z.object({ on: z.boolean(), mode: z.enum(HELPE
 export type HelperSwitch = z.infer<typeof helperSwitchSchema>;
 
 /**
- * The on-device model (D-160, D-161): off by default. `on` is the user's switch; `check` holds the
+ * The on-device model (D-166, D-167): off by default. `on` is the user's switch; `check` holds the
  * last 10-second check (load time and speed only, never a prompt or an answer). Device-only.
  */
 export const modelCheckSchema = z
@@ -83,7 +83,7 @@ export function isHelperOn(settings: AiSettings, helperId: string): boolean {
   return settings.helpersOn && helperSwitch(settings, helperId).on;
 }
 
-/** True only when the user turned the on-device model on (off by default, D-161). */
+/** True only when the user turned the on-device model on (off by default, D-167). */
 export function isModelOn(settings: AiSettings): boolean {
   return settings.helpersOn && settings.model?.on === true;
 }

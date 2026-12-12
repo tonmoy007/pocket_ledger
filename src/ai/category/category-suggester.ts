@@ -60,7 +60,7 @@ export const categorySuggesterHelper: HelperDefinition<CategorySuggestRequest, C
     return suggestCategories({ allowed: new Set(allowed), payeeCounts, model, merchant, description });
   },
   /**
-   * Model path (D-162): rules first. Only when they find nothing is the model asked to pick one of
+   * Model path (D-168): rules first. Only when they find nothing is the model asked to pick one of
    * the user's categories; its pick is offered as a medium suggestion that says where it came from.
    */
   async model(input, tools, ask) {

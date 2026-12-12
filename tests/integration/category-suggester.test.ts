@@ -96,7 +96,7 @@ describe('category suggester on real SQL', () => {
   });
 });
 
-describe('category suggester with the on-device model (D-162)', () => {
+describe('category suggester with the on-device model (D-168)', () => {
   let db: TestDatabase;
   let transactions: TransactionService;
   let tick = 0;

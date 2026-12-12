@@ -18,7 +18,7 @@ const copiedFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, 
 const partFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, `${safe(model)}.part`);
 
 /**
- * The bundled model (D-160): an uncompressed APK asset (`assets/models/`, plugins/with-bundled-model.js),
+ * The bundled model (D-166): an uncompressed APK asset (`assets/models/`, plugins/with-bundled-model.js),
  * copied once into private storage so llama.rn can map it. Private storage is outside every backup
  * (`allowBackup: false`, and the app's backups hold the database only).
  */

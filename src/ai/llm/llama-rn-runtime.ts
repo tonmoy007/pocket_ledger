@@ -7,9 +7,9 @@ import type { LoadedModel, ModelRuntime } from './local-language-model';
  * libraries are left out by the config plugin). Thinking is off and sampling is greedy, so one
  * call returns a few tokens of JSON held to the schema. This code logs nothing; llama.rn itself is
  * built from source with `patches/llama.rn+0.13.0.patch`, which stops its native layer writing
- * prompt token ids and other INFO lines to logcat (D-167).
+ * prompt token ids and other INFO lines to logcat (D-173).
  *
- * D-166: weights stay memory-mapped and are not repacked (`no_extra_bufts`). Repacking doubled the
+ * D-172: weights stay memory-mapped and are not repacked (`no_extra_bufts`). Repacking doubled the
  * weights in memory on the OnePlus 8T (PSS 1.44 GB against 0.87 GB) for an answer about 0.5 s faster.
  */
 export const llamaRnRuntime: ModelRuntime = {

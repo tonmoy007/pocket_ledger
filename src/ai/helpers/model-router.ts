@@ -6,7 +6,7 @@ import { manifestFor, type HelperId } from './manifests';
  * The model router (D-127). It decides per call whether a helper runs at all and which path it
  * takes. The model path needs all of: the helper has one, the user left it on "Model when ready",
  * the input is English or Latin text (Bangla always takes rules, D-40), the user turned the
- * on-device model on (D-161), and the governor allows it now (D-131).
+ * on-device model on (D-167), and the governor allows it now (D-131).
  */
 export type RouteReason =
   | 'helpers_off'

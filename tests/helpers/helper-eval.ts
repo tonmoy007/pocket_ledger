@@ -134,7 +134,7 @@ export async function scoreShops(headers: readonly ShopHeader[], ask: Ask | null
 }
 
 /**
- * Question router (agentic set, D-169): the parser routes first; the model is asked only when the
+ * Question router (agentic set, D-175): the parser routes first; the model is asked only when the
  * parser finds no tool, and its pick (or none) is final there. A parser that asks which category
  * was meant has still routed to the category tool.
  */

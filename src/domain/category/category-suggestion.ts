@@ -20,7 +20,7 @@ export type SuggestionReason =
   | { readonly kind: 'similar'; readonly word: string }
   /** A word in what was typed names it. */
   | { readonly kind: 'keyword'; readonly word: string }
-  /** The on-device model picked it from the user's categories (D-162); only when the rules found nothing. */
+  /** The on-device model picked it from the user's categories (D-168); only when the rules found nothing. */
   | { readonly kind: 'model' };
 
 export interface CategorySuggestion {

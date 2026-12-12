@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { withinPromptBudget, type CompletionRequest } from '@/ai/llm/local-language-model';
 
 /**
- * The category suggester's one model call (D-162): a numbered list of the user's own category names
+ * The category suggester's one model call (D-168): a numbered list of the user's own category names
  * and what was typed; the model answers with one number from that list, or -1. It never sees an
  * amount, never writes text the user sees, and a number outside the list is rejected (SRS §23.4).
  */
 export const MAX_MODEL_OPTIONS = 16;
 /**
  * "Other" is never offered to the model: a suggestion of Other tells the user nothing, and in the
- * accuracy tests (D-168) the model chose it for most cases the rules could not place.
+ * accuracy tests (D-174) the model chose it for most cases the rules could not place.
  */
 export const NEVER_OFFERED = new Set(['cat_other']);
 const MAX_NAME = 24;

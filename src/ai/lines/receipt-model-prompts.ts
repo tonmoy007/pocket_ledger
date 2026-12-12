@@ -3,7 +3,7 @@ import { categoryPickPrompt, clip, pickSchema, readPick, type CategoryOption, ty
 
 /**
  * The model calls of the two receipt helpers (D-121), written for their accuracy tests
- * (`tests/integration/helper-eval.test.ts`). Neither is wired into the app yet: under D-161 only the
+ * (`tests/integration/helper-eval.test.ts`). Neither is wired into the app yet: under D-167 only the
  * category suggester may use the model until a helper beats its rules by 10 points (D-122).
  * Both answer with an index into what the app supplied, never with text.
  */

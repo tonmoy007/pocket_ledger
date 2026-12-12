@@ -5,7 +5,7 @@ import { governor, type PhoneState } from './governor';
 import type { ModelSession } from './model-session';
 
 /**
- * Joins the user's switch (D-161), the session and the governor (D-131) into what helpers see.
+ * Joins the user's switch (D-167), the session and the governor (D-131) into what helpers see.
  * `ready` only when the model is on and the governor allows it; a model that is still loading
  * answers null in `complete`, so that call takes rules while the load finishes. Helpers ask for
  * availability only once their route would use the model (run-helper), so asking also starts the load.

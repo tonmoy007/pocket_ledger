@@ -3,7 +3,7 @@ import type { CatalogModel } from '@/ai/models/catalog';
 import { withinPromptBudget, type CompletionRequest, type CompletionResult, type LoadedModel, type ModelRuntime } from './local-language-model';
 
 /**
- * Where the bundled model file is and how it gets out of the APK (D-160). The app's adapter uses
+ * Where the bundled model file is and how it gets out of the APK (D-166). The app's adapter uses
  * expo-file-system; tests use a fake.
  */
 export interface ModelFiles {

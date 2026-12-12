@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetches the bundled on-device model (docs/models.md, D-160) into the git-ignored models/ folder
+# Fetches the bundled on-device model (docs/models.md, D-166) into the git-ignored models/ folder
 # on the build Mac, and checks it against the catalog's SHA-256 (src/ai/models/catalog.ts;
 # tests/unit/bundled-model.test.ts keeps the two in step). The app itself never downloads anything.
 set -eu

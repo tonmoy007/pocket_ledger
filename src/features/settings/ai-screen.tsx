@@ -24,7 +24,7 @@ const fadeOut = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
 
 /**
  * Settings › AI on this phone (D-137): the master switch, phone details (off by default, D-132),
- * the on-device model (D-160, D-161), the battery cut-off (D-131), then Helpers and Workflows with
+ * the on-device model (D-166, D-167), the battery cut-off (D-131), then Helpers and Workflows with
  * their switches (D-126, D-128).
  */
 export function AiScreen() {

@@ -41,7 +41,7 @@ export interface HelperStatsRecorder {
 
 /** The on-device model as helpers see it. Absent: every helper takes its rules path. */
 export interface ModelAccess {
-  /** On, copied and allowed by the governor right now (D-131, D-161). */
+  /** On, copied and allowed by the governor right now (D-131, D-167). */
   availability(): Promise<ModelAvailability>;
   complete(request: CompletionRequest, budgetMs: number): Promise<CompletionResult | null>;
 }

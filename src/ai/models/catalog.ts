@@ -1,7 +1,7 @@
 /**
  * The model catalog (docs/models.md): the only models the app will load. Compiled in; no name,
  * path or URL from a file, a setting or the user is ever accepted. The one entry ships inside the
- * Android APK (D-160): the build checks the file against `sha256` (scripts/fetch-model.sh), and the
+ * Android APK (D-166): the build checks the file against `sha256` (scripts/fetch-model.sh), and the
  * APK signature protects it after that, so the app checks its size, not its hash, when it copies it.
  */
 export interface CatalogModel {

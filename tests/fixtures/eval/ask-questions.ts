@@ -1,7 +1,7 @@
 import type { AskIntent } from '@/domain/ask/ask-spec';
 
 /**
- * Agentic set (D-169): questions a user might type into Ask Your Money, in English and Latin
+ * Agentic set (D-175): questions a user might type into Ask Your Money, in English and Latin
  * Banglish, each with the one tool that answers it, or 'none' when no tool does or the question
  * asks the app to act (pay, send, delete, add, predict, advise). Made up; no personal data.
  */

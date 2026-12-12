@@ -4,14 +4,14 @@ const fsp = require('fs/promises');
 const path = require('path');
 
 /**
- * Puts the bundled local model (docs/models.md, D-160) into the Android APK as an uncompressed
+ * Puts the bundled local model (docs/models.md, D-166) into the Android APK as an uncompressed
  * asset under `assets/models/`. The file itself lives in the git-ignored `models/` folder and is
  * fetched and checked by `scripts/fetch-model.sh`. Without it the build still works: the app then
  * says the model is not in this build and every helper keeps its rules path (invariant 8).
  *
  * Also keeps llama.rn's JNI classes when R8 is on, since `prebuild --clean` rewrites proguard-rules.pro.
  *
- * llama.rn is built from source (D-167): its prebuilt libraries write prompt token ids to logcat,
+ * llama.rn is built from source (D-173): its prebuilt libraries write prompt token ids to logcat,
  * which `patches/llama.rn+*.patch` removes. Only the CPU variants a phone can pick are built; the
  * Hexagon and OpenCL variant is left out (`enableOpenCLAndHexagon: false`).
  */

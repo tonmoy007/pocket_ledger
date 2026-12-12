@@ -3,7 +3,7 @@ import { clip, pickSchema, readPick } from '@/ai/category/category-model-prompt'
 import { ASK_INTENTS, ASK_MAX_QUESTION, type AskIntent } from '@/domain/ask/ask-spec';
 
 /**
- * Question router (agentic accuracy tests, D-169): which of Ask Your Money's reviewed tools answers
+ * Question router (agentic accuracy tests, D-175): which of Ask Your Money's reviewed tools answers
  * a question the parser could not read, or none. The model only picks a tool by number; the dates,
  * category and shop still come from the parser, and every answer is computed by reviewed code
  * (SRS §10, §23.4). Not wired into the app: written for `tests/integration/helper-eval.test.ts`.

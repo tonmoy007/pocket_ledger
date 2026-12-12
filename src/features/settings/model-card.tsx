@@ -17,7 +17,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 type Problem = Exclude<CopyResult, { ok: true }>['reason'] | 'load_failed' | 'no_answer' | 'too_slow' | 'check_incomplete';
 
 /**
- * The on-device model card of Settings › AI on this phone (D-160, D-161; docs/models.md install
+ * The on-device model card of Settings › AI on this phone (D-166, D-167; docs/models.md install
  * flow): device check, a comparison and confirmation before anything is copied, the one-time
  * copy, the 10-second check, and Remove. Off by default; with it off every helper runs on rules.
  */

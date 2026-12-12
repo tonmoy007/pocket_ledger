@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 ABI="${BETA_ABI:-arm64-v8a}"
 
 npm run verify
-# The on-device model ships inside the APK (D-160); stop if it is missing or does not match.
+# The on-device model ships inside the APK (D-166); stop if it is missing or does not match.
 sh scripts/fetch-model.sh
 npx expo prebuild --platform android --clean --no-install
 
@@ -51,7 +51,7 @@ if ! unzip -lv "$OUT" | grep -q 'Stored.*assets/models/Qwen3.5-0.8B-Q4_0.gguf'; 
 fi
 echo "Checked: the model is inside, uncompressed."
 
-# llama.rn must be the patched source build (D-167): its prebuilt libraries log prompt token ids.
+# llama.rn must be the patched source build (D-173): its prebuilt libraries log prompt token ids.
 LIBS_DIR=$(mktemp -d)
 unzip -q -o "$OUT" 'lib/*/librnllama*.so' -d "$LIBS_DIR"
 if ! ls "$LIBS_DIR"/lib/*/librnllama*.so >/dev/null 2>&1; then

@@ -9,12 +9,15 @@ description: Design and implement PocketLedger mobile interfaces with fast expen
 Make routine expense capture fast, understandable, and reliable on small Android and iOS screens. Familiar patterns take priority over novelty.
 
 ## Product navigation
-The primary destinations are:
+The tab bar (D-160) holds:
 1. Home
 2. Transactions
-3. Voice
-4. Scan
-5. Reports
+3. Reports
+4. Plan (opens the Plan hub)
+
+and a separate + button that opens the Capture sheet: quick add, scan, voice, paid a bill, income, Baki, Pocket Check. Voice and Scan are reached from there.
+
+Follow `docs/ui-rules.md` for theming, motion and component patterns.
 
 Settings should be reachable without competing with primary actions.
 

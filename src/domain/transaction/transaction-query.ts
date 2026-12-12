@@ -220,3 +220,32 @@ export function groupByDay(items: readonly TransactionListItem[]): DaySection[] 
     incomeMinor: sumMinor(section.data.filter((item) => item.type === 'income').map((item) => item.amountMinor)),
   }));
 }
+
+/** One row of the flat entries feed: a day header or an entry, with its place in its day. */
+export type FeedRow =
+  | { readonly kind: 'day'; readonly key: string; readonly section: DaySection }
+  | {
+      readonly kind: 'entry';
+      readonly key: string;
+      readonly item: TransactionListItem;
+      readonly first: boolean;
+      readonly last: boolean;
+    };
+
+/**
+ * Flattens day sections for a recycling list (FlashList takes one flat array): each day header is
+ * followed by its entries. `stickyIndices` are the header rows, so a day's header stays on top
+ * while its entries scroll under it.
+ */
+export function toFeedRows(sections: readonly DaySection[]): { rows: FeedRow[]; stickyIndices: number[] } {
+  const rows: FeedRow[] = [];
+  const stickyIndices: number[] = [];
+  for (const section of sections) {
+    stickyIndices.push(rows.length);
+    rows.push({ kind: 'day', key: `day-${section.date}`, section });
+    section.data.forEach((item, index) => {
+      rows.push({ kind: 'entry', key: item.id, item, first: index === 0, last: index === section.data.length - 1 });
+    });
+  }
+  return { rows, stickyIndices };
+}

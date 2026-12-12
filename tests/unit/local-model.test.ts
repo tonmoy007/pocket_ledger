@@ -67,7 +67,7 @@ describe('governor (D-131)', () => {
   });
 });
 
-describe('model switch in settings (D-161)', () => {
+describe('model switch in settings (D-167)', () => {
   it('is off by default and reads settings saved before the model as off', () => {
     expect(isModelOn(DEFAULT_AI_SETTINGS)).toBe(false);
     const old = { helpersOn: true, helpers: {}, workflows: {}, batteryCutoff: 15, showPhoneDetails: false };
@@ -103,7 +103,7 @@ describe('router model path (D-127)', () => {
   });
 });
 
-describe('category prompt (D-162)', () => {
+describe('category prompt (D-168)', () => {
   const categories = [
     { id: 'cat_food', name: 'Food' },
     { id: 'cat_transport', name: 'Transport' },
@@ -524,7 +524,7 @@ describe('receipt helper prompts (D-121, accuracy tests only)', () => {
   });
 });
 
-describe('category prompt leaves Other out (D-168)', () => {
+describe('category prompt leaves Other out (D-174)', () => {
   it('never offers Other to the model, so it cannot suggest it', () => {
     const prompt = buildCategoryPrompt('Hardware shop', 'bulb', [
       { id: 'cat_other', name: 'Other' },
