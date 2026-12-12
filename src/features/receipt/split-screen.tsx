@@ -5,6 +5,7 @@ import { Button, Chip, HelperText, Icon, Surface, Text, TouchableRipple, useThem
 import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
@@ -105,7 +106,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
   );
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="split-receipt-screen">
+    <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="split-receipt-screen">
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('split.receipt.body', { total: money(total) })}
@@ -200,7 +201,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
           {t('split.receipt.save')}
         </Button>
       </Surface>
-    </View>
+    </KeyboardScreen>
   );
 }
 

@@ -15,7 +15,11 @@ All 21 Maestro flows pass, each on its last run: smoke, habit, habit-h2, baki, r
 - **Categories undo.** Paper's Snackbar starts its hide timer only when it first shows. A second change made while the first notice was up inherited the rest of the first one's 8 seconds, so its Undo could vanish early. Each notice now mounts its own Snackbar.
 - **Settings.** The language buttons have test IDs (`settings-language-en`, `settings-language-bn`).
 
-## Not app bugs
+## Keyboard covers Save (fixed in the 0.2.1 beta)
 
-- **"Save needs two taps."** This was reported on 11 December and then withdrawn. The emulator had `hw.keyboard=yes`, so Gboard showed its small hardware-keyboard toolbar at the bottom centre of the screen, right over Save. The first tap went to the toolbar. Typing with `adb shell input text` also switches Gboard into that mode. The AVD now has `hw.keyboard=no`; the old `config.ini` is backed up. **Not verified:** whether a full soft keyboard covers the Save footer on a real phone (Android 15+ is edge-to-edge). Check this on the phone.
+`KeyboardScreen` (`src/components/keyboard-screen.tsx`) pads a screen by exactly the part the keyboard covers, so Save sits just above the keyboard and one tap saves. It is used on New entry, entry detail, receipt review, receipt split, Baki Khata entry and fund. `tests/unit/keyboard-screen.test.ts` fails if a screen with a text field and a bottom footer does not use it. Checked on the emulator with the full keyboard: on New entry, one tap on Save with the keyboard open shows the amount error. All 21 flows pass again with the full keyboard. Not checked on a phone.
+
+## Emulator and flow notes
+
+- **"Save needs two taps": first called an emulator artifact, then found to be real (12 December, after PR 22).** The emulator had been running for a day, so `hw.keyboard=no` had not taken effect, and Gboard showed only its small toolbar, which sat over Save. After a cold restart the full keyboard appeared and covered the Save footer completely: Android 15+ draws apps edge to edge, so the window no longer shrinks for the keyboard. The first tap could only close the keyboard. Fixed in the next section.
 - **Flow failures.** Most came from new cards (Today's number, Plan it?, the Ask box) pushing targets off screen, and from Maestro's `hideKeyboard`, which on Android presses Back and can close a dialog. The flows now scroll to their targets. `pressKey: Enter` replaces `hideKeyboard` where a dialog or sheet is open. The receipt scan now accepts any "Other lines (n)" count, since line categories (session 6) mark some lines "Check".

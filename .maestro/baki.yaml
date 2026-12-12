@@ -49,6 +49,10 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "300"
+# The keyboard now takes the lower half; the merchant field may sit below it.
+- scrollUntilVisible:
+    element:
+      id: "entry-merchant"
 - tapOn:
     id: "entry-merchant"
 - inputText: "Karim Store"

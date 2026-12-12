@@ -18,6 +18,7 @@ import {
 } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
@@ -358,7 +359,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   });
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="entry-screen">
         {locked.size > 0 ? (
           <View style={[styles.lockNote, { backgroundColor: theme.colors.secondaryContainer }]} testID="entry-locked">
@@ -650,7 +651,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           </Dialog.Actions>
         </Dialog>
       </Portal>
-    </View>
+    </KeyboardScreen>
   );
 }
 

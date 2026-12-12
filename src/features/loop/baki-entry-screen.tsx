@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { HAND_IOU_KINDS, IOU_NOTE_MAX, PARTY_NAME_MAX, type HandIouKind } from '@/domain/habit/baki';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, parseAmountToMinor } from '@/domain/money/money';
@@ -93,7 +94,7 @@ export function BakiEntryScreen() {
       ];
 
   return (
-    <View style={[styles.fill, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="baki-entry-screen">
         <SegmentedButtons
           value={kind}
@@ -188,7 +189,7 @@ export function BakiEntryScreen() {
           {t('baki.entry.save')}
         </Button>
       </Surface>
-    </View>
+    </KeyboardScreen>
   );
 }
 

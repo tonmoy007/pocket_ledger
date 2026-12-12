@@ -19,7 +19,7 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "entry-amount"
     timeout: 10000
-- hideKeyboard
+# No hideKeyboard here: nothing is typed yet, and with no keyboard up it presses Back and leaves the screen.
 - tapOn:
     id: "entry-save"
 - assertVisible:

@@ -1,0 +1,42 @@
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
+import { Keyboard, Platform, View } from 'react-native';
+
+/**
+ * How far the keyboard overlaps a view whose bottom edge sits at `viewBottom` (window
+ * coordinates); 0 when it does not. `keyboardTop` is the keyboard's top edge.
+ */
+export function keyboardOverlap(viewBottom: number, keyboardTop: number): number {
+  return Math.max(0, Math.round(viewBottom - keyboardTop));
+}
+
+/**
+ * Root view for a screen with a footer (Save, Done) below a scroll view.
+ *
+ * Android 15+ draws apps edge to edge, so the window no longer shrinks when the keyboard
+ * opens, and iOS never shrinks it. Without this the keyboard covers the footer and the
+ * first tap on Save only closes the keyboard. The view is padded by exactly the part the
+ * keyboard covers, so the footer sits just above it.
+ */
+export function KeyboardScreen({ style, ...rest }: ComponentProps<typeof View>) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const [padding, setPadding] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(showEvent, (event) => {
+      const keyboardTop = event.endCoordinates.screenY;
+      ref.current?.measureInWindow((_x: number, y: number, _width: number, height: number) => {
+        // Padding is inside the view, so its outer frame (and bottom edge) does not move.
+        setPadding(keyboardOverlap(y + height, keyboardTop));
+      });
+    });
+    const hidden = Keyboard.addListener(hideEvent, () => setPadding(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return <View ref={ref} style={[style, padding > 0 ? { paddingBottom: padding } : null]} {...rest} />;
+}
