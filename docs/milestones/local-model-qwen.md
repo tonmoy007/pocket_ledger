@@ -86,6 +86,27 @@ Same sets, same runner; `EVAL_MODEL_FILE=<file in models/> npm run eval:helpers`
 - Descriptions (a few words per default category, seen only by the model) needed a prompt budget of 256 tokens instead of D-58's 150, and doubled the time per answer. Some of their words are close to words in the sets, so the +17.2 is the likelier one to be flattered.
 - Nothing measured on the phone: the 2B file, its memory and its speed on the 8T are open. The 0.8B model answered in 0.7 s there, so the 2B one is likely 1.5 to 2 s without descriptions, near the 2 s budget.
 
+## More candidates and the agentic set (owner asked 2026-12-12, Mac only)
+
+The agentic set (D-169, `tests/fixtures/eval/ask-questions.ts`): 46 Ask Your Money questions in English and Latin Banglish. The model acts as a router: it picks which of the seven reviewed tools answers the question, or none, for the 11 that ask the app to act (pay, send, delete, add), predict, advise or answer something else. It is asked only when the parser finds no tool; dates, category and shop still come from the parser. Rules alone: 24 of 46.
+
+Each model was downloaded only after checking the free disk (6.1 GB at the start; the largest file 0.77 GB), run, and deleted. `models/` now holds only the bundled 0.8B file; 9.3 GB free at the end. All Q4_0. Peak memory is the runner's resident size on the Mac with the model loaded and one answer.
+
+| Model | File | Peak memory | Category | Lines | Shop | Router (agentic) | Median answer |
+|---|---|---|---|---|---|---|---|
+| Qwen3.5 0.8B (shipped) | 563 MB | 648 MB | +5.2 | +13.5 | +12.5 | -2.2 | 0.5 s |
+| Qwen3.5 2B | 1,215 MB | 1,270 MB | **+10.3** | **+17.6** | **+33.3** | +6.5 | 1.1 s |
+| Qwen3 0.6B | 429 MB | 547 MB | +5.2 | +9.5 | +25.0 | 0.0 | 0.3 s |
+| Qwen2.5 0.5B Instruct | 429 MB | 475 MB | +1.7 | +4.1 | 0.0 | -8.7 | 0.3 s |
+| Llama 3.2 1B Instruct | 773 MB | 826 MB | +3.4 | +1.4 | 0.0 | 0.0 | 0.8 s |
+| TinyLlama 1.1B Chat | 638 MB | 646 MB | 0.0 | +4.1 | +12.5 | -4.3 | 0.8 s |
+
+Points over rules; the gate is +10. Files: ggml-org (Qwen3 0.6B, Qwen3.5 0.8B), unsloth (Qwen3.5 2B), Qwen (Qwen2.5 0.5B), bartowski (Llama 3.2 1B), TheBloke (TinyLlama); hashes in the run log.
+
+- Only Qwen3.5 2B passes the category suggester gate. No model passes the router: every one of them answered most "do something" questions with a tool instead of none (Qwen3.5 2B: 1 of 5 refused), so a model must never act on its own pick there; the parser and the "I can't answer that yet" path stay in charge.
+- Qwen3 0.6B and TinyLlama: llama.cpp's chat grammar for their templates does not start the way their prompt ends, so the runner now falls back to the plain JSON-schema grammar for them (reported per answer as `plainGrammar`). In the app this would need the same handling before either could ship.
+- Llama 3.2 ships under the Llama 3.2 Community License, not Apache-2.0; it would need a licence review.
+
 ## Review fixes
 
 A code review of the first commit asked for these, now done with tests in `tests/unit/local-model.test.ts`:

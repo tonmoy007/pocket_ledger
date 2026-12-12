@@ -74,7 +74,26 @@ int main(int argc, char ** argv) {
         }
 
         llama_memory_clear(llama_get_memory(ctx), true);
-        common_sampler * sampler = common_sampler_init(model, sampling);
+        common_sampler * sampler = nullptr;
+        bool plain_grammar = chat.grammar.empty();
+        try {
+            sampler = common_sampler_init(model, sampling);
+        } catch (const std::exception &) {
+            sampler = nullptr;
+        }
+        if (sampler == nullptr && !plain_grammar) {
+            // Some chat templates (Qwen3 with thinking off) give a grammar whose prefix does not match
+            // their own generation prompt; fall back to the plain schema grammar and say so.
+            common_params_sampling plain = params.sampling;
+            plain.temp = 0.0f;
+            plain.grammar = common_grammar(COMMON_GRAMMAR_TYPE_USER, json_schema_to_grammar(request["schema"]));
+            plain_grammar = true;
+            sampler = common_sampler_init(model, plain);
+        }
+        if (sampler == nullptr) {
+            std::cout << json({{"ok", false}, {"text", ""}, {"promptTokens", 0}, {"ms", 0}}).dump() << std::endl;
+            continue;
+        }
         std::vector<llama_token> tokens = common_tokenize(ctx, chat.prompt.str(), true, true);
         const int max_tokens = request.value("max_tokens", 16);
         std::string text;
@@ -91,7 +110,7 @@ int main(int argc, char ** argv) {
         }
         common_sampler_free(sampler);
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-        json answer = {{"ok", ok}, {"text", text}, {"promptTokens", tokens.size()}, {"ms", ms}};
+        json answer = {{"ok", ok}, {"text", text}, {"promptTokens", tokens.size()}, {"ms", ms}, {"plainGrammar", plain_grammar}};
         std::cout << answer.dump() << std::endl;
     }
     llama_backend_free();

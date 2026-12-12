@@ -1,12 +1,15 @@
+import { buildRouterPrompt, readRouterPick } from '@/ai/ask/ask-model-prompt';
 import { buildLinePrompt, buildShopPrompt, readShopPick } from '@/ai/lines/receipt-model-prompts';
 import { readCategoryPick, type CategoryOption } from '@/ai/category/category-model-prompt';
 import type { CompletionRequest } from '@/ai/llm/local-language-model';
+import { parseQuestion, type AskContext } from '@/domain/ask/ask-parser';
 import { DEFAULT_CATEGORIES, UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import { fitsType } from '@/domain/category/category';
 import { matchShopList, shopKey } from '@/domain/lines/builtin-list';
 import { detectLine, type DetectContext } from '@/domain/lines/detector';
 import { readShop } from '@/domain/lines/shop-reader';
 
+import type { AskQuestionCase } from '../fixtures/eval/ask-questions';
 import type { LineReceipt } from '../fixtures/eval/receipt-lines';
 import type { ShopHeader } from '../fixtures/eval/shop-headers';
 
@@ -25,7 +28,7 @@ export interface Score {
 }
 
 export interface HelperScore {
-  readonly helper: 'category_suggester' | 'line_labeller' | 'shop_reader';
+  readonly helper: 'category_suggester' | 'line_labeller' | 'shop_reader' | 'question_router';
   readonly rules: Score;
   readonly withModel: Score;
   /** Cases where the rules had no answer of their own and the model was asked. */
@@ -128,6 +131,39 @@ export async function scoreShops(headers: readonly ShopHeader[], ask: Ask | null
     if (right(final)) withModel += 1;
   }
   return { helper: 'shop_reader', rules: { correct: rules, total: headers.length }, withModel: { correct: withModel, total: headers.length }, asked, askedCases };
+}
+
+/**
+ * Question router (agentic set, D-169): the parser routes first; the model is asked only when the
+ * parser finds no tool, and its pick (or none) is final there. A parser that asks which category
+ * was meant has still routed to the category tool.
+ */
+export async function scoreQuestions(cases: readonly AskQuestionCase[], ask: Ask | null): Promise<HelperScore> {
+  const context: AskContext = {
+    today: '2026-06-15',
+    weekStart: 6,
+    categories: expenseCategories().map((category) => ({ id: category.id, names: [category.name] })),
+  };
+  let rules = 0;
+  let withModel = 0;
+  let asked = 0;
+  const askedCases: AskedCase[] = [];
+  for (const item of cases) {
+    const parsed = parseQuestion(item.question, context);
+    const byRules = parsed.status === 'success' ? parsed.spec.intent : parsed.status === 'needs_clarification' ? 'category_spending' : 'none';
+    if (byRules === item.expected) rules += 1;
+    let final: string = byRules;
+    const prompt = byRules === 'none' && ask !== null ? buildRouterPrompt(item.question) : null;
+    if (prompt !== null && ask !== null) {
+      asked += 1;
+      const answer = await ask(prompt.request);
+      const picked = answer === null ? null : readRouterPick(answer, prompt.options);
+      askedCases.push({ input: item.question, expected: item.expected, got: picked ?? 'none' });
+      final = picked ?? 'none';
+    }
+    if (final === item.expected) withModel += 1;
+  }
+  return { helper: 'question_router', rules: { correct: rules, total: cases.length }, withModel: { correct: withModel, total: cases.length }, asked, askedCases };
 }
 
 /** Every case the model was asked about: right, wrong, or no pick (-1 or an answer outside the list). */

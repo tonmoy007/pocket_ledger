@@ -3,10 +3,11 @@ import type { ModelAccess } from '@/ai/helpers/run-helper';
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
 import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
 
+import { ASK_QUESTIONS } from '../fixtures/eval/ask-questions';
 import { CATEGORY_CASES, type CategoryCase } from '../fixtures/eval/category-cases';
 import { LINE_RECEIPTS } from '../fixtures/eval/receipt-lines';
 import { SHOP_HEADERS } from '../fixtures/eval/shop-headers';
-import { expenseCategories, formatAskedCases, formatScores, gainPoints, GATE_POINTS, passesGate, percent, scoreLines, scoreShops, type AskedCase, type Ask, type HelperScore } from '../helpers/helper-eval';
+import { expenseCategories, formatAskedCases, formatScores, gainPoints, GATE_POINTS, passesGate, percent, scoreLines, scoreQuestions, scoreShops, type AskedCase, type Ask, type HelperScore } from '../helpers/helper-eval';
 import { hostModelReady, startHostModel } from '../helpers/host-model';
 import { createTestDatabase } from '../helpers/node-sqlite-executor';
 
@@ -91,6 +92,9 @@ describe('helper evaluation sets', () => {
     expect(lines.length).toBeGreaterThanOrEqual(70);
     expect(new Set(lines).size).toBe(lines.length);
     expect(SHOP_HEADERS.length).toBeGreaterThanOrEqual(20);
+    expect(ASK_QUESTIONS.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(ASK_QUESTIONS.map((item) => item.question.toLowerCase())).size).toBe(ASK_QUESTIONS.length);
+    expect(ASK_QUESTIONS.filter((item) => item.expected === 'none').length).toBeGreaterThanOrEqual(10);
     const typed = CATEGORY_CASES.map((item) => `${item.merchant}|${item.description}`.toLowerCase());
     expect(new Set(typed).size).toBe(typed.length);
   });
@@ -98,12 +102,13 @@ describe('helper evaluation sets', () => {
 
 describe('helper accuracy without a model (rules baseline)', () => {
   it('keeps the rules scores, so a rules change shows up here on purpose', async () => {
-    const results = [await scoreCategories(CATEGORY_CASES, null), await scoreLines(LINE_RECEIPTS, null), await scoreShops(SHOP_HEADERS, null)];
+    const results = [await scoreCategories(CATEGORY_CASES, null), await scoreLines(LINE_RECEIPTS, null), await scoreShops(SHOP_HEADERS, null), await scoreQuestions(ASK_QUESTIONS, null)];
     if (process.env.EVAL_REPORT === '1') console.log(formatScores(results));
     expect(results.map((result) => [result.helper, result.rules.correct, result.rules.total])).toEqual([
       ['category_suggester', RULES_BASELINE.category_suggester, CATEGORY_CASES.length],
       ['line_labeller', RULES_BASELINE.line_labeller, LINE_RECEIPTS.reduce((sum, receipt) => sum + receipt.lines.length, 0)],
       ['shop_reader', RULES_BASELINE.shop_reader, SHOP_HEADERS.length],
+      ['question_router', RULES_BASELINE.question_router, ASK_QUESTIONS.length],
     ]);
     // Without a model nothing is asked and the two paths score the same.
     for (const result of results) {
@@ -137,11 +142,21 @@ describe('helper accuracy scoring', () => {
       return '{"pick":-1}';
     });
     expect(shops.withModel.correct).toBeGreaterThanOrEqual(shops.rules.correct);
+
+    const tools = ['total_spending', 'category_spending', 'merchant_spending', 'total_income', 'largest_expenses', 'compare_periods', 'top_category_increase'];
+    const byQuestion = new Map(ASK_QUESTIONS.map((item) => [`Question: ${item.question}\n`, item.expected] as const));
+    const routed = await scoreQuestions(ASK_QUESTIONS, async (request) => {
+      for (const [needle, expected] of byQuestion) if (request.user.startsWith(needle)) return JSON.stringify({ pick: tools.indexOf(expected) });
+      return '{"pick":-1}';
+    });
+    expect(routed.asked).toBeGreaterThan(0);
+    expect(routed.withModel.correct - routed.rules.correct).toBeLessThanOrEqual(routed.asked);
+    expect(routed.withModel.correct).toBeGreaterThan(routed.rules.correct);
   });
 
   it('scores a model that never answers, or answers nonsense, exactly like the rules', async () => {
     for (const ask of [async () => null, async () => '{"pick":-1}', async () => 'not json', async () => '{"pick":999}'] as Ask[]) {
-      for (const result of [await scoreCategories(CATEGORY_CASES, ask), await scoreLines(LINE_RECEIPTS, ask), await scoreShops(SHOP_HEADERS, ask)]) {
+      for (const result of [await scoreCategories(CATEGORY_CASES, ask), await scoreLines(LINE_RECEIPTS, ask), await scoreShops(SHOP_HEADERS, ask), await scoreQuestions(ASK_QUESTIONS, ask)]) {
         expect(result.withModel).toEqual(result.rules);
         expect(gainPoints(result)).toBe(0);
       }
@@ -168,6 +183,7 @@ describeModel('helper accuracy with the bundled model on this computer', () => {
         await scoreCategories(CATEGORY_CASES, model.ask),
         await scoreLines(LINE_RECEIPTS, model.ask),
         await scoreShops(SHOP_HEADERS, model.ask),
+        await scoreQuestions(ASK_QUESTIONS, model.ask),
       ];
       const sorted = [...model.timings].sort((a, b) => a - b);
       console.log(`${formatScores(results)}\n\nModel answers: ${sorted.length}, median ${sorted[Math.floor(sorted.length / 2)] ?? 0} ms on this computer.`);
@@ -183,4 +199,4 @@ describeModel('helper accuracy with the bundled model on this computer', () => {
 });
 
 /** Rules-only correct answers on the made-up sets. Update on purpose when the rules change. */
-const RULES_BASELINE = { category_suggester: 41, line_labeller: 52, shop_reader: 13 };
+const RULES_BASELINE = { category_suggester: 41, line_labeller: 52, shop_reader: 13, question_router: 24 };
