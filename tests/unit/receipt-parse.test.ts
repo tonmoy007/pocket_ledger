@@ -1,4 +1,4 @@
-import { parseReceipt } from '@/domain/receipt/parse-receipt';
+import { parseReceipt, repairLabel } from '@/domain/receipt/parse-receipt';
 import type { ReceiptRow } from '@/domain/receipt/types';
 
 import { makeReceipt, rowTexts } from '../helpers/receipt-fixture';
@@ -364,5 +364,82 @@ describe('parseReceipt: layouts from real Dhaka supershop receipts (synthetic co
   it('keeps a number at the start of a name printed below its numbers row', () => {
     const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 50000001 1.0000 40.00 0.00 40.00', '7 Up 250ml', 'Net Amount: 40.00']);
     expect(parsed.items.map((item) => item.name)).toEqual(['7 Up 250ml']);
+  });
+});
+
+describe('parseReceipt: text-reader slips seen on a real phone scan', () => {
+  // Synthetic rows in the shape the phone's text reader produced for a real receipt.
+  const rows = [
+    'SAMPLE FAMILY MART',
+    'INVOICE DATE : 23-Oct-2026 12:39:49',
+    'Sl Description Qty MRP Dis Amt Amount',
+    '1 30001 0.6300 90.00 0 00 56.70',
+    'Fresh Cucumber Local',
+    'Act. MRP= 90.00',
+    'Sub To tal 56.70',
+    'Discount 0.00',
+    'VAT 0.00',
+    'Net Ansount 57.00',
+    'Paid Amount 100.00',
+    'Change Arnount 43.00',
+  ];
+
+  it('reads the item and the totals despite split and misread label words', () => {
+    const parsed = parse(rows);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.totalMinor])).toEqual([['Fresh Cucumber Local', 0.63, 5670]]);
+    expect(parsed.unreadRows).toEqual([]);
+    expect(parsed.subtotalMinor).toBe(5670);
+    expect(parsed.totalMinor).toBe(5700);
+  });
+
+  it('repairs label words only, never names', () => {
+    expect(repairLabel('Sub To tal 56.70')).toBe('subtotal 56.70');
+    expect(repairLabel('Net Ansount 57.00')).toBe('Net amount 57.00');
+    expect(repairLabel('Grand To tal')).toBe('Grand total');
+    expect(repairLabel('Corn Flakes 250g')).toBe('Corn Flakes 250g');
+    expect(repairLabel('Transport')).toBe('Transport');
+  });
+
+  it('restores a decimal point lost between two amounts', () => {
+    const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 30002 2.0000 45.00 0 00 90.00', 'Green Chilli', 'Net Amount 90.00']);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor])).toEqual([['Green Chilli', 2, 4500, 9000]]);
+  });
+});
+
+describe('parseReceipt: a crumpled receipt read badly', () => {
+  // Synthetic rows in the shape of a real, badly read scan: the item row is unreadable,
+  // the labels are misspelt and some decimal points were read as spaces.
+  const rows = [
+    'SAMPLE FAMILY MART',
+    'INVOICE DATE : 23-Oct-2026 12:39:49',
+    'Anount',
+    '6I Descrption',
+    '1 30009 06100 90 00 0 00 S6,20',
+    'Fresh Cunber Local',
+    'Sub Tota 56.70',
+    'Discount 0 00',
+    'VAT 0.00',
+    'Het Anounti 57 00',
+    'Paid Amount 100 00',
+    'Change Ansounti 43.00',
+    'CASH 57.00',
+  ];
+
+  it('still finds the subtotal and the total, and leaves the unreadable item for the user', () => {
+    const parsed = parse(rows);
+    expect(parsed.subtotalMinor).toBe(5670);
+    expect(parsed.totalMinor).toBe(5700);
+    expect(parsed.discountMinor).toBe(0);
+    expect(parsed.items.some((item) => /amount|total/i.test(item.name))).toBe(false);
+  });
+
+  it('fixes misspelt label words within one or two letters', () => {
+    expect(repairLabel('Sub Tota 56.70')).toBe('Sub total 56.70');
+    expect(repairLabel('Het Anounti 57 00')).toBe('Het amount 57 00');
+    expect(repairLabel('Change Ansounti 43.00')).toBe('Change amount 43.00');
+    expect(repairLabel('Orange Juice 1L')).toBe('Orange Juice 1L');
+    expect(repairLabel('Tomato')).toBe('Tomato');
+    expect(repairLabel('Coconut')).toBe('Coconut');
+    expect(repairLabel('Potato')).toBe('Potato');
   });
 });
