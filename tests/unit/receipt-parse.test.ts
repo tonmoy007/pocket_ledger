@@ -296,3 +296,73 @@ describe('parseReceipt: numbers first, name below (supershop POS with a code col
     expect(parsed.items.map((item) => [item.name, item.totalMinor])).toEqual([['A100000001 Green Tea', 6000]]);
   });
 });
+
+describe('parseReceipt: layouts from real Dhaka supershop receipts (synthetic copies)', () => {
+  it('reads a weighed item with a four-decimal quantity and a rounded net amount', () => {
+    const parsed = parse([
+      'SAMPLE FAMILY MART',
+      'INVOICE DATE : 23-Oct-2026 12:39:49',
+      'Customer Name:',
+      'Mobile No.:',
+      'Sl Description Qty MRP Dis Amt Amount',
+      '1 30001 0.6300 90.00 0.00 56.70',
+      'Fresh Cucumber Local',
+      'Act. MRP= 90.00',
+      'Sub-Total: 56.70',
+      'Discount: 0.00',
+      'VAT: 0.00',
+      'Net Amount: 57.00',
+      'Paid Amount 100.00',
+      'Change Amount: 43.00',
+      'In Word: Taka. fifty-seven only.',
+      'CASH',
+      '57.00',
+      'Previous Point: 0.00',
+    ]);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor])).toEqual([
+      ['Fresh Cucumber Local', 0.63, 9000, 5670],
+    ]);
+    expect(parsed.subtotalMinor).toBe(5670);
+    expect(parsed.totalMinor).toBe(5700);
+    expect(parsed.receiptDate).toBe('2026-10-23');
+    expect(parsed.unreadRows).toEqual([]);
+  });
+
+  it('reads a cash memo with a two-row header, article codes, a unit column and "Tk." after amounts', () => {
+    const parsed = parse([
+      'Mushak-6.3',
+      'SAMPLE BAZAR',
+      'Sample Tower, Plot: 1/A, Sample Street',
+      '---- Sample Bazar Cash Memo ----',
+      'Invoice#: INV\\000002\\POS000002 Cashier: 100001',
+      'Bill Date: 05-12-2026 Time: 12:19',
+      'Sl. Article Description UM',
+      'Quantity Unit Price Discount Total(TK)',
+      '1 ABCDEFGH0126 Sample Petroleum Jelly Pure&Care 1 EA',
+      '1.00 30.00 0.00 30.00',
+      '2 ABCDEFGH0070 Sample Soft Moist Crea EA',
+      '2.00 220.00 11.00 429.00',
+      'Item Total : 459.00 Tk.',
+      'Bill Summary',
+      'Sub Total (Qty x Price) : 470.00 Tk.',
+      'Total Discount Amount : 11.00 Tk.',
+      'Net Payable Amount : 459.00 Tk.',
+      'Payment Details',
+      'CBL Amount : 459.00 Tk.',
+      'Applicable VAT is included in the price',
+    ]);
+    expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor, item.needsReview])).toEqual([
+      ['Sample Petroleum Jelly Pure&Care 1', 1, 3000, 3000, false],
+      ['Sample Soft Moist Crea', 2, 22000, 42900, false],
+    ]);
+    expect(parsed.unreadRows).toEqual([]);
+    expect(parsed.totalMinor).toBe(45900);
+    expect(parsed.discountMinor).toBe(1100);
+    expect(parsed.receiptDate).toBe('2026-12-05');
+  });
+
+  it('keeps a number at the start of a name printed below its numbers row', () => {
+    const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 50000001 1.0000 40.00 0.00 40.00', '7 Up 250ml', 'Net Amount: 40.00']);
+    expect(parsed.items.map((item) => item.name)).toEqual(['7 Up 250ml']);
+  });
+});
