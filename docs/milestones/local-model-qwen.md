@@ -32,6 +32,11 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 - The first suggestion seen: "Zxqv Corner" became "Suggested Eating out by the on-device model".
 - APK: 748 MB (arm64), against 67 MB before. That is 563 MB of model plus about 118 MB of llama.rn native libraries; Android keeps them uncompressed, and they include llama.rn's OpenCL/Hexagon variant, which is never loaded. Permissions are the same as 0.2.1, and there is no `INTERNET`.
 - The full `e2e:model` flow passed on the phone. Copying the model in took under 2 minutes; the exact time was not measured.
+- `adb logcat` held no prompt text after the runs. A search for the typed payee found nothing.
+- **Against the budgets:**
+  - Time (D-58, 2 s with the model loaded): passes on the 8T, with 0.7 s warm and 1.6 s for the first answer after loading.
+  - Memory: the model adds about 0.7 GB of PSS, and the mapped file alone is 539 MB. That is over the 500 MB per-call figure used when the model was proposed.
+  - D-58's 700 MB whole-app limit is set for the 4 GB reference phone. The model never loads there, because of the 6 GB RAM gate. On a 6 GB phone the app would peak around 0.87 GB, which the owner should accept or tighten.
 
 ## Checks run
 
@@ -42,7 +47,11 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 
 - No 6 GB or 4 GB phone. The 8T's figures say nothing about the 6 GB minimum or slower CPUs, where the first answer may pass 2 s and the suggester would then use rules.
 - No battery-drain measurement, and no thermal reading (D-138's native module is not built; the governor uses total RAM instead of free memory).
-- The model's accuracy against rules is unmeasured, because the session R evaluation sets do not exist (D-161 waiver). The 30-day counts on the helper's sheet are the only evidence for now.
+- The model's accuracy against rules is unmeasured, because the session R evaluation sets do not exist (D-161 waiver). The 30-day counts on the helper's sheet cannot show it yet either:
+  - `helper_stats` does not separate a kept model pick from a kept rules suggestion.
+  - A model answer of "none fits" (-1) counts as "fell back".
+  - Telling them apart needs a column or a separate counter, which is follow-up work.
+- The prompt token count is held by a character limit (600 characters for 150 tokens). The real count, including the chat template, was not read on the phone. The builder now drops categories from the end until the prompt fits, instead of skipping the call.
 - The screens were not checked in Bangla or with large text on the phone. The emulator was not used.
 - iOS was not built (`is_model_asset` and the bundle path differ there).
 - The signed beta APK was built by hand with Gradle, not with `npm run beta:apk`. Run that once before sharing the APK.

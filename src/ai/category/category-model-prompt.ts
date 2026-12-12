@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { CompletionRequest } from '@/ai/llm/local-language-model';
+import { withinPromptBudget, type CompletionRequest } from '@/ai/llm/local-language-model';
 
 /**
  * The category suggester's one model call (D-162): a numbered list of the user's own category names
@@ -36,22 +36,27 @@ export function buildCategoryPrompt(merchant: string, description: string, categ
   const payee = clip(merchant, MAX_TEXT);
   const note = clip(description, MAX_TEXT);
   if (!/[a-z]/i.test(`${payee} ${note}`)) return null;
-  const options = categories.filter((category) => category.name.length <= MAX_NAME && LATIN_NAME.test(category.name)).slice(0, MAX_MODEL_OPTIONS);
-  if (options.length < 2) return null;
-  const list = options.map((option, index) => `${index}. ${option.name}`).join('\n');
   const typed = [payee.length > 0 ? `Payee: ${payee}` : null, note.length > 0 ? `Note: ${note}` : null].filter((line) => line !== null).join('\n');
+  const options = categories.filter((category) => category.name.length <= MAX_NAME && LATIN_NAME.test(category.name)).slice(0, MAX_MODEL_OPTIONS);
+  // Drop categories from the end until the prompt fits the budget (D-58), rather than not asking at all.
+  for (let count = options.length; count >= 2; count -= 1) {
+    const request = requestFor(typed, options.slice(0, count));
+    if (withinPromptBudget(request)) return { options: options.slice(0, count), request };
+  }
+  return null;
+}
+
+function requestFor(typed: string, options: readonly CategoryOption[]): CompletionRequest {
+  const list = options.map((option, index) => `${index}. ${option.name}`).join('\n');
   return {
-    options,
-    request: {
-      system: SYSTEM,
-      user: `${typed}\nCategories:\n${list}`,
-      maxTokens: 12,
-      jsonSchema: {
-        type: 'object',
-        properties: { pick: { type: 'integer', minimum: -1, maximum: options.length - 1 } },
-        required: ['pick'],
-        additionalProperties: false,
-      },
+    system: SYSTEM,
+    user: `${typed}\nCategories:\n${list}`,
+    maxTokens: 12,
+    jsonSchema: {
+      type: 'object',
+      properties: { pick: { type: 'integer', minimum: -1, maximum: options.length - 1 } },
+      required: ['pick'],
+      additionalProperties: false,
     },
   };
 }

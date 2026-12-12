@@ -131,11 +131,17 @@ describe('category prompt (D-162)', () => {
   });
 
   it('clips long text and caps the list, keeping within the prompt budget', () => {
-    const many = Array.from({ length: 30 }, (_, index) => ({ id: `c${index}`, name: `Category number ${index}` }));
+    const short = Array.from({ length: 30 }, (_, index) => ({ id: `c${index}`, name: `Cat ${index}` }));
+    expect(buildCategoryPrompt('Pathao', '', short)?.options).toHaveLength(MAX_MODEL_OPTIONS);
+    const many = Array.from({ length: 30 }, (_, index) => ({ id: `c${index}`, name: `Personal care items ${index}` }));
     const prompt = buildCategoryPrompt('x'.repeat(500), 'line one\nline two', many);
-    expect(prompt?.options).toHaveLength(MAX_MODEL_OPTIONS);
-    expect(prompt?.request.user).toContain(`Payee: ${'x'.repeat(60)}\n`);
-    expect(prompt?.request.user).toContain('Note: line one line two');
+    if (prompt === null) throw new Error('expected a prompt');
+    expect(withinPromptBudget(prompt.request)).toBe(true);
+    expect(prompt.options.length).toBeGreaterThanOrEqual(2);
+    expect(prompt.options.length).toBeLessThan(MAX_MODEL_OPTIONS);
+    expect(prompt.options[0]?.id).toBe('c0');
+    expect(prompt.request.user).toContain(`Payee: ${'x'.repeat(60)}\n`);
+    expect(prompt.request.user).toContain('Note: line one line two');
   });
 
   it('rejects any answer that is not a number from the list', () => {
