@@ -18,7 +18,7 @@ export interface ParseReceiptOptions {
 type RowKind = 'count' | 'payment' | 'subtotal' | 'rounding' | 'discount' | 'tax' | 'total_strong' | 'total_bare' | 'other';
 
 /** Phrases that mean the amount to pay even when a payment word shares the row. */
-const TOTAL_EXPLICIT = /\bgrand\s*total\b|\bnet\s*(payable|amount|total|bill)\b|\b(total|amount)\s*(payable|due)\b/i;
+const TOTAL_EXPLICIT = /\bgrand\s*total\b|\b[nh]e[tl]\s*(payable|amount|total|bill)\b|\b(total|amount)\s*(payable|due)\b/i;
 const COUNT_ROW =
   /\b(total|no\.?|nos\.?|number)\s*(of\s*)?(items?|qty|quantity|pcs|pieces|lines?|sku|products?)\b|\bitems?\s*(count|sold|purchased)\b/i;
 const PAYMENT_ROW =
@@ -80,10 +80,12 @@ const DECIMAL_WITH_LETTERS = /^[-(−]?[\dOoIl|,]*\d[\dOoIl|,]*\.[\dOoIl|]{1,3}\
 
 /**
  * Repairs the ways OCR breaks a printed amount apart: "2,250. 00", "2,250 .00" and
- * "2, 250.00" are each one number. Only spacing is changed; no digit is guessed.
+ * "2, 250.00" are each one number. Only spacing is changed, plus a decimal point that was read as a space between two amounts; no digit is guessed.
  */
 function joinSplitNumbers(text: string): string {
   return text
+    // "90.00 0 00 56.70": a lost decimal point between two amounts ("0.00"). Repeated for runs.
+    .replace(/(\d\.\d{2}\s+)(\d{1,6}) (\d{2})(?=\s+[\d,]*\d\.\d{2}(?:\s|$))/g, '$1$2.$3')
     .replace(/(\d),\s+(\d{3})(?!\d)/g, '$1,$2')
     .replace(/(\d)\s*\.\s+(\d{2})(?![\d.])/g, '$1.$2')
     .replace(/(\d)\s+\.(\d{2})(?![\d.])/g, '$1.$2');
@@ -343,6 +345,65 @@ function hasMatchingColumns(tail: RowTail): boolean {
   return tail.numbers.length >= 3 && a !== undefined && b !== undefined && c !== undefined && productMatches(a, b, c);
 }
 
+/** Levenshtein distance between two short words. */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current.push(Math.min((previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1, (previous[j - 1] ?? 0) + cost));
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
+}
+
+/** Label words of the totals block, used to join a word the text reader split ("Sub To tal"). */
+const LABEL_WORDS: ReadonlySet<string> = new Set(['subtotal', 'total', 'amount', 'discount', 'payable', 'grand', 'net', 'change', 'paid']);
+
+const FUZZY_LABEL_WORDS: readonly string[] = ['subtotal', 'total', 'amount', 'discount', 'payable'];
+
+/**
+ * The row text as a label, with the text reader's usual slips in label words undone: a word split
+ * by spaces ("Sub To tal", "Am ount") and "m" read as "rn" or "ns" ("Arnount", "Ansount"). Only
+ * used to tell what kind of row this is; item names and amounts are never taken from it.
+ */
+export function repairLabel(text: string): string {
+  const words = text.split(/\s+/).filter((word) => word.length > 0);
+  const fix = (word: string): string => {
+    const lower = word.toLowerCase();
+    if (!/^[a-z]+$/.test(lower) || LABEL_WORDS.has(lower)) return word;
+    const repaired = lower.replace(/rn|ns(?=ou)/g, 'm');
+    if (LABEL_WORDS.has(repaired)) return repaired;
+    // One slip in a short word ("Tota"), two in a long one ("Anounti"); never in words under 4
+    // letters, and only towards the amount words, so a name ("Orange") never becomes "change".
+    if (repaired.length < 4) return word;
+    const allowed = repaired.length >= 7 ? 2 : 1;
+    for (const label of FUZZY_LABEL_WORDS) {
+      if (editDistance(repaired, label) <= allowed) return label;
+    }
+    return word;
+  };
+  const out: string[] = [];
+  for (let index = 0; index < words.length; index++) {
+    let joined = false;
+    for (const span of [3, 2]) {
+      const parts = words.slice(index, index + span);
+      if (parts.length < span || !parts.every((part) => /^[A-Za-z-]+$/.test(part))) continue;
+      const candidate = parts.join('').replace(/-/g, '').toLowerCase();
+      if (LABEL_WORDS.has(candidate)) {
+        out.push(candidate);
+        index += span - 1;
+        joined = true;
+        break;
+      }
+    }
+    if (!joined) out.push(fix(words[index] ?? ''));
+  }
+  return out.join(' ');
+}
+
 function classify(text: string, tail: RowTail): RowKind {
   // Quantity × price = amount only happens on item rows, whatever words the name contains.
   if (hasMatchingColumns(tail)) return 'other';
@@ -369,6 +430,19 @@ function lastAmount(tail: RowTail): number | null {
     if (minor !== null && minor !== undefined) return minor;
   }
   return null;
+}
+
+/**
+ * A totals line whose decimal point was read as a space: "Net Amount 57 00" is 57.00, not 0.
+ * Only for labelled totals rows, where the amount is the last thing printed.
+ */
+function spacedAmount(tail: RowTail): number | null {
+  const last = tail.numbers[tail.numbers.length - 1];
+  const before = tail.numbers[tail.numbers.length - 2];
+  if (!last || !before || last.tokenIndex !== before.tokenIndex + 1) return null;
+  if (last.value.decimals !== 0 || before.value.decimals !== 0 || before.value.negative) return null;
+  if ((tail.tokens[last.tokenIndex] ?? '').length !== 2) return null;
+  return (before.value.milli / 1000) * 100 + last.value.milli / 1000;
 }
 
 function isNumbersOnly(tail: RowTail): boolean {
@@ -437,12 +511,13 @@ const SUMMARY_KINDS: ReadonlySet<RowKind> = new Set(['count', 'subtotal', 'round
 
 export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
   const tails = rows.map((row) => splitTail(row.text));
-  const kinds = rows.map((row, index) => classify(row.text, tails[index] ?? EMPTY_TAIL));
+  const labels = rows.map((row) => repairLabel(row.text));
+  const kinds = rows.map((_, index) => classify(labels[index] ?? '', tails[index] ?? EMPTY_TAIL));
 
   const startsSummary = (index: number): boolean => {
     const kind = kinds[index] ?? 'other';
     if (SUMMARY_KINDS.has(kind)) return true;
-    if (kind === 'payment') return PAYMENT_START.test(rows[index]?.text ?? '');
+    if (kind === 'payment') return PAYMENT_START.test(labels[index] ?? '');
     // A discount line among the items is printed negative; a positive one opens the totals block.
     return kind === 'discount' && (lastAmount(tails[index] ?? EMPTY_TAIL) ?? 0) >= 0;
   };
@@ -573,15 +648,16 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
   let strongTotal: number | null = null;
   const bareTotals: number[] = [];
 
-  const isSumLine = (index: number) => /\btotal\b/i.test(rows[index]?.text ?? '');
+  const isSumLine = (index: number) => /\btotal\b/i.test(labels[index] ?? '');
 
   for (let index = itemsEnd; index < rows.length; index++) {
     const labelIndex = index;
     const tail = tails[index];
     const kind = kinds[index] ?? 'other';
     if (!tail) continue;
-    let amount = lastAmount(tail);
-    if (amount === null && kind !== 'other' && kind !== 'count' && kind !== 'payment') {
+    const labelled = kind !== 'other' && kind !== 'count' && kind !== 'payment';
+    let amount = (labelled ? spacedAmount(tail) : null) ?? lastAmount(tail);
+    if (amount === null && labelled) {
       const nextTail = tails[index + 1];
       if (nextTail && isNumbersOnly(nextTail) && nextTail.numbers.length === 1) {
         amount = lastAmount(nextTail);
