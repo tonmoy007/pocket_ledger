@@ -15,7 +15,8 @@ import type { Ask } from './helper-eval';
  * never runs it.
  */
 export const HOST_BINARY = path.join(__dirname, '../../node_modules/.cache/llama-eval/llama-eval');
-export const HOST_MODEL = path.join(__dirname, '../../models', BUNDLED_MODEL.fileName);
+// EVAL_MODEL_FILE names another GGUF in models/ to try a candidate model against the same sets.
+export const HOST_MODEL = path.join(__dirname, '../../models', process.env.EVAL_MODEL_FILE ?? BUNDLED_MODEL.fileName);
 
 export function hostModelReady(): boolean {
   return existsSync(HOST_BINARY) && existsSync(HOST_MODEL);

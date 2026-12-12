@@ -70,6 +70,22 @@ The first run showed the model picking "Other" for 9 of the 15 typed expenses th
 - Median answer on the Mac: 0.6 to 1.7 s depending on load; the phone figures above are the ones that count for the budget.
 - In the normal `npm test` run the rules baseline (41, 52 and 13 correct) is locked, the scoring is checked with stand-in models, and the model run is skipped (it runs only under `npm run eval:helpers`).
 
+## Candidate models (owner asked 2026-12-12, Mac only)
+
+Same sets, same runner; `EVAL_MODEL_FILE=<file in models/> npm run eval:helpers` tries another GGUF. Points over rules (category suggester / line labeller / shop reader):
+
+| Model | Category descriptions | Category | Lines | Shop | Median on the Mac |
+|---|---|---|---|---|---|
+| Qwen3.5 0.8B Q4_0 (shipped) | no | +5.2 | +13.5 | +12.5 | 0.6 to 1.7 s |
+| Qwen3.5 0.8B Q4_0 | yes | +3.4 | +10.8 | +12.5 | 0.8 s |
+| Qwen3.5 2B Q4_0 (unsloth, 1.21 GB, SHA-256 `cd70221b…9bb1`) | no | +10.3 | +17.6 | +33.3 | 1.1 s |
+| Qwen3.5 2B Q4_0 | yes | +17.2 | +23.0 | +33.3 | 2.1 s |
+
+- The 0.8B model mostly picks by position: with the category list reversed its picks moved to the new last entries. More words in the prompt do not help it.
+- The 2B model passes all three without descriptions; its misses are near ones (Household for a building's service charge, Personal care for sandals).
+- Descriptions (a few words per default category, seen only by the model) needed a prompt budget of 256 tokens instead of D-58's 150, and doubled the time per answer. Some of their words are close to words in the sets, so the +17.2 is the likelier one to be flattered.
+- Nothing measured on the phone: the 2B file, its memory and its speed on the 8T are open. The 0.8B model answered in 0.7 s there, so the 2B one is likely 1.5 to 2 s without descriptions, near the 2 s budget.
+
 ## Review fixes
 
 A code review of the first commit asked for these, now done with tests in `tests/unit/local-model.test.ts`:
