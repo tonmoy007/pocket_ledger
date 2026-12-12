@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Checkbox, HelperText, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { StateView } from '@/components/state-view';
 import { toLocalDate } from '@/domain/date/local-date';
 import { weeklyAmount } from '@/domain/habit/occasions';
@@ -87,7 +88,7 @@ export function FundScreen() {
   };
 
   return (
-    <View style={[styles.fill, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="fund-screen">
         <Text variant="headlineSmall">{t('occasion.fund.heading', { name, weeks: count(start.weeks, language) })}</Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -162,7 +163,7 @@ export function FundScreen() {
           {t('occasion.fund.save')}
         </Button>
       </Surface>
-    </View>
+    </KeyboardScreen>
   );
 }
 

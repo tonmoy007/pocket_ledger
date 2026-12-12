@@ -23,6 +23,7 @@ import {
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
@@ -663,7 +664,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="review-screen">
         {failureKey ? <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" /> : null}
         {target ? <AttachChip target={target} money={money} onClear={startedFromEntry ? null : () => setTarget(null)} /> : null}
@@ -1097,7 +1098,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         onDismiss={() => setUndo(null)}>
         {undo ? t(undo.message) : ''}
       </Snackbar>
-    </View>
+    </KeyboardScreen>
   );
 }
 

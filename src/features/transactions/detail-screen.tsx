@@ -5,6 +5,7 @@ import { Button, Divider, HelperText, Icon, Surface, Text, useTheme } from 'reac
 import { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
@@ -165,7 +166,7 @@ export function TransactionDetailScreen() {
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="detail-screen">
+    <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="detail-screen">
       <ScrollView contentContainerStyle={styles.content}>
         <MotionView entering={enter(0)}>
           <Surface
@@ -257,7 +258,7 @@ export function TransactionDetailScreen() {
         </View>
       </Surface>
       <UndoSnackbar onUndone={load} bottomOffset={88 + insets.bottom} />
-    </View>
+    </KeyboardScreen>
   );
 }
 
