@@ -16,6 +16,22 @@ export const DURATION = {
   list: 200,
 } as const;
 
+/**
+ * Home's "Money tide" card (D-176). Ambient motion is not one of the UI-response timings above:
+ * the waves drift linearly in long loops, the level eases to a new height after a save or a range
+ * switch, and a save sends one sheen across. All of it is transform only, and none of it runs with
+ * reduced motion on or while Home is out of view.
+ */
+export const TIDE = {
+  /** One loop of the front wave, then of the back wave (they drift opposite ways). */
+  driftFront: 9000,
+  driftBack: 14000,
+  /** The water level moving to a new share of income spent. */
+  level: 600,
+  /** The one-off sheen after a save. */
+  sheen: 900,
+} as const;
+
 /** How far a pressed control dips. */
 export const PRESS_SCALE = 0.96;
 

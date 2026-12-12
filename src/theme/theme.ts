@@ -150,6 +150,68 @@ export function featureColors(theme: AppTheme): FeatureColors {
   };
 }
 
+/**
+ * Colours for Home's "Money tide" card (D-176). A deep teal gradient in the brand's hue, with two
+ * slow waves of the same hue and a faint background pattern on it. Text and money colours are
+ * checked at 4.5:1 against the lightest spot (the top stop under both waves) in
+ * tests/unit/redesign-theme.test.ts, so keep the opacities and colours together.
+ */
+export type TideColors = FeatureColors & {
+  /** Gradient stops, top to bottom. */
+  readonly top: string;
+  readonly bottom: string;
+  /** One hue for both waves, each layer at its own opacity. */
+  readonly wave: string;
+  readonly waveBackOpacity: number;
+  readonly waveFrontOpacity: number;
+  /** The background pattern's stroke, at `motifOpacity`. */
+  readonly motif: string;
+  readonly motifOpacity: number;
+  /** Fill for the tiles and pills on the card (dark, so light text keeps its contrast). */
+  readonly tile: string;
+  readonly tileOpacity: number;
+};
+
+export function tideColors(theme: AppTheme): TideColors {
+  if (theme.dark) {
+    const colors = theme.colors;
+    return {
+      top: '#123B37',
+      bottom: '#0A2421',
+      wave: colors.primary,
+      waveBackOpacity: 0.06,
+      waveFrontOpacity: 0.09,
+      motif: colors.onSurface,
+      motifOpacity: 0.06,
+      tile: '#000000',
+      tileOpacity: 0.14,
+      surface: '#0A2421',
+      onSurface: colors.onSurface,
+      income: colors.income,
+      expense: colors.expense,
+      action: colors.primary,
+      onAction: colors.onPrimary,
+    };
+  }
+  return {
+    top: '#0B5650',
+    bottom: '#073A36',
+    wave: '#C7F0EA',
+    waveBackOpacity: 0.07,
+    waveFrontOpacity: 0.1,
+    motif: '#F2FBF9',
+    motifOpacity: 0.07,
+    tile: '#000000',
+    tileOpacity: 0.14,
+    surface: '#073A36',
+    onSurface: '#F2FBF9',
+    income: '#A6F2D0',
+    expense: '#FFCCD4',
+    action: '#C7F0EA',
+    onAction: '#073A36',
+  };
+}
+
 /** Money and error colours for text on the inverse surface (toasts), taken from the other scheme. */
 export function inverseAccents(theme: AppTheme): { readonly income: string; readonly expense: string; readonly error: string } {
   const other = theme.dark ? lightTheme.colors : darkTheme.colors;
