@@ -25,6 +25,9 @@ appId: com.tonmoy007.pocketledger
 # An income and an expense dated today.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"

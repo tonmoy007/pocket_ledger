@@ -1,4 +1,5 @@
 import {
+  splitAmount,
   MAX_AMOUNT_MINOR,
   formatAmount,
   formatAmountForInput,
@@ -91,5 +92,17 @@ describe('digits and sums', () => {
     expect(sumMinor([120000, 9500, -2500])).toBe(127000);
     expect(sumMinor([])).toBe(0);
     expect(() => sumMinor([Number.MAX_SAFE_INTEGER, 1])).toThrow(RangeError);
+  });
+});
+
+describe('splitAmount', () => {
+  it('splits a formatted amount around the taka sign and joins back to the same text', () => {
+    for (const text of [formatAmount(-25_050, 'en'), `+${formatAmount(1_955_000, 'en', { alwaysShowFraction: true })}`, formatAmount(1_00_000_00, 'bn'), '৳ ••••']) {
+      const parts = splitAmount(text);
+      expect(parts.symbol).toBe('৳');
+      expect(`${parts.sign}${parts.symbol}${parts.value}`).toBe(text);
+    }
+    expect(splitAmount(formatAmount(-25_050, 'en'))).toEqual({ sign: '−', symbol: '৳', value: '250.50' });
+    expect(splitAmount('—')).toEqual({ sign: '', symbol: '', value: '—' });
   });
 });

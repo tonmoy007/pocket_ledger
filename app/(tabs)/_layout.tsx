@@ -1,10 +1,13 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useRouter } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
-import { IconButton, useTheme } from 'react-native-paper';
+import { useTheme } from 'react-native-paper';
 
+import { Toaster } from '@/components/toaster';
+import { CaptureSheet } from '@/features/capture/capture-sheet';
+import { QuickAddSheet } from '@/features/capture/quick-add-sheet';
+import { PillTabBar } from '@/features/navigation/pill-tab-bar';
 import { useTranslation } from '@/localization/i18n';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -17,57 +20,37 @@ function tabIcon(name: IconName) {
   };
 }
 
+/** Height of the pill bar above the safe area, so the toast sits just above it. */
+const BAR_HEIGHT = 72;
+
+/**
+ * The main tabs. The bar (PillTabBar) shows Home, Entries, Reports and Plan with a separate +
+ * that opens the Capture sheet; Voice and Scan are still routes here, opened from Capture.
+ */
 export default function TabLayout() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const router = useRouter();
 
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
-        tabBarStyle: { backgroundColor: theme.colors.surface },
-        headerStyle: { backgroundColor: theme.colors.surface },
-        headerTintColor: theme.colors.onSurface,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: t('tabs.home'),
-          headerTitle: t('app.name'),
-          tabBarIcon: tabIcon('home-variant'),
-          tabBarButtonTestID: 'tab-home',
-          headerRight: () => (
-            <IconButton
-              icon="cog"
-              testID="home-open-settings"
-              accessibilityLabel={t('home.openSettings')}
-              onPress={() => router.push('/settings')}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="transactions"
-        options={{
-          title: t('tabs.transactions'),
-          tabBarIcon: tabIcon('format-list-bulleted'),
-          tabBarButtonTestID: 'tab-transactions',
-        }}
-      />
-      <Tabs.Screen
-        name="voice"
-        options={{ title: t('tabs.voice'), tabBarIcon: tabIcon('microphone'), tabBarButtonTestID: 'tab-voice' }}
-      />
-      <Tabs.Screen
-        name="scan"
-        options={{ title: t('tabs.scan'), tabBarIcon: tabIcon('line-scan'), tabBarButtonTestID: 'tab-scan' }}
-      />
-      <Tabs.Screen
-        name="reports"
-        options={{ title: t('tabs.reports'), tabBarIcon: tabIcon('chart-donut'), tabBarButtonTestID: 'tab-reports' }}
-      />
-    </Tabs>
+    <>
+      <Tabs
+        tabBar={(props) => <PillTabBar {...props} />}
+        screenOptions={{
+          tabBarActiveTintColor: theme.colors.primary,
+          tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
+          headerStyle: { backgroundColor: theme.colors.background },
+          headerShadowVisible: false,
+          headerTintColor: theme.colors.onSurface,
+        }}>
+        <Tabs.Screen name="index" options={{ title: t('tabs.home'), headerShown: false, tabBarIcon: tabIcon('home-variant') }} />
+        <Tabs.Screen name="transactions" options={{ title: t('tabs.transactions'), tabBarIcon: tabIcon('format-list-bulleted') }} />
+        <Tabs.Screen name="voice" options={{ title: t('tabs.voice'), tabBarIcon: tabIcon('microphone') }} />
+        <Tabs.Screen name="scan" options={{ title: t('tabs.scan'), tabBarIcon: tabIcon('line-scan') }} />
+        <Tabs.Screen name="reports" options={{ title: t('tabs.reports'), tabBarIcon: tabIcon('chart-donut') }} />
+      </Tabs>
+      <CaptureSheet />
+      <QuickAddSheet />
+      <Toaster bottomOffset={BAR_HEIGHT} />
+    </>
   );
 }

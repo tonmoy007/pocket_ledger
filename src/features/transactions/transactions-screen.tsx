@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
   Button,
@@ -23,8 +24,10 @@ import {
   NO_FILTER,
   filterFromParams,
   groupByDay,
+  toFeedRows,
   isFiltered,
   type DaySection,
+  type FeedRow,
   type TransactionCursor,
   type TransactionFilter,
   type TransactionSummary,
@@ -158,7 +161,7 @@ export function TransactionsScreen() {
   };
 
   const today = toLocalDate(systemClock());
-  const sections = useMemo(() => (list.status === 'ready' ? groupByDay(list.items) : []), [list]);
+  const feed = useMemo(() => toFeedRows(list.status === 'ready' ? groupByDay(list.items) : []), [list]);
   const pending = list.status === 'ready' && list.filter !== filter;
   const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
 
@@ -197,11 +200,12 @@ export function TransactionsScreen() {
   } else {
     const summary = list.summary;
     content = (
-      <SectionList<TransactionListItem, DaySection>
+      <FlashList<FeedRow>
         key={JSON.stringify(list.filter)}
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        stickySectionHeadersEnabled
+        data={feed.rows}
+        keyExtractor={(row) => row.key}
+        getItemType={(row) => row.kind}
+        stickyHeaderIndices={feed.stickyIndices}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         testID="transactions-list"
@@ -217,16 +221,19 @@ export function TransactionsScreen() {
           />
         }
         ListHeaderComponent={<SummaryCard summary={summary} filter={list.filter} money={money} />}
-        renderSectionHeader={({ section }) => <DayHeader section={section} today={today} money={money} />}
-        renderItem={({ item, index, section }) => (
-          <TransactionRow
-            item={item}
-            first={index === 0}
-            last={index === section.data.length - 1}
-            money={money}
-            onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
-          />
-        )}
+        renderItem={({ item: row }) =>
+          row.kind === 'day' ? (
+            <DayHeader section={row.section} today={today} money={money} />
+          ) : (
+            <TransactionRow
+              item={row.item}
+              first={row.first}
+              last={row.last}
+              money={money}
+              onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: row.item.id } })}
+            />
+          )
+        }
         ListFooterComponent={
           list.more === 'loading' ? (
             <ActivityIndicator style={styles.footer} testID="transactions-loading-more" />

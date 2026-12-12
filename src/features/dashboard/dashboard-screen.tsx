@@ -1,11 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, IconButton, SegmentedButtons, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { StateView } from '@/components/state-view';
 import {
-  DASHBOARD_PERIODS,
   percentChange,
   resolveWeekStart,
   sharePercent,
@@ -32,11 +31,13 @@ import type { DashboardSnapshot } from '@/services/dashboard-service';
 import type { HabitHome } from '@/services/habit-service';
 import type { DueBill } from '@/services/recurring-service';
 import { useDashboardService, useHabitService } from '@/services/use-services';
-import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { useCaptureStore } from '@/stores/capture-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
+import type { AppTheme } from '@/theme/theme';
 
-import { AnimatedBar, FadeSwap, PressableScale, Reveal } from './motion';
+import { HeroCard, HeroRangeSwitch, HomeHeader, QuickActions, type HeroRange } from './home-hero';
+import { AnimatedBar, Reveal } from './motion';
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -67,6 +68,8 @@ export function DashboardScreen() {
   const [billCardShowing, setBillCardShowing] = useState(false);
   const habitRequest = useRef(0);
   const [period, setPeriod] = useState<DashboardPeriod>('month');
+  const [heroRange, setHeroRange] = useState<HeroRange>('today');
+  const ledgerVersion = useCaptureStore((store) => store.ledgerVersion);
   const [hidden, setHidden] = useState(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -108,6 +111,13 @@ export function DashboardScreen() {
 
   // Reload when Home is shown (an entry or the opening balance may have changed) and when inputs change.
   useFocusEffect(load);
+  // The quick-add keypad saves over Home without leaving it.
+  const seenVersion = useRef(ledgerVersion);
+  useEffect(() => {
+    if (seenVersion.current === ledgerVersion) return;
+    seenVersion.current = ledgerVersion;
+    load();
+  }, [ledgerVersion, load]);
 
   // A bill paid from its card changes the balance too, so both reload.
   const [billsVersion, setBillsVersion] = useState(0);
@@ -141,23 +151,24 @@ export function DashboardScreen() {
     const { snapshot } = state;
     body = (
       <>
-        {habit !== null ? (
-          <Reveal index={0}>
-            <TodayCard number={habit.todayNumber} today={habit.today} money={money} onChanged={loadHabit} />
-          </Reveal>
-        ) : null}
-        <Reveal index={0}>
-          <BalanceCard
-            snapshot={snapshot}
-            money={money}
-            hidden={hidden}
-            onToggleHidden={() => setHidden((value) => !value)}
-            onOpenSettings={() => router.push('/settings')}
+        <Reveal index={0} style={styles.section}>
+          <HeroRangeSwitch
+            value={heroRange}
+            onChange={(range) => {
+              setHeroRange(range);
+              if (range !== 'today') setPeriod(range);
+            }}
           />
+          <HeroCard snapshot={snapshot} range={heroRange} money={money} hidden={hidden} onOpenSettings={() => router.push('/settings')} />
         </Reveal>
         <Reveal index={1}>
           <QuickActions />
         </Reveal>
+        {habit !== null ? (
+          <Reveal index={2}>
+            <TodayCard number={habit.todayNumber} today={habit.today} money={money} onChanged={loadHabit} />
+          </Reveal>
+        ) : null}
         <HomeBills money={money} actions={billActions} version={billsVersion} onPaidDifferent={setAmountFor} onCardChange={setBillCardShowing} />
         {habit !== null && !billCardShowing ? (
           <HomeLoopCard
@@ -171,21 +182,6 @@ export function DashboardScreen() {
         ) : null}
         <HomeResumeCard version={limitVersion} />
         <HomeMemorySlot version={limitVersion} money={money} />
-        <Reveal index={2} style={styles.section}>
-          <SegmentedButtons
-            value={period}
-            onValueChange={(value) => {
-              const next = DASHBOARD_PERIODS.find((option) => option === value);
-              if (next !== undefined) setPeriod(next);
-            }}
-            buttons={DASHBOARD_PERIODS.map((option) => ({
-              value: option,
-              label: t(`home.period.${option}`),
-              testID: `home-period-${option}`,
-            }))}
-          />
-          <PeriodCard snapshot={snapshot} period={period} money={money} />
-        </Reveal>
         {snapshot.hasTransactions ? (
           <>
             <Reveal index={3}>
@@ -225,7 +221,7 @@ export function DashboardScreen() {
           </>
         ) : (
           <Reveal index={3}>
-            <Card mode="contained" testID="home-empty">
+            <Card mode="outlined" testID="home-empty">
               <Card.Content style={styles.empty}>
                 <Icon source="wallet-outline" size={40} color={theme.colors.primary} />
                 <Text variant="titleMedium">{t('home.empty.title')}</Text>
@@ -256,6 +252,7 @@ export function DashboardScreen() {
           }}
         />
       }>
+      <HomeHeader hidden={hidden} onToggleHidden={() => setHidden((value) => !value)} onOpenSettings={() => router.push('/settings')} />
       {body}
       <View style={styles.offline}>
         <Icon source="shield-lock-outline" size={16} color={theme.colors.onSurfaceVariant} />
@@ -279,188 +276,10 @@ export function DashboardScreen() {
   );
 }
 
-function signed(minor: number, money: Money): string {
-  const text = money(minor);
-  return minor > 0 && text !== HIDDEN_AMOUNT ? `+${text}` : text;
-}
-
-/** "Balance" only with an opening balance; otherwise "Net", never "Balance" (SRS §6.1). */
-function BalanceCard({
-  snapshot,
-  money,
-  hidden,
-  onToggleHidden,
-  onOpenSettings,
-}: {
-  snapshot: DashboardSnapshot;
-  money: Money;
-  hidden: boolean;
-  onToggleHidden: () => void;
-  onOpenSettings: () => void;
-}) {
-  const { t, language } = useTranslation();
-  const theme = useTheme();
-  const { balance, todayTotals } = snapshot;
-  const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
-  const value = balance.kind === 'balance' ? money(balance.amountMinor) : signed(balance.amountMinor, money);
-  const spoken = hidden ? t('home.amounts.hidden') : value;
-  const onCard = theme.colors.onPrimary;
-  return (
-    <Surface mode="flat" elevation={2} style={[styles.balance, { backgroundColor: theme.colors.primary }]} testID="home-balance-card">
-      <View style={styles.balanceTop}>
-        <Text variant="labelLarge" style={[styles.flex, { color: onCard }]} testID={`home-balance-label-${balance.kind}`}>
-          {label}
-        </Text>
-        <IconButton
-          icon={hidden ? 'eye-off-outline' : 'eye-outline'}
-          size={20}
-          iconColor={onCard}
-          style={styles.eye}
-          accessibilityLabel={t(hidden ? 'home.amounts.show' : 'home.amounts.hide')}
-          testID="home-toggle-amounts"
-          onPress={onToggleHidden}
-        />
-      </View>
-      <FadeSwap swapKey={value}>
-        <Text
-          variant="displaySmall"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          accessibilityLabel={`${label}, ${spoken}`}
-          style={[styles.balanceValue, { color: onCard }]}
-          testID="home-balance-value">
-          {value}
-        </Text>
-      </FadeSwap>
-      <Text variant="bodySmall" style={{ color: onCard, opacity: 0.85 }}>
-        {balance.kind === 'balance'
-          ? t('home.balance.since', { date: formatDate(balance.since, language) })
-          : t('home.net.body')}
-      </Text>
-      <View style={styles.balanceBottom}>
-        <View style={[styles.pill, { backgroundColor: withAlpha(theme.colors.onPrimary, 0.15) }]} testID="home-today">
-          <Icon source="calendar-today" size={16} color={onCard} />
-          <Text variant="labelLarge" style={{ color: onCard }}>
-            {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
-          </Text>
-        </View>
-        {balance.kind === 'balance' ? (
-          <IconButton
-            icon="pencil-outline"
-            size={20}
-            iconColor={onCard}
-            style={styles.eye}
-            accessibilityLabel={t('home.balance.edit')}
-            testID="home-opening-balance"
-            onPress={onOpenSettings}
-          />
-        ) : (
-          <Button
-            mode="contained"
-            compact
-            buttonColor={theme.colors.onPrimary}
-            textColor={theme.colors.primary}
-            icon="wallet-plus-outline"
-            testID="home-opening-balance"
-            onPress={onOpenSettings}>
-            {t('home.net.action')}
-          </Button>
-        )}
-      </View>
-    </Surface>
-  );
-}
-
-/** Big, thumb-sized tiles: adding an entry is the most common thing done on Home. */
-function QuickActions() {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const router = useRouter();
-  const actions = [
-    { key: 'add', icon: 'plus', label: t('home.action.add'), primary: true, go: () => router.push('/transaction/new') },
-    { key: 'voice', icon: 'microphone', label: t('home.action.voice'), primary: false, go: () => router.navigate('/voice') },
-    { key: 'scan', icon: 'line-scan', label: t('home.action.scan'), primary: false, go: () => {
-        useReceiptScanStore.getState().setTarget(null);
-        router.push('/receipt/capture');
-      } },
-  ] as const;
-  return (
-    <View style={styles.actions} accessibilityLabel={t('home.quickActions')} testID="home-quick-actions">
-      {actions.map((action) => {
-        const background = action.primary ? theme.colors.secondaryContainer : theme.colors.surfaceVariant;
-        const foreground = action.primary ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant;
-        return (
-          <PressableScale
-            key={action.key}
-            style={[styles.tile, { backgroundColor: background }]}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-            testID={`home-${action.key}`}
-            onPress={action.go}>
-            <View style={[styles.tileIcon, { backgroundColor: action.primary ? theme.colors.primary : theme.colors.surface }]}>
-              <Icon source={action.icon} size={24} color={action.primary ? theme.colors.onPrimary : theme.colors.primary} />
-            </View>
-            <Text variant="labelLarge" style={{ color: foreground }} numberOfLines={1}>
-              {action.label}
-            </Text>
-          </PressableScale>
-        );
-      })}
-    </View>
-  );
-}
-
-/** Income, expenses and net for the whole selected week or month, labelled with the period. */
-function PeriodCard({ snapshot, period, money }: { snapshot: DashboardSnapshot; period: DashboardPeriod; money: Money }) {
-  const { t, language } = useTranslation();
-  const theme = useTheme();
-  const { range, totals } = snapshot.period;
-  const net = totals.incomeMinor - totals.expenseMinor;
-  const figures = [
-    { key: 'income', icon: 'arrow-down-circle-outline', label: t('home.income'), value: `+${money(totals.incomeMinor)}`, color: theme.colors.primary },
-    { key: 'expense', icon: 'arrow-up-circle-outline', label: t('home.expenses'), value: `−${money(totals.expenseMinor)}`, color: theme.colors.error },
-    { key: 'net', icon: 'scale-balance', label: t('home.period.net'), value: signed(net, money), color: theme.colors.onSurface },
-  ];
-  // How much of the period's income has gone out; a plain visual next to the written figures.
-  const spentShare = totals.incomeMinor > 0 ? Math.min(100, sharePercent(totals.expenseMinor, totals.incomeMinor)) : totals.expenseMinor > 0 ? 100 : 0;
-  return (
-    <Card mode="contained" testID="home-period-card">
-      <Card.Content style={styles.cardContent}>
-        <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }} testID="home-period-range">
-          {t('home.period.range', { from: formatDate(range.from, language), to: formatDate(range.to, language) })}
-        </Text>
-        <View style={styles.figures}>
-          {figures.map((figure) => (
-            <View key={figure.key} style={styles.figure} accessible accessibilityLabel={`${figure.label}, ${figure.value}`}>
-              <View style={styles.row}>
-                <Icon source={figure.icon} size={16} color={figure.color} />
-                <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {figure.label}
-                </Text>
-              </View>
-              <FadeSwap swapKey={`${period}-${figure.value}`}>
-                <Text
-                  variant="titleMedium"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={[styles.figureValue, { color: figure.color }]}
-                  testID={`home-period-${figure.key}`}>
-                  {figure.value}
-                </Text>
-              </FadeSwap>
-            </View>
-          ))}
-        </View>
-        <AnimatedBar percent={spentShare} color={theme.colors.error} track={withAlpha(theme.colors.primary, 0.25)} />
-      </Card.Content>
-    </Card>
-  );
-}
-
 /** Spending from the start of the period to today, against the same days of the previous one. */
 function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapshot; period: DashboardPeriod; money: Money }) {
   const { t, language } = useTranslation();
-  const theme = useTheme();
+  const theme = useTheme<AppTheme>();
   const { ranges, current, previous } = snapshot.comparison;
   const change = percentChange(current.expenseMinor, previous.expenseMinor);
   let verdict: string;
@@ -475,10 +294,10 @@ function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapsh
   } else {
     verdict = t(change > 0 ? 'home.compare.more' : 'home.compare.less', { percent: formatCount(Math.abs(change), language) });
     icon = change > 0 ? 'trending-up' : 'trending-down';
-    tint = change > 0 ? theme.colors.error : theme.colors.primary;
+    tint = change > 0 ? theme.colors.expense : theme.colors.income;
   }
   return (
-    <Card mode="contained" testID="home-comparison">
+    <Card mode="outlined" testID="home-comparison">
       <Card.Content style={styles.cardContent}>
         <View style={styles.compareHeader}>
           <Text variant="titleSmall" accessibilityRole="header" style={styles.compareTitle}>
@@ -535,7 +354,7 @@ function CategoryCard({
     });
   }
   return (
-    <Card mode="contained" testID="home-categories">
+    <Card mode="outlined" testID="home-categories">
       <Card.Content style={styles.cardContent}>
         <Text variant="titleSmall" accessibilityRole="header">
           {t('home.categories.title')}

@@ -30,7 +30,7 @@ export function parseAmountToMinor(input: string): number | null {
   return sign === '-' && minor !== 0 ? -minor : minor;
 }
 
-function groupSouthAsian(whole: string): string {
+export function groupSouthAsian(whole: string): string {
   if (whole.length <= 3) return whole;
   const groups: string[] = [];
   const head = whole.slice(0, -3);
@@ -79,4 +79,24 @@ export function sumMinor(values: readonly number[]): number {
     throw new RangeError('Sum of amounts is outside the safe integer range');
   }
   return total;
+}
+
+/** A formatted amount split around its currency symbol, so the symbol can be drawn smaller. */
+export interface AmountParts {
+  /** A sign before the symbol ("−", "+"), or "". */
+  readonly sign: string;
+  /** "৳", or "" when the text has none. */
+  readonly symbol: string;
+  /** Everything after the symbol: digits, grouping, fraction, or a mask such as "••••". */
+  readonly value: string;
+}
+
+/**
+ * Splits text from `formatAmount` (or a masked "৳ ••••") at its first "৳". Joining the three
+ * parts gives the text back, so screen readers and tests still read the whole amount.
+ */
+export function splitAmount(text: string): AmountParts {
+  const at = text.indexOf('৳');
+  if (at < 0) return { sign: '', symbol: '', value: text };
+  return { sign: text.slice(0, at), symbol: '৳', value: text.slice(at + 1) };
 }
