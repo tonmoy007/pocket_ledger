@@ -79,9 +79,11 @@ appId: com.tonmoy007.pocketledger
     element:
       id: "home-toggle-amounts"
     direction: UP
-- assertVisible:
-    id: "home-period-expense"
-    text: "−৳450.00"
+# The "Plan it?" card for the new income sits above the period summary: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "home-period-expense"
+      text: "−৳450.00"
 - tapOn:
     id: "home-period-week"
 - assertVisible:

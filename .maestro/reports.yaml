@@ -95,6 +95,10 @@ appId: com.tonmoy007.pocketledger
 # The previous month is empty; "This month" brings today back.
 - tapOn:
     id: "reports-period-month"
+- scrollUntilVisible:
+    element:
+      id: "reports-previous"
+    direction: UP
 - tapOn:
     id: "reports-previous"
 - extendedWaitUntil:

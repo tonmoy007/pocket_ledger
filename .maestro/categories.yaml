@@ -37,9 +37,10 @@ appId: com.tonmoy007.pocketledger
     id: "category-editor-color-8"
 - tapOn:
     id: "category-editor-save"
-- extendedWaitUntil:
-    visible: "Gym"
-    timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: "Gym"
+    timeout: 10000
 - assertVisible: "Not used yet"
 
 # A duplicate name is refused in the form.
@@ -120,9 +121,10 @@ appId: com.tonmoy007.pocketledger
     id: "manage-hidden"
 - tapOn:
     id: "manage-undo"
-- extendedWaitUntil:
-    visible: "Gym"
-    timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: "Gym"
+    timeout: 10000
 - takeScreenshot: categories-done
 
 # Quick picker: find a category by search, then create one from the search text.

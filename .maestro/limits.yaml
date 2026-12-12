@@ -34,6 +34,9 @@ appId: com.tonmoy007.pocketledger
 - hideKeyboard
 - tapOn:
     id: "set-limit-up"
+- scrollUntilVisible:
+    element:
+      id: "set-limit-save"
 - tapOn:
     id: "set-limit-save"
 - extendedWaitUntil:
