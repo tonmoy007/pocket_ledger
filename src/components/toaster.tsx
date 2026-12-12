@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
-import { Button, Icon, Portal, Text } from 'react-native-paper';
+import { Button, Icon, Portal, Text, useTheme } from 'react-native-paper';
 import { FadeOut, ReduceMotion, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import { MotionView } from '@/components/motion-view';
 import { useToastStore, type Toast } from '@/stores/toast-store';
 import { EASE_OUT } from '@/theme/easing';
 import { DURATION } from '@/theme/motion';
-import { useAppColors } from '@/theme/theme';
+import { inverseAccents, type AppTheme } from '@/theme/theme';
 
 /**
  * The app's toast (docs/ui-rules.md): a flat pill that slides up without bounce, says what
@@ -38,9 +38,11 @@ export function Toaster({ bottomOffset = 0 }: { bottomOffset?: number }) {
 }
 
 function ToastPill({ toast, onDone }: { toast: Toast; onDone: () => void }) {
-  const colors = useAppColors();
+  const theme = useTheme<AppTheme>();
+  const colors = theme.colors;
+  const accents = inverseAccents(theme);
   const icon = { neutral: 'check-circle-outline', income: 'arrow-down-circle-outline', expense: 'arrow-up-circle-outline', error: 'alert-circle-outline' }[toast.tone];
-  const accent = { neutral: colors.inversePrimary, income: colors.income, expense: colors.expense, error: colors.error }[toast.tone];
+  const accent = { neutral: colors.inversePrimary, income: accents.income, expense: accents.expense, error: accents.error }[toast.tone];
   return (
     <MotionView
       entering={SlideInDown.duration(DURATION.sheet).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}

@@ -1,7 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
+import { Icon, IconButton, Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { toLocalDate } from '@/domain/date/local-date';
@@ -14,7 +14,7 @@ import { useWorkflowRunner } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
-import { useAppColors, type AppTheme } from '@/theme/theme';
+import { featureColors, type AppTheme } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 type IconName = ComponentProps<typeof Icon>['source'];
@@ -41,7 +41,9 @@ function photosOf(run: WorkflowRun): string[] {
  */
 export function CaptureSheet() {
   const { t, language } = useTranslation();
-  const colors = useAppColors();
+  const theme = useTheme<AppTheme>();
+  const colors = theme.colors;
+  const feature = featureColors(theme);
   const router = useRouter();
   const view = useCaptureStore((state) => state.view);
   const close = useCaptureStore((state) => state.close);
@@ -111,7 +113,7 @@ export function CaptureSheet() {
       <TouchableRipple
         borderless
         rippleColor={SUBTLE_RIPPLE}
-        style={[styles.voice, { backgroundColor: colors.inverseSurface }]}
+        style={[styles.voice, { backgroundColor: feature.surface }]}
         accessibilityRole="button"
         accessibilityLabel={`${t('quick.voice.title')}. ${t('quick.voice.body')}`}
         testID="capture-voice"
@@ -121,10 +123,10 @@ export function CaptureSheet() {
             <Icon source="microphone" size={22} color={colors.onPrimary} />
           </View>
           <View style={styles.flex}>
-            <Text variant="titleSmall" style={{ color: colors.inverseOnSurface }}>
+            <Text variant="titleSmall" style={{ color: feature.onSurface }}>
               {t('quick.voice.title')}
             </Text>
-            <Text variant="bodySmall" style={{ color: colors.inverseOnSurface, opacity: 0.75 }}>
+            <Text variant="bodySmall" style={{ color: feature.onSurface, opacity: 0.75 }}>
               {t('quick.voice.body')}
             </Text>
           </View>

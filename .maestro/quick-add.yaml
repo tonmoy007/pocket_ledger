@@ -38,14 +38,10 @@ appId: com.tonmoy007.pocketledger
       id: "toast-message"
       text: "Spent ৳250 · .*"
     timeout: 10000
-- extendedWaitUntil:
-    visible:
-      id: "home-period-expense"
-      text: "−৳250.00"
-    timeout: 10000
 - takeScreenshot: quick-3-saved
 
-# Undo from the toast: the entry is gone again.
+# Undo from the toast straight away: the toast lasts 8 s, and on a real phone each Maestro step
+# can take several seconds, so checking Home first could let the toast expire before the tap.
 - tapOn:
     id: "toast-action"
 - extendedWaitUntil:
