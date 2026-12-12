@@ -92,7 +92,20 @@
       "./plugins/with-release-network-block",
       "./plugins/with-release-signing",
       "./plugins/with-no-document-scanner",
-      "./plugins/with-scan-shortcut"
+      "./plugins/with-scan-shortcut",
+      [
+        "llama.rn",
+        {
+          "enableOpenCLAndHexagon": false,
+          "enableEntitlements": false
+        }
+      ],
+      [
+        "./plugins/with-bundled-model",
+        {
+          "file": "Qwen3.5-0.8B-Q4_0.gguf"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

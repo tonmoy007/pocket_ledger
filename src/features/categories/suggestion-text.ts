@@ -24,6 +24,8 @@ export function suggestionText(
       return t('suggest.similar', { category, word: reason.word });
     case 'keyword':
       return t('suggest.keyword', { category, word: reason.word });
+    case 'model':
+      return t('suggest.model', { category });
     default: {
       const unreachable: never = reason;
       return unreachable;

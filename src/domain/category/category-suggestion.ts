@@ -19,7 +19,9 @@ export type SuggestionReason =
   /** Earlier entries with similar words were filed under it. */
   | { readonly kind: 'similar'; readonly word: string }
   /** A word in what was typed names it. */
-  | { readonly kind: 'keyword'; readonly word: string };
+  | { readonly kind: 'keyword'; readonly word: string }
+  /** The on-device model picked it from the user's categories (D-162); only when the rules found nothing. */
+  | { readonly kind: 'model' };
 
 export interface CategorySuggestion {
   readonly categoryId: string;

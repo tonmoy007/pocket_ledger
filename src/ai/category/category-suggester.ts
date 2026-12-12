@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 import { createToolGateway } from '@/ai/helpers/tool-gateway';
 import { createHelperStats } from '@/ai/helpers/helper-stats';
-import { runHelper, type HelperDefinition } from '@/ai/helpers/run-helper';
+import { runHelper, type HelperDefinition, type ModelAccess } from '@/ai/helpers/run-helper';
+
+import { buildCategoryPrompt, readCategoryPick } from './category-model-prompt';
 import { scriptOf } from '@/ai/helpers/model-router';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
@@ -41,6 +43,7 @@ const suggestionSchema = z.object({
     z.object({ kind: z.literal('payee'), count: z.number().int().min(0), total: z.number().int().min(0) }),
     z.object({ kind: z.literal('similar'), word: z.string().max(80) }),
     z.object({ kind: z.literal('keyword'), word: z.string().max(80) }),
+    z.object({ kind: z.literal('model') }),
   ]),
 });
 
@@ -56,12 +59,29 @@ export const categorySuggesterHelper: HelperDefinition<CategorySuggestRequest, C
     ]);
     return suggestCategories({ allowed: new Set(allowed), payeeCounts, model, merchant, description });
   },
+  /**
+   * Model path (D-162): rules first. Only when they find nothing is the model asked to pick one of
+   * the user's categories; its pick is offered as a medium suggestion that says where it came from.
+   */
+  async model(input, tools, ask) {
+    const rules = await categorySuggesterHelper.rules(input, tools);
+    if (rules.length > 0) return { output: rules, source: 'rules' };
+    const names = await tools.read('category_names', input.type);
+    const prompt = buildCategoryPrompt(input.merchant, input.description, names);
+    if (prompt === null) return { output: rules, source: 'rules' };
+    const answer = await ask(prompt.request);
+    const picked = answer === null ? null : readCategoryPick(answer.text, prompt.options);
+    if (picked === null) return { output: rules, source: 'rules_after_model' };
+    return { output: [{ categoryId: picked, confidence: 'medium', reason: { kind: 'model' } }], source: 'model' };
+  },
 };
 
 export interface SuggesterOptions {
   /** The current switches; defaults to everything on (tests). */
   readonly ai?: () => AiSettings;
   readonly clock?: Clock;
+  /** The on-device model; absent or off, the suggester works on rules only. */
+  readonly model?: ModelAccess;
 }
 
 export function createCategorySuggester(db: SqlExecutor, options: SuggesterOptions = {}): CategorySuggester {
@@ -85,6 +105,10 @@ export function createCategorySuggester(db: SqlExecutor, options: SuggesterOptio
       const categories = await createCategoryRepository(db).listActive();
       return categories.filter((category) => fitsType(category.type, type)).map((category) => category.id);
     },
+    category_names: async (type) => {
+      const categories = await createCategoryRepository(db).listActive();
+      return categories.filter((category) => fitsType(category.type, type)).map((category) => ({ id: category.id, name: category.name }));
+    },
     payee_history: ({ merchantKey, type }) => createCategoryRepository(db).payeeCounts(merchantKey, type),
     word_model: modelFor,
   });
@@ -97,6 +121,7 @@ export function createCategorySuggester(db: SqlExecutor, options: SuggesterOptio
         gateway,
         stats,
         now: () => clock().getTime(),
+        model: options.model,
       });
       return outcome.status === 'done' ? outcome.output : [];
     },

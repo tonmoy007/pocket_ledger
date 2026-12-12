@@ -6,6 +6,7 @@
  */
 export const TOOL_IDS = [
   'category_list',
+  'category_names',
   'payee_history',
   'word_model',
   'receipt_header',
@@ -55,7 +56,7 @@ export interface HelperManifest {
 }
 
 export const HELPER_MANIFESTS: readonly HelperManifest[] = [
-  { id: 'category_suggester', reads: ['category_list', 'payee_history', 'word_model'], suggests: 'category_pick', status: 'ready', modelLanguages: ['en', 'latin'], budgetMs: 800, icon: 'shape-outline' },
+  { id: 'category_suggester', reads: ['category_list', 'category_names', 'payee_history', 'word_model'], suggests: 'category_pick', status: 'ready', modelLanguages: ['en', 'latin'], budgetMs: 2000, icon: 'shape-outline' },
   { id: 'shop_reader', reads: ['receipt_header', 'shop_memory'], suggests: 'line_index', status: 'ready', modelLanguages: ['en', 'latin'], budgetMs: 1500, icon: 'storefront-outline' },
   { id: 'line_labeller', reads: ['receipt_lines', 'item_memory', 'category_list'], suggests: 'category_pick', status: 'ready', modelLanguages: ['en', 'latin'], budgetMs: 2500, icon: 'format-list-checks' },
   { id: 'already_logged', reads: ['same_day_entries'], suggests: 'entry_pick', status: 'ready', modelLanguages: ['en', 'latin'], budgetMs: 800, icon: 'content-duplicate' },

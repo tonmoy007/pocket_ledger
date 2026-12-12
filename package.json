@@ -9,11 +9,13 @@
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
+    "expo-battery": "~58.0.4",
     "expo-camera": "~58.0.14",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.22",
+    "expo-device": "~58.0.5",
     "expo-file-system": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
@@ -29,6 +31,7 @@
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "llama.rn": "0.13.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
@@ -87,7 +90,8 @@
     "e2e:ask": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/ask.yaml",
     "e2e:resume": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/resume.yaml",
     "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "e2e:model": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/model.yaml"
   },
   "private": true
 }
