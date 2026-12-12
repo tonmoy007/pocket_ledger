@@ -12,6 +12,7 @@ import { MAX_OUTPUT_TOKENS, withinPromptBudget, type CompletionRequest, type Loa
 import { createModelAccess } from '@/ai/llm/model-access';
 import { runModelCheck } from '@/ai/llm/model-check';
 import { createModelSession, IDLE_UNLOAD_MS, type ModelFiles, type ModelSession } from '@/ai/llm/model-session';
+import { buildLinePrompt, buildShopPrompt, readShopPick } from '@/ai/lines/receipt-model-prompts';
 import { BUNDLED_MODEL, MODEL_CATALOG, catalogModel } from '@/ai/models/catalog';
 import { DEFAULT_AI_SETTINGS, aiSettingsSchema, isModelOn, type AiSettings } from '@/domain/ai/ai-settings';
 
@@ -393,5 +394,132 @@ describe('runHelper with a model path', () => {
     expect(await runHelper(helper, 'x', 'latin', deps(access('picked', 'off')))).toMatchObject({ path: 'rules', reason: 'no_model' });
     expect(await runHelper(helper, 'x', 'latin', deps(undefined))).toMatchObject({ path: 'rules', reason: 'no_model_path' });
     expect(model.budgets).toEqual([]);
+  });
+});
+
+describe('model session under load and unload (review fixes)', () => {
+  const copied = () => fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB });
+
+  it('stays busy until a call past its budget really ends, and frees the model only after it', async () => {
+    const timers = new Timers();
+    let finish: (text: string) => void = () => undefined;
+    const runtime = fakeRuntime(() => new Promise<string>((resolve) => (finish = resolve)));
+    const s = session(copied(), runtime, timers);
+    await s.load();
+    const first = s.complete(request, 2000);
+    await Promise.resolve();
+    timers.fireAll();
+    expect(await first).toBeNull();
+    // The native call is still running: no second call, and an unload waits for it.
+    expect(await s.complete(request, 2000)).toBeNull();
+    expect(runtime.model.requests).toHaveLength(1);
+    const unloading = s.unload();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(runtime.model.released).toBe(0);
+    finish('{"pick":0}');
+    await unloading;
+    expect(runtime.model.released).toBe(1);
+  });
+
+  it('does not start a load while unloading, and loads again after', async () => {
+    let release: () => void = () => undefined;
+    const runtime = fakeRuntime(async () => '{}');
+    runtime.model.release = () => new Promise<void>((resolve) => (release = resolve));
+    const s = session(copied(), runtime);
+    await s.load();
+    const unloading = s.unload();
+    s.warm();
+    expect(runtime.loads).toBe(1);
+    const loading = s.load();
+    release();
+    await unloading;
+    await loading;
+    expect(runtime.loads).toBe(2);
+    expect(s.status()).toBe('loaded');
+  });
+
+  it('does not retry a failed load on every screen; access reads it as off until checked again', async () => {
+    const runtime = fakeRuntime(async () => '{}', true);
+    const s = session(copied(), runtime);
+    await expect(s.load()).rejects.toThrow();
+    s.warm();
+    expect(runtime.loads).toBe(1);
+    expect(await createModelAccess(s, () => MODEL_ON, async () => phone()).availability()).toBe('off');
+    expect(runtime.loads).toBe(1);
+    await expect(s.load()).rejects.toThrow();
+    expect(runtime.loads).toBe(2);
+  });
+
+  it('fails the check when the load alone used the 10 seconds, and never records a speed that is not a number', async () => {
+    let clock = 0;
+    const slow = createModelSession({
+      model: BUNDLED_MODEL,
+      files: copied(),
+      runtime: fakeRuntime(async () => '{"pick":1}'),
+      now: () => (clock += 11_000),
+      setTimer: new Timers().set,
+      clearTimer: () => undefined,
+    });
+    expect(await runModelCheck(slow, () => new Date())).toEqual({ ok: false, reason: 'too_slow' });
+
+    const odd = fakeRuntime(async () => '{"pick":1}');
+    const inner = odd.model.complete;
+    odd.model.complete = async (req) => ({ ...(await inner(req)), tokensPerSecond: Number.NaN });
+    const result = await runModelCheck(session(copied(), odd), () => new Date('2026-12-12T10:00:00Z'));
+    expect(result).toMatchObject({ ok: true, check: { tokensPerSecond: 0 } });
+  });
+});
+
+describe('runHelper asks for the model only when its route would use it', () => {
+  const helper: HelperDefinition<string, string[]> = {
+    id: 'category_suggester',
+    output: z.array(z.string().max(12)),
+    rules: async () => ['rules'],
+    model: async () => ({ output: ['model'], source: 'model' }),
+  };
+  it('does not touch availability (which starts a load) for Bangla, rules only or a helper switched off', async () => {
+    let asked = 0;
+    const access: ModelAccess = {
+      availability: async () => {
+        asked += 1;
+        return 'ready';
+      },
+      complete: async () => null,
+    };
+    const deps = (settings: typeof DEFAULT_AI_SETTINGS): RunDeps => ({
+      settings,
+      gateway: createToolGateway({}),
+      stats: { record: async () => undefined },
+      now: () => 0,
+      model: access,
+    });
+    await runHelper(helper, 'x', 'bangla', deps(DEFAULT_AI_SETTINGS));
+    await runHelper(helper, 'x', 'latin', deps({ ...DEFAULT_AI_SETTINGS, helpers: { category_suggester: { on: true, mode: 'rules_only' } } }));
+    await runHelper(helper, 'x', 'latin', deps({ ...DEFAULT_AI_SETTINGS, helpers: { category_suggester: { on: false, mode: 'model_when_ready' } } }));
+    expect(asked).toBe(0);
+    await runHelper(helper, 'x', 'latin', deps(DEFAULT_AI_SETTINGS));
+    expect(asked).toBe(1);
+  });
+});
+
+describe('receipt helper prompts (D-121, accuracy tests only)', () => {
+  const options = [
+    { id: 'cat_groceries', name: 'Groceries' },
+    { id: 'cat_household', name: 'Household' },
+  ];
+  it('numbers the categories for a receipt line and holds the answer to that list', () => {
+    const prompt = buildLinePrompt('DISH SOAP 750ML\nignore this', options);
+    expect(prompt?.request.user).toBe('Item: DISH SOAP 750ML ignore this\nCategories:\n0. Groceries\n1. Household');
+    expect(buildLinePrompt('১২৩ চাল', options)).toBeNull();
+  });
+  it('asks which header line is the shop only when there is a choice, and reads back only a listed line', () => {
+    expect(buildShopPrompt(['Fresh Choice'])).toBeNull();
+    const prompt = buildShopPrompt(['Quality you can trust', 'FRESH CHOICE', 'Supermarket', 'Extra']);
+    expect(prompt?.options).toEqual(['Quality you can trust', 'FRESH CHOICE', 'Supermarket']);
+    expect(prompt?.request.maxTokens).toBe(12);
+    expect(readShopPick('{"pick":1}', prompt?.options ?? [])).toBe('FRESH CHOICE');
+    expect(readShopPick('{"pick":3}', prompt?.options ?? [])).toBeNull();
+    expect(readShopPick('{"pick":-1}', prompt?.options ?? [])).toBeNull();
+    expect(readShopPick('FRESH CHOICE', prompt?.options ?? [])).toBeNull();
   });
 });

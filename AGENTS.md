@@ -48,6 +48,7 @@ npm run e2e:resume                                          # Maestro: Settings 
 npm run e2e:model                                           # Maestro: turn on the bundled model, its 10-second check, a model suggestion (6 GB+ phone, keeps data)
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties; fetches and checks the bundled model first
 sh scripts/fetch-model.sh                                   # the bundled Qwen3.5 0.8B GGUF into git-ignored models/, checked by SHA-256 (D-160)
+npm run eval:build && npm run eval:helpers                  # helper accuracy with the bundled model on this computer, against the +10 point gate (D-168; needs cmake)
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
 ```

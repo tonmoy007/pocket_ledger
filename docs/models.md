@@ -2,7 +2,7 @@
 
 **Status:** Qwen3.5 0.8B ships inside the beta APK since 2026-12-12 (D-160 to D-165), off by default, used only by the category suggester (D-161). The import flow below is still the plan for any other model. The owner asked for on-demand model activation (D-36) and chose to keep the offline promise (D-35): the app never downloads a model itself. Text-to-speech was considered and dropped by the owner (D-37).
 
-## Shipped: the bundled model (D-160 to D-165)
+## Shipped: the bundled model (D-160 to D-168)
 
 | | |
 |---|---|
@@ -10,12 +10,14 @@
 | File | `Qwen3.5-0.8B-Q4_0.gguf` from `huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF`, 563,036,064 bytes, SHA-256 `57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf` |
 | Catalog | `src/ai/models/catalog.ts` (the only model the app will load) |
 | Build | `scripts/fetch-model.sh` puts it in the git-ignored `models/` and checks the hash; `plugins/with-bundled-model.js` stores it uncompressed under `assets/models/`; `npm run beta:apk` stops if it is missing or compressed |
-| Runtime | `llama.rn` 0.13.0, CPU only (`src/ai/llm/llama-rn-runtime.ts`), memory-mapped without weight repacking (D-166), context 512, thinking off, greedy, JSON schema output |
+| Runtime | `llama.rn` 0.13.0, CPU only (`src/ai/llm/llama-rn-runtime.ts`), memory-mapped without weight repacking (D-166), context 512, thinking off, greedy, JSON schema output. Built from source with a patch that stops its native logging of prompts (D-167) |
 | On the phone | Settings › AI on this phone › On-device model: device check (RAM), a comparison and confirmation, a one-time copy into private storage (`src/ai/llm/expo-model-files.ts`), the 10-second check (`model-check.ts`), Check again, Remove the copy |
 | Use | Category suggester only, English and Latin Banglish, only when its rules find nothing (D-161, D-162). Every other helper: rules |
 | Lifecycle | `model-session.ts`: loads when the entry or receipt review screen opens, unloads after 2 minutes idle or when the app leaves the foreground; a call made while it loads takes rules; the governor (`governor.ts`) runs before each call |
 
 Measured figures are in `docs/milestones/local-model-qwen.md`.
+
+Accuracy: `npm run eval:build` then `npm run eval:helpers` scores each helper with and without the model on made-up sets (D-168). On the first run only the shop reader cleared the D-122 gate of +10 points; the category suggester gained 1.7 points.
 
 ## What it adds
 

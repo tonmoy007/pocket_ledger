@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button, Dialog, HelperText, Portal, Surface, Switch, Text, useTheme } from 'react-native-paper';
 
@@ -9,11 +9,12 @@ import { governor, type PhoneState } from '@/ai/llm/governor';
 import { runModelCheck } from '@/ai/llm/model-check';
 import type { CopyResult } from '@/ai/llm/model-session';
 import { Paths } from 'expo-file-system';
-import { isModelOn, type AiSettings } from '@/domain/ai/ai-settings';
+import { isModelOn, type AiSettings, type ModelSettings } from '@/domain/ai/ai-settings';
 import { formatBytes, formatCount, formatDecimal } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { useSettingsStore } from '@/stores/settings-store';
 
-type Problem = Exclude<CopyResult, { ok: true }>['reason'] | 'load_failed' | 'no_answer';
+type Problem = Exclude<CopyResult, { ok: true }>['reason'] | 'load_failed' | 'no_answer' | 'too_slow' | 'check_incomplete';
 
 /**
  * The on-device model card of Settings › AI on this phone (D-160, D-161; docs/models.md install
@@ -43,17 +44,38 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const verdict = phone === null ? null : governor(phone, { batteryCutoff: ai.batteryCutoff, minRamBytes: model.minRamBytes });
   const tooHeavy = verdict !== null && !verdict.allowed && (verdict.reason === 'too_little_ram' || verdict.reason === 'ram_unknown');
 
-  const check = async (next: AiSettings) => {
+  // Writes only the model part, onto the settings as they are now: a check takes seconds and the
+  // user may change other switches meanwhile.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+  const saveModel = useCallback((next: ModelSettings) => {
+    saveRef.current({ ...useSettingsStore.getState().ai, model: next });
+  }, []);
+  const current = () => useSettingsStore.getState().ai.model;
+
+  /** Runs the 10-second check. `turnOn`: the first set-up, which turns the model on when it passes. */
+  const check = async (turnOn: boolean) => {
+    const before = current();
+    const wasOn = before?.on === true && before.modelId === model.id && before.check !== null;
+    const lastGood = before?.modelId === model.id ? before.check : null;
     setWorking(true);
     const result = await runModelCheck(session, () => new Date());
     setWorking(false);
-    if (!result.ok) {
-      setProblem(result.reason);
-      save({ ...next, model: { on: false, modelId: model.id, check: next.model?.check ?? null } });
-      await session.unload();
+    if (result.ok) {
+      saveModel({ on: turnOn || current()?.on === true, modelId: model.id, check: result.check });
       return;
     }
-    save({ ...next, model: { on: true, modelId: model.id, check: result.check } });
+    if (wasOn && !turnOn) {
+      // A check cut short (the app went to the background, or one slow run) does not undo a model
+      // that already passed: it stays as it was, and the user can check again.
+      setProblem('check_incomplete');
+      return;
+    }
+    setProblem(result.reason);
+    saveModel({ on: false, modelId: model.id, check: lastGood });
+    await session.unload();
   };
 
   const setUp = async () => {
@@ -66,13 +88,14 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
       setProblem(copied.reason);
       return;
     }
-    await check({ ...ai, model: { on: true, modelId: model.id, check: null } });
+    await check(true);
   };
 
   const toggle = (value: boolean) => {
     setProblem(null);
+    const last = current()?.modelId === model.id ? (current()?.check ?? null) : null;
     if (!value) {
-      save({ ...ai, model: { on: false, modelId: model.id, check: ai.model?.check ?? null } });
+      saveModel({ on: false, modelId: model.id, check: last });
       void session.unload();
       return;
     }
@@ -80,23 +103,23 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
       setConfirm(true);
       return;
     }
-    if (ai.model?.check == null) {
-      void check({ ...ai, model: { on: true, modelId: model.id, check: null } });
+    if (last === null) {
+      void check(true);
       return;
     }
-    save({ ...ai, model: { on: true, modelId: model.id, check: ai.model.check } });
+    saveModel({ on: true, modelId: model.id, check: last });
   };
 
   const remove = async () => {
     setRemoving(false);
-    save({ ...ai, model: { on: false, modelId: model.id, check: null } });
+    saveModel({ on: false, modelId: model.id, check: null });
     await session.remove().catch(() => setProblem('copy_failed'));
   };
 
   useEffect(() => {
     // A copy that vanished (storage cleared) turns the switch off rather than pretending.
-    if (on && status === 'not_copied') save({ ...ai, model: { on: false, modelId: model.id, check: null } });
-  }, [ai, model.id, on, save, status]);
+    if (on && status === 'not_copied') saveModel({ on: false, modelId: model.id, check: null });
+  }, [model.id, on, saveModel, status]);
 
   const free = Paths.availableDiskSpace;
   const lastCheck = ai.model?.modelId === model.id ? ai.model.check : null;
@@ -113,7 +136,8 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
         </View>
         <Switch
           value={on}
-          disabled={!ai.helpersOn || working || status === 'not_in_build' || status === 'copying' || tooHeavy}
+          // Turning it off is always allowed; turning it on needs the helpers on, the file and enough memory.
+          disabled={working || (!on && (!ai.helpersOn || status === 'not_in_build' || status === 'copying' || tooHeavy))}
           onValueChange={toggle}
           testID="ai-model-switch"
           accessibilityLabel={t('ai.model.switch')}
@@ -157,7 +181,10 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
           <Button
             mode="text"
             disabled={working || !ai.helpersOn}
-            onPress={() => void check({ ...ai, model: { on: true, modelId: model.id, check: lastCheck } })}
+            onPress={() => {
+              setProblem(null);
+              void check(false);
+            }}
             testID="ai-model-check-again"
           >
             {t('ai.model.checkAgain')}

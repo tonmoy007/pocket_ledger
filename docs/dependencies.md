@@ -27,7 +27,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-image-manipulator | 58.0.16 | MIT | Upright, resized JPEG before OCR | ✓ |
 | expo-haptics | 58.0.8 | MIT | Short vibrations in the live scan (D-65). Adds the normal `VIBRATE` permission | ✓ |
 | expo-sensors | 58.0.5 | MIT | Gyroscope for the steadiness gate (D-65). `motionPermission: false`; `ACTIVITY_RECOGNITION` blocked in `app.json` | ✓ |
-| llama.rn | 0.13.0 (pinned) | MIT | On-device model runtime (llama.cpp b13151) for Qwen3.5 0.8B (D-160, D-163). New Architecture only. CPU only: `enableOpenCLAndHexagon: false`, `enableEntitlements: false` in `app.json`. Its `postinstall` downloads the prebuilt `jniLibs` / iOS xcframework from the matching GitHub release and checks them by SHA-256 (build time). No permissions. Adds about 25 MB of native libraries per ABI | ✓ (llama.cpp) |
+| llama.rn | 0.13.0 (pinned) | MIT | On-device model runtime (llama.cpp b13151) for Qwen3.5 0.8B (D-160, D-163). New Architecture only. CPU only: `enableOpenCLAndHexagon: false`, `enableEntitlements: false` in `app.json`. Built from source on Android (`rnllamaBuildFromSource`, set by `plugins/with-bundled-model.js`) with `patches/llama.rn+0.13.0.patch`, because its prebuilt libraries log prompt token ids (D-167); its `postinstall` still downloads the prebuilt `jniLibs` / iOS xcframework from the matching GitHub release (checked by SHA-256), which the Android build then leaves out. No permissions. Adds about 25 MB of native libraries per ABI | ✓ (llama.cpp) |
 | expo-device | 58.0.5 | MIT | Total RAM for the model's device check and governor (D-163). No permissions | ✓ |
 | expo-battery | 58.0.4 | MIT | Battery level, charging and Battery Saver for the governor's cut-off (D-131, D-163). No permissions | ✓ |
 | @react-native-community/datetimepicker | 9.2.1 | MIT | Receipt date picker in the review (D-66) | ✓ |
@@ -83,7 +83,7 @@ In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermi
 
 Session 8: `expo-clipboard` added (D-149).
 
-2026-12-12: `llama.rn` 0.13.0, `expo-device` and `expo-battery` added for the bundled model (D-160 to D-163). llama.cpp's ggml is now in the APK twice, once in `whisper.rn` and once in `llama.rn`; each loads its own library.
+2026-12-12: `llama.rn` 0.13.0 (patched, built from source, D-167), `expo-device` and `expo-battery` added for the bundled model (D-160 to D-163). llama.cpp's ggml is now in the APK twice, once in `whisper.rn` and once in `llama.rn`; each loads its own library.
 
 Backup and CSV (M1, session 1): `expo-sharing` added. `expo-document-picker` is not needed, because expo-file-system 58 has its own file picker (D-72).
 

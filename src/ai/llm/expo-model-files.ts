@@ -14,6 +14,8 @@ function safe(model: CatalogModel): string {
 
 const bundledFile = (model: CatalogModel) => new File(Paths.bundle, DIRECTORY, safe(model));
 const copiedFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, safe(model));
+/** The copy while it is being written: a copy cut short never sits under the real name. */
+const partFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, `${safe(model)}.part`);
 
 /**
  * The bundled model (D-160): an uncompressed APK asset (`assets/models/`, plugins/with-bundled-model.js),
@@ -45,11 +47,13 @@ export const expoModelFiles: ModelFiles = {
   async copy(model) {
     new Directory(Paths.document, DIRECTORY).create({ intermediates: true, idempotent: true });
     const target = copiedFile(model);
+    const part = partFile(model);
     if (target.exists) target.delete();
-    await bundledFile(model).copy(target);
+    if (part.exists) part.delete();
+    await bundledFile(model).copy(part);
+    await part.move(target);
   },
   async remove(model) {
-    const target = copiedFile(model);
-    if (target.exists) target.delete();
+    for (const file of [copiedFile(model), partFile(model)]) if (file.exists) file.delete();
   },
 };

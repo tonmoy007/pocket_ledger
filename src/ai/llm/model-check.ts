@@ -17,7 +17,7 @@ const CHECK_PROMPT = buildCategoryPrompt('Pathao ride', 'to office', [
 
 export type CheckResult =
   | { readonly ok: true; readonly check: ModelCheck; readonly picked: string | null }
-  | { readonly ok: false; readonly reason: 'load_failed' | 'no_answer' };
+  | { readonly ok: false; readonly reason: 'load_failed' | 'too_slow' | 'no_answer' };
 
 export async function runModelCheck(session: ModelSession, now: () => Date): Promise<CheckResult> {
   if (CHECK_PROMPT === null) return { ok: false, reason: 'no_answer' };
@@ -27,14 +27,16 @@ export async function runModelCheck(session: ModelSession, now: () => Date): Pro
   } catch {
     return { ok: false, reason: 'load_failed' };
   }
-  const answer = await session.complete(CHECK_PROMPT.request, Math.max(1_000, CHECK_BUDGET_MS - loadMs));
+  // The whole check, load included, has 10 seconds: a load that used them up fails it.
+  if (loadMs >= CHECK_BUDGET_MS) return { ok: false, reason: 'too_slow' };
+  const answer = await session.complete(CHECK_PROMPT.request, CHECK_BUDGET_MS - loadMs);
   if (answer === null) return { ok: false, reason: 'no_answer' };
   return {
     ok: true,
     picked: readCategoryPick(answer.text, CHECK_PROMPT.options),
     check: {
       loadMs: Math.round(loadMs),
-      tokensPerSecond: Math.round(answer.tokensPerSecond * 10) / 10,
+      tokensPerSecond: Number.isFinite(answer.tokensPerSecond) ? Math.max(0, Math.round(answer.tokensPerSecond * 10) / 10) : 0,
       answerMs: Math.round(answer.ms),
       checkedAt: now().toISOString(),
     },

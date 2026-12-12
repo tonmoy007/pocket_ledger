@@ -51,5 +51,23 @@ if ! unzip -lv "$OUT" | grep -q 'Stored.*assets/models/Qwen3.5-0.8B-Q4_0.gguf'; 
 fi
 echo "Checked: the model is inside, uncompressed."
 
+# llama.rn must be the patched source build (D-167): its prebuilt libraries log prompt token ids.
+LIBS_DIR=$(mktemp -d)
+unzip -q -o "$OUT" 'lib/*/librnllama*.so' -d "$LIBS_DIR"
+if ! ls "$LIBS_DIR"/lib/*/librnllama*.so >/dev/null 2>&1; then
+  echo "ERROR: $OUT has no llama.rn libraries." >&2
+  rm -rf "$LIBS_DIR"
+  exit 1
+fi
+for lib in "$LIBS_DIR"/lib/*/librnllama*.so; do
+  if strings "$lib" | grep -q 'prompt_tokens = '; then
+    echo "ERROR: $(basename "$lib") still logs prompt tokens: the unpatched prebuilt llama.rn is inside." >&2
+    rm -rf "$LIBS_DIR"
+    exit 1
+  fi
+done
+rm -rf "$LIBS_DIR"
+echo "Checked: llama.rn is the patched build (no prompt logging)."
+
 shasum -a 256 "$OUT"
 echo "Built $OUT"

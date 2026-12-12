@@ -60,7 +60,9 @@ export function createModelSession(deps: SessionDeps): ModelSession {
   let loading: Promise<LoadedModel> | null = null;
   let copying = false;
   let failed = false;
-  let busy = false;
+  /** The native call still running, even after its caller gave up at the budget. */
+  let inflight: Promise<unknown> | null = null;
+  let unloading: Promise<void> | null = null;
   let idle: unknown = null;
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
@@ -78,6 +80,8 @@ export function createModelSession(deps: SessionDeps): ModelSession {
   const startLoad = (): Promise<LoadedModel> => {
     if (loaded !== null) return Promise.resolve(loaded);
     if (loading !== null) return loading;
+    // A load asked for while the old context is being freed waits for that first.
+    if (unloading !== null) return unloading.then(startLoad);
     failed = false;
     loading = runtime
       .load(files.path(model), model.contextTokens)
@@ -135,21 +139,32 @@ export function createModelSession(deps: SessionDeps): ModelSession {
       changed();
     },
     warm() {
-      if (copied() && loaded === null && loading === null) startLoad().catch(() => undefined);
+      // A load that failed is not retried on every screen; Check again (load) tries once more.
+      if (copied() && !failed && loaded === null && loading === null && unloading === null) startLoad().catch(() => undefined);
     },
     async load() {
       if (!copied()) throw new Error('Model not copied');
+      failed = false;
       const started = deps.now();
       await startLoad();
       return Math.max(0, deps.now() - started);
     },
     async complete(request, budgetMs) {
-      if (loaded === null || busy || !withinPromptBudget(request)) return null;
+      if (loaded === null || inflight !== null || unloading !== null || !withinPromptBudget(request)) return null;
       const context = loaded;
-      busy = true;
       armIdle();
       const started = deps.now();
       let timer: unknown = null;
+      const call = context.complete(request);
+      // Busy until the native call itself ends, not when the budget runs out: llama.rn takes one call at a time.
+      const running = call.then(
+        () => undefined,
+        () => undefined,
+      );
+      inflight = running;
+      void running.then(() => {
+        if (inflight === running) inflight = null;
+      });
       try {
         const timeout = new Promise<null>((resolve) => {
           timer = deps.setTimer(() => {
@@ -157,27 +172,36 @@ export function createModelSession(deps: SessionDeps): ModelSession {
             resolve(null);
           }, budgetMs);
         });
-        const result = await Promise.race([context.complete(request), timeout]);
+        const result = await Promise.race([call, timeout]);
         if (result === null) return null;
         return { ...result, ms: Math.max(0, deps.now() - started) };
       } catch {
         return null;
       } finally {
         if (timer !== null) deps.clearTimer(timer);
-        busy = false;
       }
     },
-    async unload() {
+    unload() {
       if (idle !== null) {
         deps.clearTimer(idle);
         idle = null;
       }
-      const pending = loading;
-      if (pending !== null) await pending.catch(() => undefined);
-      const context = loaded;
-      loaded = null;
-      if (context !== null) await context.release().catch(() => undefined);
-      changed();
+      if (unloading !== null) return unloading;
+      const run = (async () => {
+        const pending = loading;
+        if (pending !== null) await pending.catch(() => undefined);
+        // Never free a context while a call is still running in it.
+        const running = inflight;
+        if (running !== null) await running;
+        const context = loaded;
+        loaded = null;
+        if (context !== null) await context.release().catch(() => undefined);
+      })();
+      unloading = run.finally(() => {
+        unloading = null;
+        changed();
+      });
+      return unloading;
     },
     subscribe(listener) {
       listeners.add(listener);

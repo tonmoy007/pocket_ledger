@@ -66,7 +66,10 @@ export async function runHelper<I, O>(
   deps: RunDeps,
 ): Promise<HelperOutcome<O>> {
   const hasModelPath = helper.model !== undefined && deps.model !== undefined;
-  const availability: ModelAvailability = hasModelPath && deps.model !== undefined ? await deps.model.availability().catch(() => 'off' as const) : 'off';
+  // Route as if the model were ready first: availability may start loading it, which is only wanted
+  // when nothing else (switches, script, mode) already sends this call to rules.
+  const wouldUseModel = route({ helperId: helper.id, settings: deps.settings, script, hasModelPath, model: 'ready' }).path === 'model';
+  const availability: ModelAvailability = wouldUseModel && deps.model !== undefined ? await deps.model.availability().catch(() => 'off' as const) : 'off';
   const decided = route({ helperId: helper.id, settings: deps.settings, script, hasModelPath, model: availability });
   if (decided.path === 'skip') return { status: 'skipped', reason: decided.reason };
   const started = deps.now();

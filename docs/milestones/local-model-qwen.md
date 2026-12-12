@@ -1,6 +1,6 @@
 # On-device model: Qwen3.5 0.8B in the beta APK (2026-12-12)
 
-The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three proposals: put the model inside the sideloaded beta APK, let one helper use it before the accuracy gates exist, and download the file onto the build Mac. Decisions D-160 to D-166 (`docs/plan.md`). This pulls part of session 9 (Phase C, D-140) forward. Branch `claude/project-thread-imu411`.
+The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three proposals: put the model inside the sideloaded beta APK, let one helper use it before the accuracy gates exist, and download the file onto the build Mac. Later the same day the owner also asked for the accuracy tests. Decisions D-160 to D-168 (`docs/plan.md`). This pulls part of session 9 (Phase C, D-140) forward. Branch `claude/project-thread-imu411`.
 
 ## What was built
 
@@ -16,6 +16,8 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 - **Category suggester** (D-162): the rules run first. Only when they find nothing does the model pick one of up to 16 of the user's own category names in Latin letters, using `{pick}` held to the list. The pick shows as "Suggested … by the on-device model". Bangla text never reaches the model. The model sees no amounts. The suggester's budget goes from 800 ms to 2 s. A new gateway tool, `category_names`, is listed in its manifest.
 - **Settings › AI on this phone › On-device model** (`model-card.tsx`): off by default, with a device check (RAM) and a confirmation showing size, free space before and after, RAM, licence, battery and what turns on. Then the copy, the 10-second check with its times, Check again, and Remove the copy (with a confirmation). Battery pauses are shown. The phone details now show memory and battery while that screen is open. All strings are in English and Bangla.
 - **Settings**: `ai.model` (`on`, `modelId`, `check`) is device-only. It is absent in older settings and read as off (D-164).
+- **Native logging fixed** (D-167): the code review found, and the phone confirmed, that llama.rn's prebuilt libraries write the prompt's token ids to logcat on every call (`I RNLlama: loadPrompt: prompt_tokens = 248045 8678 …`). The ids decode back to the payee and note. llama.rn is now built from source with `patches/llama.rn+0.13.0.patch`, which removes that line and compiles out its other INFO lines; `npm run beta:apk` refuses an APK whose llama.rn libraries still hold the logging string.
+- **Accuracy tests** (D-168): see below.
 - **Maestro**: `npm run e2e:model` (`.maestro/model.yaml`) removes any earlier copy, turns the model on, waits for the check, then types an unknown payee and finds the model's suggestion. It keeps the app's data.
 
 ## Measured on the OnePlus 8T (Snapdragon 865, 11.2 GB RAM, Android 14, release build, battery 24% on USB)
@@ -30,13 +32,48 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 
 - App without the model loaded: PSS 148 to 167 MB. After pressing Home with the model loaded it dropped back to 148 MB, which confirms the background unload.
 - The first suggestion seen: "Zxqv Corner" became "Suggested Eating out by the on-device model".
-- APK: 748 MB (arm64), against 67 MB before. That is 563 MB of model plus about 118 MB of llama.rn native libraries; Android keeps them uncompressed, and they include llama.rn's OpenCL/Hexagon variant, which is never loaded. Permissions are the same as 0.2.1, and there is no `INTERNET`.
+- APK with the prebuilt llama.rn: 748 MB, against 67 MB before. That is 563 MB of model plus about 118 MB of llama.rn native libraries; Android keeps them uncompressed, and they include llama.rn's OpenCL/Hexagon variant, which is never loaded. Permissions are the same as 0.2.1, and there is no `INTERNET`.
 - The full `e2e:model` flow passed on the phone. Copying the model in took under 2 minutes; the exact time was not measured.
-- `adb logcat` held no prompt text after the runs. A search for the typed payee found nothing.
+- With the prebuilt llama.rn, a search of logcat for the typed payee found nothing, but that search could not see the token ids it did log (corrected above, D-167).
 - **Against the budgets:**
   - Time (D-58, 2 s with the model loaded): passes on the 8T, with 0.7 s warm and 1.6 s for the first answer after loading.
   - Memory: the model adds about 0.7 GB of PSS, and the mapped file alone is 539 MB. That is over the 500 MB per-call figure used when the model was proposed.
   - D-58's 700 MB whole-app limit is set for the 4 GB reference phone. The model never loads there, because of the 6 GB RAM gate. On a 6 GB phone the app would peak around 0.87 GB, which the owner should accept or tighten.
+
+## Source build of llama.rn (D-167), measured on the same phone
+
+- Release APK 868 MB, but this hand build carried all four ABIs; `npm run beta:apk` builds arm64 only, like the 748 MB one. The arm64 llama.rn libraries are 109 MB from source against 108 MB prebuilt. `aapt2`: still no `INTERNET`.
+- `strings` over every `librnllama*.so` in the APK: no `prompt_tokens = `.
+- `npm run e2e:model` passed after `adb install -r` (data kept). Logcat for the whole run: one `W RNLlama` line about the cache, without content; no `prompt_tokens`, no payee.
+- Four 10-second checks in a row: answer 3,504 ms right after a fresh copy (file not yet in the page cache), then 1,603 ms, 693 ms and 670 ms; load 0.6 s, then 1.0 s; 16 to 18 tokens/s. PSS with the model loaded: 870 to 890 MB.
+- The first suggestion after a fresh copy can pass the 2 s budget; that call then takes the rules answer silently, and the next ones are inside it.
+
+## Accuracy tests (D-168)
+
+Made-up sets in `tests/fixtures/eval/` (no personal data, placeholder numbers only): 58 typed expenses in English and Latin Banglish, 74 lines from 10 receipts, 24 receipt headers. Each case says the category or shop name a careful person would pick. Fresh install: no payee history, no remembered lines, no learned model, so the rules use only their built-in words and lists. The model is asked only where the rules have no answer, exactly as in the app.
+
+`npm run eval:build` builds `scripts/eval/llama-eval` from the llama.cpp inside llama.rn; `npm run eval:helpers` runs the sets through it with the same chat template, grammar and greedy decoding as the phone, on the Mac's CPU.
+
+| Helper | Cases | Rules | Rules + model | Points | Model asked | Gate (+10) |
+|---|---|---|---|---|---|---|
+| category_suggester | 58 | 70.7% | 72.4% | +1.7 | 15 | does not pass |
+| line_labeller | 74 | 70.3% | 74.3% | +4.1 | 20 | does not pass |
+| shop_reader | 24 | 54.2% | 66.7% | +12.5 | 19 | passes |
+
+- The helper that ships with the model, the category suggester, gains little on these cases: where the rules are silent, the model picked the right category in about 1 of 15. It stays on under the owner's D-161 waiver; the owner can turn it back to rules-only (or keep it off by default, as it is) on this evidence.
+- The shop reader clears the gate on made-up headers. D-122 asks for sets from the owner's real receipts before a model path ships, so it stays unwired.
+- Median answer on the Mac: 1.7 s (four threads, while a Gradle build was running); the phone figures above are the ones that count for the budget.
+- In the normal `npm test` run the rules baseline (41, 52 and 13 correct) is locked, and the scoring is checked with stand-in models; the model run is skipped when the runner or model file is absent.
+
+## Review fixes
+
+A code review of the first commit asked for these, now done with tests in `tests/unit/local-model.test.ts`:
+- a call past its time budget keeps the session busy until the native call really ends, and an unload waits for it before freeing the model;
+- a load asked for while unloading waits for the unload; a failed load is not retried on every screen and reads as off until Check again;
+- `runHelper` asks for the model only when its route would use it, so Bangla, Rules only or a switched-off helper never start a load; the entry screen warms the model only when the suggester may use it;
+- the 10-second check fails when the load alone used the 10 seconds, and never stores a speed that is not a number;
+- the settings card writes only the model part onto the latest settings (no lost changes during a check, no re-render loop), Check again keeps the switch as it was, a check cut short does not turn off a model that already passed, and turning it off is always possible;
+- the copy is written to a `.part` file and renamed when complete.
 
 ## Checks run
 
@@ -47,17 +84,18 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 
 - No 6 GB or 4 GB phone. The 8T's figures say nothing about the 6 GB minimum or slower CPUs, where the first answer may pass 2 s and the suggester would then use rules.
 - No battery-drain measurement, and no thermal reading (D-138's native module is not built; the governor uses total RAM instead of free memory).
-- The model's accuracy against rules is unmeasured, because the session R evaluation sets do not exist (D-161 waiver). The 30-day counts on the helper's sheet cannot show it yet either:
+- Accuracy is measured on made-up sets on the Mac (above), not on the owner's real receipts or on the phone. The 30-day counts on the helper's sheet cannot show it either:
   - `helper_stats` does not separate a kept model pick from a kept rules suggestion.
   - A model answer of "none fits" (-1) counts as "fell back".
   - Telling them apart needs a column or a separate counter, which is follow-up work.
 - The prompt token count is held by a character limit (600 characters for 150 tokens). The real count, including the chat template, was not read on the phone. The builder now drops categories from the end until the prompt fits, instead of skipping the call.
 - The screens were not checked in Bangla or with large text on the phone. The emulator was not used.
 - iOS was not built (`is_model_asset` and the bundle path differ there).
-- The signed beta APK was built by hand with Gradle, not with `npm run beta:apk`. Run that once before sharing the APK.
+- The signed beta APK was built by hand with Gradle, not with `npm run beta:apk`. Run that once before sharing the APK; it now also checks the llama.rn libraries.
 
 ## Open
 
 - A Play release needs an install-time asset pack instead of an APK asset, and a decision on the 200 MB store target.
-- llama.rn's unused OpenCL/Hexagon libraries (about 19 MB) could be excluded from packaging once it is checked that the loader falls back cleanly.
+- The source build no longer includes the OpenCL/Hexagon library, but llama.rn still copies its Hexagon helper files (about 10 MB) into the APK's assets; they could be excluded.
+- The x86-64 llama.rn variant duplicates the generic x86-64 library (about 16 MB) and could be dropped from `RNLLAMA_VARIANTS`.
 - Other helpers' model paths stay behind the D-121 to D-123 gates (session R sets).

@@ -10,6 +10,7 @@ import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
 import { appModelAccess } from '@/ai/llm/app-model';
+import { helperSwitch, isHelperOn } from '@/domain/ai/ai-settings';
 import { createHelperStats, type HelperStatsService } from '@/ai/helpers/helper-stats';
 import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workflow-runner';
 
@@ -58,6 +59,9 @@ export function useCategoryService(): CategoryService {
 export function useCategorySuggester(): CategorySuggester {
   const { executor } = useDatabase();
   useEffect(() => {
+    // Only when this helper may use the model: never for a helper that is off or set to rules only.
+    const ai = useSettingsStore.getState().ai;
+    if (!isHelperOn(ai, 'category_suggester') || helperSwitch(ai, 'category_suggester').mode !== 'model_when_ready') return;
     appModelAccess()
       .availability()
       .catch(() => undefined);

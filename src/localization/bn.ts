@@ -1302,6 +1302,8 @@ export const bn: Dictionary = {
   'ai.model.error.not_in_build': 'এই বিল্ডে মডেলটি নেই।',
   'ai.model.error.load_failed': 'এই ফোনে মডেলটি লোড হয়নি। এটি বন্ধ থাকছে।',
   'ai.model.error.no_answer': 'মডেলটি সময়মতো উত্তর দেয়নি। এটি বন্ধ থাকছে।',
+  'ai.model.error.too_slow': 'এই ফোনে মডেলটি লোড হতে বেশি সময় নিয়েছে। এটি বন্ধ থাকছে।',
+  'ai.model.error.check_incomplete': 'যাচাই শেষ হয়নি। মডেলটি আগের মতোই আছে; আবার যাচাই করুন।',
   'ai.model.paused.battery_low': 'থেমে আছে: ব্যাটারি আপনার সীমার নিচে।',
   'ai.model.paused.battery_saver': 'থেমে আছে: ব্যাটারি সেভার চালু।',
   'ai.phone.memory': 'মেমরি {ram}',

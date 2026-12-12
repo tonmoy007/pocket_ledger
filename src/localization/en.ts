@@ -1300,6 +1300,8 @@ export const en = {
   'ai.model.error.not_in_build': 'This build does not include the model.',
   'ai.model.error.load_failed': 'The model did not load on this phone. It stays off.',
   'ai.model.error.no_answer': 'The model did not answer in time. It stays off.',
+  'ai.model.error.too_slow': 'The model took too long to load on this phone. It stays off.',
+  'ai.model.error.check_incomplete': 'The check did not finish. The model stays as it was; check again.',
   'ai.model.paused.battery_low': 'Paused: battery below your cut-off.',
   'ai.model.paused.battery_saver': 'Paused: Battery Saver is on.',
   'ai.phone.memory': 'Memory {ram}',
