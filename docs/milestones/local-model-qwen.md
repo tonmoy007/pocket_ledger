@@ -45,6 +45,7 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 - Release APK 868 MB, but this hand build carried all four ABIs; `npm run beta:apk` builds arm64 only, like the 748 MB one. The arm64 llama.rn libraries are 109 MB from source against 108 MB prebuilt. `aapt2`: still no `INTERNET`.
 - `strings` over every `librnllama*.so` in the APK: no `prompt_tokens = `.
 - `npm run e2e:model` passed after `adb install -r` (data kept). Logcat for the whole run: one `W RNLlama` line about the cache, without content; no `prompt_tokens`, no payee.
+- The variants built cover the generic, ARMv8, ARMv8.2+dotprod and +i8mm loaders; a phone with only ARMv8.2 fp16 loads the plain ARMv8 library (checked in llama.rn's loader), which works but is slower.
 - Four 10-second checks in a row: answer 3,504 ms right after a fresh copy (file not yet in the page cache), then 1,603 ms, 693 ms and 670 ms; load 0.6 s, then 1.0 s; 16 to 18 tokens/s. PSS with the model loaded: 870 to 890 MB.
 - The first suggestion after a fresh copy can pass the 2 s budget; that call then takes the rules answer silently, and the next ones are inside it.
 
@@ -52,18 +53,22 @@ The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three p
 
 Made-up sets in `tests/fixtures/eval/` (no personal data, placeholder numbers only): 58 typed expenses in English and Latin Banglish, 74 lines from 10 receipts, 24 receipt headers. Each case says the category or shop name a careful person would pick. Fresh install: no payee history, no remembered lines, no learned model, so the rules use only their built-in words and lists. The model is asked only where the rules have no answer, exactly as in the app.
 
-`npm run eval:build` builds `scripts/eval/llama-eval` from the llama.cpp inside llama.rn; `npm run eval:helpers` runs the sets through it with the same chat template, grammar and greedy decoding as the phone, on the Mac's CPU.
+`npm run eval:build` builds `scripts/eval/llama-eval` from the llama.cpp inside llama.rn; `npm run eval:helpers` runs the sets through it on the Mac's CPU with the model's chat template, a JSON-schema grammar and greedy decoding, set up the way llama.rn does it. The same prompt was not compared answer for answer with the phone.
+
+The first run showed the model picking "Other" for 9 of the 15 typed expenses the rules could not place (1 right). A suggestion of Other helps nobody, so Other is no longer offered to the model (`NEVER_OFFERED`, tested). With that change:
 
 | Helper | Cases | Rules | Rules + model | Points | Model asked | Gate (+10) |
 |---|---|---|---|---|---|---|
-| category_suggester | 58 | 70.7% | 72.4% | +1.7 | 15 | does not pass |
-| line_labeller | 74 | 70.3% | 74.3% | +4.1 | 20 | does not pass |
+| category_suggester | 58 | 70.7% | 75.9% | +5.2 | 15 | does not pass |
+| line_labeller | 74 | 70.3% | 83.8% | +13.5 | 20 | passes |
 | shop_reader | 24 | 54.2% | 66.7% | +12.5 | 19 | passes |
 
-- The helper that ships with the model, the category suggester, gains little on these cases: where the rules are silent, the model picked the right category in about 1 of 15. It stays on under the owner's D-161 waiver; the owner can turn it back to rules-only (or keep it off by default, as it is) on this evidence.
-- The shop reader clears the gate on made-up headers. D-122 asks for sets from the owner's real receipts before a model path ships, so it stays unwired.
-- Median answer on the Mac: 1.7 s (four threads, while a Gradle build was running); the phone figures above are the ones that count for the budget.
-- In the normal `npm test` run the rules baseline (41, 52 and 13 correct) is locked, and the scoring is checked with stand-in models; the model run is skipped when the runner or model file is absent.
+- **The helper that ships with the model, the category suggester, does not pass.** Of its 15 model suggestions, 4 were right (Household for "bulb and switch", Entertainment for Star Cineplex). The other 11 were wrong and specific: 9 of them Household (atta and sugar, mangoes, sandals, a mouse and keyboard). The model never answered "none fits". The suggestion is labelled "by the on-device model" and the user confirms it, but with about 1 in 4 right it is weak help. It stays on under the owner's D-161 waiver, off by default; the owner decides whether to keep it, set it to rules only, or wait for real receipts.
+- **The model leans to Household when unsure.** That flatters the receipt-line score (most of its right answers there are kitchen and cleaning goods), so the +13.5 says less than it seems.
+- The shop reader passes on made-up headers; it misses when a slogan or area line looks like a name. D-122 asks for sets from the owner's real receipts before any model path ships, so the line labeller and shop reader stay unwired.
+- `npm run eval:helpers` prints every case the model was asked about, right or wrong.
+- Median answer on the Mac: 0.6 to 1.7 s depending on load; the phone figures above are the ones that count for the budget.
+- In the normal `npm test` run the rules baseline (41, 52 and 13 correct) is locked, the scoring is checked with stand-in models, and the model run is skipped (it runs only under `npm run eval:helpers`).
 
 ## Review fixes
 

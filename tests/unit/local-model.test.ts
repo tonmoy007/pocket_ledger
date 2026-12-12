@@ -523,3 +523,15 @@ describe('receipt helper prompts (D-121, accuracy tests only)', () => {
     expect(readShopPick('FRESH CHOICE', prompt?.options ?? [])).toBeNull();
   });
 });
+
+describe('category prompt leaves Other out (D-168)', () => {
+  it('never offers Other to the model, so it cannot suggest it', () => {
+    const prompt = buildCategoryPrompt('Hardware shop', 'bulb', [
+      { id: 'cat_other', name: 'Other' },
+      { id: 'cat_household', name: 'Household' },
+      { id: 'cat_shopping', name: 'Shopping' },
+    ]);
+    expect(prompt?.options.map((option) => option.id)).toEqual(['cat_household', 'cat_shopping']);
+    expect(prompt?.request.user).not.toContain('Other');
+  });
+});

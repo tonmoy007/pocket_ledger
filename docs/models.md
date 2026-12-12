@@ -17,7 +17,7 @@
 
 Measured figures are in `docs/milestones/local-model-qwen.md`.
 
-Accuracy: `npm run eval:build` then `npm run eval:helpers` scores each helper with and without the model on made-up sets (D-168). On the first run only the shop reader cleared the D-122 gate of +10 points; the category suggester gained 1.7 points.
+Accuracy: `npm run eval:build` then `npm run eval:helpers` scores each helper with and without the model on made-up sets (D-168). With "Other" left out of the model's choices, the line labeller (+13.5) and shop reader (+12.5) cleared the D-122 gate of +10 points on made-up sets and the category suggester did not (+5.2, 4 of 15 model suggestions right). Details in the milestone report.
 
 ## What it adds
 

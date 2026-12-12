@@ -91,7 +91,7 @@
     "e2e:resume": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/resume.yaml",
     "perf:home": "PERF_REPORT=1 jest tests/integration/home-performance.test.ts",
     "eval:build": "cmake -S scripts/eval/llama-eval -B node_modules/.cache/llama-eval -DCMAKE_BUILD_TYPE=Release && cmake --build node_modules/.cache/llama-eval --target llama-eval -j 8",
-    "eval:helpers": "EVAL_REPORT=1 jest tests/integration/helper-eval.test.ts",
+    "eval:helpers": "EVAL_MODEL=1 EVAL_REPORT=1 jest tests/integration/helper-eval.test.ts",
     "postinstall": "patch-package",
     "e2e:model": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/model.yaml"
   },

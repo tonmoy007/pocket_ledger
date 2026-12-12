@@ -67,9 +67,10 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
       saveModel({ on: turnOn || current()?.on === true, modelId: model.id, check: result.check });
       return;
     }
-    if (wasOn && !turnOn) {
-      // A check cut short (the app went to the background, or one slow run) does not undo a model
-      // that already passed: it stays as it was, and the user can check again.
+    if (wasOn && !turnOn && result.reason === 'no_answer') {
+      // An answer cut short (the app went to the background, or one slow run) does not undo a model
+      // that already passed: it stays as it was, and the user can check again. A load that fails
+      // or is too slow turns it off like a first set-up.
       setProblem('check_incomplete');
       return;
     }

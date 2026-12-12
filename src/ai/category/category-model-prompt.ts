@@ -8,6 +8,11 @@ import { withinPromptBudget, type CompletionRequest } from '@/ai/llm/local-langu
  * amount, never writes text the user sees, and a number outside the list is rejected (SRS §23.4).
  */
 export const MAX_MODEL_OPTIONS = 16;
+/**
+ * "Other" is never offered to the model: a suggestion of Other tells the user nothing, and in the
+ * accuracy tests (D-168) the model chose it for most cases the rules could not place.
+ */
+export const NEVER_OFFERED = new Set(['cat_other']);
 const MAX_NAME = 24;
 const MAX_TEXT = 60;
 
@@ -41,7 +46,9 @@ export function buildCategoryPrompt(merchant: string, description: string, categ
  * fits the budget (D-58), rather than not asking at all; null when fewer than two would remain.
  */
 export function categoryPickPrompt(system: string, typed: string, categories: readonly CategoryOption[]): CategoryPrompt | null {
-  const options = categories.filter((category) => category.name.length <= MAX_NAME && LATIN_NAME.test(category.name)).slice(0, MAX_MODEL_OPTIONS);
+  const options = categories
+    .filter((category) => !NEVER_OFFERED.has(category.id) && category.name.length <= MAX_NAME && LATIN_NAME.test(category.name))
+    .slice(0, MAX_MODEL_OPTIONS);
   for (let count = options.length; count >= 2; count -= 1) {
     const request = requestFor(system, typed, options.slice(0, count));
     if (withinPromptBudget(request)) return { options: options.slice(0, count), request };

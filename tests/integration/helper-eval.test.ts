@@ -6,7 +6,7 @@ import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
 import { CATEGORY_CASES, type CategoryCase } from '../fixtures/eval/category-cases';
 import { LINE_RECEIPTS } from '../fixtures/eval/receipt-lines';
 import { SHOP_HEADERS } from '../fixtures/eval/shop-headers';
-import { expenseCategories, formatScores, gainPoints, GATE_POINTS, passesGate, percent, scoreLines, scoreShops, type Ask, type HelperScore } from '../helpers/helper-eval';
+import { expenseCategories, formatAskedCases, formatScores, gainPoints, GATE_POINTS, passesGate, percent, scoreLines, scoreShops, type AskedCase, type Ask, type HelperScore } from '../helpers/helper-eval';
 import { hostModelReady, startHostModel } from '../helpers/host-model';
 import { createTestDatabase } from '../helpers/node-sqlite-executor';
 
@@ -26,6 +26,8 @@ async function scoreCategories(cases: readonly CategoryCase[], ask: Ask | null):
     await configureConnection(db.executor);
     await initializeSchema(db.executor, clock);
     let asked = 0;
+    let lastPick: string | null = null;
+    const askedCases: AskedCase[] = [];
     const model: ModelAccess | undefined =
       ask === null
         ? undefined
@@ -33,7 +35,11 @@ async function scoreCategories(cases: readonly CategoryCase[], ask: Ask | null):
             availability: async () => 'ready',
             complete: async (request) => {
               asked += 1;
+              lastPick = null;
               const text = await ask(request);
+              const listed = request.user.split('\n').filter((line) => /^\d+\. /.test(line));
+              const pick = text === null ? null : /"pick"\s*:\s*(-?\d+)/.exec(text)?.[1];
+              lastPick = pick === undefined || pick === null ? null : (listed[Number(pick)]?.replace(/^\d+\. /, '') ?? null);
               return text === null ? null : { text, promptTokens: 0, outputTokens: 0, tokensPerSecond: 0 };
             },
           };
@@ -45,10 +51,12 @@ async function scoreCategories(cases: readonly CategoryCase[], ask: Ask | null):
       const request = { type: 'expense' as const, merchant: item.merchant, description: item.description };
       const [byRules] = await rulesOnly.suggest(request);
       if (byRules?.categoryId === item.expected) rules += 1;
+      const before = asked;
       const [byBoth] = ask === null ? [byRules] : await withModel.suggest(request);
       if (byBoth?.categoryId === item.expected) both += 1;
+      if (asked > before) askedCases.push({ input: `${item.merchant} | ${item.description}`, expected: nameOf(item.expected), got: lastPick });
     }
-    return { helper: 'category_suggester', rules: { correct: rules, total: cases.length }, withModel: { correct: both, total: cases.length }, asked };
+    return { helper: 'category_suggester', rules: { correct: rules, total: cases.length }, withModel: { correct: both, total: cases.length }, asked, askedCases };
   } finally {
     db.close();
   }
@@ -149,7 +157,8 @@ describe('helper accuracy scoring', () => {
   });
 });
 
-const describeModel = hostModelReady() ? describe : describe.skip;
+// Runs only when asked for (npm run eval:helpers), so npm test stays quick and the same on every computer.
+const describeModel = process.env.EVAL_MODEL === '1' && hostModelReady() ? describe : describe.skip;
 
 describeModel('helper accuracy with the bundled model on this computer', () => {
   it('scores each helper with and without the model and reports the gate', async () => {
@@ -162,6 +171,7 @@ describeModel('helper accuracy with the bundled model on this computer', () => {
       ];
       const sorted = [...model.timings].sort((a, b) => a - b);
       console.log(`${formatScores(results)}\n\nModel answers: ${sorted.length}, median ${sorted[Math.floor(sorted.length / 2)] ?? 0} ms on this computer.`);
+      console.log(results.map(formatAskedCases).join('\n\n'));
       for (const result of results) {
         expect(result.asked).toBeGreaterThan(0);
         expect(result.withModel.total).toBe(result.rules.total);

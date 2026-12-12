@@ -30,6 +30,14 @@ export interface HelperScore {
   readonly withModel: Score;
   /** Cases where the rules had no answer of their own and the model was asked. */
   readonly asked: number;
+  /** For the report: each asked case, what was expected and what the model path gave (null: nothing). */
+  readonly askedCases?: readonly AskedCase[];
+}
+
+export interface AskedCase {
+  readonly input: string;
+  readonly expected: string;
+  readonly got: string | null;
 }
 
 export function percent(score: Score): number {
@@ -62,6 +70,7 @@ export async function scoreLines(receipts: readonly LineReceipt[], ask: Ask | nu
   let withModel = 0;
   let total = 0;
   let asked = 0;
+  const askedCases: AskedCase[] = [];
   for (const receipt of receipts) {
     const context: DetectContext = {
       allowed,
@@ -80,13 +89,15 @@ export async function scoreLines(receipts: readonly LineReceipt[], ask: Ask | nu
         if (prompt !== null) {
           asked += 1;
           const answer = await ask(prompt.request);
-          final = (answer === null ? null : readCategoryPick(answer, prompt.options)) ?? final;
+          const picked = answer === null ? null : readCategoryPick(answer, prompt.options);
+          askedCases.push({ input: line.name, expected: line.expected, got: picked });
+          final = picked ?? final;
         }
       }
       if (final === line.expected) withModel += 1;
     }
   }
-  return { helper: 'line_labeller', rules: { correct: rules, total }, withModel: { correct: withModel, total }, asked };
+  return { helper: 'line_labeller', rules: { correct: rules, total }, withModel: { correct: withModel, total }, asked, askedCases };
 }
 
 /**
@@ -98,6 +109,7 @@ export async function scoreShops(headers: readonly ShopHeader[], ask: Ask | null
   let rules = 0;
   let withModel = 0;
   let asked = 0;
+  const askedCases: AskedCase[] = [];
   for (const header of headers) {
     const reading = readShop({ lines: header.lines, parsedMerchant: null, remembered: () => null });
     const right = (name: string | null) => name !== null && shopKey(name) === shopKey(header.expected);
@@ -108,12 +120,21 @@ export async function scoreShops(headers: readonly ShopHeader[], ask: Ask | null
       if (prompt !== null) {
         asked += 1;
         const answer = await ask(prompt.request);
-        final = (answer === null ? null : readShopPick(answer, prompt.options)) ?? final;
+        const picked = answer === null ? null : readShopPick(answer, prompt.options);
+        askedCases.push({ input: prompt.options.join(' / '), expected: header.expected, got: picked });
+        final = picked ?? final;
       }
     }
     if (right(final)) withModel += 1;
   }
-  return { helper: 'shop_reader', rules: { correct: rules, total: headers.length }, withModel: { correct: withModel, total: headers.length }, asked };
+  return { helper: 'shop_reader', rules: { correct: rules, total: headers.length }, withModel: { correct: withModel, total: headers.length }, asked, askedCases };
+}
+
+/** Every case the model was asked about: right, wrong, or no pick (-1 or an answer outside the list). */
+export function formatAskedCases(result: HelperScore): string {
+  const cases = result.askedCases ?? [];
+  const mark = (item: AskedCase) => (item.got === null ? 'no pick' : item.got === item.expected ? 'right' : 'wrong');
+  return [`${result.helper}:`, ...cases.map((item) => `  ${mark(item)} | ${item.input} | expected ${item.expected} | got ${item.got ?? '-'}`)].join('\n');
 }
 
 /** One row per helper, for the test log and the report. */
