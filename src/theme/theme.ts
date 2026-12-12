@@ -68,6 +68,8 @@ export const lightTheme: AppTheme = {
     onPrimary: '#FFFFFF',
     primaryContainer: '#C7F0EA',
     onPrimaryContainer: '#00201D',
+    // Paper's default inverse primary is purple; the brand's teal belongs on inverse surfaces too.
+    inversePrimary: '#5EDBC9',
     secondary: '#4A635F',
     secondaryContainer: '#CCE8E2',
     onSecondaryContainer: '#05201C',
@@ -83,6 +85,7 @@ export const darkTheme: AppTheme = {
     onPrimary: '#003731',
     primaryContainer: '#005048',
     onPrimaryContainer: '#C7F0EA',
+    inversePrimary: '#0F766E',
     secondary: '#B1CCC6',
     secondaryContainer: '#334B47',
     onSecondaryContainer: '#CCE8E2',
@@ -109,6 +112,48 @@ const darkNavigationTheme = toNavigationTheme(darkTheme, DarkTheme);
 
 export function resolveIsDark(mode: ThemeMode, systemScheme: string | null | undefined): boolean {
   return mode === 'dark' || (mode === 'system' && systemScheme === 'dark');
+}
+
+/**
+ * Colours for a featured block (Home's hero card, the voice card in Capture). In the light theme
+ * it is the dark inverse slab of the design. In the dark theme a bright inverse block glares, so
+ * it is a raised dark surface with the theme's own text and money colours instead.
+ */
+export type FeatureColors = {
+  readonly surface: string;
+  readonly onSurface: string;
+  readonly income: string;
+  readonly expense: string;
+  readonly action: string;
+  readonly onAction: string;
+};
+
+export function featureColors(theme: AppTheme): FeatureColors {
+  const colors = theme.colors;
+  if (theme.dark) {
+    return {
+      surface: colors.elevation.level3,
+      onSurface: colors.onSurface,
+      income: colors.income,
+      expense: colors.expense,
+      action: colors.primary,
+      onAction: colors.onPrimary,
+    };
+  }
+  return {
+    surface: colors.inverseSurface,
+    onSurface: colors.inverseOnSurface,
+    income: darkTheme.colors.income,
+    expense: darkTheme.colors.expense,
+    action: colors.inversePrimary,
+    onAction: colors.inverseSurface,
+  };
+}
+
+/** Money and error colours for text on the inverse surface (toasts), taken from the other scheme. */
+export function inverseAccents(theme: AppTheme): { readonly income: string; readonly expense: string; readonly error: string } {
+  const other = theme.dark ? lightTheme.colors : darkTheme.colors;
+  return { income: other.income, expense: other.expense, error: other.error };
 }
 
 /** The current theme with the money colours, for screens and components. */

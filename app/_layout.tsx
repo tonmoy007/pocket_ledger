@@ -2,7 +2,7 @@ import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { PaperProvider } from 'react-native-paper';
+import { PaperProvider, Portal } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DatabaseProvider } from '@/db/database-provider';
@@ -25,6 +25,9 @@ export default function RootLayout() {
             renderLoading={() => <DatabaseLoadingView />}
             renderError={(error, retry) => <DatabaseErrorView error={error} onRetry={retry} />}>
             <SettingsHydrator>
+              {/* Portals (bottom sheets, dialogs) mount here, inside the database, so a sheet
+                  that saves can use it. Paper's own host sits above DatabaseProvider. */}
+              <Portal.Host>
               <WorkflowHost />
               <Stack>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -60,6 +63,7 @@ export default function RootLayout() {
                 <Stack.Screen name="transaction/[id]/index" options={{ title: t('detail.title') }} />
                 <Stack.Screen name="transaction/[id]/edit" options={{ title: t('edit.title') }} />
               </Stack>
+              </Portal.Host>
             </SettingsHydrator>
           </DatabaseProvider>
         </ThemeProvider>

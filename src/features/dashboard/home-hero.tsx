@@ -15,7 +15,7 @@ import type { DashboardSnapshot } from '@/services/dashboard-service';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { withAlpha } from '@/theme/color';
-import { darkTheme, lightTheme, useAppColors, type AppTheme } from '@/theme/theme';
+import { featureColors, useAppColors, type AppTheme } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 import { AnimatedBar, FadeSwap, PressableScale } from './motion';
@@ -90,9 +90,7 @@ export function HeroCard({
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme<AppTheme>();
-  const colors = theme.colors;
-  // The card is drawn in the opposite scheme, so it takes that scheme's money colours.
-  const on = theme.dark ? lightTheme.colors : darkTheme.colors;
+  const feature = featureColors(theme);
   const { balance, todayTotals } = snapshot;
   const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
   const rawValue = money(balance.amountMinor);
@@ -106,22 +104,22 @@ export function HeroCard({
       ? formatDate(toLocalDate(systemClock()), language)
       : t('home.period.range', { from: formatDate(snapshot.period.range.from, language), to: formatDate(snapshot.period.range.to, language) });
   const tiles = [
-    { key: 'expense', label: t(`home.hero.spent.${range}`), value: `−${money(totals.expenseMinor)}`, color: on.expense },
-    { key: 'income', label: t('home.hero.received'), value: `+${money(totals.incomeMinor)}`, color: on.income },
-    { key: 'net', label: t('home.period.net'), value: netText, color: colors.inverseOnSurface },
+    { key: 'expense', label: t(`home.hero.spent.${range}`), value: `−${money(totals.expenseMinor)}`, color: feature.expense },
+    { key: 'income', label: t('home.hero.received'), value: `+${money(totals.incomeMinor)}`, color: feature.income },
+    { key: 'net', label: t('home.period.net'), value: netText, color: feature.onSurface },
   ];
 
   return (
-    <View style={[styles.hero, { backgroundColor: colors.inverseSurface }]} testID="home-balance-card">
+    <View style={[styles.hero, { backgroundColor: feature.surface }]} testID="home-balance-card">
       <View style={styles.row}>
-        <Text variant="labelLarge" style={[styles.flex, { color: colors.inverseOnSurface, opacity: 0.8 }]} testID={`home-balance-label-${balance.kind}`}>
+        <Text variant="labelLarge" style={[styles.flex, { color: feature.onSurface, opacity: 0.8 }]} testID={`home-balance-label-${balance.kind}`}>
           {label}
         </Text>
         {balance.kind === 'balance' ? (
           <IconButton
             icon="pencil-outline"
             size={18}
-            iconColor={colors.inverseOnSurface}
+            iconColor={feature.onSurface}
             style={styles.noMargin}
             accessibilityLabel={t('home.balance.edit')}
             testID="home-opening-balance"
@@ -136,28 +134,28 @@ export function HeroCard({
           numberOfLines={1}
           adjustsFontSizeToFit
           accessibilityLabel={`${label}, ${hidden ? t('home.amounts.hidden') : value}`}
-          style={[styles.big, { color: colors.inverseOnSurface }]}
+          style={[styles.big, { color: feature.onSurface }]}
           testID="home-balance-value"
         />
       </FadeSwap>
-      <Text variant="bodySmall" style={{ color: colors.inverseOnSurface, opacity: 0.7 }}>
+      <Text variant="bodySmall" style={{ color: feature.onSurface, opacity: 0.7 }}>
         {balance.kind === 'balance' ? t('home.balance.since', { date: formatDate(balance.since, language) }) : t('home.net.body')}
       </Text>
 
       <View style={styles.divider} />
       <View style={styles.row}>
-        <Text variant="labelMedium" style={[styles.flex, styles.tabular, { color: colors.inverseOnSurface, opacity: 0.8 }]} testID="home-period-range">
+        <Text variant="labelMedium" style={[styles.flex, styles.tabular, { color: feature.onSurface, opacity: 0.8 }]} testID="home-period-range">
           {rangeLabel}
         </Text>
-        <Text variant="labelMedium" style={[styles.tabular, { color: colors.inverseOnSurface, opacity: 0.8 }]}>
+        <Text variant="labelMedium" style={[styles.tabular, { color: feature.onSurface, opacity: 0.8 }]}>
           {totals.incomeMinor > 0 ? t('home.hero.share', { percent: formatCount(share, language) }) : t('home.hero.noIncome')}
         </Text>
       </View>
-      <AnimatedBar percent={share} color={on.expense} track={withAlpha(colors.inverseOnSurface, 0.15)} />
+      <AnimatedBar percent={share} color={feature.expense} track={withAlpha(feature.onSurface, 0.15)} />
       <View style={styles.tiles} testID="home-period-card">
         {tiles.map((tile) => (
-          <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(colors.inverseOnSurface, 0.08) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}`}>
-            <Text variant="labelSmall" numberOfLines={1} style={{ color: colors.inverseOnSurface, opacity: 0.75 }}>
+          <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.onSurface, 0.08) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}`}>
+            <Text variant="labelSmall" numberOfLines={1} style={{ color: feature.onSurface, opacity: 0.75 }}>
               {tile.label}
             </Text>
             <FadeSwap swapKey={`${range}-${tile.value}`}>
@@ -168,14 +166,14 @@ export function HeroCard({
       </View>
 
       <View style={styles.bottom}>
-        <View style={[styles.pill, { backgroundColor: withAlpha(colors.inverseOnSurface, 0.1) }]} testID="home-today">
-          <Icon source="calendar-today" size={16} color={colors.inverseOnSurface} />
-          <Text variant="labelLarge" style={[styles.tabular, { color: colors.inverseOnSurface }]}>
+        <View style={[styles.pill, { backgroundColor: withAlpha(feature.onSurface, 0.1) }]} testID="home-today">
+          <Icon source="calendar-today" size={16} color={feature.onSurface} />
+          <Text variant="labelLarge" style={[styles.tabular, { color: feature.onSurface }]}>
             {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
           </Text>
         </View>
         {balance.kind === 'net' ? (
-          <Button compact mode="contained" buttonColor={colors.inversePrimary} textColor={colors.inverseSurface} icon="wallet-plus-outline" testID="home-opening-balance" onPress={onOpenSettings}>
+          <Button compact mode="contained" buttonColor={feature.action} textColor={feature.onAction} icon="wallet-plus-outline" testID="home-opening-balance" onPress={onOpenSettings}>
             {t('home.net.action')}
           </Button>
         ) : null}
