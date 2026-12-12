@@ -12,6 +12,7 @@ import type { WorkflowRun } from '@/db/repositories/workflow-run-repository';
 import { helperSwitch, isHelperOn, isWorkflowOn, stepBatteryCutoff, type AiSettings, type HelperMode } from '@/domain/ai/ai-settings';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { ModelCard, PhoneLines } from '@/features/settings/model-card';
 import { useHelperStats, useSettingsService, useWorkflowRunner } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useStartupStore } from '@/stores/startup-store';
@@ -23,8 +24,8 @@ const fadeOut = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
 
 /**
  * Settings › AI on this phone (D-137): the master switch, phone details (off by default, D-132),
- * the battery cut-off (D-131), then Helpers and Workflows with their switches (D-126, D-128). No
- * model provider exists yet, so the screen says every helper runs on rules.
+ * the on-device model (D-166, D-167), the battery cut-off (D-131), then Helpers and Workflows with
+ * their switches (D-126, D-128).
  */
 export function AiScreen() {
   const { t, language } = useTranslation();
@@ -77,6 +78,8 @@ export function AiScreen() {
         </HelperText>
       ) : null}
 
+      <ModelCard ai={ai} save={save} />
+
       <Surface style={styles.card} elevation={1}>
         <View style={styles.row}>
           <View style={styles.flex}>
@@ -96,6 +99,7 @@ export function AiScreen() {
           <MotionView entering={fade} exiting={fadeOut} style={styles.gap} testID="ai-phone-profile">
             <Text variant="labelLarge">{t('ai.phone.title')}</Text>
             <Text variant="bodyMedium">{t('ai.phone.system', { os: Platform.OS === 'ios' ? 'iOS' : 'Android', version: String(Platform.Version) })}</Text>
+            <PhoneLines />
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
               {t('ai.phone.later')}
             </Text>

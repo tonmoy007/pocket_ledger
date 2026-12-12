@@ -35,7 +35,7 @@ describe('helper registry and gateway', () => {
   });
 });
 
-describe('router (rules only until a model exists)', () => {
+describe('router (helpers without a model path)', () => {
   it('skips with the master switch or the helper off, and for helpers still to come', () => {
     expect(route({ helperId: 'category_suggester', settings: { ...DEFAULT_AI_SETTINGS, helpersOn: false }, script: 'latin' })).toEqual({ path: 'skip', reason: 'helpers_off' });
     expect(route({ helperId: 'category_suggester', settings: { ...DEFAULT_AI_SETTINGS, helpers: { category_suggester: { on: false, mode: 'model_when_ready' } } }, script: 'latin' })).toEqual({
@@ -46,7 +46,7 @@ describe('router (rules only until a model exists)', () => {
   });
 
   it('answers rules, with the reason', () => {
-    expect(route({ helperId: 'shop_reader', settings: DEFAULT_AI_SETTINGS, script: 'latin' })).toEqual({ path: 'rules', reason: 'no_model' });
+    expect(route({ helperId: 'shop_reader', settings: DEFAULT_AI_SETTINGS, script: 'latin' })).toEqual({ path: 'rules', reason: 'no_model_path' });
     expect(route({ helperId: 'shop_reader', settings: DEFAULT_AI_SETTINGS, script: scriptOf('চাল ডাল') })).toEqual({ path: 'rules', reason: 'bangla' });
     expect(route({ helperId: 'shop_reader', settings: { ...DEFAULT_AI_SETTINGS, helpers: { shop_reader: { on: true, mode: 'rules_only' } } }, script: 'latin' })).toEqual({
       path: 'rules',
@@ -64,14 +64,14 @@ describe('runHelper', () => {
 
   it('runs the rules path through the gateway and counts it', async () => {
     const events: unknown[] = [];
-    expect(await runHelper(echo, 'x', 'latin', deps(DEFAULT_AI_SETTINGS, events))).toEqual({ status: 'done', path: 'rules', reason: 'no_model', output: ['cat_food', 'x'], ms: 0 });
+    expect(await runHelper(echo, 'x', 'latin', deps(DEFAULT_AI_SETTINGS, events))).toEqual({ status: 'done', path: 'rules', reason: 'no_model_path', output: ['cat_food', 'x'], ms: 0 });
     expect(events).toEqual([{ id: 'category_suggester', ran: true, fellBack: false, ms: 0 }]);
   });
 
   it('fails closed on output that does not pass its schema, or on an error', async () => {
-    expect(await runHelper(echo, 'far too long for it', 'latin', deps())).toEqual({ status: 'failed', reason: 'no_model' });
+    expect(await runHelper(echo, 'far too long for it', 'latin', deps())).toEqual({ status: 'failed', reason: 'no_model_path' });
     const broken: HelperDefinition<string, string[]> = { ...echo, rules: async (_input, tools) => [String(await tools.read('pot_list', undefined))] };
-    expect(await runHelper(broken, 'x', 'latin', deps())).toEqual({ status: 'failed', reason: 'no_model' });
+    expect(await runHelper(broken, 'x', 'latin', deps())).toEqual({ status: 'failed', reason: 'no_model_path' });
   });
 
   it('does nothing with helpers off', async () => {

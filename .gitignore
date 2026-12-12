@@ -42,3 +42,6 @@ example
 /ios
 /android
 .sqlcipher-test/
+
+# Bundled model files (docs/models.md); fetched by scripts/fetch-model.sh, never committed
+/models/

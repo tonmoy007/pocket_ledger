@@ -1,0 +1,22 @@
+# Host build of the same llama.cpp that llama.rn ships (node_modules/llama.rn/vendor/llama.cpp),
+# for the helper accuracy tests (scripts/eval-helpers.ts). CPU only, like the phone. Never shipped.
+cmake_minimum_required(VERSION 3.14)
+project(llama_eval CXX C)
+set(CMAKE_CXX_STANDARD 17)
+set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../node_modules/llama.rn/vendor/llama.cpp" CACHE PATH "Vendored llama.cpp")
+set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
+set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(GGML_METAL OFF CACHE BOOL "" FORCE)
+set(GGML_BLAS OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+add_subdirectory(${LLAMA_CPP_DIR} llama.cpp EXCLUDE_FROM_ALL)
+# llama.rn's copy keeps the per-model chat parsers outside common's own source list.
+file(GLOB LLAMA_CHAT_PARSERS ${LLAMA_CPP_DIR}/common/parsers/*.cpp)
+add_executable(llama-eval main.cpp ${LLAMA_CHAT_PARSERS})
+target_link_libraries(llama-eval PRIVATE llama-common llama)

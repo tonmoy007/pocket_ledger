@@ -1,4 +1,5 @@
 import { createCategorySuggester } from '@/ai/category/category-suggester';
+import type { ModelAccess } from '@/ai/helpers/run-helper';
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
 import { DEFAULT_AI_SETTINGS } from '@/domain/ai/ai-settings';
 import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
@@ -92,5 +93,55 @@ describe('category suggester on real SQL', () => {
     expect(await off.suggest({ type: 'expense', merchant: 'Agora', description: '' })).toEqual([]);
     const one = createCategorySuggester(db.executor, { clock, ai: () => ({ ...DEFAULT_AI_SETTINGS, helpers: { category_suggester: { on: false, mode: 'rules_only' } } }) });
     expect(await one.suggest({ type: 'expense', merchant: 'Agora', description: '' })).toEqual([]);
+  });
+});
+
+describe('category suggester with the on-device model (D-168)', () => {
+  let db: TestDatabase;
+  let transactions: TransactionService;
+  let tick = 0;
+  const clock = () => new Date(START + 1000 * tick++);
+  const asked: string[] = [];
+  const model = (text: string | null): ModelAccess => ({
+    availability: async () => 'ready',
+    complete: async (request) => {
+      asked.push(request.user);
+      return text === null ? null : { text, promptTokens: 80, outputTokens: 5, tokensPerSecond: 30 };
+    },
+  });
+
+  beforeEach(async () => {
+    asked.length = 0;
+    db = createTestDatabase();
+    await configureConnection(db.executor);
+    await initializeSchema(db.executor, clock);
+    let logs = 0;
+    transactions = createTransactionService({ db: db.executor, newId: () => `log-${++logs}`, clock });
+  });
+
+  afterEach(() => db.close());
+
+  it('asks the model only when the rules find nothing, and offers its pick as a medium suggestion', async () => {
+    const suggester = createCategorySuggester(db.executor, { model: model('{"pick":1}') });
+    const found = await suggester.suggest({ type: 'expense', merchant: 'Zxqv Corner', description: '' });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('Payee: Zxqv Corner');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ confidence: 'medium', reason: { kind: 'model' } });
+  });
+
+  it('keeps the rules answer without asking the model when the rules have one', async () => {
+    await transactions.addManual(entry({ merchant: 'Agora', categoryId: 'cat_groceries' }));
+    const found = await createCategorySuggester(db.executor, { model: model('{"pick":0}') }).suggest({ type: 'expense', merchant: 'Agora', description: '' });
+    expect(found[0]).toMatchObject({ categoryId: 'cat_groceries', reason: { kind: 'payee' } });
+    expect(asked).toEqual([]);
+  });
+
+  it('shows nothing for a model answer outside the list, and never asks for Bangla', async () => {
+    expect(await createCategorySuggester(db.executor, { model: model('{"pick":99}') }).suggest({ type: 'expense', merchant: 'Zxqv', description: '' })).toEqual([]);
+    expect(await createCategorySuggester(db.executor, { model: model(null) }).suggest({ type: 'expense', merchant: 'Zxqv', description: '' })).toEqual([]);
+    asked.length = 0;
+    await createCategorySuggester(db.executor, { model: model('{"pick":0}') }).suggest({ type: 'expense', merchant: '', description: 'জ্ঝক্ষ' });
+    expect(asked).toEqual([]);
   });
 });

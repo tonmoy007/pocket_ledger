@@ -1,0 +1,72 @@
+# On-device model (D-166 to D-172): Settings › AI on this phone › On-device model. A copy left by an
+# earlier run is removed first (Remove, confirm). Turning it on shows the comparison, copies the
+# model out of the APK once, runs the 10-second check and shows its times. Then a payee the rules
+# do not know gets a suggestion from the model.
+#
+# Needs: a release build made with the model (npm run beta:apk), on a phone with at least 6 GB
+# of RAM, the battery above the cut-off or charging. Keeps the app's data (no clearState).
+appId: com.tonmoy007.pocketledger
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-ai"
+- extendedWaitUntil:
+    visible:
+      id: "ai-model"
+    timeout: 10000
+- assertVisible:
+    id: "ai-model-name"
+    text: "Qwen3.5 0.8B.*"
+- runFlow:
+    when:
+      visible:
+        id: "ai-model-remove"
+    commands:
+      - tapOn:
+          id: "ai-model-remove"
+      - tapOn:
+          id: "ai-model-remove-confirm"
+      - extendedWaitUntil:
+          visible:
+            id: "ai-model-status"
+            text: "Not set up yet.*"
+          timeout: 10000
+- tapOn:
+    id: "ai-model-switch"
+- extendedWaitUntil:
+    visible:
+      id: "ai-model-confirm-go"
+    timeout: 5000
+- tapOn:
+    id: "ai-model-confirm-go"
+- extendedWaitUntil:
+    visible:
+      id: "ai-model-check"
+    timeout: 120000
+- assertNotVisible:
+    id: "ai-model-error"
+- takeScreenshot: model-checked
+- back
+- back
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Zxqv Corner"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: ".*on-device model.*"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: model-suggestion

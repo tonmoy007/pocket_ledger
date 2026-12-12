@@ -19,6 +19,29 @@ const switchId = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/);
 export const helperSwitchSchema = z.object({ on: z.boolean(), mode: z.enum(HELPER_MODES) }).strict();
 export type HelperSwitch = z.infer<typeof helperSwitchSchema>;
 
+/**
+ * The on-device model (D-166, D-167): off by default. `on` is the user's switch; `check` holds the
+ * last 10-second check (load time and speed only, never a prompt or an answer). Device-only.
+ */
+export const modelCheckSchema = z
+  .object({
+    loadMs: z.number().int().min(0).max(600_000),
+    tokensPerSecond: z.number().min(0).max(10_000),
+    answerMs: z.number().int().min(0).max(600_000),
+    checkedAt: z.string().min(10).max(40),
+  })
+  .strict();
+export type ModelCheck = z.infer<typeof modelCheckSchema>;
+
+export const modelSettingsSchema = z
+  .object({
+    on: z.boolean(),
+    modelId: z.string().regex(/^[a-z0-9_]{2,60}$/),
+    check: modelCheckSchema.nullable(),
+  })
+  .strict();
+export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+
 export const aiSettingsSchema = z
   .object({
     /** Master "Use AI helpers". Off: every helper is skipped and the app works by hand as before. */
@@ -35,6 +58,8 @@ export const aiSettingsSchema = z
       .refine((value) => value % BATTERY_CUTOFF_STEP === 0, 'Steps of 5'),
     /** D-132: the phone profile shows only when the user turns this on. */
     showPhoneDetails: z.boolean(),
+    /** Absent in settings saved before the model shipped: read as off. */
+    model: modelSettingsSchema.optional(),
   })
   .strict();
 
@@ -56,6 +81,11 @@ export function helperSwitch(settings: AiSettings, helperId: string): HelperSwit
 
 export function isHelperOn(settings: AiSettings, helperId: string): boolean {
   return settings.helpersOn && helperSwitch(settings, helperId).on;
+}
+
+/** True only when the user turned the on-device model on (off by default, D-167). */
+export function isModelOn(settings: AiSettings): boolean {
+  return settings.helpersOn && settings.model?.on === true;
 }
 
 export function isWorkflowOn(settings: AiSettings, workflowId: string): boolean {

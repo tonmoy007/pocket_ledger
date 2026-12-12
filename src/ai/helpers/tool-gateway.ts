@@ -10,6 +10,8 @@ import { manifestFor, type HelperId, type ToolId } from './manifests';
 export interface ToolSignatures {
   /** Ids of the active categories that fit the type. */
   readonly category_list: { readonly input: TransactionType; readonly output: readonly string[] };
+  /** Names of the active categories that fit the type, for the model path's numbered list. */
+  readonly category_names: { readonly input: TransactionType; readonly output: readonly { readonly id: string; readonly name: string }[] };
   /** How this payee's earlier entries were filed. */
   readonly payee_history: { readonly input: { readonly merchantKey: string; readonly type: TransactionType }; readonly output: readonly { readonly categoryId: string; readonly count: number }[] };
   /** The word model trained on the user's own confirmed entries of this type. */

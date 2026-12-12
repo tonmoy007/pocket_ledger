@@ -103,3 +103,17 @@ export function formatCompactAmount(minor: number, language: Language): string {
   const localized = language === 'bn' ? toBengaliDigits(body) : body;
   return `${negative ? '−' : ''}৳${localized}`;
 }
+
+/** A non-money number with one decimal place ("1.4"), in the digits of the UI language. */
+export function formatDecimal(value: number, language: Language): string {
+  const tenths = Math.round(Math.max(0, value) * 10);
+  const text = `${Math.trunc(tenths / 10)}.${tenths % 10}`;
+  return language === 'bn' ? toBengaliDigits(text) : text;
+}
+
+/** A file or memory size: "563 MB" under 1 GB, else "1.1 GB" (1024-based, as phones show it). */
+export function formatBytes(bytes: number, language: Language): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1024) return `${formatCount(Math.round(mb), language)} MB`;
+  return `${formatDecimal(mb / 1024, language)} GB`;
+}

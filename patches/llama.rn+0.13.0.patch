@@ -1,0 +1,48 @@
+diff --git a/node_modules/llama.rn/cpp/rn-completion.cpp b/node_modules/llama.rn/cpp/rn-completion.cpp
+--- a/node_modules/llama.rn/cpp/rn-completion.cpp
++++ b/node_modules/llama.rn/cpp/rn-completion.cpp
+@@ -480,13 +480,7 @@ void llama_rn_context_completion::loadPrompt(const std::vector<std::string> &med
+         text_tokens = ::common_tokenize(parent_ctx->ctx, parent_ctx->params.prompt, add_bos || is_enc_dec, true);
+         num_prompt_tokens = text_tokens.size();
+ 
+-        // LOG tokens
+-        std::stringstream ss;
+-        ss << "\n" << __func__ << ": prompt_tokens = ";
+-        for (auto& token : text_tokens) {
+-            ss << token << " ";
+-        }
+-        LOG_INFO("%s\n", ss.str().c_str());
++        // PocketLedger: prompt token ids are not logged (they decode back to the prompt text).
+ 
+         if (parent_ctx->params.n_keep < 0) {
+             parent_ctx->params.n_keep = (int)num_prompt_tokens;
+@@ -1319,12 +1313,11 @@ completion_token_output llama_rn_context_completion::nextToken()
+         } else {
+             if (llama_decode(parent_ctx->ctx, llama_batch_get_one(&embd[n_past], n_eval)))
+             {
+-                LOG_ERROR("failed to eval, n_eval: %d, n_past: %d, n_threads: %d, embd: %s",
++                // PocketLedger: no prompt text in the log.
++                LOG_ERROR("failed to eval, n_eval: %d, n_past: %d, n_threads: %d",
+                     n_eval,
+                     n_past,
+-                    parent_ctx->params.cpuparams.n_threads,
+-                    tokens_to_str(parent_ctx->ctx, embd.cbegin() + n_past, embd.cend()).c_str()
+-                );
++                    parent_ctx->params.cpuparams.n_threads);
+                 // Trim embd to what the memory actually contains so a later prefix
+                 // match can't claim never-written cells.
+                 embd.resize(n_past);
+diff --git a/node_modules/llama.rn/cpp/rn-llama.h b/node_modules/llama.rn/cpp/rn-llama.h
+--- a/node_modules/llama.rn/cpp/rn-llama.h
++++ b/node_modules/llama.rn/cpp/rn-llama.h
+@@ -349,7 +349,9 @@ extern bool rnllama_verbose;
+ 
+ #define LOG_ERROR(MSG, ...) log("ERROR", __func__, __LINE__, MSG, ##__VA_ARGS__)
+ #define LOG_WARNING(MSG, ...) log("WARNING", __func__, __LINE__, MSG, ##__VA_ARGS__)
+-#define LOG_INFO(MSG, ...) log("INFO", __func__, __LINE__, MSG, ##__VA_ARGS__)
++// PocketLedger: INFO lines can carry prompt state, stop words and file paths; they are logged only
++// when verbose logging is compiled in and switched on, like LOG_VERBOSE.
++#define LOG_INFO(MSG, ...) LOG_VERBOSE(MSG, ##__VA_ARGS__)
+ 
+ } // namespace rnllama
+ 

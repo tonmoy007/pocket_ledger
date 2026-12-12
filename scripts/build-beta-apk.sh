@@ -11,6 +11,8 @@ cd "$(dirname "$0")/.."
 ABI="${BETA_ABI:-arm64-v8a}"
 
 npm run verify
+# The on-device model ships inside the APK (D-166); stop if it is missing or does not match.
+sh scripts/fetch-model.sh
 npx expo prebuild --platform android --clean --no-install
 
 if grep -qs '^POCKETLEDGER_UPLOAD_STORE_FILE=' "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"; then
@@ -41,6 +43,31 @@ if [ -n "$AAPT2" ]; then
 else
   echo "aapt2 not found: check the INTERNET permission by hand before sharing."
 fi
+
+# The model must be inside, uncompressed (stored), or the app says "not in this build".
+if ! unzip -lv "$OUT" | grep -q 'Stored.*assets/models/Qwen3.5-0.8B-Q4_0.gguf'; then
+  echo "ERROR: $OUT does not carry the model uncompressed." >&2
+  exit 1
+fi
+echo "Checked: the model is inside, uncompressed."
+
+# llama.rn must be the patched source build (D-173): its prebuilt libraries log prompt token ids.
+LIBS_DIR=$(mktemp -d)
+unzip -q -o "$OUT" 'lib/*/librnllama*.so' -d "$LIBS_DIR"
+if ! ls "$LIBS_DIR"/lib/*/librnllama*.so >/dev/null 2>&1; then
+  echo "ERROR: $OUT has no llama.rn libraries." >&2
+  rm -rf "$LIBS_DIR"
+  exit 1
+fi
+for lib in "$LIBS_DIR"/lib/*/librnllama*.so; do
+  if strings "$lib" | grep -q 'prompt_tokens = '; then
+    echo "ERROR: $(basename "$lib") still logs prompt tokens: the unpatched prebuilt llama.rn is inside." >&2
+    rm -rf "$LIBS_DIR"
+    exit 1
+  fi
+done
+rm -rf "$LIBS_DIR"
+echo "Checked: llama.rn is the patched build (no prompt logging)."
 
 shasum -a 256 "$OUT"
 echo "Built $OUT"

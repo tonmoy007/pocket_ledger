@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { expoImagePreparer } from '@/ai/receipt/image-preparer';
 import { getOcrProvider } from '@/ai/receipt/ocr-provider';
@@ -9,6 +9,8 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
+import { appModelAccess } from '@/ai/llm/app-model';
+import { helperSwitch, isHelperOn } from '@/domain/ai/ai-settings';
 import { createHelperStats, type HelperStatsService } from '@/ai/helpers/helper-stats';
 import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workflow-runner';
 
@@ -49,10 +51,22 @@ export function useCategoryService(): CategoryService {
   return useMemo(() => createCategoryService({ db: executor, newId: randomUUID }), [executor]);
 }
 
-/** A fresh suggester per screen, so each entry form learns from everything saved before it opened. */
+/**
+ * A fresh suggester per screen, so each entry form learns from everything saved before it opened.
+ * Opening the screen also starts loading the on-device model when it is on and allowed
+ * (docs/models.md rule 4: load when the screen opens, not on the tap).
+ */
 export function useCategorySuggester(): CategorySuggester {
   const { executor } = useDatabase();
-  return useMemo(() => createCategorySuggester(executor, { ai: () => useSettingsStore.getState().ai }), [executor]);
+  useEffect(() => {
+    // Only when this helper may use the model: never for a helper that is off or set to rules only.
+    const ai = useSettingsStore.getState().ai;
+    if (!isHelperOn(ai, 'category_suggester') || helperSwitch(ai, 'category_suggester').mode !== 'model_when_ready') return;
+    appModelAccess()
+      .availability()
+      .catch(() => undefined);
+  }, []);
+  return useMemo(() => createCategorySuggester(executor, { ai: () => useSettingsStore.getState().ai, model: appModelAccess() }), [executor]);
 }
 
 export function useDashboardService(): DashboardService {
