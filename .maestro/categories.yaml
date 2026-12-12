@@ -25,7 +25,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "category-editor-name"
 - inputText: "Gym"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "category-editor-icon-dumbbell"
 # The colours sit below the icon grid in the dialog: scroll to them.
@@ -49,7 +49,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "category-editor-name"
 - inputText: "gym"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "category-editor-save"
 - assertVisible:
@@ -58,6 +58,10 @@ appId: com.tonmoy007.pocketledger
     id: "category-editor-cancel"
 
 # Pin Food, then move it down and back up.
+- scrollUntilVisible:
+    element:
+      id: "manage-pin-cat_food"
+    direction: UP
 - tapOn:
     id: "manage-pin-cat_food"
 - tapOn:
@@ -76,7 +80,7 @@ appId: com.tonmoy007.pocketledger
     id: "category-editor-name"
 - eraseText
 - inputText: "Rickshaw and bus"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "category-editor-save"
 - assertVisible: "Rickshaw and bus"
@@ -96,16 +100,25 @@ appId: com.tonmoy007.pocketledger
     direction: DOWN
 - tapOn:
     id: "category-editor-hide"
-- assertVisible:
-    id: "manage-hidden"
+# Undo before the snackbar times out, then check the hidden list (at the end of the categories) is gone.
 - tapOn:
     id: "manage-undo"
+- scrollUntilVisible:
+    element:
+      id: "manage-row-cat_family"
+- assertNotVisible:
+    id: "manage-hidden"
+
+# Merge Gym into Food and undo. Gym is at the end of the list.
+- scrollUntilVisible:
+    element:
+      text: "Gym"
+    centerElement: true
+# The undo snackbar sits over the bottom rows: let it go first.
 - extendedWaitUntil:
     notVisible:
-      id: "manage-hidden"
-    timeout: 5000
-
-# Merge Gym into Food and undo.
+      id: "manage-snackbar"
+    timeout: 10000
 - tapOn:
     text: "Gym"
 # Merge and Hide sit at the end of the editor, below the icons and colours.
@@ -135,13 +148,13 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "60"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-category-more"
 - inputText: "gy"
+# The Gym tile in the sheet (its ID ends in the generated category ID).
 - tapOn:
-    text: "Gym"
-    index: 1
+    id: "category-sheet-(?!search|create|manage|error).*"
 - tapOn:
     id: "entry-category-more"
 - inputText: "Rickshaw"

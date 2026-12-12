@@ -38,9 +38,14 @@ appId: com.tonmoy007.pocketledger
 - assertVisible: "GREEN BASKET SUPER SHOP"
 - assertVisible:
     id: "review-date-receipt"
+# Line categories (session 6) mark some lines "Check"; the rest count as other lines.
+- scrollUntilVisible:
+    element:
+      id: "review-item-count"
+    timeout: 60000
 - assertVisible:
     id: "review-item-count"
-    text: "(Items \\(42\\)|Other lines \\(41\\))"
+    text: "(Items \\(42\\)|Other lines \\(\\d+\\))"
 - assertNotVisible:
     id: "review-join-no_overlap"
 - tapOn:

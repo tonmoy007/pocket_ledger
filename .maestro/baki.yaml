@@ -28,6 +28,10 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "baki-entry-name"
 - inputText: "Rahim"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "baki-entry-save"
 - tapOn:
     id: "baki-entry-save"
 - extendedWaitUntil:
@@ -48,6 +52,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-merchant"
 - inputText: "Karim Store"
+- pressKey: Enter
 - tapOn:
     id: "entry-shop-credit"
 - tapOn:

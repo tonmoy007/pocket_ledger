@@ -34,7 +34,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "20000"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
@@ -50,7 +50,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "450"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
@@ -92,6 +92,10 @@ appId: com.tonmoy007.pocketledger
 - takeScreenshot: home-2-net
 
 # Hide and show amounts.
+- scrollUntilVisible:
+    element:
+      id: "home-toggle-amounts"
+    direction: UP
 - tapOn:
     id: "home-toggle-amounts"
 - assertVisible:
@@ -103,16 +107,18 @@ appId: com.tonmoy007.pocketledger
 # Opening balance of 5,000 today: the card now says Balance and adds today's entries.
 - tapOn:
     id: "home-opening-balance"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "settings-opening-balance-edit"
-    timeout: 10000
 - tapOn:
     id: "settings-opening-balance-edit"
 - tapOn:
     id: "settings-opening-balance-amount"
 - inputText: "5000"
-- hideKeyboard
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-save"
 - tapOn:
     id: "settings-opening-balance-save"
 - assertVisible:

@@ -23,11 +23,11 @@ appId: com.tonmoy007.pocketledger
       id: "entry-amount"
     timeout: 10000
 - inputText: "29000"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-merchant"
 - inputText: "Green Basket"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
@@ -95,6 +95,9 @@ appId: com.tonmoy007.pocketledger
 - takeScreenshot: attach-detail
 
 # The receipt screen: scanned copy, a line found on it, categories, shop.
+- scrollUntilVisible:
+    element:
+      id: "detail-receipt-0-open"
 - tapOn:
     id: "detail-receipt-0-open"
 - extendedWaitUntil:
