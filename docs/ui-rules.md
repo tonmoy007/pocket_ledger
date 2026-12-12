@@ -52,3 +52,5 @@ Notes that pin the rules to the installed versions and to earlier repo decisions
 - **Fonts:** system fonts only (AGENTS.md §6), for Bangla shaping.
 - **Lists:** the entries feed is a FlashList (`@shopify/flash-list` 2.x) of day headers and rows (`toFeedRows`), headers sticky.
 - **Colour is never the only signal:** amounts keep their `+` / `−`, and tiles keep their words.
+- **Ambient motion (D-176):** the only looping animation is Home's "Money tide" card (`src/features/dashboard/money-tide.tsx`). It uses `TIDE` from `motion.ts`, not `DURATION`: slow linear drifts and one eased level change, transform only, stopped with reduced motion and while Home is out of view. Don't add other looping backgrounds without the owner's say.
+- **SVG:** react-native-svg draws static shapes (the money card's waves and pattern). Animate the `Animated.View` around an `Svg`, never the SVG's own props.

@@ -15,10 +15,15 @@ import type { DashboardSnapshot } from '@/services/dashboard-service';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { withAlpha } from '@/theme/color';
-import { featureColors, useAppColors, type AppTheme } from '@/theme/theme';
+import { tideColors, useAppColors, type AppTheme } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
+import { MoneyTide } from './money-tide';
 import { AnimatedBar, FadeSwap, PressableScale } from './motion';
+import { type TideMotif } from './tide-geometry';
+
+/** The pattern under the money card's waves (D-177). One of `TIDE_MOTIFS`. */
+export const HERO_MOTIF: TideMotif = 'kantha';
 
 type Money = (minor: number) => string;
 type IconName = ComponentProps<typeof Icon>['source'];
@@ -90,7 +95,7 @@ export function HeroCard({
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme<AppTheme>();
-  const feature = featureColors(theme);
+  const feature = tideColors(theme);
   const { balance, todayTotals } = snapshot;
   const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
   const rawValue = money(balance.amountMinor);
@@ -111,6 +116,7 @@ export function HeroCard({
 
   return (
     <View style={[styles.hero, { backgroundColor: feature.surface }]} testID="home-balance-card">
+      <MoneyTide share={share} colors={feature} motif={HERO_MOTIF} />
       <View style={styles.row}>
         <Text variant="labelLarge" style={[styles.flex, { color: feature.onSurface, opacity: 0.8 }]} testID={`home-balance-label-${balance.kind}`}>
           {label}
@@ -154,7 +160,7 @@ export function HeroCard({
       <AnimatedBar percent={share} color={feature.expense} track={withAlpha(feature.onSurface, 0.15)} />
       <View style={styles.tiles} testID="home-period-card">
         {tiles.map((tile) => (
-          <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.onSurface, 0.08) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}`}>
+          <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}`}>
             <Text variant="labelSmall" numberOfLines={1} style={{ color: feature.onSurface, opacity: 0.75 }}>
               {tile.label}
             </Text>
@@ -166,7 +172,7 @@ export function HeroCard({
       </View>
 
       <View style={styles.bottom}>
-        <View style={[styles.pill, { backgroundColor: withAlpha(feature.onSurface, 0.1) }]} testID="home-today">
+        <View style={[styles.pill, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} testID="home-today">
           <Icon source="calendar-today" size={16} color={feature.onSurface} />
           <Text variant="labelLarge" style={[styles.tabular, { color: feature.onSurface }]}>
             {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
@@ -237,7 +243,7 @@ const styles = StyleSheet.create({
   noMargin: { margin: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   greeting: { fontWeight: '600' },
-  hero: { borderRadius: 24, padding: 18, gap: 6 },
+  hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
   divider: { height: 8 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 6 },
