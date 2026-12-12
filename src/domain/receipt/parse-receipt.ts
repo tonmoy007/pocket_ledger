@@ -42,6 +42,11 @@ const TABLE_HEADER_COLUMNS: readonly RegExp[] = [
 ];
 const UNIT_WORD = /^(kg|kgs|g|gm|gms|pc|pcs|pkt|ltr|lt|l|ml|ea|nos|units?|dz|doz|pack|box|btl)\.?$/i;
 const SERIAL_COLUMN = /^\W*(sl|s\.?\s*n|sr|no|#)\b/i;
+/** "Act. MRP= 25.00" under an item: the printed retail price, repeated for reference. */
+const MRP_REFERENCE = /^\W*(act(ual)?\.?\s*)?m\.?r\.?p\.?\s*[=:]/i;
+/** A serial number ("1", "2.") or a product code ("A151891206", "2814737") printed before the numbers. */
+const SERIAL_TOKEN = /^\d{1,3}[.)]?$/;
+const CODE_TOKEN = /^[A-Za-z]{0,3}-?\d{4,}[A-Za-z]?$/;
 
 const META_ROW =
   /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
@@ -94,10 +99,11 @@ function readNumber(token: string): NumberToken | null {
     negative = true;
     text = text.slice(0, -1);
   }
-  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3}))?$/.exec(text);
+  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3})(0?))?$/.exec(text);
   if (!match) return null;
   const whole = (match[1] ?? '').replace(/,/g, '');
-  const fraction = match[2] ?? '';
+  // A fourth decimal is only accepted as a trailing zero ("1.0000"): a quantity, never money.
+  const fraction = match[3] === '0' ? (match[2] ?? '').padEnd(3, '0') : (match[2] ?? '');
   if (fraction.length === 0 && whole.length > MAX_PLAIN_INTEGER_DIGITS) return null;
   if (whole.length > 10) return null;
   const magnitude = Number(whole);
@@ -255,6 +261,22 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
   if (!total || !middle) return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
   if (!outer) return readPair(middle, totalMinor);
 
+  // Quantity, price, discount, amount: quantity × price − discount = amount, exactly.
+  const first = numbers[numbers.length - 4];
+  if (
+    first &&
+    looksLikeQuantity(first) &&
+    outer.minor !== null &&
+    outer.minor >= 0 &&
+    middle.minor !== null &&
+    middle.minor >= 0 &&
+    middle.decimals === 2 &&
+    total.minor !== null &&
+    Math.round((first.milli * outer.minor) / 1000) - middle.minor === total.minor
+  ) {
+    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false };
+  }
+
   if (productMatches(outer, middle, total) || productMatches(middle, outer, total)) {
     const quantityFirst = looksLikeQuantity(outer) || !looksLikeQuantity(middle) || outer.minor === null;
     const quantityToken = quantityFirst ? outer : middle;
@@ -294,6 +316,15 @@ function readItem(tail: RowTail, nameOverride?: readonly string[], dropSerial = 
     totalMinor,
     needsReview: columns.needsReview,
   };
+}
+
+/** True when only a serial number or product code stands before the row's numbers. */
+function hasOnlyCodeBeforeNumbers(tail: RowTail): boolean {
+  const values = tail.numbers.map((entry) => entry.value);
+  const totalMinor = values[values.length - 1]?.minor;
+  if (totalMinor === null || totalMinor === undefined || values.length < 2) return false;
+  const before = tokensBefore(tail, readColumns(values, totalMinor).consumed);
+  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token));
 }
 
 function hasMatchingColumns(tail: RowTail): boolean {
@@ -463,6 +494,27 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {
       // Two-line layout: the name on one row, quantity, price and amount on the next.
       const combined = readItem(nextTail, row.text.split(/\s+/));
+      if (combined) {
+        pushItem(combined, [index, index + 1]);
+        index += 1;
+        continue;
+      }
+    }
+
+    if (MRP_REFERENCE.test(row.text)) continue;
+
+    const nextRow = index + 1 < itemsEnd ? rows[index + 1] : undefined;
+    if (
+      nextRow &&
+      nextTail &&
+      endsInDecimalAmount(tail) &&
+      hasOnlyCodeBeforeNumbers(tail) &&
+      hasLetters(nextRow.text) &&
+      !endsInDecimalAmount(nextTail) &&
+      !MRP_REFERENCE.test(nextRow.text)
+    ) {
+      // Numbers first, name below: "1 A151891206 1.0000 25.00 0.00 25.00", then the name.
+      const combined = readItem(tail, nextRow.text.split(/\s+/));
       if (combined) {
         pushItem(combined, [index, index + 1]);
         index += 1;
