@@ -13,7 +13,9 @@ appId: com.tonmoy007.pocketledger
       id: "home-quick-actions"
     timeout: 60000
 - tapOn:
-    id: "tab-scan"
+    id: "tab-capture"
+- tapOn:
+    id: "capture-scan"
 - tapOn:
     id: "scan-gallery"
 # The system photo picker: select the three newest photos, in the order shown.

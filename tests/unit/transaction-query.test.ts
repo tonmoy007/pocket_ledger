@@ -3,6 +3,7 @@ import {
   customRangeFilter,
   filterFromParams,
   groupByDay,
+  toFeedRows,
   isFiltered,
   normalizeSearch,
   periodRange,
@@ -102,6 +103,22 @@ describe('days in the list', () => {
       ['2026-12-06', 1, 99_999_999_999, 0],
     ]);
     expect(groupByDay([])).toEqual([]);
+  });
+
+  it('flattens days into one feed with a sticky header before each day', () => {
+    const { rows, stickyIndices } = toFeedRows(
+      groupByDay([item('a', '2026-12-08', 'expense', 100), item('b', '2026-12-08', 'income', 200), item('c', '2026-12-06', 'expense', 300)]),
+    );
+    expect(rows.map((row) => (row.kind === 'day' ? `day:${row.section.date}` : `${row.item.id}:${row.first ? 'F' : ''}${row.last ? 'L' : ''}`))).toEqual([
+      'day:2026-12-08',
+      'a:F',
+      'b:L',
+      'day:2026-12-06',
+      'c:FL',
+    ]);
+    expect(stickyIndices).toEqual([0, 3]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length);
+    expect(toFeedRows([])).toEqual({ rows: [], stickyIndices: [] });
   });
 });
 

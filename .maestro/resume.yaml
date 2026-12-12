@@ -47,7 +47,9 @@ appId: com.tonmoy007.pocketledger
 
 # Scan, then close the app on the review screen.
 - tapOn:
-    id: "tab-scan"
+    id: "tab-capture"
+- tapOn:
+    id: "capture-scan"
 - tapOn:
     id: "scan-gallery"
 - extendedWaitUntil:

@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MoneyText } from '@/components/money-text';
 import { MotionView } from '@/components/motion-view';
 import { daysBetween } from '@/domain/date/local-date';
 import { formatCount } from '@/localization/format';
@@ -11,6 +12,7 @@ import { useTranslation } from '@/localization/i18n';
 import type { BillsOverview, DueBill } from '@/services/recurring-service';
 import { useRecurringService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import type { AppTheme } from '@/theme/theme';
 
 import { shortDate } from './bill-text';
 import { DueBillCard } from './due-bill-card';
@@ -42,7 +44,7 @@ export function HomeBills({
   onPaidDifferent: (due: DueBill) => void;
 }) {
   const { t, language } = useTranslation();
-  const theme = useTheme();
+  const theme = useTheme<AppTheme>();
   const router = useRouter();
   const service = useRecurringService();
   const handSet = useSettingsStore((state) => state.nextIncomeDate);
@@ -80,6 +82,29 @@ export function HomeBills({
     .filter((item) => item.bill.id !== cardBillId && daysBetween(overview.today, item.nextDueDate) <= UPCOMING_DAYS)
     .slice(0, UPCOMING_ROWS);
   const found = overview.candidates.length;
+  // Up next: the next bills, and the next income when the app can tell when it comes (an estimate).
+  const rows = upcoming.map((item) => ({
+    key: item.bill.id,
+    date: item.nextDueDate,
+    when: shortDate(item.nextDueDate, language, overview.today),
+    title: item.bill.name,
+    sub: null as string | null,
+    amount: `−${money(item.usual.amountMinor)}`,
+    income: false,
+  }));
+  const income = overview.income;
+  if (income.kind === 'regular' && daysBetween(overview.today, income.nextDate) <= UPCOMING_DAYS && daysBetween(overview.today, income.nextDate) >= 0) {
+    rows.push({
+      key: 'income',
+      date: income.nextDate,
+      when: shortDate(income.nextDate, language, overview.today),
+      title: t('bills.home.income'),
+      sub: t('bills.home.income.sub'),
+      amount: `+${money(income.usualAmountMinor)}`,
+      income: true,
+    });
+    rows.sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
+  }
   if (card === undefined && overview.tracked.length === 0 && found === 0) return null;
 
   return (
@@ -99,33 +124,43 @@ export function HomeBills({
         />
       ) : null}
 
-      <Card mode="contained" testID="home-bills-upcoming">
+      <Card mode="outlined" testID="home-bills-upcoming">
         <Card.Content style={styles.content}>
           <View style={styles.header}>
-            <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
+            <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
               {t('bills.home.title')}
             </Text>
             <Button compact icon="chevron-right" contentStyle={styles.reverse} testID="home-bills-all" onPress={() => router.push('/bills')}>
               {cards.length > 1 ? t('bills.card.more', { n: formatCount(cards.length - 1, language) }) : t('bills.home.seeAll')}
             </Button>
           </View>
-          {upcoming.length === 0 ? (
+          {rows.length === 0 ? (
             <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
               {t('bills.home.none')}
             </Text>
           ) : (
-            upcoming.map((item) => (
-              <MotionView key={item.bill.id} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.row}>
-                <Icon source="calendar-blank-outline" size={18} color={theme.colors.onSurfaceVariant} />
-                <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
-                  {item.bill.name}
+            rows.map((row, index) => (
+              <MotionView
+                key={row.key}
+                entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}
+                style={[styles.timeline, index > 0 ? { borderTopColor: theme.colors.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth } : null]}
+                accessible
+                accessibilityLabel={`${row.title}, ${row.when}, ${row.amount}`}>
+                <Text variant="bodySmall" numberOfLines={1} style={[styles.when, { color: theme.colors.onSurfaceVariant }]}>
+                  {row.when}
                 </Text>
-                <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {shortDate(item.nextDueDate, language, overview.today)}
-                </Text>
-                <Text variant="bodyMedium" style={styles.amount}>
-                  {money(item.usual.amountMinor)}
-                </Text>
+                <View style={[styles.dot, { backgroundColor: row.income ? theme.colors.income : theme.colors.expense }]} />
+                <View style={styles.flex}>
+                  <Text variant="bodyLarge" numberOfLines={1}>
+                    {row.title}
+                  </Text>
+                  {row.sub !== null ? (
+                    <Text variant="bodySmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }}>
+                      {row.sub}
+                    </Text>
+                  ) : null}
+                </View>
+                <MoneyText variant="bodyMedium" value={row.amount} style={[styles.amount, { color: row.income ? theme.colors.income : theme.colors.expense }]} />
               </MotionView>
             ))
           )}
@@ -178,7 +213,23 @@ const styles = StyleSheet.create({
   amount: {
     minWidth: 72,
     textAlign: 'right',
+    fontWeight: '600',
+  },
+  timeline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    paddingVertical: 6,
+  },
+  when: {
+    width: 64,
     fontVariant: ['tabular-nums'],
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   found: {
     borderRadius: 14,

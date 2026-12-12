@@ -15,6 +15,9 @@ appId: com.tonmoy007.pocketledger
 # Expense from Home. Saving with no amount shows what is missing.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"

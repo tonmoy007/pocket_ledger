@@ -15,6 +15,9 @@ appId: com.tonmoy007.pocketledger
 # Three entries: groceries today, a ride yesterday, a salary today.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "500"

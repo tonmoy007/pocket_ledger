@@ -28,6 +28,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-haptics | 58.0.8 | MIT | Short vibrations in the live scan (D-65). Adds the normal `VIBRATE` permission | ✓ |
 | expo-sensors | 58.0.5 | MIT | Gyroscope for the steadiness gate (D-65). `motionPermission: false`; `ACTIVITY_RECOGNITION` blocked in `app.json` | ✓ |
 | @react-native-community/datetimepicker | 9.2.1 | MIT | Receipt date picker in the review (D-66) | ✓ |
+| @shopify/flash-list | 2.3.3 | MIT | Recycling list for the entries feed (D-165). JS only on the New Architecture, no permissions. Installed with `npm install` at the SDK 58 range (`~2.3.2`) because `npx expo install` could not reach api.expo.dev from the cloud container | |
 | expo-asset | 58.0.21 | MIT | Required peer of expo-audio; bundled model assets | ✓ |
 | whisper.rn | 0.7.4 | MIT | Offline speech-to-text (M2) | ✓ (whisper.cpp) |
 | @react-native-ml-kit/text-recognition | 2.0.0 | MIT (wrapper) | Receipt OCR (M3) | ✓ |

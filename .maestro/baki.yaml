@@ -16,6 +16,9 @@ appId: com.tonmoy007.pocketledger
 # Lend 500 from the entry form.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "500"
@@ -46,6 +49,9 @@ appId: com.tonmoy007.pocketledger
 # A shop-credit expense.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "300"
@@ -71,6 +77,9 @@ appId: com.tonmoy007.pocketledger
 # Park a wish.
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - tapOn:
     id: "entry-amount"
 - inputText: "3500"

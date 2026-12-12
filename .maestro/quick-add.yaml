@@ -1,0 +1,92 @@
+# Redesign (D-160..D-165): the pill tab bar, the Capture sheet and the quick-add keypad. Adds an
+# expense with the keypad, checks Home's hero, undoes it from the toast, then adds an income from
+# the Capture sheet.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- assertVisible:
+    id: "tab-capture"
+- assertVisible:
+    id: "tab-plan"
+- takeScreenshot: quick-1-home
+
+# Expense of 250 with the keypad, in the first category offered.
+- tapOn:
+    id: "home-add"
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-key-2"
+    timeout: 10000
+- tapOn:
+    id: "quick-add-key-2"
+- tapOn:
+    id: "quick-add-key-5"
+- tapOn:
+    id: "quick-add-key-0"
+- takeScreenshot: quick-2-keypad
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    visible:
+      id: "toast-message"
+      text: "Spent ৳250 · .*"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "home-period-expense"
+      text: "−৳250.00"
+    timeout: 10000
+- takeScreenshot: quick-3-saved
+
+# Undo from the toast: the entry is gone again.
+- tapOn:
+    id: "toast-action"
+- extendedWaitUntil:
+    visible:
+      id: "home-period-expense"
+      text: "−৳0.00"
+    timeout: 10000
+
+# Income from the Capture sheet.
+- tapOn:
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-income"
+    timeout: 10000
+- takeScreenshot: quick-4-capture
+- tapOn:
+    id: "capture-income"
+- tapOn:
+    id: "quick-add-key-5"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    visible:
+      id: "home-period-income"
+      text: "\\+৳5,000.00"
+    timeout: 10000
+
+# The other tabs still open from the pill bar.
+- tapOn:
+    id: "tab-transactions"
+- assertVisible:
+    id: "transactions-screen"
+- tapOn:
+    id: "tab-plan"
+- back
+- tapOn:
+    id: "tab-home"

@@ -10,11 +10,15 @@ appId: com.tonmoy007.pocketledger
 - assertVisible:
     id: "transactions-screen"
 - tapOn:
-    id: "tab-voice"
+    id: "tab-capture"
+- tapOn:
+    id: "capture-voice"
 - assertVisible:
     id: "voice-screen"
 - tapOn:
-    id: "tab-scan"
+    id: "tab-capture"
+- tapOn:
+    id: "capture-scan"
 - assertVisible:
     id: "scan-screen"
 - tapOn:

@@ -1,14 +1,69 @@
 import { useColorScheme } from 'react-native';
 import { DarkTheme, DefaultTheme, type Theme as NavigationTheme } from 'expo-router';
-import { MD3DarkTheme, MD3LightTheme, type MD3Theme } from 'react-native-paper';
+import { MD3DarkTheme, MD3LightTheme, useTheme, type MD3Theme } from 'react-native-paper';
 
 import type { ThemeMode } from '@/domain/settings/settings';
 import { useSettingsStore } from '@/stores/settings-store';
 
-export const lightTheme: MD3Theme = {
+/**
+ * Money colours (docs/ui-rules.md §2). Emerald is only for income and under-budget, coral/rose only
+ * for expenses and over-budget, amber only for uncategorized entries and receipts waiting for
+ * review. Each comes with an `on…` colour and a soft container for tonal fills. Never the only
+ * signal: a sign, a word or an icon always says the same thing.
+ */
+export interface LedgerColors {
+  readonly income: string;
+  readonly onIncome: string;
+  readonly incomeContainer: string;
+  readonly onIncomeContainer: string;
+  readonly expense: string;
+  readonly onExpense: string;
+  readonly expenseContainer: string;
+  readonly onExpenseContainer: string;
+  readonly pending: string;
+  readonly onPending: string;
+  readonly pendingContainer: string;
+  readonly onPendingContainer: string;
+}
+
+/** The Paper theme with the money colours. Read it with `useAppColors()` or `useTheme<AppTheme>()`. */
+export type AppTheme = MD3Theme & { readonly colors: MD3Theme['colors'] & LedgerColors };
+
+const lightLedger: LedgerColors = {
+  income: '#0B7A55',
+  onIncome: '#FFFFFF',
+  incomeContainer: '#D6F2E4',
+  onIncomeContainer: '#064A33',
+  expense: '#C2364F',
+  onExpense: '#FFFFFF',
+  expenseContainer: '#FBE3E7',
+  onExpenseContainer: '#7A1A2C',
+  pending: '#9A6200',
+  onPending: '#FFFFFF',
+  pendingContainer: '#FCEFD6',
+  onPendingContainer: '#5C3A00',
+};
+
+const darkLedger: LedgerColors = {
+  income: '#6EDDAE',
+  onIncome: '#00391F',
+  incomeContainer: '#0F4A33',
+  onIncomeContainer: '#C4F3DC',
+  expense: '#FF9AA9',
+  onExpense: '#5E0A1C',
+  expenseContainer: '#6B1D2C',
+  onExpenseContainer: '#FFD9DF',
+  pending: '#F3C26B',
+  onPending: '#432C00',
+  pendingContainer: '#5A4000',
+  onPendingContainer: '#FFE3B0',
+};
+
+export const lightTheme: AppTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
+    ...lightLedger,
     primary: '#0F766E',
     onPrimary: '#FFFFFF',
     primaryContainer: '#C7F0EA',
@@ -19,10 +74,11 @@ export const lightTheme: MD3Theme = {
   },
 };
 
-export const darkTheme: MD3Theme = {
+export const darkTheme: AppTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
+    ...darkLedger,
     primary: '#5EDBC9',
     onPrimary: '#003731',
     primaryContainer: '#005048',
@@ -55,7 +111,12 @@ export function resolveIsDark(mode: ThemeMode, systemScheme: string | null | und
   return mode === 'dark' || (mode === 'system' && systemScheme === 'dark');
 }
 
-export function useAppTheme(): { paperTheme: MD3Theme; navigationTheme: NavigationTheme; isDark: boolean } {
+/** The current theme with the money colours, for screens and components. */
+export function useAppColors(): AppTheme['colors'] {
+  return useTheme<AppTheme>().colors;
+}
+
+export function useAppTheme(): { paperTheme: AppTheme; navigationTheme: NavigationTheme; isDark: boolean } {
   const mode = useSettingsStore((state) => state.themeMode);
   const isDark = resolveIsDark(mode, useColorScheme());
   return isDark

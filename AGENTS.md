@@ -8,7 +8,7 @@ Instructions for coding agents working in this repository. Read this file first,
 |---|---|---|
 | 1 | Explicit user instructions in the current session | Overrides everything below |
 | 2 | [`srs.md`](./srs.md) (v1.7; changes listed in its Appendix A) | Product scope, requirements, milestones, acceptance criteria |
-| 3 | This file + `docs/` ([plan and decision log](./docs/plan.md), [architecture](./docs/architecture.md), [database](./docs/database.md), [dependencies](./docs/dependencies.md), [local models](./docs/models.md), [milestone reports](./docs/milestones/)) | Decisions already made in this repo |
+| 3 | This file + `docs/` ([UI and motion rules](./docs/ui-rules.md), [plan and decision log](./docs/plan.md), [architecture](./docs/architecture.md), [database](./docs/database.md), [dependencies](./docs/dependencies.md), [local models](./docs/models.md), [milestone reports](./docs/milestones/)) | Decisions already made in this repo |
 | 4 | `.agents/skills/*/SKILL.md` | Domain guidance and checklists |
 | 5 | Installed package types/docs (`node_modules`, lockfile), then upstream docs | API facts. Never invent APIs; verify against the installed version |
 
@@ -45,6 +45,7 @@ npm run e2e:limits                                          # Maestro: set a lim
 npm run e2e:insights | npm run e2e:ask                      # Maestro: Spending Memory + By group + working screen; Ask Your Money answers and See entries
 npm run e2e:baki | npm run e2e:h2                         # Maestro: Baki Khata, shop credit, 48-hour list; occasions, rule, How am I doing, Plan hub
 npm run e2e:resume                                          # Maestro: Settings › AI on this phone, then a scan stopped at review and resumed from Home (Android 13+)
+npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
 npm run beta:apk                                            # sideloaded beta APK (docs/beta/README.md); signing key from ~/.gradle/gradle.properties
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
@@ -103,6 +104,8 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
   - A new parser rule comes with a test, ideally a real OCR sample in `tests/fixtures/ocr/`. Keep only synthetic or cleared receipts in the repository.
   - Never log OCR text, item names or amounts, in any build.
 - **Native permissions:** in `app.json`, never set a plugin's `cameraPermission` or `microphonePermission` to `false`: the `expo-image-picker` plugin then strips `CAMERA` / `RECORD_AUDIO` from the whole app. `tests/unit/app-config.test.ts` guards this. After any `app.json` change, check the built APK with `aapt2 dump permissions`.
+- **UI and motion:** every screen and component follows [`docs/ui-rules.md`](./docs/ui-rules.md) (the owner's standing rules, 2026-12-12): Paper MD3 theme tokens only, the `income` / `expense` / `pending` colours, flat outlined surfaces, tabular numerals, zero-bounce motion from `src/theme/motion.ts`, FlashList for feeds, gesture-handler sheets, reduced motion respected.
+- **Navigation (D-160):** the tab bar is a pill with Home, Transactions, Reports and Plan, and a separate + that opens the Capture sheet. Voice and Scan are still tab routes, opened from Capture.
 - **Test IDs:** every screen and primary action has a stable `testID`. The Maestro smoke flow finds elements by ID so it passes in both languages.
 - **Errors:** use typed error codes (see `src/db/errors.ts`) and map them to localized messages. Diagnostic logging is `__DEV__`-only and must not contain financial data.
 - **Tests:**
@@ -186,7 +189,7 @@ Skills live in `.agents/skills/<name>/SKILL.md`. They are instruction files, not
 | `sqlite-local-first`: "core entities" list five tables | Migration 001 also creates `settings`, `budgets`, `recurring_expenses`, `insight_dismissals` (see `docs/database.md`) |
 | `react-native-paper`: install `react-native-vector-icons`, run `pod install`, register fonts in `build.gradle` | **Don't.** Icons come from `@expo/vector-icons` (MaterialCommunityIcons). Native setup is done by `expo prebuild`. Never edit `android/` or `ios/` by hand |
 | `react-native-paper`: custom fonts (`Inter`), Material You colour packages, alternative UI kits | Not adopted. Use system fonts (needed for Bangla shaping) and the brand themes in `src/theme/theme.ts`. Add no theming dependencies without approval |
-| `react-native-paper`: minimal `PaperProvider` root example | Root order is fixed in `app/_layout.tsx`: `SafeAreaProvider` → `PaperProvider` → navigation `ThemeProvider` → `DatabaseProvider` → `SettingsHydrator` → `Stack` |
+| `react-native-paper`: minimal `PaperProvider` root example | Root order is fixed in `app/_layout.tsx`: `GestureHandlerRootView` → `SafeAreaProvider` → `PaperProvider` → navigation `ThemeProvider` → `DatabaseProvider` → `SettingsHydrator` → `Stack` |
 | Generic `expo-sqlite` examples using `withExclusiveTransactionAsync` or `SQLiteProvider` | Use `SqlExecutor.transaction` and `DatabaseProvider` instead (see §4) |
 | `offline-speech-recognition` / `receipt-ocr-intelligence`: adapter location unspecified | `src/ai/speech` (`SpeechRecognizer`) and `src/ai/receipt` (OCR provider), per SRS §4 |
 | `receipt-ocr-intelligence`: one image per receipt; "optionally crop" | A receipt is 1 to 8 photos, joined on shared text rows (SRS §8.7). There is no crop step: the photo is made upright and resized only |
