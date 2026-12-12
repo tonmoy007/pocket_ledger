@@ -67,7 +67,13 @@ appId: com.tonmoy007.pocketledger
 - launchApp
 - extendedWaitUntil:
     visible:
-      id: "home-resume-card"
+      id: "home-quick-actions"
+    timeout: 60000
+# Since the redesign the card sits below the hero, the quick actions and Today's number.
+- scrollUntilVisible:
+    element:
+      id: "home-resume-continue"
+    direction: DOWN
     timeout: 60000
 - takeScreenshot: resume-2-card
 - tapOn:
