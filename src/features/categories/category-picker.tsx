@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Icon, Modal, Portal, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { categoryNameKey, usesDefaultLabel, type Category } from '@/domain/category/category';
 import { matchesSearch } from '@/domain/category/category-ranking';
 import { categoryLabel } from '@/features/receipt/category-label';
@@ -65,7 +66,7 @@ export function CategoryPicker({ categories, selectedId, onSelect, onCreate, onM
         {row.map((category) => {
           const selected = category.id === selectedId;
           return (
-            <Animated.View key={category.id} layout={LAYOUT} entering={ENTER}>
+            <MotionView key={category.id} layout={LAYOUT} entering={ENTER}>
               <Chip
                 icon={({ size }) =>
                   selected ? (
@@ -84,7 +85,7 @@ export function CategoryPicker({ categories, selectedId, onSelect, onCreate, onM
                 onPress={() => onSelect(category.id)}>
                 {label(category)}
               </Chip>
-            </Animated.View>
+            </MotionView>
           );
         })}
         <Chip icon="dots-grid" mode="outlined" style={styles.chip} testID="entry-category-more" onPress={() => setOpen(true)}>
@@ -92,12 +93,12 @@ export function CategoryPicker({ categories, selectedId, onSelect, onCreate, onM
         </Chip>
       </View>
       {hint ? (
-        <Animated.View entering={ENTER} style={styles.hint}>
+        <MotionView entering={ENTER} style={styles.hint}>
           <Icon source="creation" size={16} color={theme.colors.primary} />
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="entry-category-hint">
             {hint}
           </Text>
-        </Animated.View>
+        </MotionView>
       ) : null}
 
       <Portal>

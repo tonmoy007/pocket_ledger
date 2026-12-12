@@ -1,7 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { MeterTone } from '@/domain/limits/limits';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
@@ -29,7 +30,7 @@ export function LimitMeters({ meters, labelOf, money }: { meters: readonly Limit
   const theme = useTheme();
   if (meters.length === 0) return null;
   return (
-    <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.list} testID="limit-meters">
+    <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.list} testID="limit-meters">
       {meters.map((meter) => {
         const name = labelOf(meter);
         const period = t(meter.limit.period === 'month' ? 'limits.period.month.short' : 'limits.period.week.short');
@@ -51,7 +52,7 @@ export function LimitMeters({ meters, labelOf, money }: { meters: readonly Limit
           </View>
         );
       })}
-    </Animated.View>
+    </MotionView>
   );
 }
 

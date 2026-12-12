@@ -2,9 +2,10 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Divider, HelperText, Icon, Surface, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
@@ -166,7 +167,7 @@ export function TransactionDetailScreen() {
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="detail-screen">
       <ScrollView contentContainerStyle={styles.content}>
-        <Animated.View entering={enter(0)}>
+        <MotionView entering={enter(0)}>
           <Surface
             elevation={0}
             style={[styles.hero, { backgroundColor: theme.colors.elevation.level1 }]}
@@ -198,9 +199,9 @@ export function TransactionDetailScreen() {
               </Text>
             </View>
           </Surface>
-        </Animated.View>
+        </MotionView>
 
-        <Animated.View entering={enter(1)}>
+        <MotionView entering={enter(1)}>
           <Surface elevation={0} style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
             {rows.map((row, index) => (
               <View key={row.key}>
@@ -217,18 +218,18 @@ export function TransactionDetailScreen() {
               </View>
             ))}
           </Surface>
-        </Animated.View>
+        </MotionView>
 
         <ReceiptsSection transaction={transaction} title={title} money={money} onChanged={load} />
       </ScrollView>
 
       <Surface elevation={2} style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         {deleteError ? (
-          <Animated.View entering={FadeIn.duration(160)}>
+          <MotionView entering={FadeIn.duration(160)}>
             <HelperText type="error" testID="detail-delete-error">
               {t(deleteError)}
             </HelperText>
-          </Animated.View>
+          </MotionView>
         ) : null}
         <View style={styles.actions}>
           <Button

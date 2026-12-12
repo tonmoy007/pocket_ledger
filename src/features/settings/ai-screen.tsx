@@ -2,11 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, HelperText, IconButton, List, Portal, SegmentedButtons, Surface, Switch, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { HELPER_MANIFESTS, NEVER_DOES, type HelperManifest } from '@/ai/helpers/manifests';
 import { WORKFLOWS, workflowFor } from '@/ai/workflows/definitions';
 import { STARTUP_BUDGET_MS } from '@/ai/workflows/startup-queue';
+import { MotionView } from '@/components/motion-view';
 import type { WorkflowRun } from '@/db/repositories/workflow-run-repository';
 import { helperSwitch, isHelperOn, isWorkflowOn, stepBatteryCutoff, type AiSettings, type HelperMode } from '@/domain/ai/ai-settings';
 import { formatCount } from '@/localization/format';
@@ -92,13 +93,13 @@ export function AiScreen() {
           />
         </View>
         {ai.showPhoneDetails ? (
-          <Animated.View entering={fade} exiting={fadeOut} style={styles.gap} testID="ai-phone-profile">
+          <MotionView entering={fade} exiting={fadeOut} style={styles.gap} testID="ai-phone-profile">
             <Text variant="labelLarge">{t('ai.phone.title')}</Text>
             <Text variant="bodyMedium">{t('ai.phone.system', { os: Platform.OS === 'ios' ? 'iOS' : 'Android', version: String(Platform.Version) })}</Text>
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
               {t('ai.phone.later')}
             </Text>
-          </Animated.View>
+          </MotionView>
         ) : null}
         <View style={styles.row}>
           <View style={styles.flex}>

@@ -2,8 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Divider, Icon, Snackbar, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { REMINDER_TONES, type IouRecord, type ReminderTone } from '@/domain/habit/baki';
 import { formatAmount } from '@/domain/money/money';
@@ -160,7 +161,7 @@ export function PartyScreen() {
                 </Chip>
               ))}
             </View>
-            <Animated.View key={tone} entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}>
+            <MotionView key={tone} entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}>
               <Card mode="outlined">
                 <Card.Content>
                   <Text variant="bodyMedium" testID="party-reminder-preview">
@@ -168,7 +169,7 @@ export function PartyScreen() {
                   </Text>
                 </Card.Content>
               </Card>
-            </Animated.View>
+            </MotionView>
             <Button mode="outlined" icon="share-variant" testID="party-share" onPress={share}>
               {t('baki.reminder.share')}
             </Button>

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, Divider, Icon, Portal, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
 import type { CategoryShare, DetectLine, LineCategory, LineReason } from '@/domain/lines/detector';
@@ -101,19 +102,19 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
           ))}
         </View>
         {props.splitParts.length >= 2 ? (
-          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.split}>
+          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.split}>
             <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
               {t('lines.split.body')}
             </Text>
             <Button compact mode="outlined" icon="call-split" testID="review-split-offer" onPress={props.onSplit}>
               {t('lines.split.action', { n: count(props.splitParts.length) })}
             </Button>
-          </Animated.View>
+          </MotionView>
         ) : null}
       </Surface>
 
       {props.shares.map((share) => (
-        <Animated.View key={share.categoryId} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
+        <MotionView key={share.categoryId} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
           <Surface mode="flat" elevation={1} style={styles.card} testID={`review-lines-${share.categoryId}`}>
             <View style={styles.rowBetween}>
               <Text variant="labelLarge">{label(share.categoryId)}</Text>
@@ -154,7 +155,7 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
                 );
               })}
           </Surface>
-        </Animated.View>
+        </MotionView>
       ))}
 
       <Portal>

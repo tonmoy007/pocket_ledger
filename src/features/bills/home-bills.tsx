@@ -2,8 +2,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { daysBetween } from '@/domain/date/local-date';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
@@ -82,7 +83,7 @@ export function HomeBills({
   if (card === undefined && overview.tracked.length === 0 && found === 0) return null;
 
   return (
-    <Animated.View layout={LAYOUT} style={styles.section} testID="home-bills">
+    <MotionView layout={LAYOUT} style={styles.section} testID="home-bills">
       {card !== undefined ? (
         <DueBillCard
           key={card.occurrenceId}
@@ -114,7 +115,7 @@ export function HomeBills({
             </Text>
           ) : (
             upcoming.map((item) => (
-              <Animated.View key={item.bill.id} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.row}>
+              <MotionView key={item.bill.id} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.row}>
                 <Icon source="calendar-blank-outline" size={18} color={theme.colors.onSurfaceVariant} />
                 <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
                   {item.bill.name}
@@ -125,7 +126,7 @@ export function HomeBills({
                 <Text variant="bodyMedium" style={styles.amount}>
                   {money(item.usual.amountMinor)}
                 </Text>
-              </Animated.View>
+              </MotionView>
             ))
           )}
           {found > 0 ? (
@@ -148,7 +149,7 @@ export function HomeBills({
           ) : null}
         </Card.Content>
       </Card>
-    </Animated.View>
+    </MotionView>
   );
 }
 

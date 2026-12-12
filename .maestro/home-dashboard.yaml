@@ -11,11 +11,15 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "home-balance-label-net"
     timeout: 60000
-- assertVisible:
-    id: "home-empty"
-- assertVisible:
-    id: "home-balance-value"
-    text: "৳0.00"
+# Today's number (H1) sits above the empty card: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "home-empty"
+- scrollUntilVisible:
+    element:
+      id: "home-balance-value"
+      text: "৳0.00"
+    direction: UP
 - takeScreenshot: home-1-empty
 
 # An income and an expense dated today.
@@ -30,7 +34,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "20000"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
@@ -46,7 +50,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "450"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
@@ -75,9 +79,11 @@ appId: com.tonmoy007.pocketledger
     element:
       id: "home-toggle-amounts"
     direction: UP
-- assertVisible:
-    id: "home-period-expense"
-    text: "−৳450.00"
+# The "Plan it?" card for the new income sits above the period summary: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "home-period-expense"
+      text: "−৳450.00"
 - tapOn:
     id: "home-period-week"
 - assertVisible:
@@ -86,6 +92,10 @@ appId: com.tonmoy007.pocketledger
 - takeScreenshot: home-2-net
 
 # Hide and show amounts.
+- scrollUntilVisible:
+    element:
+      id: "home-toggle-amounts"
+    direction: UP
 - tapOn:
     id: "home-toggle-amounts"
 - assertVisible:
@@ -97,16 +107,18 @@ appId: com.tonmoy007.pocketledger
 # Opening balance of 5,000 today: the card now says Balance and adds today's entries.
 - tapOn:
     id: "home-opening-balance"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "settings-opening-balance-edit"
-    timeout: 10000
 - tapOn:
     id: "settings-opening-balance-edit"
 - tapOn:
     id: "settings-opening-balance-amount"
 - inputText: "5000"
-- hideKeyboard
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-save"
 - tapOn:
     id: "settings-opening-balance-save"
 - assertVisible:

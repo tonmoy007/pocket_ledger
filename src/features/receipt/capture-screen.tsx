@@ -3,9 +3,10 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ActivityIndicator, Button, Chip, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import {
   INITIAL_LIGHT,
@@ -287,7 +288,7 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
           </View>
         ) : null}
         {/* The hint has its own row, so a long Bangla hint can wrap without squeezing the buttons. */}
-        <Animated.View
+        <MotionView
           key={hint}
           entering={FadeIn.duration(150).reduceMotion(ReduceMotion.System)}
           style={[styles.hint, { backgroundColor: hintColors.backgroundColor }]}
@@ -297,7 +298,7 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
           <Text variant="labelLarge" maxFontSizeMultiplier={1.6} numberOfLines={3} style={[styles.hintText, { color: hintColors.color }]}>
             {hint}
           </Text>
-        </Animated.View>
+        </MotionView>
       </View>
 
       {/* The controls sit on the camera image, so they always use the dark palette. */}
@@ -528,11 +529,11 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
       </View>
 
       {suggestLight ? (
-        <Animated.View entering={FadeIn.reduceMotion(ReduceMotion.System)} exiting={FadeOut.reduceMotion(ReduceMotion.System)}>
+        <MotionView entering={FadeIn.reduceMotion(ReduceMotion.System)} exiting={FadeOut.reduceMotion(ReduceMotion.System)}>
           <Chip icon="flashlight" testID="capture-light" onPress={camera.onTorchOn}>
             {t('capture.live.light')}
           </Chip>
-        </Animated.View>
+        </MotionView>
       ) : null}
 
       {canContinue ? (

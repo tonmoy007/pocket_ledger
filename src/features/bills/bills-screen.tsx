@@ -3,9 +3,10 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, FAB, Icon, List, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { makeLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -111,12 +112,12 @@ export function BillsScreen() {
             }}
           />
         }>
-        <Animated.View entering={enter(index++)}>
+        <MotionView entering={enter(index++)}>
           <IncomeCard cycle={overview.income} today={overview.today} />
-        </Animated.View>
+        </MotionView>
 
         {overview.due.length > 0 ? (
-          <Animated.View entering={enter(index++)} layout={LAYOUT} style={styles.section}>
+          <MotionView entering={enter(index++)} layout={LAYOUT} style={styles.section}>
             <Text variant="titleMedium" accessibilityRole="header">
               {t('bills.due.title')}
             </Text>
@@ -133,11 +134,11 @@ export function BillsScreen() {
                 onOpen={(item) => router.push({ pathname: '/bills/edit', params: { id: item.bill.id } })}
               />
             ))}
-          </Animated.View>
+          </MotionView>
         ) : null}
 
         {overview.candidates.length > 0 ? (
-          <Animated.View entering={enter(index++)} layout={LAYOUT} style={styles.section} testID="bills-suggestions">
+          <MotionView entering={enter(index++)} layout={LAYOUT} style={styles.section} testID="bills-suggestions">
             <Text variant="titleMedium" accessibilityRole="header">
               {t('bills.suggestions.title')}
             </Text>
@@ -161,10 +162,10 @@ export function BillsScreen() {
                 }}
               />
             ))}
-          </Animated.View>
+          </MotionView>
         ) : null}
 
-        <Animated.View entering={enter(index++)} layout={LAYOUT} style={styles.section}>
+        <MotionView entering={enter(index++)} layout={LAYOUT} style={styles.section}>
           <Text variant="titleMedium" accessibilityRole="header">
             {t('bills.tracked.title')}
           </Text>
@@ -190,7 +191,7 @@ export function BillsScreen() {
               ))}
             </Card>
           )}
-        </Animated.View>
+        </MotionView>
 
         {overview.ended.length > 0 ? (
           <List.Accordion

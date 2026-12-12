@@ -69,8 +69,10 @@ appId: com.tonmoy007.pocketledger
 - assertVisible:
     id: "reports-net"
     text: "\\+৳19,550.00"
-- assertVisible:
-    id: "reports-chart"
+# The Ask box (session 7) sits above the chart: scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "reports-chart"
 - takeScreenshot: reports-2-month
 
 # Week and year show the same entries.
@@ -93,6 +95,10 @@ appId: com.tonmoy007.pocketledger
 # The previous month is empty; "This month" brings today back.
 - tapOn:
     id: "reports-period-month"
+- scrollUntilVisible:
+    element:
+      id: "reports-previous"
+    direction: UP
 - tapOn:
     id: "reports-previous"
 - extendedWaitUntil:

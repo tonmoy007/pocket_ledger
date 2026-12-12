@@ -3,9 +3,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, HelperText, Icon, IconButton, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { z } from 'zod';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { POT_NAME_MAX, sameAsLast, setPotAmount, type Allocation, type Pot, type PotKind } from '@/domain/habit/pots';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
@@ -158,7 +159,7 @@ export function SplitScreen() {
           const share = income > 0 ? Number((BigInt(amount) * 100n) / BigInt(income)) : 0;
           const isPersonal = pot.kind === 'personal';
           return (
-            <Animated.View key={pot.id} layout={LAYOUT} entering={FadeIn.delay(index * 40).reduceMotion(ReduceMotion.System)}>
+            <MotionView key={pot.id} layout={LAYOUT} entering={FadeIn.delay(index * 40).reduceMotion(ReduceMotion.System)}>
               <Card mode="contained" testID={`split-pot-${index}`}>
                 <Card.Content style={styles.card}>
                   <View style={styles.row}>
@@ -234,7 +235,7 @@ export function SplitScreen() {
                   )}
                 </Card.Content>
               </Card>
-            </Animated.View>
+            </MotionView>
           );
         })}
 

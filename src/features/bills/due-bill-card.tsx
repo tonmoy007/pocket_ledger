@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Surface, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import { useTranslation } from '@/localization/i18n';
@@ -45,7 +46,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
   const id = `bill-card-${due.bill.id}`;
 
   return (
-    <Animated.View entering={ENTER} exiting={EXIT} layout={LAYOUT}>
+    <MotionView entering={ENTER} exiting={EXIT} layout={LAYOUT}>
       <Surface
         mode="flat"
         elevation={1}
@@ -71,7 +72,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
         </View>
 
         {match !== null ? (
-          <Animated.View key="match" entering={SWAP} style={styles.body}>
+          <MotionView key="match" entering={SWAP} style={styles.body}>
             <Text variant="bodyMedium" style={{ color: theme.colors.onTertiaryContainer }} testID={`${id}-looks-paid`}>
               {t('bills.card.looksPaid', { date: shortDate(match.date, language, today), amount: money(match.amountMinor) })}
             </Text>
@@ -91,9 +92,9 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                 {t('bills.card.looksPaid.no')}
               </Button>
             </View>
-          </Animated.View>
+          </MotionView>
         ) : (
-          <Animated.View key="pay" entering={SWAP} style={styles.body}>
+          <MotionView key="pay" entering={SWAP} style={styles.body}>
             {variable ? (
               <Text variant="bodySmall" style={{ color: theme.colors.onTertiaryContainer }}>
                 {t('bills.card.variableHint')}
@@ -144,10 +145,10 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                 {t('bills.card.notThisTime')}
               </Button>
             </View>
-          </Animated.View>
+          </MotionView>
         )}
       </Surface>
-    </Animated.View>
+    </MotionView>
   );
 }
 

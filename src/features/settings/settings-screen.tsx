@@ -128,8 +128,8 @@ export function SettingsScreen() {
             if (parsed.success) persist(settingsService.setLanguage(parsed.data));
           }}
           buttons={[
-            { value: 'en', label: t('settings.language.en') },
-            { value: 'bn', label: t('settings.language.bn') },
+            { value: 'en', label: t('settings.language.en'), testID: 'settings-language-en' },
+            { value: 'bn', label: t('settings.language.bn'), testID: 'settings-language-bn' },
           ]}
         />
       </View>

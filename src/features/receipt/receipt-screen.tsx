@@ -2,8 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import { Button, Divider, Icon, IconButton, Modal, Portal, SegmentedButtons, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { toLocalDate } from '@/domain/date/local-date';
@@ -102,7 +103,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="receipt-screen">
       <ScrollView ref={scroll} contentContainerStyle={styles.content} stickyHeaderIndices={[1]}>
-        <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)}>
+        <MotionView entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)}>
           <Surface elevation={0} style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
             <TouchableRipple
               borderless
@@ -169,7 +170,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
               </View>
             ) : null}
           </Surface>
-        </Animated.View>
+        </MotionView>
 
         <View style={[styles.tabs, { backgroundColor: theme.colors.background }]}>
           <SegmentedButtons
@@ -192,7 +193,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
               testID="receipt-copy-none"
             />
           ) : (
-            <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} testID="receipt-copy">
+            <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} testID="receipt-copy">
               <View style={{ width: copyWidth, height: layout.height }}>
                 {layout.parts.map((part, index) => {
                   const photo = receipt.photos.find((item) => item.partNo === part.partNo);
@@ -219,7 +220,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
                   );
                 })}
                 {rect ? (
-                  <Animated.View
+                  <MotionView
                     key={selected ?? ''}
                     entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
                     pointerEvents="none"
@@ -231,7 +232,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
               <Text variant="bodySmall" style={[styles.copyNote, { color: theme.colors.onSurfaceVariant }]}>
                 {t(canLocate ? 'receipt.copy.tapHint' : 'receipt.copy.noPositions')}
               </Text>
-            </Animated.View>
+            </MotionView>
           )
         ) : null}
 

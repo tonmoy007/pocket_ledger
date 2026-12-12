@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, Icon, RadioButton, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { compareAttach, DEFAULT_ATTACH_CHOICE, type AttachChoice } from '@/domain/receipt-link/compare';
 import type { AttachCandidate } from '@/domain/receipt-link/candidates';
@@ -19,7 +20,7 @@ export function AttachChip({ target, money, onClear }: { target: AttachTarget; m
   const { t } = useTranslation();
   const theme = useTheme();
   return (
-    <Animated.View entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}>
+    <MotionView entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}>
       <Surface
         elevation={0}
         style={[styles.chip, { backgroundColor: theme.colors.secondaryContainer }]}
@@ -41,7 +42,7 @@ export function AttachChip({ target, money, onClear }: { target: AttachTarget; m
           </Button>
         ) : null}
       </Surface>
-    </Animated.View>
+    </MotionView>
   );
 }
 
@@ -64,7 +65,7 @@ export function AlreadyLoggedCard({
   const theme = useTheme();
   if (candidates.length === 0) return null;
   return (
-    <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)}>
+    <MotionView entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)}>
       <Surface elevation={0} style={[styles.card, { backgroundColor: theme.colors.elevation.level1, borderColor: theme.colors.outlineVariant }]} testID="review-already-logged">
         <View style={styles.cardHeader}>
           <Icon source="receipt-text-check-outline" size={20} color={theme.colors.primary} />
@@ -108,7 +109,7 @@ export function AlreadyLoggedCard({
           </TouchableRipple>
         ))}
       </Surface>
-    </Animated.View>
+    </MotionView>
   );
 }
 

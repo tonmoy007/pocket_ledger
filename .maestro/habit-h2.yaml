@@ -57,6 +57,10 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "rule-cap"
 - inputText: "1000"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "rule-save"
 - tapOn:
     id: "rule-save"
 - extendedWaitUntil:

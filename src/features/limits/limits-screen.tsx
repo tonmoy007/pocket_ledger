@@ -2,9 +2,10 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, FAB, Snackbar, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
@@ -88,7 +89,7 @@ export function LimitsScreen() {
             const period = t(status.limit.period === 'month' ? 'limits.period.month.short' : 'limits.period.week.short');
             const past = status.spentMinor - status.limit.amountMinor;
             return (
-              <Animated.View key={status.limit.id} entering={FadeInDown.delay(index * 40).duration(220).reduceMotion(ReduceMotion.System)}>
+              <MotionView key={status.limit.id} entering={FadeInDown.delay(index * 40).duration(220).reduceMotion(ReduceMotion.System)}>
                 <Surface mode="flat" elevation={1} style={styles.card}>
                   <TouchableRipple
                     borderless
@@ -118,7 +119,7 @@ export function LimitsScreen() {
                     </View>
                   </TouchableRipple>
                 </Surface>
-              </Animated.View>
+              </MotionView>
             );
           })
         )}

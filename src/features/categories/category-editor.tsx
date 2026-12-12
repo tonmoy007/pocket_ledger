@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, Modal, Portal, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { CATEGORY_NAME_MAX, SPEND_CLASSES, type ManagedCategory } from '@/domain/category/category';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '@/domain/category/category-style';
 import type { CategoryType, SpendClass } from '@/domain/category/default-categories';
@@ -87,9 +88,9 @@ function EditorBody({ category, newType, error, busy, onDismiss, onSave, onHide,
         </Text>
 
         <View style={styles.preview}>
-          <Animated.View key={`${values.icon}${values.color}`} entering={ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
+          <MotionView key={`${values.icon}${values.color}`} entering={ZoomIn.duration(180).reduceMotion(ReduceMotion.System)}>
             <CategoryBadge icon={values.icon} color={values.color} size={56} />
-          </Animated.View>
+          </MotionView>
           <Text variant="titleMedium" numberOfLines={1} style={styles.flex}>
             {trimmed.length > 0 ? trimmed : t('editor.name')}
           </Text>

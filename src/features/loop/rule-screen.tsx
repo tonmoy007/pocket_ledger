@@ -4,8 +4,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, HelperText, Icon, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import { FadeIn, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { ManagedCategory } from '@/domain/category/category';
 import { fitsType } from '@/domain/category/category';
@@ -94,7 +95,7 @@ export function RuleScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content} testID="rule-screen">
-      <Animated.View entering={FadeIn.duration(240).reduceMotion(ReduceMotion.System)}>
+      <MotionView entering={FadeIn.duration(240).reduceMotion(ReduceMotion.System)}>
         <Card mode="contained" style={{ backgroundColor: theme.colors.primaryContainer }}>
           <Card.Content style={styles.cardContent}>
             <View style={styles.row}>
@@ -111,7 +112,7 @@ export function RuleScreen() {
             </Text>
           </Card.Content>
         </Card>
-      </Animated.View>
+      </MotionView>
 
       {progress !== null ? (
         <View style={styles.section}>
@@ -127,12 +128,12 @@ export function RuleScreen() {
                   {day === undefined ? (
                     <View style={[styles.day, { borderColor: theme.colors.outlineVariant }]} />
                   ) : (
-                    <Animated.View
+                    <MotionView
                       entering={ZoomIn.delay(index * 40).duration(200).reduceMotion(ReduceMotion.System)}
                       style={[styles.day, { backgroundColor: day.kept ? theme.colors.primary : theme.colors.surfaceVariant, borderColor: day.kept ? theme.colors.primary : theme.colors.outline }]}
                       accessibilityLabel={t(day.kept ? 'rule.day.held' : 'rule.day.notHeld')}>
                       {day.kept ? <Icon source="check" size={16} color={theme.colors.onPrimary} /> : null}
-                    </Animated.View>
+                    </MotionView>
                   )}
                   <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
                     {date === null ? ' ' : formatWeekdayShort(dayOfWeek(date), language)}

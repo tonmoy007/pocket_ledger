@@ -75,8 +75,18 @@ appId: com.tonmoy007.pocketledger
 - back
 - back
 
-# The same screens in Bangla.
-- tapOn: "বাংলা"
+# The same screens in Bangla. Three backs end on Home.
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-language-bn"
+- tapOn:
+    id: "settings-language-bn"
+- scrollUntilVisible:
+    element:
+      id: "settings-categories"
+    direction: UP
 - tapOn:
     id: "settings-categories"
 - tapOn:

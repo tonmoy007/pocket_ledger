@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import type { Insight } from '@/domain/insights/spending-memory';
 import { HomeLimitCard } from '@/features/limits/home-limit-card';
@@ -49,7 +50,7 @@ export function HomeMemorySlot({ version, money }: { version: number; money: (mi
     <>
       <HomeLimitCard version={version} money={money} onShown={onShown} />
       {limitShown === false && shown !== null ? (
-        <Animated.View key={shown.key} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+        <MotionView key={shown.key} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
           <InsightCard
             traced={shown}
             context={{ t, language, money, names }}
@@ -60,7 +61,7 @@ export function HomeMemorySlot({ version, money }: { version: number; money: (mi
               insights.dismiss(shown.key).catch(() => setInsight(shown));
             }}
           />
-        </Animated.View>
+        </MotionView>
       ) : null}
     </>
   );

@@ -6,6 +6,7 @@ import { FlatList, StyleSheet, useWindowDimensions, View, type ListViewToken } f
 import { Button, Card, Icon, Text, useTheme, type MD3Theme } from 'react-native-paper';
 import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
@@ -114,7 +115,7 @@ export function StoryScreen() {
         renderItem={({ item }) => (
           <View style={[styles.page, { width }]}>
             {item.kind === 'fact' ? (
-              <Animated.View entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)} style={styles.flexCenter}>
+              <MotionView entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)} style={styles.flexCenter}>
                 <Card mode="contained" style={[styles.card, { backgroundColor: toneColor(item.fact.tone, theme) }]} testID={`story-fact-${item.index}`}>
                   <Card.Content style={styles.cardContent}>
                     <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -126,7 +127,7 @@ export function StoryScreen() {
                     </Text>
                   </Card.Content>
                 </Card>
-              </Animated.View>
+              </MotionView>
             ) : (
               <View style={styles.choice} testID="story-choice">
                 <Text variant="headlineSmall">{t('story.choice.title')}</Text>

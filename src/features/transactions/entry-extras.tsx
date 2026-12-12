@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { draftOf, readPastedMessage, type PasteDraft } from '@/domain/habit/paste-message';
 import type { Sphere } from '@/domain/transaction/transaction';
@@ -66,11 +67,11 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
         {t('paste.button')}
       </Button>
       {problem !== null ? (
-        <Animated.View entering={SHOW} exiting={HIDE}>
+        <MotionView entering={SHOW} exiting={HIDE}>
           <HelperText type="info" testID="entry-paste-problem">
             {t(problem)}
           </HelperText>
-        </Animated.View>
+        </MotionView>
       ) : null}
     </View>
   );
@@ -89,7 +90,7 @@ export function PastedNote({ fill, feeAdded, money, onAddFee }: PastedNoteProps)
   const theme = useTheme();
   const { draft } = fill;
   return (
-    <Animated.View entering={SHOW} exiting={HIDE} style={[styles.note, { backgroundColor: theme.colors.secondaryContainer }]} testID="entry-pasted">
+    <MotionView entering={SHOW} exiting={HIDE} style={[styles.note, { backgroundColor: theme.colors.secondaryContainer }]} testID="entry-pasted">
       <View style={styles.row}>
         <Icon source="clipboard-check-outline" size={18} color={theme.colors.onSecondaryContainer} />
         <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSecondaryContainer }]}>
@@ -108,7 +109,7 @@ export function PastedNote({ fill, feeAdded, money, onAddFee }: PastedNoteProps)
           </Chip>
         </View>
       ) : null}
-    </Animated.View>
+    </MotionView>
   );
 }
 

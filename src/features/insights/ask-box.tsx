@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button, Card, Chip, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import type { AskAnswer } from '@/domain/ask/ask-answer';
 import type { AskCategory } from '@/domain/ask/ask-parser';
 import { ASK_MAX_QUESTION } from '@/domain/ask/ask-spec';
@@ -158,14 +159,14 @@ export function AskBox({ weekStart, money }: { weekStart: Weekday; money: (minor
           </View>
         ) : null}
         {state.status === 'done' && state.answer.status === 'answer' ? (
-          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.content} testID="ask-answer">
+          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.content} testID="ask-answer">
             <AnswerBody answer={state.answer} context={context} onOpen={openWorking} onOpenEntry={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })} />
             {state.answer.assumedRange ? (
               <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
                 {t('ask.assumed')}
               </Text>
             ) : null}
-          </Animated.View>
+          </MotionView>
         ) : null}
       </Card.Content>
     </Card>

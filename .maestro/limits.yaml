@@ -31,9 +31,12 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "set-limit-amount"
 - inputText: "1000"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "set-limit-up"
+- scrollUntilVisible:
+    element:
+      id: "set-limit-save"
 - tapOn:
     id: "set-limit-save"
 - extendedWaitUntil:
@@ -50,7 +53,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-amount"
 - inputText: "1650"
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: "entry-category-cat_food"
 - extendedWaitUntil:
@@ -62,11 +65,16 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-save"
 
-# One card on Home; put it away.
+# One card on Home; put it away. Saving opens Transactions.
 - extendedWaitUntil:
     visible:
-      id: "home-limit-card"
+      id: "transactions-saved"
     timeout: 10000
+- tapOn:
+    id: "tab-home"
+- scrollUntilVisible:
+    element:
+      id: "home-limit-card"
 - takeScreenshot: limit-card-en
 - tapOn:
     id: "home-limit-keep"
@@ -76,7 +84,15 @@ appId: com.tonmoy007.pocketledger
 # Bangla.
 - tapOn:
     id: "home-open-settings"
-- tapOn: "বাংলা"
+- scrollUntilVisible:
+    element:
+      id: "settings-language-bn"
+- tapOn:
+    id: "settings-language-bn"
+- scrollUntilVisible:
+    element:
+      id: "settings-limits"
+    direction: UP
 - tapOn:
     id: "settings-limits"
 - extendedWaitUntil:

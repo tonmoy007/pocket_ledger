@@ -3,8 +3,9 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, HelperText, IconButton, Portal, Surface, Text, TextInput, useTheme } from 'react-native-paper';
-import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { ManagedCategory } from '@/domain/category/category';
 import { GROUP_NAME_MAX, MAX_GROUPS, type CategoryGroup } from '@/domain/category/groups';
@@ -102,7 +103,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
     <View style={[styles.list, { paddingBottom: bottomInset }]} testID="groups-panel">
       {error ? <HelperText type="error">{t(error)}</HelperText> : null}
       {groups.map(({ group, categories }, index) => (
-        <Animated.View key={group.id} layout={LAYOUT}>
+        <MotionView key={group.id} layout={LAYOUT}>
           <Surface mode="flat" elevation={1} style={styles.group} testID={`group-${group.id}`}>
             <View style={styles.header}>
               <View style={styles.flex}>
@@ -139,7 +140,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
               ))}
             </View>
           </Surface>
-        </Animated.View>
+        </MotionView>
       ))}
       <Button
         mode="outlined"

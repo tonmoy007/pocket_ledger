@@ -29,7 +29,7 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "pocket-amount-1"
 - inputText: "2500"
-- hideKeyboard
+- pressKey: Enter
 - assertVisible:
     id: "pocket-result-baseline"
 - takeScreenshot: habit-2-count

@@ -1,11 +1,12 @@
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, FAB, IconButton, List, Portal, SegmentedButtons, Snackbar, Text, useTheme } from 'react-native-paper';
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { canMergeInto, fitsType, usesDefaultLabel, type ManagedCategory } from '@/domain/category/category';
 import { categoryLabel } from '@/features/receipt/category-label';
@@ -32,6 +33,8 @@ type EditorState = { readonly open: false } | { readonly open: true; readonly ca
 interface Notice {
   readonly message: string;
   readonly undoId: string | null;
+  /** Set by `showNotice`; a new value mounts a new Snackbar with a full undo window. */
+  readonly seq?: number;
 }
 
 const UNDO_DURATION_MS = 8000;
@@ -58,6 +61,14 @@ export function CategoriesScreen() {
   const [busy, setBusy] = useState(false);
   const [merging, setMerging] = useState<ManagedCategory | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // Each notice gets its own Snackbar (key below): Paper starts the hide timer only when a
+  // Snackbar first shows, so a second notice would otherwise inherit what is left of the first
+  // one's time, and its Undo could vanish after a moment.
+  const noticeCount = useRef(0);
+  const showNotice = useCallback((next: Notice) => {
+    noticeCount.current += 1;
+    setNotice({ ...next, seq: noticeCount.current });
+  }, []);
 
   const load = useCallback(() => {
     service.listManaged().then(
@@ -78,11 +89,11 @@ export function CategoriesScreen() {
     setBusy(true);
     try {
       const done = await task();
-      if (done !== null) setNotice(done);
+      if (done !== null) showNotice(done);
       load();
       return true;
     } catch (error) {
-      setNotice({ message: t(errorKey(error)), undoId: null });
+      showNotice({ message: t(errorKey(error)), undoId: null });
       load();
       return false;
     } finally {
@@ -101,15 +112,15 @@ export function CategoriesScreen() {
         const id = randomUUID();
         await service.create({ id, ...fields });
         if (spendClass !== 'neutral') await service.setSpendClass(id, spendClass);
-        setNotice({ message: t('category.saved'), undoId: null });
+        showNotice({ message: t('category.saved'), undoId: null });
       } else {
         // Saving a built-in name as shown (perhaps translated) keeps it translated in both languages.
         const name = usesDefaultLabel(current) && values.name === label(current) ? current.name : values.name;
         // The spending kind is a preference: saved on its own, so it never conflicts with an edit or undo.
         if (spendClass !== current.spendClass) await service.setSpendClass(current.id, spendClass);
         const result = await service.update({ id: current.id, ...fields, name, expectedUpdatedAt: current.updatedAt });
-        if (result.status === 'updated') setNotice({ message: t('category.undo.updated'), undoId: result.undoId });
-        else if (spendClass !== current.spendClass) setNotice({ message: t('category.saved'), undoId: null });
+        if (result.status === 'updated') showNotice({ message: t('category.undo.updated'), undoId: result.undoId });
+        else if (spendClass !== current.spendClass) showNotice({ message: t('category.saved'), undoId: null });
       }
       setEditor({ open: false });
       load();
@@ -227,7 +238,7 @@ export function CategoriesScreen() {
 
         <View>
           {visible.map((category, index) => (
-            <Animated.View key={category.id} layout={LAYOUT} entering={ENTER} exiting={EXIT}>
+            <MotionView key={category.id} layout={LAYOUT} entering={ENTER} exiting={EXIT}>
               <Pressable
                 onPress={() => {
                   if (reordering) return;
@@ -287,7 +298,7 @@ export function CategoriesScreen() {
                   />
                 )}
               </Pressable>
-            </Animated.View>
+            </MotionView>
           ))}
         </View>
 
@@ -384,6 +395,7 @@ export function CategoriesScreen() {
       </Portal>
 
       <Snackbar
+        key={notice?.seq ?? 0}
         visible={notice !== null}
         duration={UNDO_DURATION_MS}
         wrapperStyle={{ bottom: insets.bottom + 80 }}
