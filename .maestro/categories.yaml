@@ -110,10 +110,11 @@ appId: com.tonmoy007.pocketledger
     id: "manage-hidden"
 
 # Merge Gym into Food and undo. Gym is at the end of the list.
+# Gym is the last row, so it cannot be centred: scroll until it shows.
 - scrollUntilVisible:
     element:
       text: "Gym"
-    centerElement: true
+    direction: DOWN
 # The undo snackbar sits over the bottom rows: let it go first.
 - extendedWaitUntil:
     notVisible:
