@@ -17,6 +17,7 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { ActionButton } from '@/components/action-button';
 import { StateView } from '@/components/state-view';
 import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown } from '@/domain/dashboard/dashboard';
 import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
@@ -32,7 +33,6 @@ import { InsightsSection, useOpenWorking } from '@/features/insights/insights-se
 import { useNameBook } from '@/features/insights/use-name-book';
 import { AnimatedBar, FadeSwap, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
-import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
@@ -818,11 +818,10 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
     setStatus({ kind: 'working' });
     try {
       const written = await backup.exportCsv(csvLabels(t), (category) => categoryLabel(category, t, t('backup.csv.noCategory')), range);
+      // The button plays the haptic for the result (D-188).
       setStatus({ kind: 'done', count: written });
-      hapticConfirm();
     } catch {
       setStatus({ kind: 'failed' });
-      hapticWarn();
     }
   };
 
@@ -838,15 +837,19 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
         </Text>
-        <Button
+        <ActionButton
+          kind="job"
           mode="contained-tonal"
           icon="export-variant"
-          disabled={count === 0 || status.kind === 'working'}
-          loading={status.kind === 'working'}
+          label={t('reports.export.action')}
+          busyLabel={t('action.exporting')}
+          doneLabel={t('action.exported')}
+          failedLabel={t('action.exportFailed')}
+          status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+          disabled={count === 0}
           testID="reports-export-csv"
-          onPress={() => setWarningOpen(true)}>
-          {t('reports.export.action')}
-        </Button>
+          onPress={() => setWarningOpen(true)}
+        />
         {status.kind === 'done' ? (
           <Text variant="bodySmall" style={{ color: theme.colors.primary }} testID="reports-export-done">
             {t('backup.csv.done', { count: formatCount(status.count, language) })}

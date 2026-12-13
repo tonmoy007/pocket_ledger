@@ -8,7 +8,6 @@ import {
   FAB,
   Icon,
   ProgressBar,
-  Snackbar,
   Surface,
   Text,
   TouchableRipple,
@@ -17,6 +16,7 @@ import {
 
 import { SkeletonGroup, SkeletonRows } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
@@ -43,7 +43,7 @@ import { systemClock } from '@/utils/clock';
 
 import { SOURCE_ICON } from './detail-screen';
 import { TransactionFilters } from './transaction-filters';
-import { UndoSnackbar } from './undo-snackbar';
+import { useUndone } from './undo-snackbar';
 const SEARCH_DELAY_MS = 300;
 
 type ListState =
@@ -68,6 +68,12 @@ export function TransactionsScreen() {
   const { saved, entry } = params;
   const [dismissedEntry, setDismissedEntry] = useState<string | null>(null);
   const savedType = (saved === 'expense' || saved === 'income') && entry !== undefined && entry !== dismissedEntry ? saved : null;
+  useStateToast(
+    savedType === null || entry === undefined
+      ? null
+      : { key: entry, message: t(`transactions.saved.${savedType}`), tone: savedType, duration: 4000, testID: 'transactions-saved' },
+    () => setDismissedEntry(entry ?? null),
+  );
 
   const [filter, setFilter] = useState<TransactionFilter>(NO_FILTER);
   const [searchText, setSearchText] = useState('');
@@ -134,6 +140,7 @@ export function TransactionsScreen() {
       loadFirst(filter);
     }, [loadFirst, filter]),
   );
+  useUndone(() => loadFirst(filter));
 
   const loadMore = () => {
     if (list.status !== 'ready' || list.nextCursor === null || list.more === 'loading') return;
@@ -276,15 +283,6 @@ export function TransactionsScreen() {
         testID="transactions-add"
         onPress={() => router.push('/transaction/new')}
       />
-      <Snackbar
-        visible={savedType !== null}
-        duration={4000}
-        wrapperStyle={styles.snackbar}
-        testID="transactions-saved"
-        onDismiss={() => setDismissedEntry(entry ?? null)}>
-        {savedType ? t(`transactions.saved.${savedType}`) : ''}
-      </Snackbar>
-      <UndoSnackbar bottomOffset={72} onUndone={() => loadFirst(filter)} />
     </View>
   );
 }
@@ -565,8 +563,5 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 16,
     bottom: 16,
-  },
-  snackbar: {
-    bottom: 72,
   },
 });

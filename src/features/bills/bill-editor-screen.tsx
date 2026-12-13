@@ -3,11 +3,13 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, IconButton, Snackbar, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Chip, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
 import { guessIcon } from '@/domain/category/category-ranking';
@@ -202,6 +204,8 @@ function EditorForm({
     if (date !== null) set({ nextDueDate: date });
   };
 
+  useStateToast(error === null ? null : { key: error, message: error, tone: 'error', testID: 'bill-editor-error' }, () => setError(null));
+
   const remindLabel =
     form.remindDaysBefore === 0
       ? t('bills.editor.remind.same')
@@ -336,9 +340,18 @@ function EditorForm({
           />
         </View>
 
-        <Button mode="contained" icon="check" loading={saving} disabled={saving} contentStyle={styles.saveButton} testID="bill-editor-save" onPress={() => void save()}>
-          {t('bills.editor.save')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          icon="check"
+          label={t('bills.editor.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={error ?? undefined}
+          status={saving ? 'busy' : error !== null ? 'failed' : 'idle'}
+          contentStyle={styles.saveButton}
+          testID="bill-editor-save"
+          onPress={() => void save()}
+        />
 
         {detail !== null && bill !== null ? (
           <BillHistory
@@ -355,9 +368,6 @@ function EditorForm({
           />
         ) : null}
       </ScrollView>
-      <Snackbar visible={error !== null} onDismiss={() => setError(null)} testID="bill-editor-error">
-        {error ?? ''}
-      </Snackbar>
     </KeyboardAvoidingView>
   );
 }

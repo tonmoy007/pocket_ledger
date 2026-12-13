@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-nat
 import { Button, Dialog, HelperText, Icon, Portal, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import type { LedgerSummary } from '@/db/backup';
 import type { BackupErrorCode } from '@/db/errors';
@@ -129,14 +130,9 @@ function CleanupCard() {
     setConfirming(false);
     setStatus({ kind: 'working' });
     cleanup.cleanUp().then(
-      (removed) => {
-        hapticConfirm();
-        setStatus({ kind: 'done', counts: removed });
-      },
-      () => {
-        hapticWarn();
-        setStatus({ kind: 'failed' });
-      },
+      // The button plays the haptic for the result (D-188).
+      (removed) => setStatus({ kind: 'done', counts: removed }),
+      () => setStatus({ kind: 'failed' }),
     );
   };
   const n = (value: number) => formatCount(value, language);
@@ -145,9 +141,19 @@ function CleanupCard() {
       <Text variant="bodyMedium" testID="cleanup-counts">
         {empty ? t('cleanup.nothing') : t('cleanup.counts', { entries: n(counts.entries), links: n(counts.links), history: n(counts.history) })}
       </Text>
-      <Button mode="outlined" icon="broom" disabled={empty || status.kind === 'working'} loading={status.kind === 'working'} onPress={() => setConfirming(true)} testID="cleanup-start">
-        {t('cleanup.action')}
-      </Button>
+      <ActionButton
+        kind="job"
+        mode="outlined"
+        icon="broom"
+        label={t('cleanup.action')}
+        busyLabel={t('action.working')}
+        failedLabel={t('common.retry')}
+        status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+        disabled={empty}
+        doneLabel={t('action.removed')}
+        testID="cleanup-start"
+        onPress={() => setConfirming(true)}
+      />
       {status.kind === 'done' ? (
         <Notice tone="ok" text={t('cleanup.done', { entries: n(status.counts.entries), history: n(status.counts.history) })} testID="cleanup-done" />
       ) : null}
@@ -256,11 +262,10 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
       setPassphrase('');
       setConfirmation('');
       setTouched(false);
+      // The button plays the haptic for the result (D-188).
       setStatus({ kind: 'done', count: result.summary.transactionCount });
-      hapticConfirm();
     } catch (error) {
       setStatus({ kind: 'failed', code: backupErrorCode(error) });
-      hapticWarn();
     }
   };
 
@@ -298,15 +303,18 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
           {t('backup.passphrase.warning')}
         </Text>
       </View>
-      <Button
+      <ActionButton
+        kind="job"
         mode="contained"
         icon="lock"
-        loading={status.kind === 'working'}
-        disabled={status.kind === 'working'}
+        label={t('backup.create.action')}
+        busyLabel={t('backup.create.working')}
+        failedLabel={t('action.backupFailed')}
+        status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+        doneLabel={t('action.backupDone')}
         testID="backup-create"
-        onPress={() => void create()}>
-        {status.kind === 'working' ? t('backup.create.working') : t('backup.create.action')}
-      </Button>
+        onPress={() => void create()}
+      />
       {status.kind === 'done' ? (
         <Notice
           tone="ok"
@@ -450,15 +458,16 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
               {t('tabs.home')}
             </Button>
           ) : (
-            <Button
+            <ActionButton
+              kind="job"
               mode="contained-tonal"
               icon="file-search-outline"
-              loading={picking}
-              disabled={picking}
+              label={t('backup.restore.choose')}
+              busyLabel={t('action.reading')}
+              status={picking ? 'busy' : 'idle'}
               testID="backup-restore-choose"
-              onPress={() => void pick()}>
-              {t('backup.restore.choose')}
-            </Button>
+              onPress={() => void pick()}
+            />
           )}
         </MotionView>
       ) : null}
@@ -486,15 +495,17 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
               onPress={() => void pick()}>
               {t('backup.restore.other')}
             </Button>
-            <Button
+            <ActionButton
+              kind="job"
               mode="contained"
               icon="lock-open-outline"
-              loading={state.step === 'checking'}
-              disabled={state.step === 'checking' || passphrase.length === 0}
+              label={t('backup.restore.check')}
+              busyLabel={t('backup.restore.checking')}
+              status={state.step === 'checking' ? 'busy' : 'idle'}
+              disabled={passphrase.length === 0}
               testID="backup-restore-check"
-              onPress={() => void check()}>
-              {state.step === 'checking' ? t('backup.restore.checking') : t('backup.restore.check')}
-            </Button>
+              onPress={() => void check()}
+            />
           </View>
         </MotionView>
       ) : null}
@@ -522,15 +533,16 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
             <Button mode="text" disabled={state.step === 'restoring'} testID="backup-restore-cancel" onPress={() => void reset()}>
               {t('common.cancel')}
             </Button>
-            <Button
+            <ActionButton
+              kind="confirm"
               mode="contained"
               icon="backup-restore"
-              loading={state.step === 'restoring'}
-              disabled={state.step === 'restoring'}
+              label={t('backup.restore.confirm')}
+              busyLabel={t('backup.restore.working')}
+              status={state.step === 'restoring' ? 'busy' : 'idle'}
               testID="backup-restore-confirm"
-              onPress={() => setConfirmOpen(true)}>
-              {state.step === 'restoring' ? t('backup.restore.working') : t('backup.restore.confirm')}
-            </Button>
+              onPress={() => setConfirmOpen(true)}
+            />
           </View>
         </MotionView>
       ) : null}
@@ -577,24 +589,27 @@ function CsvCard({ service }: { service: BackupService }) {
       const count = await service.exportCsv(csvLabels(t), (category) =>
         categoryLabel(category, t, t('backup.csv.noCategory')),
       );
+      // The button plays the haptic for the result (D-188).
       setStatus({ kind: 'done', count });
     } catch {
       setStatus({ kind: 'failed' });
-      hapticWarn();
     }
   };
 
   return (
     <Card icon="file-delimited-outline" title={t('backup.csv.title')} body={t('backup.csv.body')} testID="backup-csv-card">
-      <Button
+      <ActionButton
+        kind="job"
         mode="contained-tonal"
         icon="export-variant"
-        loading={status.kind === 'working'}
-        disabled={status.kind === 'working'}
+        label={t('backup.csv.action')}
+        busyLabel={t('backup.csv.working')}
+        failedLabel={t('action.exportFailed')}
+        status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+        doneLabel={t('action.exported')}
         testID="backup-csv-export"
-        onPress={() => setWarningOpen(true)}>
-        {status.kind === 'working' ? t('backup.csv.working') : t('backup.csv.action')}
-      </Button>
+        onPress={() => setWarningOpen(true)}
+      />
       {status.kind === 'done' ? (
         <Notice tone="ok" text={t('backup.csv.done', { count: formatCount(status.count, language) })} testID="backup-csv-done" />
       ) : null}

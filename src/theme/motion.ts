@@ -43,3 +43,21 @@ export const GESTURE_SPRING = { damping: 22, stiffness: 300, mass: 0.8 } as cons
 
 /** A pressed ripple stays faint: the scale says "pressed" already. */
 export const SUBTLE_RIPPLE = 'rgba(0,0,0,0.06)';
+
+/**
+ * Action buttons (docs/ui-rules.md §8, D-183 to D-193). A button shows nothing new for the first
+ * `busyAfter` ms of work, so quick local saves never flash; once shown, the busy state stays at
+ * least `busyMin` ms so it never flickers. The spinner sits at the button's right edge and turns
+ * once per `spin` ms (slower with reduced motion: it is the only sign the work is still going).
+ * A failed button nudges `nudgePx` sideways once, over `nudge` ms. A finished card leaves `doneHold`
+ * ms after its check appears.
+ */
+export const ACTION = {
+  busyAfter: 300,
+  busyMin: 500,
+  spin: 800,
+  spinReduced: 2400,
+  nudge: 180,
+  nudgePx: 4,
+  doneHold: 600,
+} as const;

@@ -1,7 +1,6 @@
 import { useIsFocused } from 'expo-router';
-import { StyleSheet } from 'react-native';
-import { Snackbar } from 'react-native-paper';
 
+import { useStateToast } from '@/components/use-state-toast';
 import { useTranslation } from '@/localization/i18n';
 
 import type { BillActions } from './use-bill-actions';
@@ -10,26 +9,23 @@ import type { BillActions } from './use-bill-actions';
 const UNDO_MS = 8000;
 const PLAIN_MS = 3000;
 
-export function BillSnackbar({ actions, bottomOffset = 0 }: { actions: BillActions; bottomOffset?: number }) {
+/** "Rent marked paid · Undo" in the app's one toast (D-191), while this screen is in front. */
+export function BillSnackbar({ actions }: { actions: BillActions }) {
   const { t } = useTranslation();
   const focused = useIsFocused();
   const { notice } = actions;
-  return (
-    <Snackbar
-      key={notice?.key ?? 0}
-      visible={focused && notice !== null}
-      duration={notice?.undoGroupId ? UNDO_MS : PLAIN_MS}
-      wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]}
-      testID="bills-snackbar"
-      action={notice?.undoGroupId ? { label: t('undo.action'), testID: 'bills-undo', onPress: () => void actions.undo() } : undefined}
-      onDismiss={actions.clearNotice}>
-      {notice?.message ?? ''}
-    </Snackbar>
+  useStateToast(
+    focused && notice !== null
+      ? {
+          key: notice.key,
+          message: notice.message,
+          tone: 'neutral',
+          duration: notice.undoGroupId ? UNDO_MS : PLAIN_MS,
+          testID: 'bills-snackbar',
+          action: notice.undoGroupId ? { label: t('undo.action'), testID: 'bills-undo', onPress: () => void actions.undo() } : undefined,
+        }
+      : null,
+    actions.clearNotice,
   );
+  return null;
 }
-
-const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-  },
-});

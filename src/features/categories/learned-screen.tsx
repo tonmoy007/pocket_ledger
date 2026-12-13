@@ -1,11 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Divider, List, Snackbar, Surface, Text, useTheme } from 'react-native-paper';
+import { Button, Divider, List, Surface, Text, useTheme } from 'react-native-paper';
 import { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount } from '@/localization/format';
@@ -40,6 +41,25 @@ export function LearnedItemsScreen() {
     );
   }, [service, ledger]);
   useFocusEffect(load);
+
+  useStateToast(
+    forgotten === null
+      ? null
+      : {
+          key: forgotten,
+          message: t('learned.forgotten'),
+          tone: 'neutral',
+          testID: 'learned-snackbar',
+          action: {
+            label: t('common.undo'),
+            onPress: () => {
+              setForgotten(null);
+              service.restore(forgotten).then(load, load);
+            },
+          },
+        },
+    () => setForgotten(null),
+  );
 
   if (state.status === 'loading') return <StateView loading title={t('learned.title')} />;
   if (state.status === 'error') {
@@ -118,20 +138,6 @@ export function LearnedItemsScreen() {
           </>
         ) : null}
       </ScrollView>
-      <Snackbar
-        visible={forgotten !== null}
-        onDismiss={() => setForgotten(null)}
-        testID="learned-snackbar"
-        action={{
-          label: t('common.undo'),
-          onPress: () => {
-            const id = forgotten;
-            setForgotten(null);
-            if (id !== null) service.restore(id).then(load, load);
-          },
-        }}>
-        {t('learned.forgotten')}
-      </Snackbar>
     </View>
   );
 }

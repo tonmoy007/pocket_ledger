@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, List, Text, useTheme } from 'react-native-paper';
 
-import { UndoSnackbar } from '@/features/transactions/undo-snackbar';
+import { ActionButton } from '@/components/action-button';
 import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
@@ -69,9 +69,7 @@ export function ScanHomeScreen() {
             }}>
             {t('scan.camera')}
           </Button>
-          <Button mode="text" icon="image-multiple" testID="scan-gallery" loading={picking} disabled={picking} onPress={pick}>
-            {t('scan.gallery')}
-          </Button>
+          <ActionButton kind="job" mode="text" icon="image-multiple" label={t('scan.gallery')} busyLabel={t('action.reading')} status={picking ? 'busy' : 'idle'} testID="scan-gallery" onPress={pick} />
           {notice ? (
             <HelperText type="error" visible testID="scan-notice">
               {t(notice, { max })}
@@ -131,7 +129,6 @@ export function ScanHomeScreen() {
         </Text>
       </ScrollView>
       <ReceiptSavedSnackbar />
-      <UndoSnackbar />
     </View>
   );
 }

@@ -231,7 +231,7 @@ export function BillsScreen() {
       </ScrollView>
 
       <FAB icon="plus" label={t('bills.add')} style={[styles.fab, { bottom: insets.bottom + 16 }]} testID="bills-add" onPress={() => router.push('/bills/edit')} />
-      <BillSnackbar actions={actions} bottomOffset={insets.bottom + 72} />
+      <BillSnackbar actions={actions} />
       <AmountSheet
         due={amountFor}
         onDismiss={() => setAmountFor(null)}

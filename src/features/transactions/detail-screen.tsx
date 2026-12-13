@@ -5,6 +5,7 @@ import { Button, Divider, HelperText, Icon, Surface, Text, useTheme } from 'reac
 import { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
@@ -22,7 +23,7 @@ import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
 import { ReceiptsSection } from './receipts-section';
-import { UndoSnackbar } from './undo-snackbar';
+import { useUndone } from './undo-snackbar';
 
 export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline', reconcile: 'wallet-outline', paste: 'clipboard-text-outline' } as const;
 
@@ -62,6 +63,7 @@ export function TransactionDetailScreen() {
       },
     );
   }, [ledger, id]);
+  useUndone(load);
 
   // Reload whenever the screen comes back into view: the edit screen may have changed it, or a
   // receipt was just attached from the scanner (its Undo is offered here, D-97).
@@ -96,7 +98,6 @@ export function TransactionDetailScreen() {
             )
           }
         />
-        <UndoSnackbar onUndone={load} />
       </View>
     );
   }
@@ -233,18 +234,20 @@ export function TransactionDetailScreen() {
           </MotionView>
         ) : null}
         <View style={styles.actions}>
-          <Button
+          <ActionButton
+            kind="remove"
             mode="outlined"
             icon="delete-outline"
-            textColor={theme.colors.error}
-            style={[styles.action, { borderColor: theme.colors.error }]}
+            style={styles.action}
             contentStyle={styles.actionContent}
-            loading={deleting}
-            disabled={deleting}
+            label={t('detail.delete')}
+            busyLabel={t('action.deleting')}
+            reason={deleteError ? t(deleteError) : undefined}
+            status={deleting ? 'busy' : deleteError ? 'failed' : 'idle'}
+            danger
             testID="detail-delete"
-            onPress={() => void remove()}>
-            {t('detail.delete')}
-          </Button>
+            onPress={() => void remove()}
+          />
           <Button
             mode="contained"
             icon="pencil"
@@ -257,7 +260,6 @@ export function TransactionDetailScreen() {
           </Button>
         </View>
       </Surface>
-      <UndoSnackbar onUndone={load} bottomOffset={88 + insets.bottom} />
     </KeyboardScreen>
   );
 }

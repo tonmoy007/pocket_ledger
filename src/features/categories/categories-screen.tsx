@@ -2,12 +2,13 @@ import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Dialog, FAB, IconButton, List, Portal, SegmentedButtons, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Button, Dialog, FAB, IconButton, List, Portal, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import { canMergeInto, fitsType, usesDefaultLabel, type ManagedCategory } from '@/domain/category/category';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount } from '@/localization/format';
@@ -33,7 +34,7 @@ type EditorState = { readonly open: false } | { readonly open: true; readonly ca
 interface Notice {
   readonly message: string;
   readonly undoId: string | null;
-  /** Set by `showNotice`; a new value mounts a new Snackbar with a full undo window. */
+  /** Set by `showNotice`; a new value shows a new toast with a full undo window. */
   readonly seq?: number;
 }
 
@@ -61,9 +62,8 @@ export function CategoriesScreen() {
   const [busy, setBusy] = useState(false);
   const [merging, setMerging] = useState<ManagedCategory | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // Each notice gets its own Snackbar (key below): Paper starts the hide timer only when a
-  // Snackbar first shows, so a second notice would otherwise inherit what is left of the first
-  // one's time, and its Undo could vanish after a moment.
+  // Each notice gets its own toast (keyed by seq), so a second notice starts its own undo window
+  // instead of inheriting what is left of the first one's time.
   const noticeCount = useRef(0);
   const showNotice = useCallback((next: Notice) => {
     noticeCount.current += 1;
@@ -184,6 +184,20 @@ export function CategoriesScreen() {
       return null;
     });
   };
+
+  useStateToast(
+    notice === null
+      ? null
+      : {
+          key: notice.seq ?? 0,
+          message: notice.message,
+          tone: 'neutral',
+          duration: UNDO_DURATION_MS,
+          testID: 'manage-snackbar',
+          action: notice.undoId === null ? undefined : { label: t('undo.action'), testID: 'manage-undo', onPress: () => undo(notice.undoId ?? '') },
+        },
+    () => setNotice(null),
+  );
 
   if (state.status === 'loading') return <StateView title={t('manage.title')} loading />;
   if (state.status === 'error') {
@@ -394,16 +408,6 @@ export function CategoriesScreen() {
         </Dialog>
       </Portal>
 
-      <Snackbar
-        key={notice?.seq ?? 0}
-        visible={notice !== null}
-        duration={UNDO_DURATION_MS}
-        wrapperStyle={{ bottom: insets.bottom + 80 }}
-        testID="manage-snackbar"
-        onDismiss={() => setNotice(null)}
-        action={notice?.undoId ? { label: t('undo.action'), testID: 'manage-undo', onPress: () => undo(notice.undoId ?? '') } : undefined}>
-        {notice?.message ?? ''}
-      </Snackbar>
     </View>
   );
 }

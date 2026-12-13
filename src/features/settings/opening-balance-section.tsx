@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
+import { ActionButton } from '@/components/action-button';
 import { toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
@@ -124,15 +125,18 @@ export function OpeningBalanceSection() {
                 : formatDate(form.date.trim(), language)}
           </HelperText>
           <View style={styles.row}>
-            <Button
+            <ActionButton
+              kind="stay"
               mode="contained"
               icon="check"
-              loading={state === 'saving'}
-              disabled={state === 'saving'}
+              label={t('settings.openingBalance.save')}
+              busyLabel={t('action.saving')}
+              failedLabel={t('action.saveFailed')}
+              reason={state === 'failed' ? t('settings.saveError') : undefined}
+              status={state === 'saving' ? 'busy' : state === 'failed' ? 'failed' : 'idle'}
               testID="settings-opening-balance-save"
-              onPress={save}>
-              {t('settings.openingBalance.save')}
-            </Button>
+              onPress={save}
+            />
             <Button
               mode="text"
               disabled={state === 'saving'}

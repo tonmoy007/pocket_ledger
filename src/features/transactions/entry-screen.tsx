@@ -17,6 +17,7 @@ import {
 } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { SkeletonChips, SkeletonGroup } from '@/components/skeleton';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
@@ -586,16 +587,20 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             {t(saveError)}
           </HelperText>
         ) : null}
-        <Button
+        <ActionButton
+          kind="leave"
           mode="contained"
           icon="content-save"
           contentStyle={styles.saveContent}
-          loading={saving}
-          disabled={saving || loaded.status !== 'ready'}
+          label={t(editing ? 'edit.save' : 'entry.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={saveError ? t(saveError) : undefined}
+          status={saving ? 'busy' : saveError ? 'failed' : 'idle'}
+          disabled={loaded.status !== 'ready'}
           testID="entry-save"
-          onPress={() => void save(false)}>
-          {t(editing ? 'edit.save' : 'entry.save')}
-        </Button>
+          onPress={() => void save(false)}
+        />
       </Surface>
 
       <Portal>

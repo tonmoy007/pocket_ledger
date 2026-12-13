@@ -21,6 +21,10 @@ export interface PendingUndo {
 
 interface UndoState {
   readonly pending: PendingUndo | null;
+  /** Counts saved undos, so every screen that shows the entry can reload (see `useUndone`). */
+  readonly undone: number;
+  /** Called after an undo is saved. */
+  markUndone(): void;
   /** Called only after the change is saved: the snackbar never offers to undo something unsaved. */
   offer(pending: PendingUndo): void;
   /** Clears the offer, if it is still this one. */
@@ -31,6 +35,8 @@ interface UndoState {
 
 export const useUndoStore = create<UndoState>()((set) => ({
   pending: null,
+  undone: 0,
+  markUndone: () => set((state) => ({ undone: state.undone + 1 })),
   offer: (pending) => set({ pending }),
   reset: () => set({ pending: null }),
   clear: (undoId) => set((state) => (state.pending?.undoId === undoId ? { pending: null } : state)),

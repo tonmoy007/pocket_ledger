@@ -1,12 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, FAB, Snackbar, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, FAB, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
@@ -57,6 +58,24 @@ export function LimitsScreen() {
   useFocusEffect(load);
 
   const money = (minor: number) => formatAmount(minor, language);
+
+  useStateToast(
+    undoId === null
+      ? null
+      : {
+          key: undoId,
+          message: t('limits.removed'),
+          tone: 'neutral',
+          action: {
+            label: t('common.undo'),
+            onPress: () => {
+              setUndoId(null);
+              limits.undoRemove(undoId).then(load, load);
+            },
+          },
+        },
+    () => setUndoId(null),
+  );
 
   if (state.status === 'loading') return <StateView loading title={t('limits.title')} />;
   if (state.status === 'error') {
@@ -131,19 +150,6 @@ export function LimitsScreen() {
         testID="limits-add"
         onPress={() => router.push('/settings/limit')}
       />
-      <Snackbar
-        visible={undoId !== null}
-        onDismiss={() => setUndoId(null)}
-        action={{
-          label: t('common.undo'),
-          onPress: () => {
-            const id = undoId;
-            setUndoId(null);
-            if (id !== null) limits.undoRemove(id).then(load, load);
-          },
-        }}>
-        {t('limits.removed')}
-      </Snackbar>
     </View>
   );
 }

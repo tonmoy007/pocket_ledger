@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { Button, Card, Chip, Dialog, HelperText, Icon, IconButton, Portal, RadioButton, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
@@ -272,16 +273,20 @@ export function PocketCheckScreen() {
             {error}
           </HelperText>
         ) : null}
-        <Button
+        <ActionButton
+          kind="stay"
           mode="contained"
           icon="check"
-          disabled={result === null || busy}
-          loading={busy}
           contentStyle={styles.saveContent}
+          label={t('pocket.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={error ?? undefined}
+          status={busy ? 'busy' : error !== null ? 'failed' : 'idle'}
+          disabled={result === null}
           testID="pocket-save"
-          onPress={() => void save(false)}>
-          {t('pocket.save')}
-        </Button>
+          onPress={() => void save(false)}
+        />
         <Text variant="bodySmall" style={[styles.center, { color: theme.colors.onSurfaceVariant }]}>
           {t('pocket.privacy')}
         </Text>

@@ -17,4 +17,19 @@ describe('skeleton loaders, not spinners (docs/ui-rules.md §7)', () => {
     );
     expect(offenders).toEqual([]);
   });
+
+  it('no Paper Button uses `loading`: busy buttons are ActionButton, with its own spinner (D-183)', () => {
+    const offenders = [...tsxFiles(join(__dirname, '../../src')), ...tsxFiles(join(__dirname, '../../app'))].filter((path) => {
+      const text = readFileSync(path, 'utf8');
+      return [...text.matchAll(/<Button\b[^>]*?\bloading=/gs)].length > 0;
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it('no screen draws a Paper Snackbar: every toast goes through the one Toaster (D-191)', () => {
+    const offenders = [...tsxFiles(join(__dirname, '../../src')), ...tsxFiles(join(__dirname, '../../app'))].filter((path) =>
+      /<Snackbar\b/.test(readFileSync(path, 'utf8')),
+    );
+    expect(offenders).toEqual([]);
+  });
 });
