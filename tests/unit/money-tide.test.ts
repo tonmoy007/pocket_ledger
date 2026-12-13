@@ -1,3 +1,4 @@
+import { heroMeters } from '@/domain/dashboard/dashboard';
 import { motifShapes, TIDE_MOTIFS, tideLevel, WAVE_AMPLITUDE, wavePath, wavyLine } from '@/features/dashboard/tide-geometry';
 import { TIDE } from '@/theme/motion';
 import { darkTheme, lightTheme, tideColors } from '@/theme/theme';
@@ -116,5 +117,26 @@ describe('Money tide motion', () => {
     expect(TIDE.driftBack).toBeGreaterThan(TIDE.driftFront);
     expect(TIDE.level).toBeLessThanOrEqual(800);
     expect(TIDE.sheen).toBeLessThanOrEqual(1200);
+  });
+});
+
+describe('Money card meters (D-182)', () => {
+  it('shares spent, received and left of what came in', () => {
+    expect(heroMeters(30_000, 100_000)).toEqual({ spent: 30, received: 100, left: 70 });
+  });
+
+  it('caps spending past income at a full spent meter and nothing left', () => {
+    expect(heroMeters(150_000, 100_000)).toEqual({ spent: 100, received: 100, left: 0 });
+  });
+
+  it('draws no meters when nothing came in', () => {
+    expect(heroMeters(5_000, 0)).toBeNull();
+    expect(heroMeters(0, 0)).toBeNull();
+  });
+
+  it('rounds to whole percents that still add up', () => {
+    const meters = heroMeters(33_333, 100_000);
+    expect(meters?.spent).toBe(33);
+    expect((meters?.spent ?? 0) + (meters?.left ?? 0)).toBe(100);
   });
 });

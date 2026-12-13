@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { Button, Icon, IconButton, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MoneyText } from '@/components/money-text';
-import { sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
+import { heroMeters, sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
 import type { TransactionSummary } from '@/domain/transaction/transaction-query';
 import { formatCount, formatDate } from '@/localization/format';
@@ -22,8 +22,28 @@ import { MoneyTide } from './money-tide';
 import { AnimatedBar, FadeSwap, PressableScale } from './motion';
 import { type TideMotif } from './tide-geometry';
 
-/** The pattern under the money card's waves (D-177). One of `TIDE_MOTIFS`. */
-export const HERO_MOTIF: TideMotif = 'kantha';
+/** The pattern under the money card's waves (D-177; the owner picked ripples, 2026-12-13). One of `TIDE_MOTIFS`. */
+export const HERO_MOTIF: TideMotif = 'ripples';
+
+type HeroTile = {
+  readonly key: 'expense' | 'income' | 'net';
+  readonly label: string;
+  readonly value: string;
+  readonly color: string;
+  readonly icon: string;
+  /** Percent of income for the tile's meter; undefined when nothing came in. */
+  readonly meter: number | undefined;
+};
+
+/**
+ * Optical alignment (docs/ui-rules.md §7): the diagonal arrows carry their weight in one corner,
+ * so each is nudged half a point back towards the eye's centre of the box.
+ */
+const ICON_NUDGE: Record<HeroTile['key'], ViewStyle> = {
+  expense: { transform: [{ translateX: -0.5 }, { translateY: -0.5 }] },
+  income: { transform: [{ translateX: -0.5 }, { translateY: 0.5 }] },
+  net: {},
+};
 
 type Money = (minor: number) => string;
 type IconName = ComponentProps<typeof Icon>['source'];
@@ -108,10 +128,11 @@ export function HeroCard({
     range === 'today'
       ? formatDate(toLocalDate(systemClock()), language)
       : t('home.period.range', { from: formatDate(snapshot.period.range.from, language), to: formatDate(snapshot.period.range.to, language) });
-  const tiles = [
-    { key: 'expense', label: t(`home.hero.spent.${range}`), value: `−${money(totals.expenseMinor)}`, color: feature.expense },
-    { key: 'income', label: t('home.hero.received'), value: `+${money(totals.incomeMinor)}`, color: feature.income },
-    { key: 'net', label: t('home.period.net'), value: netText, color: feature.onSurface },
+  const meters = heroMeters(totals.expenseMinor, totals.incomeMinor);
+  const tiles: readonly HeroTile[] = [
+    { key: 'expense', label: t(`home.hero.spent.${range}`), value: `−${money(totals.expenseMinor)}`, color: feature.expense, icon: 'arrow-bottom-right', meter: meters?.spent },
+    { key: 'income', label: t('home.hero.received'), value: `+${money(totals.incomeMinor)}`, color: feature.income, icon: 'arrow-top-right', meter: meters?.received },
+    { key: 'net', label: t('home.hero.left'), value: netText, color: feature.onSurface, icon: 'wallet-outline', meter: meters?.left },
   ];
 
   return (
@@ -144,7 +165,7 @@ export function HeroCard({
           testID="home-balance-value"
         />
       </FadeSwap>
-      <Text variant="bodySmall" style={{ color: feature.onSurface, opacity: 0.7 }}>
+      <Text variant="bodySmall" style={[styles.tabular, { color: feature.onSurface, opacity: 0.7 }]}>
         {balance.kind === 'balance' ? t('home.balance.since', { date: formatDate(balance.since, language) }) : t('home.net.body')}
       </Text>
 
@@ -159,16 +180,30 @@ export function HeroCard({
       </View>
       <AnimatedBar percent={share} color={feature.expense} track={withAlpha(feature.onSurface, 0.15)} />
       <View style={styles.tiles} testID="home-period-card">
-        {tiles.map((tile) => (
-          <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}`}>
-            <Text variant="labelSmall" numberOfLines={1} style={{ color: feature.onSurface, opacity: 0.75 }}>
-              {tile.label}
-            </Text>
-            <FadeSwap swapKey={`${range}-${tile.value}`}>
-              <MoneyText variant="titleSmall" value={tile.value} numberOfLines={1} adjustsFontSizeToFit style={[styles.tileValue, { color: tile.color }]} testID={`home-period-${tile.key}`} />
-            </FadeSwap>
-          </View>
-        ))}
+        {tiles.map((tile) => {
+          const caption = tile.meter === undefined ? t('home.hero.meterNone') : t('home.hero.meter', { percent: formatCount(tile.meter, language) });
+          return (
+            <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}, ${caption}`}>
+              <View style={styles.tileHead}>
+                <Text variant="labelSmall" numberOfLines={1} style={[styles.flex, { color: feature.onSurface, opacity: 0.75 }]}>
+                  {tile.label}
+                </Text>
+                <View style={ICON_NUDGE[tile.key]}>
+                  <Icon source={tile.icon} size={14} color={tile.color} />
+                </View>
+              </View>
+              <FadeSwap swapKey={`${range}-${tile.value}`}>
+                <MoneyText variant="titleSmall" value={tile.value} numberOfLines={1} adjustsFontSizeToFit style={[styles.tileValue, { color: tile.color }]} testID={`home-period-${tile.key}`} />
+              </FadeSwap>
+              <View style={styles.meter}>
+                <AnimatedBar thin percent={tile.meter ?? 0} color={tile.color} track={withAlpha(feature.onSurface, 0.12)} />
+              </View>
+              <Text variant="labelSmall" numberOfLines={1} style={[styles.caption, styles.tabular, { color: feature.onSurface }]} testID={`home-meter-${tile.key}`}>
+                {caption}
+              </Text>
+            </View>
+          );
+        })}
       </View>
 
       <View style={styles.bottom}>
@@ -247,8 +282,11 @@ const styles = StyleSheet.create({
   big: { fontWeight: '700' },
   divider: { height: 8 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  tile: { flex: 1, borderRadius: 14, padding: 10, gap: 2 },
-  tileValue: { fontWeight: '700' },
+  tile: { flex: 1, borderRadius: 16, padding: 10, gap: 2 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tileValue: { fontWeight: '600' },
+  meter: { marginTop: 6 },
+  caption: { opacity: 0.7, fontSize: 10, lineHeight: 14 },
   bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   actions: { flexDirection: 'row', gap: 8 },

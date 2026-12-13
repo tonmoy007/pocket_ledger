@@ -2,11 +2,12 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ActivityIndicator, Button, Chip, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
+import { Button, Chip, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MotionView } from '@/components/motion-view';
+import { SkeletonBlock, SkeletonGroup } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
 import {
   INITIAL_LIGHT,
@@ -26,6 +27,7 @@ import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useReceiptServices } from '@/services/use-services';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { withAlpha } from '@/theme/color';
 import { darkTheme } from '@/theme/theme';
 
 import { announce, confirm, tick, warn, watchMotion, type MotionWatch } from './feedback';
@@ -161,7 +163,7 @@ export function ReceiptCaptureScreen() {
   );
 
   if (!permission) {
-    return <StateView loading title={t('capture.starting')} />;
+    return <CameraSkeleton label={t('capture.starting')} />;
   }
 
   if (!permission.granted) {
@@ -242,6 +244,25 @@ interface CameraChromeProps {
   readonly hintTone: HintTone;
   readonly overlay?: ReactNode;
   readonly children: ReactNode;
+}
+
+/**
+ * The camera screen before the camera is ready (docs/ui-rules.md §7): a dark frame with the
+ * viewfinder and the shutter where they will be, not a spinner on a light page.
+ */
+function CameraSkeleton({ label }: { label: string }) {
+  const insets = useSafeAreaInsets();
+  const block = withAlpha(ON_SCRIM, 0.16);
+  return (
+    <View style={[styles.skeletonCamera, { backgroundColor: darkTheme.colors.scrim, paddingTop: insets.top + 64, paddingBottom: insets.bottom + 32 }]} testID="capture-starting">
+      <SkeletonGroup label={label} style={styles.skeletonFill}>
+        <View style={styles.skeletonInner}>
+          <View style={[styles.skeletonFrame, { borderColor: block }]} />
+          <SkeletonBlock width={72} height={72} radius={36} color={block} />
+        </View>
+      </SkeletonGroup>
+    </View>
+  );
 }
 
 function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: CameraChromeProps) {
@@ -515,7 +536,11 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
   return (
     <CameraChrome camera={camera} hint={t(hintKey, { max })} hintIcon={hintIcon} hintTone={hintTone} overlay={ribbon}>
       <View style={styles.status}>
-        {finishing ? <ActivityIndicator size={16} color={ON_SCRIM} /> : null}
+        {finishing ? (
+          <SkeletonGroup label={t('capture.live.finishing')}>
+            <SkeletonBlock width={10} height={10} radius={5} color={ON_SCRIM} />
+          </SkeletonGroup>
+        ) : null}
         {started ? (
           <>
             <Text variant="labelLarge" style={styles.onScrim} testID="capture-live-progress">
@@ -709,6 +734,10 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
 }
 
 const styles = StyleSheet.create({
+  skeletonCamera: { flex: 1, paddingHorizontal: 24 },
+  skeletonFill: { flex: 1 },
+  skeletonInner: { flex: 1, alignItems: 'center', justifyContent: 'space-between', gap: 32 },
+  skeletonFrame: { flex: 1, alignSelf: 'stretch', borderWidth: 2, borderRadius: 24, borderStyle: 'dashed' },
   screen: {
     flex: 1,
     backgroundColor: '#000000',

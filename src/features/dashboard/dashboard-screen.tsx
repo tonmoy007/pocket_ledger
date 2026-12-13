@@ -37,6 +37,7 @@ import { withAlpha } from '@/theme/color';
 import type { AppTheme } from '@/theme/theme';
 
 import { HeroCard, HeroRangeSwitch, HomeHeader, QuickActions, type HeroRange } from './home-hero';
+import { HomeSkeleton } from './home-skeleton';
 import { AnimatedBar, Reveal } from './motion';
 
 type LoadState =
@@ -70,6 +71,7 @@ export function DashboardScreen() {
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [heroRange, setHeroRange] = useState<HeroRange>('today');
   const ledgerVersion = useCaptureStore((store) => store.ledgerVersion);
+  const openQuickAdd = useCaptureStore((store) => store.openQuickAdd);
   const [hidden, setHidden] = useState(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -132,7 +134,7 @@ export function DashboardScreen() {
 
   let body;
   if (state.status === 'loading') {
-    body = <StateView loading title={t('tabs.home')} />;
+    body = <HomeSkeleton />;
   } else if (state.status === 'error') {
     body = (
       <StateView
@@ -228,6 +230,9 @@ export function DashboardScreen() {
                 <Text variant="bodyMedium" style={[styles.center, { color: theme.colors.onSurfaceVariant }]}>
                   {t('home.empty.body')}
                 </Text>
+                <Button mode="contained" icon="plus" testID="home-empty-add" onPress={() => openQuickAdd('expense')}>
+                  {t('home.empty.action')}
+                </Button>
               </Card.Content>
             </Card>
           </Reveal>

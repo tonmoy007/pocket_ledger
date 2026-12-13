@@ -43,7 +43,7 @@ export function FadeSwap({ swapKey, children }: { swapKey: string; children: Rea
 }
 
 /** A thin bar that grows to `percent` (0–100) of its track. */
-export function AnimatedBar({ percent, color, track }: { percent: number; color: string; track: string }) {
+export function AnimatedBar({ percent, color, track, thin = false }: { percent: number; color: string; track: string; thin?: boolean }) {
   const reduceMotion = useReducedMotion();
   const width = useSharedValue(0);
   const target = Math.max(0, Math.min(100, percent));
@@ -55,8 +55,8 @@ export function AnimatedBar({ percent, color, track }: { percent: number; color:
   const fill = useAnimatedStyle(() => ({ width: `${width.get()}%` }));
 
   return (
-    <Animated.View style={[styles.track, { backgroundColor: track }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <Animated.View style={[styles.fill, { backgroundColor: color }, fill]} />
+    <Animated.View style={[styles.track, thin && styles.thin, { backgroundColor: track }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <Animated.View style={[styles.fill, thin && styles.thin, { backgroundColor: color }, fill]} />
     </Animated.View>
   );
 }
@@ -77,6 +77,7 @@ export function PressableScale({ style, children, ...props }: Omit<PressableProp
 }
 
 const styles = StyleSheet.create({
+  thin: { height: 4, borderRadius: 2 },
   track: {
     height: 6,
     borderRadius: 3,
