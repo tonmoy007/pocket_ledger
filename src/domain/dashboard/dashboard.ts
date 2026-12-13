@@ -129,7 +129,7 @@ export function sharePercent(part: number, total: number): number {
 }
 
 /**
- * The three meters under Home's money card (D-178), each as a whole percent of what came in during
+ * The three meters under Home's money card (D-182), each as a whole percent of what came in during
  * the range: spent, received (always all of it) and what is left. `null` when nothing came in, so
  * the card says "no income yet" instead of drawing a meter against nothing. Spending past income
  * fills the spent meter and leaves nothing.

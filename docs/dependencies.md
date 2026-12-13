@@ -27,13 +27,13 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-image-manipulator | 58.0.16 | MIT | Upright, resized JPEG before OCR | ✓ |
 | expo-haptics | 58.0.8 | MIT | Short vibrations in the live scan (D-65). Adds the normal `VIBRATE` permission | ✓ |
 | expo-sensors | 58.0.5 | MIT | Gyroscope for the steadiness gate (D-65). `motionPermission: false`; `ACTIVITY_RECOGNITION` blocked in `app.json` | ✓ |
-| llama.rn | 0.13.0 (pinned) | MIT | On-device model runtime (llama.cpp b13151) for Qwen3.5 0.8B (D-166, D-169). New Architecture only. CPU only: `enableOpenCLAndHexagon: false`, `enableEntitlements: false` in `app.json`. Built from source on Android (`rnllamaBuildFromSource`, set by `plugins/with-bundled-model.js`) with `patches/llama.rn+0.13.0.patch`, because its prebuilt libraries log prompt token ids (D-173); its `postinstall` still downloads the prebuilt `jniLibs` / iOS xcframework from the matching GitHub release (checked by SHA-256), which the Android build then leaves out. No permissions. Adds about 25 MB of native libraries per ABI | ✓ (llama.cpp) |
+| llama.rn | 0.13.0 (pinned) | MIT | On-device model runtime (llama.cpp b13151) for a GGUF model the user imports (D-169, D-178). New Architecture only. CPU only: `enableOpenCLAndHexagon: false`, `enableEntitlements: false` in `app.json`. Built from source on Android (`rnllamaBuildFromSource`, set by `plugins/with-llama-rn.js`) with `patches/llama.rn+0.13.0.patch`, because its prebuilt libraries log prompt token ids (D-173); its `postinstall` still downloads the prebuilt `jniLibs` / iOS xcframework from the matching GitHub release (checked by SHA-256), which the Android build then leaves out. No permissions. Adds about 25 MB of native libraries per ABI | ✓ (llama.cpp) |
 | expo-device | 58.0.5 | MIT | Total RAM for the model's device check and governor (D-169). No permissions | ✓ |
 | expo-battery | 58.0.4 | MIT | Battery level, charging and Battery Saver for the governor's cut-off (D-131, D-169). No permissions | ✓ |
 | @react-native-community/datetimepicker | 9.2.1 | MIT | Receipt date picker in the review (D-66) | ✓ |
 | @shopify/flash-list | 2.3.3 | MIT | Recycling list for the entries feed (D-165). JS only on the New Architecture, no permissions. Installed with `npm install` at the SDK 58 range (`~2.3.2`) because `npx expo install` could not reach api.expo.dev from the cloud container | |
 | react-native-svg | 15.16.0 | MIT | Waves and background pattern of Home's money card (D-176, D-177). New Architecture, no permissions. Installed with `npm install` at the SDK 58 version because `npx expo install` could not reach api.expo.dev from the cloud container | ✓ |
-| expo-asset | 58.0.21 | MIT | Required peer of expo-audio; bundled model assets | ✓ |
+| expo-asset | 58.0.21 | MIT | Required peer of expo-audio | ✓ |
 | whisper.rn | 0.7.4 | MIT | Offline speech-to-text (M2) | ✓ (whisper.cpp) |
 | @react-native-ml-kit/text-recognition | 2.0.0 | MIT (wrapper) | Receipt OCR (M3) | ✓ |
 | expo-dev-client | 58.0.22 | MIT | Development builds | ✓ |
@@ -126,3 +126,5 @@ Consequences (SRS §3, constraints 9 and 11):
 
 - `expo-doctor`: `@react-native-ml-kit/text-recognition` is flagged *untested on the New Architecture* (last release 2025-09-01). Must be proven in the M0 native spike on both platforms; OCR is behind an adapter so the engine can be replaced.
 - `whisper.rn` 0.7.4 predates Expo SDK 58 / RN 0.88; 0.8.0-rc.4 is the fallback candidate. Fallback for both: Expo SDK 57 (RN 0.86.3).
+
+2026-12-13: no dependency added or removed. The model is no longer bundled (D-179); `expo-file-system`'s picker, file handles and native SHA-256 digest import a GGUF the user picks (D-178).

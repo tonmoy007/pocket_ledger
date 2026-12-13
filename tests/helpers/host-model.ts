@@ -3,20 +3,22 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { BUNDLED_MODEL } from '@/ai/models/catalog';
+import { MODEL_CONTEXT_TOKENS } from '@/ai/models/imported-model';
 import type { CompletionRequest } from '@/ai/llm/local-language-model';
 
 import type { Ask } from './helper-eval';
 
 /**
- * The bundled model on this computer, through `scripts/eval/llama-eval` (the llama.cpp that
- * llama.rn ships, CPU only, same chat template, grammar and greedy decoding as the phone). Built
- * with `npm run eval:build`; the model comes from `scripts/fetch-model.sh`. Test-only: the app
- * never runs it.
+ * A GGUF model on this computer, through `scripts/eval/llama-eval` (the llama.cpp that llama.rn
+ * ships, CPU only, same chat template, grammar and greedy decoding as the phone). Built with
+ * `npm run eval:build`; the default model comes from `scripts/fetch-eval-model.sh`. Test-only: the
+ * app ships no model (D-179) and never runs this.
  */
+/** The model the D-174 and D-175 figures were measured with. */
+export const EVAL_DEFAULT_MODEL_FILE = 'Qwen3.5-0.8B-Q4_0.gguf';
 export const HOST_BINARY = path.join(__dirname, '../../node_modules/.cache/llama-eval/llama-eval');
 // EVAL_MODEL_FILE names another GGUF in models/ to try a candidate model against the same sets.
-export const HOST_MODEL = path.join(__dirname, '../../models', process.env.EVAL_MODEL_FILE ?? BUNDLED_MODEL.fileName);
+export const HOST_MODEL = path.join(__dirname, '../../models', process.env.EVAL_MODEL_FILE ?? EVAL_DEFAULT_MODEL_FILE);
 
 export function hostModelReady(): boolean {
   return existsSync(HOST_BINARY) && existsSync(HOST_MODEL);
@@ -36,7 +38,7 @@ interface HostAnswer {
 }
 
 export function startHostModel(): HostModel {
-  const child: ChildProcessWithoutNullStreams = spawn(HOST_BINARY, [HOST_MODEL, String(BUNDLED_MODEL.contextTokens)], { stdio: 'pipe' });
+  const child: ChildProcessWithoutNullStreams = spawn(HOST_BINARY, [HOST_MODEL, String(MODEL_CONTEXT_TOKENS)], { stdio: 'pipe' });
   child.stderr.resume();
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const timings: number[] = [];

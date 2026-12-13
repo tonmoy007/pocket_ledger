@@ -120,7 +120,7 @@ describe('Money tide motion', () => {
   });
 });
 
-describe('Money card meters (D-178)', () => {
+describe('Money card meters (D-182)', () => {
   it('shares spent, received and left of what came in', () => {
     expect(heroMeters(30_000, 100_000)).toEqual({ spent: 30, received: 100, left: 70 });
   });

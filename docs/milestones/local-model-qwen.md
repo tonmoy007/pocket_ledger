@@ -1,5 +1,7 @@
 # On-device model: Qwen3.5 0.8B in the beta APK (2026-12-12)
 
+> **2026-12-13:** the model no longer ships in the APK (D-179). The user imports a GGUF file in Settings (D-178 to D-181, `docs/models.md`); this file's SHA-256 is in `TESTED_MODELS`, and the measurements below stand for it. `scripts/fetch-model.sh` is now `scripts/fetch-eval-model.sh` (desktop tests only), `plugins/with-bundled-model.js` is now `plugins/with-llama-rn.js`, and `src/ai/models/catalog.ts` is gone.
+
 The owner asked to "ship with qwen3.5 0.8 B" and then said "go ahead" to three proposals: put the model inside the sideloaded beta APK, let one helper use it before the accuracy gates exist, and download the file onto the build Mac. Later the same day the owner also asked for the accuracy tests. Decisions D-166 to D-174 (`docs/plan.md`). This pulls part of session 9 (Phase C, D-140) forward. Branch `claude/project-thread-imu411`.
 
 ## What was built

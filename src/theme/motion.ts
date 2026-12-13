@@ -32,8 +32,8 @@ export const TIDE = {
   sheen: 900,
 } as const;
 
-/** Skeleton loaders (docs/ui-rules.md §7): the placeholders breathe between full and `dim` opacity. */
-export const SKELETON = { breath: 900, dim: 0.55 } as const;
+/** Skeleton loaders (docs/ui-rules.md §7): the placeholders breathe between full and `dim` opacity, and rest at `still` with reduced motion. */
+export const SKELETON = { breath: 900, dim: 0.5, still: 0.7 } as const;
 
 /** How far a pressed control dips. */
 export const PRESS_SCALE = 0.96;

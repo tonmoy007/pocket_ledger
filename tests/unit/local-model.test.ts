@@ -11,42 +11,60 @@ import { governor, type PhoneState } from '@/ai/llm/governor';
 import { MAX_OUTPUT_TOKENS, withinPromptBudget, type CompletionRequest, type LoadedModel, type ModelRuntime } from '@/ai/llm/local-language-model';
 import { createModelAccess } from '@/ai/llm/model-access';
 import { runModelCheck } from '@/ai/llm/model-check';
-import { createModelSession, IDLE_UNLOAD_MS, type ModelFiles, type ModelSession } from '@/ai/llm/model-session';
+import { createModelSession, IDLE_UNLOAD_MS, type ModelFiles, type ModelSession, type PickedFile } from '@/ai/llm/model-session';
 import { buildLinePrompt, buildShopPrompt, readShopPick } from '@/ai/lines/receipt-model-prompts';
-import { BUNDLED_MODEL, MODEL_CATALOG, catalogModel } from '@/ai/models/catalog';
+import type { ByteSource } from '@/ai/models/gguf';
+import { MIN_RAM_FLOOR_BYTES, TESTED_MODELS, type ImportedModel } from '@/ai/models/imported-model';
 import { DEFAULT_AI_SETTINGS, aiSettingsSchema, isModelOn, type AiSettings } from '@/domain/ai/ai-settings';
+
+import { bufferSource, buildGguf, tinyModelSpec } from '../helpers/gguf-builder';
 
 const GB = 1024 * 1024 * 1024;
 const phone = (overrides: Partial<PhoneState> = {}): PhoneState => ({ batteryLevel: 0.8, charging: false, lowPowerMode: false, totalRamBytes: 11 * GB, ...overrides });
-const MODEL_ON: AiSettings = { ...DEFAULT_AI_SETTINGS, model: { on: true, modelId: BUNDLED_MODEL.id, check: null } };
+const TEST_MODEL: ImportedModel = {
+  id: 'm_test0001',
+  name: 'Qwen3.5 0.8B',
+  architecture: 'qwen35',
+  mainType: 'Q4_0',
+  parameterCount: 752_000_000,
+  sizeBytes: 563_036_064,
+  sha256: '57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf',
+  license: 'apache-2.0',
+  expectedPeakBytes: 740 * 1024 * 1024,
+  minRamBytes: MIN_RAM_FLOOR_BYTES,
+  contextTokens: 512,
+  importedAt: '2026-12-13T10:00:00.000Z',
+};
+const MODEL_ON: AiSettings = { ...DEFAULT_AI_SETTINGS, model: { on: true, modelId: TEST_MODEL.id, check: null } };
 
-describe('catalog and bundling', () => {
+describe('no model in the app (D-179)', () => {
   const root = join(__dirname, '..', '..');
 
-  it('has one bundled Qwen3.5 0.8B entry with its exact size and hash', () => {
-    expect(MODEL_CATALOG).toEqual([BUNDLED_MODEL]);
-    expect(BUNDLED_MODEL).toMatchObject({ fileName: 'Qwen3.5-0.8B-Q4_0.gguf', sizeBytes: 563_036_064, license: 'Apache-2.0', bundled: true });
-    expect(BUNDLED_MODEL.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(catalogModel('unknown')).toBeNull();
-    expect(catalogModel(BUNDLED_MODEL.id)).toBe(BUNDLED_MODEL);
-  });
-
-  it('keeps app.json, the fetch script and .gitignore in step with the catalog', () => {
+  it('builds llama.rn from source without bundling a model, and the beta script refuses a .gguf inside', () => {
     const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: { plugins: unknown[] } };
-    const plugin = app.expo.plugins.find((entry) => Array.isArray(entry) && entry[0] === './plugins/with-bundled-model') as [string, { file: string }] | undefined;
-    expect(plugin?.[1].file).toBe(BUNDLED_MODEL.fileName);
+    expect(app.expo.plugins).toContain('./plugins/with-llama-rn');
+    expect(JSON.stringify(app.expo.plugins)).not.toContain('with-bundled-model');
+    expect(JSON.stringify(app)).not.toMatch(/\.gguf/);
     const llama = app.expo.plugins.find((entry) => Array.isArray(entry) && entry[0] === 'llama.rn') as [string, Record<string, boolean>] | undefined;
     expect(llama?.[1]).toMatchObject({ enableOpenCLAndHexagon: false });
-    const script = readFileSync(join(root, 'scripts', 'fetch-model.sh'), 'utf8');
-    expect(script).toContain(`FILE="${BUNDLED_MODEL.fileName}"`);
-    expect(script).toContain(`SHA256="${BUNDLED_MODEL.sha256}"`);
+    const plugin = readFileSync(join(root, 'plugins', 'with-llama-rn.js'), 'utf8');
+    expect(plugin).toContain("'rnllamaBuildFromSource', 'true'");
+    expect(plugin).not.toMatch(/assets|noCompress/);
+    const beta = readFileSync(join(root, 'scripts', 'build-beta-apk.sh'), 'utf8');
+    expect(beta).not.toContain('fetch');
+    expect(beta).toContain("grep -qi '\\.gguf'");
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toMatch(/^\/models\/$/m);
-    expect(readFileSync(join(root, 'scripts', 'build-beta-apk.sh'), 'utf8')).toContain('sh scripts/fetch-model.sh');
+  });
+
+  it('keeps the desktop eval model in step with the tested-model note', () => {
+    const script = readFileSync(join(root, 'scripts', 'fetch-eval-model.sh'), 'utf8');
+    const hash = /SHA256="([0-9a-f]{64})"/.exec(script)?.[1];
+    expect(hash !== undefined && TESTED_MODELS[hash] !== undefined).toBe(true);
   });
 });
 
 describe('governor (D-131)', () => {
-  const limits = { batteryCutoff: 15, minRamBytes: BUNDLED_MODEL.minRamBytes };
+  const limits = { batteryCutoff: 15, minRamBytes: MIN_RAM_FLOOR_BYTES };
 
   it('allows a phone with enough memory and battery', () => {
     expect(governor(phone(), limits)).toEqual({ allowed: true });
@@ -80,7 +98,7 @@ describe('model switch in settings (D-167)', () => {
     expect(isModelOn({ ...MODEL_ON, helpersOn: false })).toBe(false);
     expect(aiSettingsSchema.safeParse({ ...MODEL_ON, model: { on: true, modelId: '../x', check: null } }).success).toBe(false);
     expect(aiSettingsSchema.safeParse({ ...MODEL_ON, model: { on: true, modelId: 'm', check: null } }).success).toBe(false);
-    expect(aiSettingsSchema.safeParse({ ...MODEL_ON, model: { on: true, modelId: BUNDLED_MODEL.id, check: { loadMs: -1, tokensPerSecond: 1, answerMs: 1, checkedAt: '2026-12-12T00:00:00Z' } } }).success).toBe(false);
+    expect(aiSettingsSchema.safeParse({ ...MODEL_ON, model: { on: true, modelId: TEST_MODEL.id, check: { loadMs: -1, tokensPerSecond: 1, answerMs: 1, checkedAt: '2026-12-12T00:00:00Z' } } }).success).toBe(false);
   });
 });
 
@@ -177,23 +195,58 @@ class Timers {
   }
 }
 
-function fakeFiles(state: { bundled: boolean; copied: number | null; free: number; copyTo?: number; copyFails?: boolean }): ModelFiles & { removed: number } {
-  const files = {
+interface FakeState {
+  installed: ImportedModel | null;
+  free?: number;
+  /** What the copy reads back as; the picked file by default. */
+  copyAs?: Buffer;
+  copyFails?: boolean;
+  commitFails?: boolean;
+  leftover?: number;
+}
+
+type FakeFiles = ModelFiles & { removed: number; discarded: number; committed: ImportedModel[]; picks: (PickedFile | null)[] };
+
+function fakeFiles(state: FakeState): FakeFiles {
+  let part: Buffer | null = null;
+  const files: FakeFiles = {
     removed: 0,
-    bundled: () => state.bundled,
-    copiedSize: () => state.copied,
-    path: () => '/data/models/model.gguf',
-    freeBytes: () => state.free,
-    copy: async () => {
+    discarded: 0,
+    committed: [],
+    picks: [],
+    installed: () => state.installed,
+    path: (model) => `/data/models/${model.id}.gguf`,
+    freeBytes: () => state.free ?? 10 * GB,
+    pick: async () => files.picks.shift() ?? null,
+    copyToPart: async (picked) => {
       if (state.copyFails === true) throw new Error('disk');
-      state.copied = state.copyTo ?? BUNDLED_MODEL.sizeBytes;
+      part = state.copyAs ?? (picked.token as Buffer);
+      return bufferSource(part);
+    },
+    digestPart: async () => 'AB'.repeat(32),
+    commit: async (model) => {
+      if (state.commitFails === true) throw new Error('disk');
+      files.committed.push(model);
+      state.installed = model;
+      part = null;
+    },
+    discardPart: async () => {
+      files.discarded += 1;
+      part = null;
     },
     remove: async () => {
       files.removed += 1;
-      state.copied = null;
+      state.installed = null;
+      state.leftover = 0;
     },
+    leftoverBytes: () => state.leftover ?? 0,
   };
   return files;
+}
+
+function picked(buffer: Buffer, name = 'tiny.gguf'): PickedFile {
+  const source: ByteSource = bufferSource(buffer);
+  return { name, source, token: buffer };
 }
 
 interface FakeModel extends LoadedModel {
@@ -232,36 +285,98 @@ function fakeRuntime(answer: (request: CompletionRequest) => Promise<string>, fa
 
 function session(files: ModelFiles, runtime: ModelRuntime, timers = new Timers()): ModelSession {
   let clock = 0;
-  return createModelSession({ model: BUNDLED_MODEL, files, runtime, now: () => (clock += 100), setTimer: timers.set, clearTimer: timers.clear });
+  return createModelSession({ files, runtime, now: () => (clock += 100), setTimer: timers.set, clearTimer: timers.clear, random: () => 0.25 });
 }
 
 const request: CompletionRequest = { system: 'Pick one.', user: 'Payee: x', jsonSchema: {}, maxTokens: 12 };
 
 describe('model session', () => {
-  it('says when the build has no model, and refuses to copy then', async () => {
-    const s = session(fakeFiles({ bundled: false, copied: null, free: 10 * GB }), fakeRuntime(async () => ''));
-    expect(s.status()).toBe('not_in_build');
-    expect(await s.copyIn()).toEqual({ ok: false, reason: 'not_in_build' });
+  it('has no model until one is imported, and does nothing when the picker is closed', async () => {
+    const files = fakeFiles({ installed: null });
+    const s = session(files, fakeRuntime(async () => ''));
+    expect(s.status()).toBe('none');
+    expect(s.installed()).toBeNull();
+    expect(await s.inspect()).toEqual({ kind: 'canceled' });
+    await expect(s.load()).rejects.toThrow();
   });
 
-  it('copies once after a free-space check, and removes a copy of the wrong size', async () => {
-    expect(await session(fakeFiles({ bundled: true, copied: null, free: 100 }), fakeRuntime(async () => '')).copyIn()).toEqual({ ok: false, reason: 'no_space' });
-    const short = fakeFiles({ bundled: true, copied: null, free: 10 * GB, copyTo: 1000 });
-    expect(await session(short, fakeRuntime(async () => '')).copyIn()).toEqual({ ok: false, reason: 'size_mismatch' });
-    expect(short.removed).toBe(1);
-    const failing = fakeFiles({ bundled: true, copied: null, free: 10 * GB, copyFails: true });
-    expect(await session(failing, fakeRuntime(async () => '')).copyIn()).toEqual({ ok: false, reason: 'copy_failed' });
-    expect(failing.removed).toBe(1);
-    const good = fakeFiles({ bundled: true, copied: null, free: 10 * GB });
-    const s = session(good, fakeRuntime(async () => ''));
-    expect(s.status()).toBe('not_copied');
-    expect(await s.copyIn()).toEqual({ ok: true });
+  it('reads the picked file before any copy, and reports a file that is not a model', async () => {
+    const files = fakeFiles({ installed: null });
+    const s = session(files, fakeRuntime(async () => ''));
+    files.picks.push(picked(Buffer.from('not a model at all, just some text here')));
+    expect(await s.inspect()).toEqual({ kind: 'problem', problem: 'not_gguf' });
+    files.picks.push(picked(buildGguf(tinyModelSpec({ cut: 10 }))));
+    expect(await s.inspect()).toEqual({ kind: 'problem', problem: 'truncated' });
+    expect(files.committed).toEqual([]);
+  });
+
+  it('imports after the check: copies, reads the copy again, records its hash, and is ready', async () => {
+    const files = fakeFiles({ installed: null });
+    const s = session(files, fakeRuntime(async () => ''));
+    files.picks.push(picked(buildGguf(tinyModelSpec())));
+    const inspected = await s.inspect();
+    if (inspected.kind !== 'ok') throw new Error('expected a model');
+    expect(inspected.info.name).toBe('Tiny Test 1M');
+    expect(files.committed).toEqual([]);
+    const result = await s.importModel(inspected.picked, inspected.info, 8 * GB);
+    expect(result).toMatchObject({ ok: true, model: { name: 'Tiny Test 1M', sha256: 'ab'.repeat(32), contextTokens: 512 } });
+    expect(files.committed).toHaveLength(1);
+    expect(s.status()).toBe('ready');
+    expect(s.installed()?.id).toMatch(/^m_/);
+  });
+
+  it('refuses before copying when memory or storage is short', async () => {
+    const file = buildGguf(tinyModelSpec());
+    const files = fakeFiles({ installed: null, free: 10 });
+    const s = session(files, fakeRuntime(async () => ''));
+    files.picks.push(picked(file));
+    const inspected = await s.inspect();
+    if (inspected.kind !== 'ok') throw new Error('expected a model');
+    expect(await s.importModel(inspected.picked, inspected.info, 8 * GB)).toEqual({ ok: false, reason: 'no_space' });
+    expect(await s.importModel(inspected.picked, inspected.info, 3 * GB)).toEqual({ ok: false, reason: 'too_little_ram' });
+    expect(await s.importModel(inspected.picked, inspected.info, null)).toEqual({ ok: false, reason: 'ram_unknown' });
+    expect(files.committed).toEqual([]);
+  });
+
+  it('drops a copy that fails or does not match the file that was shown, and keeps the old model', async () => {
+    const file = buildGguf(tinyModelSpec());
+    const changed = buildGguf(tinyModelSpec({ tensors: [{ name: 'w', dims: [64, 64], type: 2 }] }));
+    for (const [state, reason] of [
+      [{ installed: TEST_MODEL, copyFails: true }, 'copy_failed'],
+      [{ installed: TEST_MODEL, copyAs: changed }, 'changed'],
+      [{ installed: TEST_MODEL, copyAs: file.subarray(0, file.length - 5) }, 'changed'],
+      [{ installed: TEST_MODEL, commitFails: true }, 'copy_failed'],
+    ] as const) {
+      const files = fakeFiles({ ...state });
+      const s = session(files, fakeRuntime(async () => ''));
+      files.picks.push(picked(file));
+      const inspected = await s.inspect();
+      if (inspected.kind !== 'ok') throw new Error('expected a model');
+      expect(await s.importModel(inspected.picked, inspected.info, 8 * GB)).toEqual({ ok: false, reason });
+      expect(files.discarded).toBe(1);
+      expect(s.installed()).toBe(TEST_MODEL);
+      expect(s.status()).toBe('ready');
+    }
+  });
+
+  it('unloads the old model before replacing it', async () => {
+    const files = fakeFiles({ installed: TEST_MODEL });
+    const runtime = fakeRuntime(async () => '{}');
+    const s = session(files, runtime);
+    await s.load();
+    expect(s.status()).toBe('loaded');
+    files.picks.push(picked(buildGguf(tinyModelSpec())));
+    const inspected = await s.inspect();
+    if (inspected.kind !== 'ok') throw new Error('expected a model');
+    await s.importModel(inspected.picked, inspected.info, 8 * GB);
+    expect(runtime.model.released).toBe(1);
+    expect(s.installed()?.name).toBe('Tiny Test 1M');
     expect(s.status()).toBe('ready');
   });
 
   it('answers null until loaded, then answers within budget', async () => {
     const runtime = fakeRuntime(async () => '{"pick":0}');
-    const s = session(fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB }), runtime);
+    const s = session(fakeFiles({ installed: TEST_MODEL }), runtime);
     expect(await s.complete(request, 2000)).toBeNull();
     s.warm();
     await Promise.resolve();
@@ -273,7 +388,7 @@ describe('model session', () => {
 
   it('refuses a prompt over the budget without calling the model', async () => {
     const runtime = fakeRuntime(async () => '{}');
-    const s = session(fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB }), runtime);
+    const s = session(fakeFiles({ installed: TEST_MODEL }), runtime);
     await s.load();
     expect(await s.complete({ ...request, user: 'x'.repeat(700) }, 2000)).toBeNull();
     expect(await s.complete({ ...request, maxTokens: 64 }, 2000)).toBeNull();
@@ -283,7 +398,7 @@ describe('model session', () => {
   it('stops a slow answer at the budget and gives null', async () => {
     const timers = new Timers();
     const runtime = fakeRuntime(() => new Promise<string>(() => undefined));
-    const s = session(fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB }), runtime, timers);
+    const s = session(fakeFiles({ installed: TEST_MODEL }), runtime, timers);
     await s.load();
     const pending = s.complete(request, 2000);
     await Promise.resolve();
@@ -295,7 +410,7 @@ describe('model session', () => {
 
   it('unloads after 2 minutes idle, and remove frees the copy', async () => {
     const timers = new Timers();
-    const files = fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB });
+    const files = fakeFiles({ installed: TEST_MODEL });
     const runtime = fakeRuntime(async () => '{}');
     const s = session(files, runtime, timers);
     await s.load();
@@ -306,18 +421,18 @@ describe('model session', () => {
     expect(s.status()).toBe('ready');
     await s.remove();
     expect(files.removed).toBe(1);
-    expect(s.status()).toBe('not_copied');
+    expect(s.status()).toBe('none');
   });
 
   it('reports a failed load and lets the check say so', async () => {
-    const s = session(fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB }), fakeRuntime(async () => '', true));
+    const s = session(fakeFiles({ installed: TEST_MODEL }), fakeRuntime(async () => '', true));
     expect(await runModelCheck(s, () => new Date('2026-12-12T10:00:00Z'))).toEqual({ ok: false, reason: 'load_failed' });
     expect(s.status()).toBe('failed');
   });
 
   it('runs the 10-second check on a synthetic prompt and records times only', async () => {
     const runtime = fakeRuntime(async () => '{"pick":1}');
-    const s = session(fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB }), runtime);
+    const s = session(fakeFiles({ installed: TEST_MODEL }), runtime);
     const result = await runModelCheck(s, () => new Date('2026-12-12T10:00:00Z'));
     expect(result).toEqual({ ok: true, picked: 'transport', check: { loadMs: 100, tokensPerSecond: 40, answerMs: 100, checkedAt: '2026-12-12T10:00:00.000Z' } });
     expect(runtime.model.requests[0]?.user).toContain('Pathao ride');
@@ -325,7 +440,7 @@ describe('model session', () => {
 });
 
 describe('model access', () => {
-  const copied = () => fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB });
+  const copied = () => fakeFiles({ installed: TEST_MODEL });
 
   it('is off until the user turns it on, and blocked by the governor', async () => {
     const s = session(copied(), fakeRuntime(async () => '{}'));
@@ -335,7 +450,7 @@ describe('model access', () => {
   });
 
   it('is off when the copy is missing, and starts loading when ready', async () => {
-    const missing = session(fakeFiles({ bundled: true, copied: null, free: GB }), fakeRuntime(async () => '{}'));
+    const missing = session(fakeFiles({ installed: null }), fakeRuntime(async () => '{}'));
     expect(await createModelAccess(missing, () => MODEL_ON, async () => phone()).availability()).toBe('off');
     const runtime = fakeRuntime(async () => '{}');
     const s = session(copied(), runtime);
@@ -398,7 +513,7 @@ describe('runHelper with a model path', () => {
 });
 
 describe('model session under load and unload (review fixes)', () => {
-  const copied = () => fakeFiles({ bundled: true, copied: BUNDLED_MODEL.sizeBytes, free: GB });
+  const copied = () => fakeFiles({ installed: TEST_MODEL });
 
   it('stays busy until a call past its budget really ends, and frees the model only after it', async () => {
     const timers = new Timers();
@@ -453,7 +568,6 @@ describe('model session under load and unload (review fixes)', () => {
   it('fails the check when the load alone used the 10 seconds, and never records a speed that is not a number', async () => {
     let clock = 0;
     const slow = createModelSession({
-      model: BUNDLED_MODEL,
       files: copied(),
       runtime: fakeRuntime(async () => '{"pick":1}'),
       now: () => (clock += 11_000),
