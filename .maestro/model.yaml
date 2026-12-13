@@ -1,10 +1,13 @@
-# On-device model (D-166 to D-172): Settings › AI on this phone › On-device model. A copy left by an
-# earlier run is removed first (Remove, confirm). Turning it on shows the comparison, copies the
-# model out of the APK once, runs the 10-second check and shows its times. Then a payee the rules
-# do not know gets a suggestion from the model.
+# On-device model imported from a file (D-178 to D-181): Settings › AI on this phone › On-device
+# model. A model left by an earlier run is removed first (Remove, confirm). Choose a .gguf file
+# opens the system picker on Downloads; the app reads the header and shows the comparison;
+# Import and check copies the file in, checks the copy and runs the 10-second check. Then a payee
+# the rules do not know gets a suggestion from the model.
 #
-# Needs: a release build made with the model (npm run beta:apk), on a phone with at least 6 GB
-# of RAM, the battery above the cut-off or charging. Keeps the app's data (no clearState).
+# Needs: a release build (npm run beta:apk), a phone with at least 6 GB of RAM, the battery above
+# the cut-off or charging, and the model in Downloads first:
+#   sh scripts/fetch-eval-model.sh && adb push models/Qwen3.5-0.8B-Q4_0.gguf /sdcard/Download/
+# The picker is the phone's own (DocumentsUI); it is driven by the file name. Keeps the app's data.
 appId: com.tonmoy007.pocketledger
 ---
 - launchApp
@@ -20,9 +23,6 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "ai-model"
     timeout: 10000
-- assertVisible:
-    id: "ai-model-name"
-    text: "Qwen3.5 0.8B.*"
 - runFlow:
     when:
       visible:
@@ -35,14 +35,23 @@ appId: com.tonmoy007.pocketledger
       - extendedWaitUntil:
           visible:
             id: "ai-model-status"
-            text: "Not set up yet.*"
+            text: "No model yet.*"
           timeout: 10000
 - tapOn:
-    id: "ai-model-switch"
+    id: "ai-model-choose"
+- extendedWaitUntil:
+    visible:
+      text: "Qwen3.5-0.8B-Q4_0.gguf"
+    timeout: 15000
+- tapOn:
+    text: "Qwen3.5-0.8B-Q4_0.gguf"
 - extendedWaitUntil:
     visible:
       id: "ai-model-confirm-go"
-    timeout: 5000
+    timeout: 30000
+- assertVisible:
+    id: "ai-model-confirm-memory"
+- takeScreenshot: model-compare
 - tapOn:
     id: "ai-model-confirm-go"
 - extendedWaitUntil:
@@ -51,6 +60,8 @@ appId: com.tonmoy007.pocketledger
     timeout: 120000
 - assertNotVisible:
     id: "ai-model-error"
+- assertVisible:
+    id: "ai-model-tested"
 - takeScreenshot: model-checked
 - back
 - back

@@ -1,33 +1,65 @@
-import type { CatalogModel } from '@/ai/models/catalog';
+import { readGguf, type ByteSource, type GgufInfo, type GgufProblem } from '@/ai/models/gguf';
+import { checkPlan, newModelId, planModel, sameModel, toImportedModel, type ImportedModel, type ModelPlan, type PlanVerdict } from '@/ai/models/imported-model';
 
 import { withinPromptBudget, type CompletionRequest, type CompletionResult, type LoadedModel, type ModelRuntime } from './local-language-model';
 
-/**
- * Where the bundled model file is and how it gets out of the APK (D-166). The app's adapter uses
- * expo-file-system; tests use a fake.
- */
-export interface ModelFiles {
-  /** True when this build carries the model as an APK asset. */
-  bundled(model: CatalogModel): boolean;
-  /** Size of the copy in private storage, or null when there is none. */
-  copiedSize(model: CatalogModel): number | null;
-  /** Path of the copy, for the runtime. */
-  path(model: CatalogModel): string;
-  freeBytes(): number;
-  copy(model: CatalogModel): Promise<void>;
-  remove(model: CatalogModel): Promise<void>;
+/** A file the user picked in the system file picker. Nothing is copied yet. */
+export interface PickedFile {
+  /** The picker's display name, untrusted: only shown, after cleaning. */
+  readonly name: string | null;
+  readonly source: ByteSource;
+  /** The adapter's own handle on the file, opaque here. */
+  readonly token: unknown;
 }
 
-export type ModelStatus = 'not_in_build' | 'not_copied' | 'copying' | 'ready' | 'loading' | 'loaded' | 'failed';
+/**
+ * Where the imported model lives (D-178): one GGUF copy and its record in private storage, outside
+ * every backup. The app's adapter uses expo-file-system; tests use a fake.
+ */
+export interface ModelFiles {
+  /** The imported model, when its record reads back and its copy has the recorded size. */
+  installed(): ImportedModel | null;
+  /** Path of the copy, for the runtime. */
+  path(model: ImportedModel): string;
+  freeBytes(): number;
+  /** Opens the system file picker. Null when the user backed out. */
+  pick(): Promise<PickedFile | null>;
+  /** Copies the picked file into private storage under a temporary name and opens the copy for reading. */
+  copyToPart(picked: PickedFile): Promise<ByteSource>;
+  /** SHA-256 of the temporary copy, hex. Recorded and matched against the tested models. */
+  digestPart(): Promise<string>;
+  /** Keeps the temporary copy as this model: renames it, writes the record last, removes any older model. */
+  commit(model: ImportedModel): Promise<void>;
+  discardPart(): Promise<void>;
+  /** Removes every model file and the record. */
+  remove(): Promise<void>;
+  /** Bytes held by model files that belong to no record (a copy from the old bundled beta, a cut-short import). */
+  leftoverBytes(): number;
+}
 
-export type CopyResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'not_in_build' | 'no_space' | 'copy_failed' | 'size_mismatch' };
+export type ModelStatus = 'none' | 'importing' | 'ready' | 'loading' | 'loaded' | 'failed';
+
+export type InspectResult =
+  | { readonly kind: 'canceled' }
+  | { readonly kind: 'problem'; readonly problem: GgufProblem }
+  | { readonly kind: 'ok'; readonly picked: PickedFile; readonly info: GgufInfo; readonly plan: ModelPlan };
+
+export type ImportResult =
+  | { readonly ok: true; readonly model: ImportedModel }
+  | { readonly ok: false; readonly reason: 'no_space' | 'too_little_ram' | 'ram_unknown' | 'copy_failed' | 'changed' };
 
 export interface ModelSession {
-  readonly model: CatalogModel;
+  /** The imported model, or null. */
+  installed(): ImportedModel | null;
   status(): ModelStatus;
-  /** Copies the model out of the APK into private storage, once, after the user confirmed. */
-  copyIn(): Promise<CopyResult>;
-  /** Frees the copy (the APK keeps its own). Unloads first. */
+  /** Opens the picker and checks the file's header. Copies nothing. */
+  inspect(): Promise<InspectResult>;
+  /**
+   * After the user confirmed: copies the file in, checks the copy's header again (it must be the
+   * file that was shown), and keeps it in place of any earlier model.
+   */
+  importModel(picked: PickedFile, info: GgufInfo, totalRamBytes: number | null): Promise<ImportResult>;
+  /** Unloads and removes the model and any leftover copy. */
   remove(): Promise<void>;
   /** Starts loading when the screen that may need the model opens (docs/models.md rule 4). Never waits. */
   warm(): void;
@@ -46,19 +78,35 @@ export interface ModelSession {
 export const IDLE_UNLOAD_MS = 2 * 60 * 1000;
 
 export interface SessionDeps {
-  readonly model: CatalogModel;
   readonly files: ModelFiles;
   readonly runtime: ModelRuntime;
   readonly now: () => number;
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
+  /** For new model ids. */
+  readonly random?: () => number;
 }
 
 export function createModelSession(deps: SessionDeps): ModelSession {
-  const { model, files, runtime } = deps;
+  const { files, runtime } = deps;
   let loaded: LoadedModel | null = null;
   let loading: Promise<LoadedModel> | null = null;
-  let copying = false;
+  let importing = false;
+  /** Read once and after each change: the record is a small file, but status() runs on every render. */
+  let model: ImportedModel | null | undefined;
+  const current = (): ImportedModel | null => {
+    if (model === undefined) {
+      try {
+        model = files.installed();
+      } catch {
+        model = null;
+      }
+    }
+    return model;
+  };
+  const reread = () => {
+    model = undefined;
+  };
   let failed = false;
   /** The native call still running, even after its caller gave up at the budget. */
   let inflight: Promise<unknown> | null = null;
@@ -66,8 +114,6 @@ export function createModelSession(deps: SessionDeps): ModelSession {
   let idle: unknown = null;
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
-
-  const copied = () => files.copiedSize(model) === model.sizeBytes;
 
   const armIdle = () => {
     if (idle !== null) deps.clearTimer(idle);
@@ -82,9 +128,11 @@ export function createModelSession(deps: SessionDeps): ModelSession {
     if (loading !== null) return loading;
     // A load asked for while the old context is being freed waits for that first.
     if (unloading !== null) return unloading.then(startLoad);
+    const target = current();
+    if (target === null) return Promise.reject(new Error('No model imported'));
     failed = false;
     loading = runtime
-      .load(files.path(model), model.contextTokens)
+      .load(files.path(target), target.contextTokens)
       .then((context) => {
         loaded = context;
         armIdle();
@@ -103,47 +151,87 @@ export function createModelSession(deps: SessionDeps): ModelSession {
   };
 
   const session: ModelSession = {
-    model,
+    installed: current,
     status() {
-      if (!files.bundled(model) && !copied()) return 'not_in_build';
-      if (copying) return 'copying';
-      if (!copied()) return 'not_copied';
+      if (importing) return 'importing';
+      if (current() === null) return 'none';
       if (loaded !== null) return 'loaded';
       if (loading !== null) return 'loading';
       return failed ? 'failed' : 'ready';
     },
-    async copyIn() {
-      if (copied()) return { ok: true };
-      if (!files.bundled(model)) return { ok: false, reason: 'not_in_build' };
-      if (files.freeBytes() < model.minFreeBytes) return { ok: false, reason: 'no_space' };
-      copying = true;
+    async inspect() {
+      const picked = await files.pick();
+      if (picked === null) return { kind: 'canceled' };
+      const read = await readGguf(picked.source);
+      if (!read.ok) return { kind: 'problem', problem: read.problem };
+      return { kind: 'ok', picked, info: read.info, plan: planModel(read.info) };
+    },
+    async importModel(picked, info, totalRamBytes) {
+      const plan = planModel(info);
+      const verdict: PlanVerdict = checkPlan(plan, { totalRamBytes, freeBytes: files.freeBytes() });
+      if (!verdict.ok) return { ok: false, reason: verdict.reason };
+      importing = true;
       changed();
       try {
-        await files.copy(model);
-      } catch {
-        await files.remove(model).catch(() => undefined);
-        return { ok: false, reason: 'copy_failed' };
+        // The old model leaves memory first: one model at a time, and its file is about to go.
+        await session.unload();
+        let copy: ByteSource;
+        try {
+          copy = await files.copyToPart(picked);
+        } catch {
+          await files.discardPart().catch(() => undefined);
+          return { ok: false, reason: 'copy_failed' };
+        }
+        const again = await readGguf(copy);
+        if (!again.ok || !sameModel(info, again.info)) {
+          await files.discardPart().catch(() => undefined);
+          return { ok: false, reason: 'changed' };
+        }
+        let sha256: string;
+        try {
+          sha256 = (await files.digestPart()).toLowerCase();
+        } catch {
+          await files.discardPart().catch(() => undefined);
+          return { ok: false, reason: 'copy_failed' };
+        }
+        const now = deps.now();
+        const next = toImportedModel(again.info, plan, {
+          sha256,
+          id: newModelId(now, deps.random ?? Math.random),
+          fileName: picked.name,
+          importedAt: new Date(now).toISOString(),
+        });
+        try {
+          await files.commit(next);
+        } catch {
+          await files.discardPart().catch(() => undefined);
+          reread();
+          return { ok: false, reason: 'copy_failed' };
+        }
+        failed = false;
+        reread();
+        return { ok: true, model: next };
       } finally {
-        copying = false;
+        importing = false;
         changed();
       }
-      if (!copied()) {
-        await files.remove(model).catch(() => undefined);
-        return { ok: false, reason: 'size_mismatch' };
-      }
-      return { ok: true };
     },
     async remove() {
       await session.unload();
-      await files.remove(model);
-      changed();
+      try {
+        await files.remove();
+      } finally {
+        failed = false;
+        reread();
+        changed();
+      }
     },
     warm() {
       // A load that failed is not retried on every screen; Check again (load) tries once more.
-      if (copied() && !failed && loaded === null && loading === null && unloading === null) startLoad().catch(() => undefined);
+      if (current() !== null && !importing && !failed && loaded === null && loading === null && unloading === null) startLoad().catch(() => undefined);
     },
     async load() {
-      if (!copied()) throw new Error('Model not copied');
+      if (current() === null) throw new Error('No model imported');
       failed = false;
       const started = deps.now();
       await startLoad();

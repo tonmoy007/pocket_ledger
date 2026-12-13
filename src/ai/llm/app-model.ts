@@ -1,13 +1,12 @@
 import { AppState } from 'react-native';
 
-import { BUNDLED_MODEL } from '@/ai/models/catalog';
 import { useSettingsStore } from '@/stores/settings-store';
 
 import { expoModelFiles } from './expo-model-files';
 import { readPhoneState } from './expo-phone-state';
 import { llamaRnRuntime } from './llama-rn-runtime';
 import { createModelAccess } from './model-access';
-import { createModelSession, type ModelSession } from './model-session';
+import { createModelSession, type ModelFiles, type ModelSession } from './model-session';
 import type { ModelAccess } from '@/ai/helpers/run-helper';
 
 let session: ModelSession | null = null;
@@ -17,7 +16,6 @@ let access: ModelAccess | null = null;
 export function appModelSession(): ModelSession {
   if (session === null) {
     const created = createModelSession({
-      model: BUNDLED_MODEL,
       files: expoModelFiles,
       runtime: llamaRnRuntime,
       now: () => Date.now(),
@@ -31,6 +29,11 @@ export function appModelSession(): ModelSession {
     session = created;
   }
   return session;
+}
+
+/** The model files adapter, for the leftover-copy line and free storage in Settings. */
+export function appModelFiles(): ModelFiles {
+  return expoModelFiles;
 }
 
 export function appModelAccess(): ModelAccess {

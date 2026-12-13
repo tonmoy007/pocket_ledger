@@ -100,12 +100,7 @@
           "enableEntitlements": false
         }
       ],
-      [
-        "./plugins/with-bundled-model",
-        {
-          "file": "Qwen3.5-0.8B-Q4_0.gguf"
-        }
-      ]
+      "./plugins/with-llama-rn"
     ],
     "experiments": {
       "typedRoutes": true,
