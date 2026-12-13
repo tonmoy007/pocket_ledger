@@ -80,8 +80,14 @@ appId: com.tonmoy007.pocketledger
 - back
 - extendedWaitUntil:
     visible:
-      id: "home-bills-upcoming"
+      id: "home-quick-actions"
     timeout: 10000
+# Since the redesign the bills card sits below the hero and Today's number.
+- scrollUntilVisible:
+    element:
+      id: "home-bills-upcoming"
+    direction: DOWN
+    timeout: 30000
 # Recent transactions sit below the bills, period and category cards.
 - scrollUntilVisible:
     element:

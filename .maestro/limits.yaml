@@ -75,16 +75,24 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - tapOn:
     id: "tab-home"
+# Scroll to the card's button, not just its top: the floating tab bar can cover the bottom rows.
 - scrollUntilVisible:
     element:
-      id: "home-limit-card"
+      id: "home-limit-keep"
+    direction: DOWN
+    timeout: 30000
 - takeScreenshot: limit-card-en
 - tapOn:
     id: "home-limit-keep"
 - assertNotVisible:
     id: "home-limit-card"
 
-# Bangla.
+# Bangla. The header scrolls with Home since the redesign: back to the top first.
+- scrollUntilVisible:
+    element:
+      id: "home-open-settings"
+    direction: UP
+    timeout: 30000
 - tapOn:
     id: "home-open-settings"
 - scrollUntilVisible:
