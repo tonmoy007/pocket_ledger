@@ -318,8 +318,15 @@ describe('model session', () => {
     if (inspected.kind !== 'ok') throw new Error('expected a model');
     expect(inspected.info.name).toBe('Tiny Test 1M');
     expect(files.committed).toEqual([]);
+    const steps: (string | null)[] = [];
+    s.subscribe(() => {
+      const step = s.importStep();
+      if (steps[steps.length - 1] !== step) steps.push(step);
+    });
     const result = await s.importModel(inspected.picked, inspected.info, 8 * GB);
     expect(result).toMatchObject({ ok: true, model: { name: 'Tiny Test 1M', sha256: 'ab'.repeat(32), contextTokens: 512 } });
+    expect(steps).toEqual([null, 'copy', 'verify', 'fingerprint', 'save', null]);
+    expect(s.importStep()).toBeNull();
     expect(files.committed).toHaveLength(1);
     expect(s.status()).toBe('ready');
     expect(s.installed()?.id).toMatch(/^m_/);

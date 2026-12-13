@@ -112,15 +112,21 @@ class Problem extends Error {
   }
 }
 
-/** Buffered little-endian reader over a byte source, bounded to the header limit. */
+/**
+ * Buffered little-endian reader over a byte source, bounded to the header limit. Allocation-light
+ * on purpose: a tokenizer holds hundreds of thousands of strings, and a slow phone must not spend
+ * the walk in garbage collection (one DataView per 1 MB chunk, no BigInt per value).
+ */
 class Reader {
   private buffer: Uint8Array = new Uint8Array(0);
+  private view: DataView = new DataView(new ArrayBuffer(0));
   private start = 0;
   position = 0;
 
   constructor(private readonly source: ByteSource) {}
 
-  private async need(length: number): Promise<DataView> {
+  /** Makes `length` bytes from the position readable and returns their index in the buffer. */
+  private async need(length: number): Promise<number> {
     if (this.position + length > LIMITS.headerBytes) throw new Problem('damaged');
     if (this.position + length > this.source.size) throw new Problem('truncated');
     const end = this.start + this.buffer.length;
@@ -128,38 +134,72 @@ class Reader {
       const bytes = await this.source.read(this.position, Math.max(length, CHUNK));
       if (bytes.length < length) throw new Problem('truncated');
       this.buffer = bytes;
+      this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       this.start = this.position;
     }
-    const view = new DataView(this.buffer.buffer, this.buffer.byteOffset + (this.position - this.start), length);
+    const at = this.position - this.start;
     this.position += length;
-    return view;
+    return at;
   }
 
   async u32(): Promise<number> {
-    return (await this.need(4)).getUint32(0, true);
+    const at = await this.need(4);
+    return this.view.getUint32(at, true);
   }
 
+  /** u64 as two halves; values past 2^53 are refused as damaged. */
   async u64(): Promise<number> {
-    const value = (await this.need(8)).getBigUint64(0, true);
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Problem('damaged');
-    return Number(value);
+    const at = await this.need(8);
+    const low = this.view.getUint32(at, true);
+    const high = this.view.getUint32(at + 4, true);
+    if (high >= 0x200000) throw new Problem('damaged');
+    return high * 0x100000000 + low;
   }
 
+  /** i64 that must be non-negative (counts and sizes). */
   async i64(): Promise<number> {
-    const value = (await this.need(8)).getBigInt64(0, true);
-    if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Problem('damaged');
-    return Number(value);
+    const at = await this.need(8);
+    const low = this.view.getUint32(at, true);
+    const high = this.view.getInt32(at + 4, true);
+    if (high < 0 || high >= 0x200000) throw new Problem('damaged');
+    return high * 0x100000000 + low;
   }
 
+  /** `length` bytes as a view on the buffer (valid until the next read). */
   async bytes(length: number): Promise<Uint8Array> {
-    const view = await this.need(length);
-    return new Uint8Array(view.buffer, view.byteOffset, length);
+    const at = await this.need(length);
+    return this.buffer.subarray(at, at + length);
   }
 
   async skip(length: number): Promise<void> {
     if (this.position + length > LIMITS.headerBytes) throw new Problem('damaged');
     if (this.position + length > this.source.size) throw new Problem('truncated');
     this.position += length;
+  }
+
+  /**
+   * Skips `count` strings without a promise per string: lengths are read straight from the buffer
+   * and the buffer is refilled only when one runs past it. This is the tokenizer's word list.
+   */
+  async skipStrings(count: number, maxBytes: number): Promise<void> {
+    let index = 0;
+    while (index < count) {
+      const at = this.position - this.start;
+      if (at >= 0 && at + 8 <= this.buffer.length) {
+        const high = this.view.getUint32(at + 4, true);
+        const length = high * 0x100000000 + this.view.getUint32(at, true);
+        if (high >= 0x200000 || length > maxBytes) throw new Problem('damaged');
+        const next = this.position + 8 + length;
+        if (next > LIMITS.headerBytes) throw new Problem('damaged');
+        if (next > this.source.size) throw new Problem('truncated');
+        this.position = next;
+        index += 1;
+        continue;
+      }
+      // Refill from the length's position, then read it on the next pass.
+      await this.need(8);
+      this.position -= 8;
+    }
   }
 
   /** A GGUF string: u64 length, then UTF-8 bytes. `keep` false skips it without decoding. */
@@ -191,6 +231,7 @@ async function readScalar(reader: Reader, type: number, keepString: boolean): Pr
   if (width === undefined) throw new Problem('damaged');
   const view = await reader.bytes(width);
   const data = new DataView(view.buffer, view.byteOffset, width);
+  // Scalars are a few dozen keys per file: one small view each is fine here.
   switch (type) {
     case 0:
       return data.getUint8(0);
@@ -226,7 +267,7 @@ async function skipArray(reader: Reader): Promise<void> {
   const count = await reader.u64();
   if (count > LIMITS.arrayItems) throw new Problem('damaged');
   if (type === 8) {
-    for (let index = 0; index < count; index += 1) await reader.string(LIMITS.stringBytes, false);
+    await reader.skipStrings(count, LIMITS.stringBytes);
     return;
   }
   const width = VALUE_BYTES[type];

@@ -54,10 +54,18 @@ appId: com.tonmoy007.pocketledger
 - takeScreenshot: model-compare
 - tapOn:
     id: "ai-model-confirm-go"
+# The check's figures sit under Details (collapsed by default); the Details toggle appears once
+# the import and the check are done.
+- extendedWaitUntil:
+    visible:
+      id: "ai-model-details"
+    timeout: 300000
+- tapOn:
+    id: "ai-model-details"
 - extendedWaitUntil:
     visible:
       id: "ai-model-check"
-    timeout: 120000
+    timeout: 60000
 - assertNotVisible:
     id: "ai-model-error"
 - assertVisible:
@@ -67,9 +75,17 @@ appId: com.tonmoy007.pocketledger
 - back
 - tapOn:
     id: "home-add"
+# Add opens the quick-add keypad; More details opens the full form.
+- tapOn:
+    id: "quick-add-more"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "entry-merchant"
+    direction: DOWN
     timeout: 10000
 - tapOn:
     id: "entry-merchant"

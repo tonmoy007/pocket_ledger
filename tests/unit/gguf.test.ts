@@ -201,3 +201,26 @@ describe('imported model record', () => {
     expect(sameModel(model, { ...model, parameterCount: 1 })).toBe(false);
   });
 });
+
+describe('header walk on a slow phone', () => {
+  it('skips a 150,000-word tokenizer spread over many chunks, with few reads', async () => {
+    const spec = tinyModelSpec();
+    // Long words so the list spans several 1 MB chunks and words cross chunk edges.
+    const tokens = Array.from({ length: 150_000 }, (_, index) => `token-${index}-${'x'.repeat(index % 23)}`);
+    const kv = spec.kv.map(([key, value]) => (key === 'tokenizer.ggml.tokens' ? ([key, { type: 'strings', value: tokens }] as const) : ([key, value] as const)));
+    const file = buildGguf({ ...spec, kv });
+    const reads = { count: 0 };
+    const result = await readGguf(bufferSource(file, reads));
+    expect(result.ok).toBe(true);
+    expect(file.length).toBeGreaterThan(3 * MB);
+    expect(reads.count).toBeLessThanOrEqual(Math.ceil(file.length / MB) + 2);
+  });
+
+  it('still calls a word list cut mid-word truncated', async () => {
+    const spec = tinyModelSpec();
+    const tokens = Array.from({ length: 200_000 }, (_, index) => `w${index}`);
+    const kv = spec.kv.map(([key, value]) => (key === 'tokenizer.ggml.tokens' ? ([key, { type: 'strings', value: tokens }] as const) : ([key, value] as const)));
+    const file = buildGguf({ ...spec, kv });
+    expect(await readGguf(bufferSource(file.subarray(0, 1_500_000)))).toEqual({ ok: false, problem: 'truncated' });
+  });
+});
