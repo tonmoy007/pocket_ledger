@@ -35,7 +35,7 @@ appId: com.tonmoy007.pocketledger
       - extendedWaitUntil:
           visible:
             id: "ai-model-status"
-            text: "No model yet.*"
+            text: "Your on-device model shows here.*"
           timeout: 10000
 - tapOn:
     id: "ai-model-choose"

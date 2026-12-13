@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Dialog, HelperText, Icon, Portal, Surface, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, Dialog, HelperText, Icon, Portal, Surface, Switch, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { appModelFiles, appModelSession } from '@/ai/llm/app-model';
@@ -12,6 +12,7 @@ import type { ImportResult, InspectResult } from '@/ai/llm/model-session';
 import type { GgufProblem } from '@/ai/models/gguf';
 import { checkPlan, displayName, testedModel } from '@/ai/models/imported-model';
 import { MotionView } from '@/components/motion-view';
+import { SkeletonBlock } from '@/components/skeleton';
 import { isModelOn, type AiSettings, type ModelSettings } from '@/domain/ai/ai-settings';
 import { formatBytes, formatCount, formatDecimal } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
@@ -39,7 +40,7 @@ function paramsText(count: number, language: Language, t: ReturnType<typeof useT
  * first; then it copies the file in, checks the copy, and runs the 10-second check. Off by
  * default; with it off every helper runs on rules.
  */
-export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSettings) => void }) {
+export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSettings) => Promise<boolean> }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const session = appModelSession();
@@ -52,7 +53,12 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const [busy, setBusy] = useState<'reading' | 'checking' | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [leftover, setLeftover] = useState(0);
-  const on = isModelOn(ai) && model !== null && ai.model?.modelId === model.id;
+  const [details, setDetails] = useState(false);
+  const [confirmDetails, setConfirmDetails] = useState(false);
+  const savedOn = isModelOn(ai) && model !== null && ai.model?.modelId === model.id;
+  // Optimistic UI: the switch moves on the tap; a failed save puts it back.
+  const [optimisticOn, setOptimisticOn] = useState<boolean | null>(null);
+  const on = optimisticOn ?? savedOn;
   const bytes = (value: number) => formatBytes(value, language);
 
   useFocusEffect(
@@ -71,9 +77,7 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   useEffect(() => {
     saveRef.current = save;
   }, [save]);
-  const saveModel = useCallback((next: ModelSettings | undefined) => {
-    saveRef.current({ ...useSettingsStore.getState().ai, model: next });
-  }, []);
+  const saveModel = useCallback((next: ModelSettings | undefined) => saveRef.current({ ...useSettingsStore.getState().ai, model: next }), []);
   const current = () => useSettingsStore.getState().ai.model;
 
   /** Runs the 10-second check. `turnOn`: right after an import, which turns the model on when it passes. */
@@ -120,6 +124,7 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
       return;
     }
     readPhoneState().then(setPhone, () => undefined);
+    setConfirmDetails(false);
     setPicked(result);
   };
 
@@ -143,17 +148,20 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const toggle = (value: boolean) => {
     setProblem(null);
     if (model === null) return;
+    setOptimisticOn(value);
+    const settle = (saved: Promise<boolean>) => void saved.finally(() => setOptimisticOn(null));
     const last = current()?.modelId === model.id ? (current()?.check ?? null) : null;
     if (!value) {
-      saveModel({ on: false, modelId: model.id, check: last });
+      settle(saveModel({ on: false, modelId: model.id, check: last }));
       void session.unload();
       return;
     }
     if (last === null) {
-      void check(true);
+      // Never checked: the switch shows on while the check runs; the check's result decides.
+      void check(true).finally(() => setOptimisticOn(null));
       return;
     }
-    saveModel({ on: true, modelId: model.id, check: last });
+    settle(saveModel({ on: true, modelId: model.id, check: last }));
   };
 
   const remove = async () => {
@@ -185,72 +193,95 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
 
   return (
     <Surface style={[styles.card, { borderColor: theme.colors.outlineVariant }]} elevation={0} testID="ai-model">
-      <View style={styles.row}>
-        <View style={styles.flex}>
-          <Text variant="titleMedium">{t('ai.model.title')}</Text>
-          {model !== null ? (
-            <MotionView entering={fade} exiting={fadeOut}>
-              <Text variant="bodyMedium" style={tabular} testID="ai-model-name">
-                {t('ai.model.name', { name: model.name, size: bytes(model.sizeBytes) })}
-              </Text>
-              <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]} testID="ai-model-shape">
-                {t('ai.model.shape', { params: paramsText(model.parameterCount, language, t), type: model.mainType, arch: model.architecture })}
-              </Text>
-            </MotionView>
-          ) : null}
-        </View>
-        <Switch
-          value={on}
-          // Turning it off is always allowed; turning it on needs the helpers on, a model and enough memory.
-          disabled={working || (!on && (!ai.helpersOn || model === null || tooHeavy))}
-          onValueChange={toggle}
-          testID="ai-model-switch"
-          accessibilityLabel={t('ai.model.switch')}
-        />
-      </View>
-      {tested !== null ? (
-        <View style={styles.row} testID="ai-model-tested">
-          <Icon source="check-decagram-outline" size={16} color={theme.colors.primary} />
-          <Text variant="labelMedium" style={{ color: theme.colors.primary }}>
-            {t('ai.model.tested')}
+      {/* Group 1: what it is and the switch. */}
+      <View style={styles.group}>
+        <View style={styles.row}>
+          <Text variant="titleMedium" style={styles.flex}>
+            {t('ai.model.title')}
           </Text>
+          <Switch
+            value={on}
+            // Turning it off is always allowed; turning it on needs the helpers on, a model and enough memory.
+            disabled={working || (!on && (!ai.helpersOn || model === null || tooHeavy))}
+            onValueChange={toggle}
+            testID="ai-model-switch"
+            accessibilityLabel={t('ai.model.switch')}
+          />
         </View>
-      ) : null}
-      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('ai.model.body')}
-      </Text>
-      <Text variant="bodyMedium" testID="ai-model-status">
-        {tooHeavy && phone !== null && model !== null
-          ? t('ai.model.tooHeavy', { ram: phone.totalRamBytes === null ? '?' : bytes(phone.totalRamBytes), need: bytes(model.minRamBytes) })
-          : t(`ai.model.status.${status}` as TranslationKey)}
-      </Text>
-      {paused !== null ? (
-        <Text variant="bodySmall" testID="ai-model-paused">
-          {t(`ai.model.paused.${paused}` as TranslationKey)}
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+          {t('ai.model.body')}
         </Text>
-      ) : null}
-      {working ? (
-        <MotionView entering={fade} exiting={fadeOut} style={styles.row} testID="ai-model-working">
-          <ActivityIndicator size="small" />
-          <Text variant="bodySmall">
-            {status === 'importing' ? t('ai.model.status.importing') : busy === 'reading' ? t('ai.model.reading') : t('ai.model.checking')}
+      </View>
+
+      {/* Group 2: the model, its key figures and its state. Skeletons stand in while a file is read or copied. */}
+      {busy === 'reading' || status === 'importing' ? (
+        <MotionView entering={fade} exiting={fadeOut} style={styles.group} testID="ai-model-working" accessibilityLabel={status === 'importing' ? t('ai.model.status.importing') : t('ai.model.reading')}>
+          <SkeletonBlock width="55%" height={16} />
+          <View style={styles.stats}>
+            <View style={styles.stat}>
+              <SkeletonBlock width={88} height={28} />
+              <SkeletonBlock width={72} height={12} />
+            </View>
+            <View style={styles.stat}>
+              <SkeletonBlock width={88} height={28} />
+              <SkeletonBlock width={72} height={12} />
+            </View>
+          </View>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {status === 'importing' ? t('ai.model.status.importing') : t('ai.model.reading')}
           </Text>
         </MotionView>
-      ) : null}
-      {lastCheck !== null ? (
-        <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]} testID="ai-model-check">
-          {t('ai.model.check', {
-            load: formatDecimal(lastCheck.loadMs / 1000, language),
-            speed: formatCount(Math.round(lastCheck.tokensPerSecond), language),
-            answer: formatCount(lastCheck.answerMs, language),
-          })}
+      ) : model !== null ? (
+        <MotionView entering={fade} exiting={fadeOut} style={styles.group}>
+          <View style={styles.row}>
+            <Text variant="titleSmall" style={styles.flex} numberOfLines={1} testID="ai-model-name">
+              {model.name}
+            </Text>
+            {tested !== null ? (
+              <View style={styles.badge} testID="ai-model-tested" accessibilityLabel={t('ai.model.tested')}>
+                <Icon source="check-decagram-outline" size={14} color={theme.colors.primary} />
+                <Text variant="labelSmall" style={{ color: theme.colors.primary }}>
+                  {t('ai.model.tested')}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.stats}>
+            <Stat value={bytes(model.sizeBytes)} label={t('ai.model.stat.storage')} testID="ai-model-size" />
+            <Stat value={`≈ ${bytes(model.expectedPeakBytes)}`} label={t('ai.model.stat.memory')} />
+          </View>
+          <Text variant="bodyMedium" testID="ai-model-status">
+            {tooHeavy && phone !== null
+              ? t('ai.model.tooHeavy', { ram: phone.totalRamBytes === null ? '?' : bytes(phone.totalRamBytes), need: bytes(model.minRamBytes) })
+              : t(`ai.model.status.${status}` as TranslationKey)}
+          </Text>
+          {paused !== null ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="ai-model-paused">
+              {t(`ai.model.paused.${paused}` as TranslationKey)}
+            </Text>
+          ) : null}
+          {busy === 'checking' ? (
+            <View style={styles.tight} testID="ai-model-checking" accessibilityLabel={t('ai.model.checking')}>
+              <SkeletonBlock width="80%" height={12} />
+              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('ai.model.checking')}
+              </Text>
+            </View>
+          ) : null}
+        </MotionView>
+      ) : (
+        <Text variant="bodyMedium" testID="ai-model-status">
+          {t('ai.model.status.none')}
         </Text>
-      ) : null}
+      )}
+
       {problem !== null ? (
-        <HelperText type="error" testID="ai-model-error">
+        <HelperText type="error" padding="none" testID="ai-model-error">
           {t(`ai.model.error.${problem}` as TranslationKey, { size: bytes(picked?.plan.needFreeBytes ?? model?.sizeBytes ?? 0) })}
         </HelperText>
       ) : null}
+
+      {/* Group 3: actions. The empty state's one next step is the tonal Choose button. */}
       <View style={styles.actions}>
         <Button
           mode={model === null ? 'contained-tonal' : 'text'}
@@ -280,6 +311,46 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
           </>
         ) : null}
       </View>
+
+      {/* Advanced: the file's shape and the last check, collapsed by default. */}
+      {model !== null && !working ? (
+        <View style={styles.tight}>
+          <Button
+            mode="text"
+            compact
+            icon={details ? 'chevron-up' : 'chevron-down'}
+            contentStyle={styles.detailsToggle}
+            style={styles.detailsButton}
+            onPress={() => setDetails((value) => !value)}
+            testID="ai-model-details"
+            accessibilityState={{ expanded: details }}
+          >
+            {details ? t('ai.model.hideDetails') : t('ai.model.details')}
+          </Button>
+          {details ? (
+            <MotionView entering={fade} exiting={fadeOut} style={styles.tight}>
+              <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]} testID="ai-model-shape">
+                {t('ai.model.shape', { params: paramsText(model.parameterCount, language, t), type: model.mainType, arch: model.architecture })}
+              </Text>
+              {phone !== null ? (
+                <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]}>
+                  {t('ai.model.stat.need', { need: bytes(model.minRamBytes), ram: phone.totalRamBytes === null ? '?' : bytes(phone.totalRamBytes) })}
+                </Text>
+              ) : null}
+              {lastCheck !== null ? (
+                <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]} testID="ai-model-check">
+                  {t('ai.model.check', {
+                    load: formatDecimal(lastCheck.loadMs / 1000, language),
+                    speed: formatCount(Math.round(lastCheck.tokensPerSecond), language),
+                    answer: formatCount(lastCheck.answerMs, language),
+                  })}
+                </Text>
+              ) : null}
+            </MotionView>
+          ) : null}
+        </View>
+      ) : null}
+
       {leftover > 0 && model === null && !working ? (
         <View style={styles.row} testID="ai-model-leftover">
           <Text variant="bodySmall" style={[styles.flex, tabular, { color: theme.colors.onSurfaceVariant }]}>
@@ -296,34 +367,60 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
           <Dialog.Title>{t('ai.model.confirmTitle')}</Dialog.Title>
           {picked !== null && plan !== null ? (
             <Dialog.ScrollArea style={styles.scroll}>
-              <View style={styles.gap}>
-                <Text variant="titleSmall" testID="ai-model-confirm-name">
+              <View style={styles.dialogBody}>
+                <Text variant="titleSmall" numberOfLines={2} testID="ai-model-confirm-name">
                   {t('ai.model.confirm.file', { name: displayName(picked.info, picked.picked.name) })}
                 </Text>
-                <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]}>
-                  {t('ai.model.shape', { params: paramsText(picked.info.parameterCount, language, t), type: picked.info.mainType, arch: picked.info.architecture })}
-                </Text>
-                <Text variant="bodyMedium" style={tabular} testID="ai-model-confirm-size">
-                  {t('ai.model.confirm.size', { size: bytes(picked.info.fileBytes), before: bytes(free), after: bytes(Math.max(0, free - picked.info.fileBytes)) })}
-                </Text>
-                <Text variant="bodyMedium" style={tabular} testID="ai-model-confirm-memory">
-                  {t('ai.model.confirm.memory', {
-                    peak: bytes(plan.expectedPeakBytes),
-                    ram: phone?.totalRamBytes == null ? '?' : bytes(phone.totalRamBytes),
-                    need: bytes(plan.minRamBytes),
-                  })}
-                </Text>
-                {model !== null ? <Text variant="bodyMedium">{t('ai.model.confirm.replaces', { name: model.name })}</Text> : null}
-                <Text variant="bodyMedium">{t('ai.model.confirm.on')}</Text>
-                <Text variant="bodyMedium">{t('ai.model.confirm.battery')}</Text>
-                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {picked.info.license !== null ? t('ai.model.confirm.licence', { licence: picked.info.license }) : t('ai.model.confirm.noLicence')}
-                </Text>
+                {/* The two figures the decision rests on, large; everything else smaller. */}
+                <View style={styles.stats}>
+                  <Stat value={bytes(picked.info.fileBytes)} label={t('ai.model.stat.storage')} testID="ai-model-confirm-size" />
+                  <Stat value={`≈ ${bytes(plan.expectedPeakBytes)}`} label={`${t('ai.model.stat.memory')} · ${t('ai.model.stat.estimate')}`} testID="ai-model-confirm-memory" />
+                </View>
+                <View style={styles.tight}>
+                  <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]}>
+                    {t('ai.model.stat.need', { need: bytes(plan.minRamBytes), ram: phone?.totalRamBytes == null ? '?' : bytes(phone.totalRamBytes) })}
+                  </Text>
+                  <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]}>
+                    {t('ai.model.stat.free', { after: bytes(Math.max(0, free - picked.info.fileBytes)) })}
+                  </Text>
+                </View>
                 {planVerdict !== null && !planVerdict.ok ? (
-                  <HelperText type="error" testID="ai-model-confirm-blocked">
+                  <HelperText type="error" padding="none" testID="ai-model-confirm-blocked">
                     {t(`ai.model.confirm.blocked.${planVerdict.reason}` as TranslationKey, { size: bytes(plan.needFreeBytes) })}
                   </HelperText>
                 ) : null}
+                <View style={styles.tight}>
+                  {model !== null ? <Text variant="bodyMedium">{t('ai.model.confirm.replaces', { name: model.name })}</Text> : null}
+                  <Text variant="bodyMedium">{t('ai.model.confirm.on')}</Text>
+                </View>
+                <View style={styles.tight}>
+                  <Button
+                    mode="text"
+                    compact
+                    icon={confirmDetails ? 'chevron-up' : 'chevron-down'}
+                    contentStyle={styles.detailsToggle}
+                    style={styles.detailsButton}
+                    onPress={() => setConfirmDetails((value) => !value)}
+                    testID="ai-model-confirm-details"
+                    accessibilityState={{ expanded: confirmDetails }}
+                  >
+                    {confirmDetails ? t('ai.model.hideDetails') : t('ai.model.details')}
+                  </Button>
+                  {confirmDetails ? (
+                    <MotionView entering={fade} exiting={fadeOut} style={styles.tight}>
+                      <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]}>
+                        {t('ai.model.shape', { params: paramsText(picked.info.parameterCount, language, t), type: picked.info.mainType, arch: picked.info.architecture })}
+                      </Text>
+                      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                        {t('ai.model.confirm.battery')}
+                      </Text>
+                    </MotionView>
+                  ) : null}
+                  {/* A missing licence is a caution, so it stays out of the collapsed part. */}
+                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {picked.info.license !== null ? t('ai.model.confirm.licence', { licence: picked.info.license }) : t('ai.model.confirm.noLicence')}
+                  </Text>
+                </View>
               </View>
             </Dialog.ScrollArea>
           ) : null}
@@ -353,6 +450,21 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   );
 }
 
+/** A key figure: the number large and tabular, its label small and muted below (visual hierarchy). */
+function Stat({ value, label, testID }: { value: string; label: string; testID?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`} testID={testID}>
+      <Text variant="headlineSmall" style={tabular}>
+        {value}
+      </Text>
+      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 /** The phone profile lines of D-132, read only while that screen is open. */
 export function PhoneLines() {
   const { t, language } = useTranslation();
@@ -375,11 +487,20 @@ export function PhoneLines() {
   );
 }
 
+/** Proximity: 4 inside a group, 16 between groups. */
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, padding: 16, gap: 8, borderWidth: StyleSheet.hairlineWidth * 2 },
+  card: { borderRadius: 16, padding: 16, gap: 16, borderWidth: StyleSheet.hairlineWidth * 2 },
+  group: { gap: 8 },
+  tight: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  gap: { gap: 8, paddingVertical: 8 },
-  scroll: { maxHeight: 420, paddingHorizontal: 24 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  stats: { flexDirection: 'row', gap: 24 },
+  stat: { gap: 2 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dialogBody: { gap: 16, paddingVertical: 12 },
+  scroll: { maxHeight: 460, paddingHorizontal: 24 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginHorizontal: -12 },
+  detailsButton: { alignSelf: 'flex-start', marginHorizontal: -12 },
+  // Icon after the label, so the chevron sits where the eye ends the word.
+  detailsToggle: { flexDirection: 'row-reverse' },
 });

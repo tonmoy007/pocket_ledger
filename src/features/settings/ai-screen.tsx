@@ -47,9 +47,19 @@ export function AiScreen() {
     }, [helperStats, runner]),
   );
 
-  const save = (next: AiSettings) => {
+  /** Resolves true once saved, false when the save failed (the error line shows then). */
+  const saveTracked = (next: AiSettings): Promise<boolean> => {
     setSaveError(false);
-    settingsService.setAiSettings(next).catch(() => setSaveError(true));
+    return settingsService.setAiSettings(next).then(
+      () => true,
+      () => {
+        setSaveError(true);
+        return false;
+      },
+    );
+  };
+  const save = (next: AiSettings) => {
+    void saveTracked(next);
   };
   const count = (value: number) => formatCount(value, language);
 
@@ -78,7 +88,7 @@ export function AiScreen() {
         </HelperText>
       ) : null}
 
-      <ModelCard ai={ai} save={save} />
+      <ModelCard ai={ai} save={saveTracked} />
 
       <Surface style={styles.card} elevation={1}>
         <View style={styles.row}>
