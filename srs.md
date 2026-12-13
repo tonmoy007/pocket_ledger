@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.7  
-**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; see Appendix A)  
+**Version:** 1.8  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -140,7 +140,7 @@ Use established libraries wherever possible. Avoid building custom native infras
 7. Verify all native package compatibility, maintenance status, licensing, and build requirements before implementation.
 8. Phase 1 ships on one fixed Expo SDK. The native spike (M0-S) decides between SDK 58 and the SDK 57 fallback before any voice or OCR feature work.
 9. Android release builds must not declare the `INTERNET` permission. Debug builds keep it for the development server only and must never be used for privacy verification.
-10. Models (speech, and the optional local LLM) are bundled with the app or imported by the user from a file, after the checks in `docs/models.md`: catalog entry, exact size and SHA-256, a device check and the user's confirmation. The app never downloads them itself; it may open the model's official page in the phone's browser.
+10. Speech models are bundled with the app. The optional local LLM is never bundled: the user imports a GGUF file already on the phone (version 1.8), after the checks in `docs/models.md`: a header check of the file, a device check of memory and storage with the expected resource use shown, the user's confirmation, a second header check of the copy and a 10-second check. The app never downloads a model itself.
 11. ML Kit Text Recognition sends usage analytics to Google (device model, app ID, per-install ID, timings, image size; not receipt content), per Google's data-disclosure pages. That conflicts with §16.1. On Android the missing network permission is the control. On iOS, evaluate Apple's on-device text recognition in M0-S; ML Kit may ship on iOS only if the product owner accepts and discloses the analytics.
 
 ### Non-functional targets
@@ -1978,7 +1978,7 @@ Version 1.5 order (owner, 2026-12-10). Steps 1 and 2 are already done on Android
 8. Add Spending Memory, budgets, Ask Your Money, and complete security, testing and release hardening (M4b). Release Phase 1 on Android.
 9. iOS: build, native spike (M0-S-i), OCR engine, parity. Release on iOS.
 10. Habit loop H3 (M7), then H2 (M6).
-11. Optional local LLM: spike, catalog and import, first calls if they beat the model-free path (`docs/models.md`).
+11. Optional local LLM: spike, import from a GGUF file, first calls if they beat the model-free path (`docs/models.md`).
 12. Habit loop H4 (M8).
 
 Version 1.7 (proposed D-140, `docs/execution-plan.md`): before step 8, receipts and entries and line categories with groups and limits (M3b) are built, then the rest of M4b together with the rules-only helper foundation (§24). Work that needs the owner's real receipts (curated lists, measured line-category targets, helper evaluation sets, M3 acceptance) waits until they arrive; everything else comes first.
@@ -2351,11 +2351,21 @@ Added from the 2026-12-10 design (decisions D-124 to D-139, proposed unless mark
 - **Resource governor** (session 9). Before each model step the app uses rules instead when the battery is under the user's cut-off and not charging (a setting, 5% to 50%, default 15%, owner), Battery Saver is on, the phone is hot, or free memory is under the model's measured peak × 1.25. The phone profile gauges are shown only when "Show phone details" is turned on (off by default, owner).
 - **Startup and resume.** After unlock a fixed queue runs with rules only (§3 startup row); no model loads at startup. A run journal keeps ids and status after each step, is not backed up and is cleared after 7 days; a run the user started and that was interrupted offers Continue or Discard on Home.
 - **Gate.** A helper's model path ships only after it beats its rules path by 10 points on a test set built from real receipts or entries (D-59, D-122).
-- **Settings.** Settings › AI on this phone (master switch, phone check, built-in, import, Compare), then Helpers, then Workflows. This replaces the "AI models" screen name; the install flow of `docs/models.md` is unchanged.
+- **Settings.** Settings › AI on this phone (master switch, phone check, built-in, import from a .gguf file with its comparison, version 1.8), then Helpers, then Workflows. This replaces the "AI models" screen name; the install flow is in `docs/models.md`.
 
 ---
 
 # Appendix A — Revision history
+
+## 1.8 — 2026-12-13
+
+The owner chose not to ship a model with the app and asked for loading local models from GGUF files. Decisions D-178 to D-181 in `docs/plan.md`.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §3 constraint 10 | The local LLM is never bundled; the user imports a GGUF file already on the phone, after a header check, a device check with the expected resource use, confirmation, a check of the copy and the 10-second check. The compiled-in catalog and SHA-256 gate are replaced by these checks | Owner (no bundled model, import from GGUF); checks proposed (D-178, D-180) |
+| §22 item 11 | "catalog and import" becomes "import from a GGUF file" | Owner |
+| §24 Settings | "import" is now Choose a .gguf file, comparison and Import and check; one imported model at a time | Proposed (D-178) |
 
 ## 1.7 — 2026-12-10
 

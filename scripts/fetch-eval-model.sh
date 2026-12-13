@@ -1,7 +1,8 @@
 #!/bin/sh
-# Fetches the bundled on-device model (docs/models.md, D-166) into the git-ignored models/ folder
-# on the build Mac, and checks it against the catalog's SHA-256 (src/ai/models/catalog.ts;
-# tests/unit/bundled-model.test.ts keeps the two in step). The app itself never downloads anything.
+# Fetches the model the helper accuracy tests run with (D-174, `npm run eval:helpers`) into the
+# git-ignored models/ folder on a desktop, checked by SHA-256 (the same hash as TESTED_MODELS in
+# src/ai/models/imported-model.ts). Desktop tests only: the app ships no model (D-179) and never
+# downloads anything; on the phone a model is imported from a file (Settings › AI on this phone).
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -19,8 +20,8 @@ fi
 
 ACTUAL=$(shasum -a 256 "models/$FILE" | cut -d ' ' -f 1)
 if [ "$ACTUAL" != "$SHA256" ]; then
-  echo "ERROR: models/$FILE does not match the catalog SHA-256. Deleting it." >&2
+  echo "ERROR: models/$FILE does not match the expected SHA-256. Deleting it." >&2
   rm -f "models/$FILE"
   exit 1
 fi
-echo "Checked: models/$FILE matches the catalog."
+echo "Checked: models/$FILE matches the expected SHA-256."

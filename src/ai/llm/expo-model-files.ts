@@ -1,59 +1,124 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import type { CatalogModel } from '@/ai/models/catalog';
+import type { ByteSource } from '@/ai/models/gguf';
+import { importedModelSchema, type ImportedModel } from '@/ai/models/imported-model';
 
-import type { ModelFiles } from './model-session';
-
-const DIRECTORY = 'models';
-const SAFE_NAME = /^[A-Za-z0-9._-]+\.gguf$/;
-
-function safe(model: CatalogModel): string {
-  if (!SAFE_NAME.test(model.fileName)) throw new Error('Unsafe model file name');
-  return model.fileName;
-}
-
-const bundledFile = (model: CatalogModel) => new File(Paths.bundle, DIRECTORY, safe(model));
-const copiedFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, safe(model));
-/** The copy while it is being written: a copy cut short never sits under the real name. */
-const partFile = (model: CatalogModel) => new File(Paths.document, DIRECTORY, `${safe(model)}.part`);
+import type { ModelFiles, PickedFile } from './model-session';
 
 /**
- * The bundled model (D-166): an uncompressed APK asset (`assets/models/`, plugins/with-bundled-model.js),
- * copied once into private storage so llama.rn can map it. Private storage is outside every backup
- * (`allowBackup: false`, and the app's backups hold the database only).
+ * The imported model's files (D-178): `models/<id>.gguf` and its record `models/model.json` in
+ * private storage, outside every backup (`allowBackup: false`, and the app's backups hold the
+ * database only). The picked file is read in place through the system picker's grant, then copied
+ * to `models/import.part`; the record is written last, so a cut-short import leaves no model.
  */
+const DIRECTORY = 'models';
+const RECORD = 'model.json';
+const PART = 'import.part';
+
+const directory = () => new Directory(Paths.document, DIRECTORY);
+const recordFile = () => new File(Paths.document, DIRECTORY, RECORD);
+const partFile = () => new File(Paths.document, DIRECTORY, PART);
+const modelFile = (model: ImportedModel) => new File(Paths.document, DIRECTORY, `${importedModelSchema.shape.id.parse(model.id)}.gguf`);
+
+/** Reads byte ranges through a file handle, opened per read so nothing stays open after a check. */
+function fileSource(file: File): ByteSource {
+  return {
+    size: file.size,
+    async read(offset, length) {
+      const handle = file.open();
+      try {
+        handle.offset = offset;
+        return await handle.readBytes(length);
+      } finally {
+        handle.close();
+      }
+    },
+  };
+}
+
+function readRecord(): ImportedModel | null {
+  const file = recordFile();
+  if (!file.exists) return null;
+  const parsed = importedModelSchema.safeParse(JSON.parse(file.textSync()));
+  return parsed.success ? parsed.data : null;
+}
+
+function deleteIfThere(file: File) {
+  if (file.exists) file.delete();
+}
+
 export const expoModelFiles: ModelFiles = {
-  bundled(model) {
+  installed() {
     try {
-      return bundledFile(model).exists;
-    } catch {
-      return false;
-    }
-  },
-  copiedSize(model) {
-    try {
-      const file = copiedFile(model);
-      return file.exists ? file.size : null;
+      const model = readRecord();
+      if (model === null) return null;
+      const file = modelFile(model);
+      return file.exists && file.size === model.sizeBytes ? model : null;
     } catch {
       return null;
     }
   },
   path(model) {
-    return copiedFile(model).uri;
+    return modelFile(model).uri;
   },
   freeBytes() {
     return Paths.availableDiskSpace;
   },
-  async copy(model) {
-    new Directory(Paths.document, DIRECTORY).create({ intermediates: true, idempotent: true });
-    const target = copiedFile(model);
-    const part = partFile(model);
-    if (target.exists) target.delete();
-    if (part.exists) part.delete();
-    await bundledFile(model).copy(part);
-    await part.move(target);
+  async pick(): Promise<PickedFile | null> {
+    // GGUF has no registered MIME type, so any file can be picked; the header check decides.
+    const picked = await File.pickFileAsync({ mimeTypes: '*/*' });
+    if (picked.canceled) return null;
+    const source = picked.result;
+    return { name: source.name, source: fileSource(source), token: source };
   },
-  async remove(model) {
-    for (const file of [copiedFile(model), partFile(model)]) if (file.exists) file.delete();
+  async copyToPart(picked) {
+    directory().create({ intermediates: true, idempotent: true });
+    const part = partFile();
+    deleteIfThere(part);
+    if (!(picked.token instanceof File)) throw new Error('Not a picked file');
+    await picked.token.copy(part);
+    return fileSource(part);
+  },
+  async digestPart() {
+    return partFile().digest('SHA-256');
+  },
+  async commit(model) {
+    const part = partFile();
+    const target = modelFile(model);
+    deleteIfThere(target);
+    await part.move(target);
+    const record = new File(Paths.document, DIRECTORY, `${RECORD}.part`);
+    deleteIfThere(record);
+    record.create();
+    await record.write(JSON.stringify(model));
+    deleteIfThere(recordFile());
+    await record.move(recordFile());
+    // Only now does the older model go: until the record is written it is still the one in use.
+    for (const entry of directory().list()) {
+      if (entry instanceof File && entry.uri !== target.uri && entry.uri !== recordFile().uri) entry.delete();
+    }
+  },
+  async discardPart() {
+    deleteIfThere(partFile());
+  },
+  async remove() {
+    const folder = directory();
+    if (!folder.exists) return;
+    for (const entry of folder.list()) if (entry instanceof File) entry.delete();
+  },
+  leftoverBytes() {
+    try {
+      const folder = directory();
+      if (!folder.exists) return 0;
+      const keep = readRecord();
+      const keepUri = keep === null ? null : modelFile(keep).uri;
+      let total = 0;
+      for (const entry of folder.list()) {
+        if (entry instanceof File && entry.uri !== keepUri && entry.uri !== recordFile().uri) total += entry.size;
+      }
+      return total;
+    } catch {
+      return 0;
+    }
   },
 };
