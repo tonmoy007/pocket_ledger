@@ -23,6 +23,8 @@ import { DURATION } from '@/theme/motion';
 type Problem = GgufProblem | Exclude<ImportResult, { ok: true }>['reason'] | 'pick_failed' | 'load_failed' | 'no_answer' | 'too_slow' | 'check_incomplete';
 type Picked = Extract<InspectResult, { kind: 'ok' }>;
 
+const IMPORT_STEPS = ['copy', 'verify', 'fingerprint', 'save'] as const;
+
 const fade = FadeIn.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const fadeOut = FadeOut.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const tabular = { fontVariant: ['tabular-nums' as const] };
@@ -46,6 +48,7 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const session = appModelSession();
   const files = appModelFiles();
   const status = useSyncExternalStore(session.subscribe, session.status);
+  const step = useSyncExternalStore(session.subscribe, session.importStep);
   const model = session.installed();
   const [phone, setPhone] = useState<PhoneState | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -187,6 +190,13 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const working = busy !== null || status === 'importing';
   const tested = model === null ? null : testedModel(model.sha256);
 
+  const progressText =
+    status === 'importing' && step !== null
+      ? t(`ai.model.step.${step}` as TranslationKey, { step: formatCount(IMPORT_STEPS.indexOf(step) + 1, language), of: formatCount(IMPORT_STEPS.length, language) })
+      : status === 'importing'
+        ? t('ai.model.status.importing')
+        : t('ai.model.reading');
+
   const free = files.freeBytes();
   const plan = picked?.plan ?? null;
   const planVerdict = plan === null ? null : checkPlan(plan, { totalRamBytes: phone?.totalRamBytes ?? null, freeBytes: free });
@@ -215,7 +225,7 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
 
       {/* Group 2: the model, its key figures and its state. Skeletons stand in while a file is read or copied. */}
       {busy === 'reading' || status === 'importing' ? (
-        <MotionView entering={fade} exiting={fadeOut} style={styles.group} testID="ai-model-working" accessibilityLabel={status === 'importing' ? t('ai.model.status.importing') : t('ai.model.reading')}>
+        <MotionView entering={fade} exiting={fadeOut} style={styles.group} testID="ai-model-working" accessibilityLabel={progressText}>
           <SkeletonBlock width="55%" height={16} />
           <View style={styles.stats}>
             <View style={styles.stat}>
@@ -227,8 +237,8 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
               <SkeletonBlock width={72} height={12} />
             </View>
           </View>
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            {status === 'importing' ? t('ai.model.status.importing') : t('ai.model.reading')}
+          <Text variant="bodySmall" style={[tabular, { color: theme.colors.onSurfaceVariant }]} testID="ai-model-step">
+            {progressText}
           </Text>
         </MotionView>
       ) : model !== null ? (

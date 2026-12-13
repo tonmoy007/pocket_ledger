@@ -39,6 +39,9 @@ export interface ModelFiles {
 
 export type ModelStatus = 'none' | 'importing' | 'ready' | 'loading' | 'loaded' | 'failed';
 
+/** Where an import is, shown on the card so a slow phone visibly moves on (emulator run, 2026-12-13). */
+export type ImportStep = 'copy' | 'verify' | 'fingerprint' | 'save';
+
 export type InspectResult =
   | { readonly kind: 'canceled' }
   | { readonly kind: 'problem'; readonly problem: GgufProblem }
@@ -52,6 +55,8 @@ export interface ModelSession {
   /** The imported model, or null. */
   installed(): ImportedModel | null;
   status(): ModelStatus;
+  /** The import's current step, or null when no import runs. */
+  importStep(): ImportStep | null;
   /** Opens the picker and checks the file's header. Copies nothing. */
   inspect(): Promise<InspectResult>;
   /**
@@ -92,6 +97,11 @@ export function createModelSession(deps: SessionDeps): ModelSession {
   let loaded: LoadedModel | null = null;
   let loading: Promise<LoadedModel> | null = null;
   let importing = false;
+  let step: ImportStep | null = null;
+  const enter = (next: ImportStep | null) => {
+    step = next;
+    changed();
+  };
   /** Read once and after each change: the record is a small file, but status() runs on every render. */
   let model: ImportedModel | null | undefined;
   const current = (): ImportedModel | null => {
@@ -159,6 +169,7 @@ export function createModelSession(deps: SessionDeps): ModelSession {
       if (loading !== null) return 'loading';
       return failed ? 'failed' : 'ready';
     },
+    importStep: () => step,
     async inspect() {
       const picked = await files.pick();
       if (picked === null) return { kind: 'canceled' };
@@ -176,18 +187,21 @@ export function createModelSession(deps: SessionDeps): ModelSession {
         // The old model leaves memory first: one model at a time, and its file is about to go.
         await session.unload();
         let copy: ByteSource;
+        enter('copy');
         try {
           copy = await files.copyToPart(picked);
         } catch {
           await files.discardPart().catch(() => undefined);
           return { ok: false, reason: 'copy_failed' };
         }
+        enter('verify');
         const again = await readGguf(copy);
         if (!again.ok || !sameModel(info, again.info)) {
           await files.discardPart().catch(() => undefined);
           return { ok: false, reason: 'changed' };
         }
         let sha256: string;
+        enter('fingerprint');
         try {
           sha256 = (await files.digestPart()).toLowerCase();
         } catch {
@@ -201,6 +215,7 @@ export function createModelSession(deps: SessionDeps): ModelSession {
           fileName: picked.name,
           importedAt: new Date(now).toISOString(),
         });
+        enter('save');
         try {
           await files.commit(next);
         } catch {
@@ -213,7 +228,7 @@ export function createModelSession(deps: SessionDeps): ModelSession {
         return { ok: true, model: next };
       } finally {
         importing = false;
-        changed();
+        enter(null);
       }
     },
     async remove() {

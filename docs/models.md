@@ -19,6 +19,8 @@
 
 Measured figures for Qwen3.5 0.8B are in `docs/milestones/local-model-qwen.md`.
 
+Checked 2026-12-13 on the Mac's Android emulator (API 36, arm64, 7 GB RAM, 4 cores; release build, 139 MB APK with no model inside): the header check reads the real Qwen file in 1.2 s on the Mac (qwen35, 752,393,024 parameters, Q4_0, 24 blocks; estimate 721 MB while running, need 5.5 GB); comparison, import, "Tested with Pocket Ledger" (the phone's SHA-256 matched), the 10-second check (load 0.4 s, 21 tokens/s, answer 1,255 ms), a model suggestion on New entry, the not-GGUF and incomplete-file messages all worked, no crash. With 1 core and 3.8 GB the import sat on "Copying" for over 20 minutes in garbage collection, then finished; the header walk now allocates far less (one view per 1 MB chunk, no BigInt or promise per tokenizer word) and the card names each import step. Not yet checked: the leftover-copy line (needs a phone that had the bundled beta) and a real phone.
+
 Accuracy: `sh scripts/fetch-eval-model.sh`, `npm run eval:build`, then `npm run eval:helpers` score each helper with and without a model on made-up sets on a desktop (D-174; `EVAL_MODEL_FILE` picks another file in `models/`). The category suggester did not clear +10 with Qwen3.5 0.8B (+5.2); Qwen3.5 2B did (+10.3, D-175). With import, the user can choose either; the switch stays off until the check passes.
 
 Getting a file: the app opens nothing and downloads nothing. The user gets a GGUF onto the phone any way they like (a browser download, a cable, a file share) and picks it. A Q4_0 or Q4_K_M chat model of 0.5B to 2B parameters fits the 6 GB reference phone.
