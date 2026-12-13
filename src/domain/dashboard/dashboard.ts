@@ -127,3 +127,17 @@ export function sharePercent(part: number, total: number): number {
   if (total <= 0) return 0;
   return Math.round((part / total) * 100);
 }
+
+/**
+ * The three meters under Home's money card (D-178), each as a whole percent of what came in during
+ * the range: spent, received (always all of it) and what is left. `null` when nothing came in, so
+ * the card says "no income yet" instead of drawing a meter against nothing. Spending past income
+ * fills the spent meter and leaves nothing.
+ */
+export type HeroMeters = { readonly spent: number; readonly received: number; readonly left: number };
+
+export function heroMeters(expenseMinor: number, incomeMinor: number): HeroMeters | null {
+  if (incomeMinor <= 0) return null;
+  const spent = Math.min(100, sharePercent(Math.max(0, expenseMinor), incomeMinor));
+  return { spent, received: 100, left: 100 - spent };
+}
