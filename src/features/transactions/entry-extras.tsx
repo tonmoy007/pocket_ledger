@@ -3,9 +3,10 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Chip, HelperText, Icon, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { draftOf, readPastedMessage, type PasteDraft } from '@/domain/habit/paste-message';
@@ -63,9 +64,7 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
 
   return (
     <View style={styles.paste}>
-      <Button mode="outlined" icon="clipboard-text-outline" loading={busy} disabled={busy} testID="entry-paste" onPress={() => void paste()}>
-        {t('paste.button')}
-      </Button>
+      <ActionButton kind="stay" mode="outlined" compact icon="clipboard-text-outline" label={t('paste.button')} busyLabel={t('action.reading')} status={busy ? 'busy' : 'idle'} testID="entry-paste" onPress={() => void paste()} />
       {problem !== null ? (
         <MotionView entering={SHOW} exiting={HIDE}>
           <HelperText type="info" testID="entry-paste-problem">

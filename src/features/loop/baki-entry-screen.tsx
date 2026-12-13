@@ -3,9 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
+import { Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { HAND_IOU_KINDS, IOU_NOTE_MAX, PARTY_NAME_MAX, type HandIouKind } from '@/domain/habit/baki';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
@@ -185,9 +186,18 @@ export function BakiEntryScreen() {
             {error}
           </HelperText>
         ) : null}
-        <Button mode="contained" icon="content-save" contentStyle={styles.save} loading={saving} disabled={saving} testID="baki-entry-save" onPress={() => void save()}>
-          {t('baki.entry.save')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          icon="content-save"
+          label={t('baki.entry.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={error ?? undefined}
+          status={saving ? 'busy' : error !== null ? 'failed' : 'idle'}
+          contentStyle={styles.save}
+          testID="baki-entry-save"
+          onPress={() => void save()}
+        />
       </Surface>
     </KeyboardScreen>
   );

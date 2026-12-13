@@ -13,7 +13,6 @@ import {
   List,
   Modal,
   Portal,
-  Snackbar,
   Surface,
   Text,
   TextInput,
@@ -23,9 +22,11 @@ import {
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import type { CategoryGroup } from '@/domain/category/groups';
@@ -135,6 +136,8 @@ interface Editing {
 }
 
 interface UndoOffer {
+  /** Counts up with each offer, so a second change gets a toast of its own. */
+  readonly seq: number;
   readonly message: TranslationKey;
   readonly previous: ReviewForm;
 }
@@ -199,6 +202,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [showAmounts, setShowAmounts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [undo, setUndo] = useState<UndoOffer | null>(null);
+  const undoSeq = useRef(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
   // Line categories (D-105 to D-109) and the shop reader (D-119).
@@ -418,7 +422,8 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
 
   /** A change the user can take back from the snackbar: removing a line or applying a fix. */
   const change = (next: ReviewForm, message: TranslationKey) => {
-    setUndo({ message, previous: form });
+    undoSeq.current += 1;
+    setUndo({ seq: undoSeq.current, message, previous: form });
     setForm(next);
     setSaveError(null);
   };
@@ -661,6 +666,41 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         onPress={() => setEditing({ draft: item, isNew: false })}
       />
     </View>
+  );
+
+  const learnedCategory = learnToast === null ? undefined : categories.find((entry) => entry.id === learnToast.categoryId);
+  useStateToast(
+    learnToast === null || undo !== null
+      ? null
+      : {
+          key: `${learnToast.lineId}:${learnToast.categoryId}`,
+          message: t('lines.learned', { key: learnToast.key, category: learnedCategory ? categoryLabel(learnedCategory, t, learnedCategory.name) : '' }),
+          tone: 'neutral',
+          duration: UNDO_MS,
+          testID: 'review-learned',
+          action: { label: t('undo.action'), testID: 'review-learned-undo', onPress: undoLearn },
+        },
+    () => setLearnToast(null),
+  );
+  useStateToast(
+    undo === null
+      ? null
+      : {
+          key: undo.seq,
+          message: t(undo.message),
+          tone: 'neutral',
+          duration: UNDO_MS,
+          testID: 'review-undo',
+          action: {
+            label: t('undo.action'),
+            testID: 'review-undo-action',
+            onPress: () => {
+              setForm(undo.previous);
+              setUndo(null);
+            },
+          },
+        },
+    () => setUndo(null),
   );
 
   return (
@@ -966,17 +1006,21 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           <Button mode="text" disabled={saving} testID="review-retake" onPress={() => setConfirmDiscard(true)}>
             {t('review.discard')}
           </Button>
-          <Button
+          <ActionButton
+            kind="leave"
             mode="contained"
             icon={target ? 'paperclip' : readiness.ready ? 'check-all' : 'content-save'}
             style={styles.flex}
             contentStyle={styles.saveContent}
-            loading={saving}
-            disabled={saving || !evaluation.canSave}
+            label={t(target ? 'attach.save' : readiness.ready ? 'review.save.ready' : 'review.save')}
+            busyLabel={t('action.saving')}
+            failedLabel={t('action.saveFailed')}
+            reason={saveError ? t(saveError) : undefined}
+            status={saving ? 'busy' : saveError ? 'failed' : 'idle'}
+            disabled={!evaluation.canSave}
             testID="review-save"
-            onPress={() => void save(false)}>
-            {t(target ? 'attach.save' : readiness.ready ? 'review.save.ready' : 'review.save')}
-          </Button>
+            onPress={() => void save(false)}
+          />
         </View>
       </Surface>
 
@@ -1060,44 +1104,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         <PhotoViewer image={viewing} onClose={() => setViewing(null)} />
       </Portal>
 
-      <Snackbar
-        visible={learnToast !== null && undo === null}
-        duration={UNDO_MS}
-        wrapperStyle={[styles.snackbar, { bottom: insets.bottom + 96 }]}
-        testID="review-learned"
-        onDismiss={() => setLearnToast(null)}
-        action={{ label: t('undo.action'), testID: 'review-learned-undo', onPress: undoLearn }}>
-        {learnToast === null
-          ? ''
-          : t('lines.learned', {
-              key: learnToast.key,
-              category: (() => {
-                const category = categories.find((entry) => entry.id === learnToast.categoryId);
-                return category ? categoryLabel(category, t, category.name) : '';
-              })(),
-            })}
-      </Snackbar>
-
-      <Snackbar
-        visible={undo !== null}
-        duration={UNDO_MS}
-        wrapperStyle={[styles.snackbar, { bottom: insets.bottom + 96 }]}
-        testID="review-undo"
-        action={
-          undo
-            ? {
-                label: t('undo.action'),
-                testID: 'review-undo-action',
-                onPress: () => {
-                  setForm(undo.previous);
-                  setUndo(null);
-                },
-              }
-            : undefined
-        }
-        onDismiss={() => setUndo(null)}>
-        {undo ? t(undo.message) : ''}
-      </Snackbar>
     </KeyboardScreen>
   );
 }
@@ -1626,9 +1632,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 4,
-  },
-  snackbar: {
-    position: 'absolute',
   },
 });
 

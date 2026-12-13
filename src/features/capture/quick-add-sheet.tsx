@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, IconButton, SegmentedButtons, Text } from 'react-native-paper';
 import { withTiming, type EntryExitAnimationFunction } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
@@ -268,9 +269,19 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
           }}>
           {t('quick.add.more')}
         </Button>
-        <Button mode="contained" style={styles.flex} contentStyle={styles.saveContent} disabled={!canSave} loading={saving} testID="quick-add-save" onPress={() => void save()}>
-          {t('common.save')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          style={styles.flex}
+          contentStyle={styles.saveContent}
+          label={t('common.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('common.retry')}
+          reason={error ? t('action.saveFailed.reason') : undefined}
+          status={saving ? 'busy' : error ? 'failed' : 'idle'}
+          disabled={!canSave && !saving}
+          testID="quick-add-save"
+          onPress={() => void save()}
+        />
       </View>
     </View>
   );

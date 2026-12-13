@@ -5,7 +5,11 @@ export interface Toast {
   readonly id: number;
   readonly message: string;
   readonly tone: 'neutral' | 'income' | 'expense' | 'error';
-  readonly action?: { readonly label: string; readonly onPress: () => void };
+  readonly action?: { readonly label: string; readonly onPress: () => void; readonly testID?: string };
+  /** A second, quieter way on, such as "Open" next to Undo after a receipt is attached. */
+  readonly link?: { readonly label: string; readonly onPress: () => void; readonly testID?: string };
+  /** Stable id for tests (Maestro finds the toast by it); `toast` when not set. */
+  readonly testID?: string;
   /** How long it stays, in ms. An Undo stays long enough to reach it on a busy day. */
   readonly duration: number;
 }

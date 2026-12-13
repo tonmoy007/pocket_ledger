@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Chip, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
+import { ActionButton } from '@/components/action-button';
 import { useDatabase } from '@/db/database-provider';
 import { insertBulkTransactions } from '@/db/dev-bulk-insert';
 import { timeHomeAndReports, type Timing } from '@/dev/home-timing';
@@ -327,15 +328,16 @@ function DeveloperTools() {
       <Text variant="titleMedium" accessibilityRole="header">
         {t('settings.dev.title')}
       </Text>
-      <Button
+      <ActionButton
+        kind="job"
         mode="outlined"
         icon="database-plus"
-        loading={state === 'working'}
-        disabled={state === 'working'}
+        label={t('settings.dev.sample', { n: formatCount(SAMPLE_COUNT, language) })}
+        busyLabel={t('action.working')}
+        status={state === 'working' ? 'busy' : 'idle'}
         testID="settings-dev-sample"
-        onPress={() => void addSamples()}>
-        {t('settings.dev.sample', { n: formatCount(SAMPLE_COUNT, language) })}
-      </Button>
+        onPress={() => void addSamples()}
+      />
       {state === 'done' || state === 'failed' ? (
         <HelperText type={state === 'done' ? 'info' : 'error'} testID="settings-dev-sample-result">
           {t(state === 'done' ? 'settings.dev.sample.done' : 'settings.dev.sample.failed', {
@@ -343,29 +345,31 @@ function DeveloperTools() {
           })}
         </HelperText>
       ) : null}
-      <Button
+      <ActionButton
+        kind="job"
         mode="outlined"
         icon="database-arrow-up"
-        loading={bulk === 'working'}
-        disabled={bulk === 'working'}
+        label={t('settings.dev.bulk', { n: formatCount(SPEED_COUNT, language) })}
+        busyLabel={t('action.working')}
+        status={bulk === 'working' ? 'busy' : 'idle'}
         testID="settings-dev-bulk"
-        onPress={() => void addSpeedEntries()}>
-        {t('settings.dev.bulk', { n: formatCount(SPEED_COUNT, language) })}
-      </Button>
+        onPress={() => void addSpeedEntries()}
+      />
       {bulk === 'done' || bulk === 'failed' ? (
         <HelperText type={bulk === 'done' ? 'info' : 'error'} testID="settings-dev-bulk-result">
           {t(bulk === 'done' ? 'settings.dev.sample.done' : 'settings.dev.sample.failed', { n: formatCount(SPEED_COUNT, language) })}
         </HelperText>
       ) : null}
-      <Button
+      <ActionButton
+        kind="job"
         mode="outlined"
         icon="timer-outline"
-        loading={timing.status === 'working'}
-        disabled={timing.status === 'working'}
+        label={t('settings.dev.timing')}
+        busyLabel={t('action.working')}
+        status={timing.status === 'working' ? 'busy' : 'idle'}
         testID="settings-dev-timing"
-        onPress={() => void timeScreens()}>
-        {t('settings.dev.timing')}
-      </Button>
+        onPress={() => void timeScreens()}
+      />
       {timing.status === 'done' ? (
         <HelperText type="info" testID="settings-dev-timing-result">
           {t('settings.dev.timing.result', {

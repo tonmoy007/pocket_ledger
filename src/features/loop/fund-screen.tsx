@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Checkbox, HelperText, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { StateView } from '@/components/state-view';
 import { toLocalDate } from '@/domain/date/local-date';
@@ -159,9 +160,19 @@ export function FundScreen() {
       </ScrollView>
       <Surface elevation={2} style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         {error !== null ? <HelperText type="error">{error}</HelperText> : null}
-        <Button mode="contained" icon="piggy-bank-outline" contentStyle={styles.saveContent} loading={saving} disabled={!targetOk || saving} testID="fund-save" onPress={save}>
-          {t('occasion.fund.save')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          icon="piggy-bank-outline"
+          label={t('occasion.fund.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={error ?? undefined}
+          status={saving ? 'busy' : error !== null ? 'failed' : 'idle'}
+          disabled={!targetOk}
+          contentStyle={styles.saveContent}
+          testID="fund-save"
+          onPress={save}
+        />
       </Surface>
     </KeyboardScreen>
   );

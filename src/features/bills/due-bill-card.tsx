@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Surface, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
@@ -77,17 +78,20 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
               {t('bills.card.looksPaid', { date: shortDate(match.date, language, today), amount: money(match.amountMinor) })}
             </Text>
             <View style={styles.buttons}>
-              <Button
+              <ActionButton
+                kind="leave"
+                compact
                 mode="contained"
                 icon="link-variant"
-                loading={busy}
-                disabled={busy}
                 buttonColor={theme.colors.tertiary}
                 textColor={theme.colors.onTertiary}
+                label={t('bills.card.looksPaid.yes')}
+                busyLabel={t('action.saving')}
+                failedLabel={t('common.retry')}
+                status={busy ? 'busy' : 'idle'}
                 testID={`${id}-link-yes`}
-                onPress={() => onLink(due)}>
-                {t('bills.card.looksPaid.yes')}
-              </Button>
+                onPress={() => onLink(due)}
+              />
               <Button mode="text" disabled={busy} textColor={theme.colors.onTertiaryContainer} testID={`${id}-link-no`} onPress={() => setAskMatch(false)}>
                 {t('bills.card.looksPaid.no')}
               </Button>
@@ -103,34 +107,40 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
             <View style={styles.buttons}>
               {variable ? (
                 <>
-                  <Button
+                  <ActionButton
+                    kind="leave"
+                    compact
                     mode="contained"
                     icon="numeric"
-                    loading={busy}
-                    disabled={busy}
                     buttonColor={theme.colors.tertiary}
                     textColor={theme.colors.onTertiary}
+                    label={t('bills.card.paidDifferent')}
+                    busyLabel={t('action.saving')}
+                    failedLabel={t('common.retry')}
+                    status={busy ? 'busy' : 'idle'}
                     testID={`${id}-paid-different`}
-                    onPress={() => onPaidDifferent(due)}>
-                    {t('bills.card.paidDifferent')}
-                  </Button>
+                    onPress={() => onPaidDifferent(due)}
+                  />
                   <Button mode="outlined" disabled={busy} textColor={theme.colors.onTertiaryContainer} testID={`${id}-paid`} onPress={() => onPaid(due)}>
                     {t('bills.card.paidAmount', { amount })}
                   </Button>
                 </>
               ) : (
                 <>
-                  <Button
+                  <ActionButton
+                    kind="leave"
+                    compact
                     mode="contained"
                     icon="check"
-                    loading={busy}
-                    disabled={busy}
                     buttonColor={theme.colors.tertiary}
                     textColor={theme.colors.onTertiary}
+                    label={t('bills.card.paid')}
+                    busyLabel={t('action.saving')}
+                    failedLabel={t('common.retry')}
+                    status={busy ? 'busy' : 'idle'}
                     testID={`${id}-paid`}
-                    onPress={() => onPaid(due)}>
-                    {t('bills.card.paid')}
-                  </Button>
+                    onPress={() => onPaid(due)}
+                  />
                   <Button
                     mode="outlined"
                     disabled={busy}

@@ -70,4 +70,21 @@ Eight more standing rules from the owner. They sit on top of §1 to §6.
 
 Where this repo stands (2026-12-13):
 - **Loading screens:** no screen draws a spinner. `StateView loading` shows a breathing, layout-shaped `PageSkeleton` (cards, or `skeleton="list"` for the entries list). Home, the entries list and its "load more" footer, the entry screen's category chips, the camera start, the model card's check and Ask's answer each have their own skeleton (`src/components/skeleton.tsx`, timing `SKELETON` in `motion.ts`). `tests/unit/no-spinners.test.ts` fails if an `ActivityIndicator` comes back.
-- **Busy buttons:** a Paper button's `loading` prop (Save, Restore and similar) still shows its small in-button indicator while an action runs. That is an action in progress, not a loading layout, and it stays until the owner says otherwise.
+- **Busy buttons:** an action in progress is not a loading layout, so a busy button keeps a spinner (owner, 2026-12-13). It is `ActionButton`'s own ring, not Paper's `loading` prop, which the same test now bans. See §8.
+
+## 8. Action buttons: busy, done, failed (D-183 to D-193)
+
+Every button that saves, removes or runs a job is an `ActionButton` (`src/components/action-button.tsx`). The screen keeps its own state and passes `status` (`idle`, `busy`, `done`, `failed`) and a `kind`. The button does the rest: labels, colour, spinner, haptic, screen reader.
+
+- **Kinds (D-184):** `leave` (A, save and the screen closes; the next screen's toast confirms), `stay` (B, the button itself reads "Saved" until something changes), `remove` (C, a toast offers Undo), `confirm` (D, asked first, no undo), `job` (E, long work such as backup or export).
+- **Spinner (D-183):** an 18 dp ring drawn by the button, 16 dp from its right edge, turning once every 800 ms (`ACTION.spin`). The busy label ("Saving…") stays centred; buttons keep 44 dp side padding so the label never runs under the ring. With `progress` (0 to 1) the ring fills instead and the label shows the percent.
+- **Timing (D-185):** nothing changes for the first 300 ms (`ACTION.busyAfter`). Once shown, busy stays at least 500 ms (`ACTION.busyMin`). Labels swap in 120 ms with a 6 px slide. Colour is a layer fading in over 180 ms. Width never animates: all labels sit in one cell, so the widest sets the width. Only transform and opacity move.
+- **Done (D-186, D-193):** the primary container colour with a check, never income emerald. `leave` closes at once and the next screen's toast says what was saved; `stay` keeps "Saved" until the next change; a finished card should leave 600 ms after its check (`ACTION.doneHold`; not wired yet: the Home bill card still leaves when Home reloads).
+- **Failed (D-187):** the error container colour, an alert icon and words: "Couldn't save · Try again", or just "Try again" on a narrow button, with an optional reason line under it. The button stays pressable because it is the retry, and nudges once (4 px, 180 ms, no spring).
+- **Haptics (D-188):** success notification for `leave`, `confirm` and `job`; a selection tick for `stay`; a light impact for `remove` and Undo; an error notification for any failure. Nothing when busy starts. Do not also call the haptics helpers for the same press.
+- **Screen readers (D-189):** the button reports busy. `confirm` and `job` announce when they start; `stay`, `confirm` and `job` announce when done; every failure announces its reason. `leave` and `remove` leave the news to the toast.
+- **Reduced motion (D-190):** no press scale, slide or nudge; labels and colours switch at once. The spinner keeps turning, slowly (2400 ms a turn), because it is the only sign the work is going on.
+- **Toasts (D-191):** no screen draws a Paper `Snackbar`. Every message goes through the one `Toaster`, from a store (`useToastStore`) or from screen state with `useStateToast`. One at a time, one action, 8 s with an action, 4 s without. `tests/unit/no-spinners.test.ts` fails on `<Snackbar`.
+- **Wording (D-192):** Bangla buttons say "সেভ", not "সংরক্ষণ". Undo is "ফিরিয়ে আনুন". Labels live under `action.*` in both language files.
+- **Persist first** (AGENTS.md) still holds: `done` shows only after the write returns.
+

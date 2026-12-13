@@ -5,6 +5,7 @@ import { Button, Chip, HelperText, Icon, Surface, Text, TouchableRipple, useThem
 import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
@@ -197,9 +198,19 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
         <HelperText type={problem ? 'error' : 'info'} visible testID="split-status">
           {problem ? t(problem) : issue === null ? t('split.receipt.ready', { n: String(parts.length), total: money(total) }) : t(`split.receipt.problem.${issue}`)}
         </HelperText>
-        <Button mode="contained" icon="call-split" disabled={issue !== null || saving} loading={saving} contentStyle={styles.saveContent} testID="split-save" onPress={() => void save()}>
-          {t('split.receipt.save')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          icon="call-split"
+          label={t('split.receipt.save')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={problem ? t(problem) : undefined}
+          status={saving ? 'busy' : problem ? 'failed' : 'idle'}
+          disabled={issue !== null}
+          contentStyle={styles.saveContent}
+          testID="split-save"
+          onPress={() => void save()}
+        />
       </Surface>
     </KeyboardScreen>
   );

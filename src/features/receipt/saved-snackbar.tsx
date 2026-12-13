@@ -1,8 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Button, Snackbar, Text, useTheme } from 'react-native-paper';
 
+import { useStateToast } from '@/components/use-state-toast';
 import { formatAmount } from '@/domain/money/money';
 import { useTranslation } from '@/localization/i18n';
 import { useReceiptLinkService, useTransactionServices } from '@/services/use-services';
@@ -11,111 +10,82 @@ import { useUndoStore } from '@/stores/undo-store';
 
 const DURATION_MS = 8000;
 
+type Shown = { readonly kind: 'saved'; readonly entry: SavedReceipt } | { readonly kind: 'attached'; readonly entry: AttachedReceipt } | { readonly kind: 'failed' };
+
 /**
- * "Saved ৳2,340 · Undo" after a receipt is saved, on whichever screen the review closed onto.
- * Undo deletes the expense (soft delete, receipt included), which can itself be undone from the
- * usual undo snackbar, so nothing is ever lost by a stray tap.
+ * "Saved ৳2,340 · Undo" after a receipt is saved, on whichever screen the review closed onto, in
+ * the app's one toast (D-191). Undo deletes the expense (soft delete, receipt included), which can
+ * itself be undone from the usual undo toast, so nothing is ever lost by a stray tap.
  */
-export function ReceiptSavedSnackbar({ bottomOffset = 0, onChanged }: { bottomOffset?: number; onChanged?: () => void }) {
+export function ReceiptSavedSnackbar({ onChanged }: { onChanged?: () => void }) {
   const { t, language } = useTranslation();
   const { transactions } = useTransactionServices();
   const offerUndo = useUndoStore((state) => state.offer);
   const router = useRouter();
-  const theme = useTheme();
   const links = useReceiptLinkService();
-  const [saved, setSaved] = useState<SavedReceipt | null>(null);
-  const [attached, setAttached] = useState<AttachedReceipt | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [shown, setShown] = useState<{ readonly seq: number; readonly what: Shown } | null>(null);
+  const show = (what: Shown) => setShown((current) => ({ seq: (current?.seq ?? 0) + 1, what }));
 
   useFocusEffect(
     useCallback(() => {
       const store = useReceiptScanStore.getState();
       const next = store.consumeSaved();
-      if (next) setSaved(next);
+      if (next) setShown((current) => ({ seq: (current?.seq ?? 0) + 1, what: { kind: 'saved', entry: next } }));
       // A scan attached from the "Already logged this?" card stays on this screen (D-94).
       const joined = store.consumeAttached();
-      if (joined) setAttached(joined);
+      if (joined) setShown((current) => ({ seq: (current?.seq ?? 0) + 1, what: { kind: 'attached', entry: joined } }));
     }, []),
   );
 
   const undoAttach = async (entry: AttachedReceipt) => {
-    setAttached(null);
     try {
       await links.undo(entry.undoGroupId);
       onChanged?.();
     } catch {
-      setFailed(true);
+      show({ kind: 'failed' });
     }
   };
 
   const undo = async (entry: SavedReceipt) => {
-    setSaved(null);
     try {
       const { undoId } = await transactions.delete(entry.transactionId, entry.savedAt);
       offerUndo({ undoId, kind: 'deleted', type: 'expense', transactionId: entry.transactionId });
       onChanged?.();
     } catch {
       // Edited or deleted elsewhere in the meantime: say so rather than guess.
-      setFailed(true);
+      show({ kind: 'failed' });
     }
   };
 
-  return (
-    <>
-      <Snackbar
-        visible={saved !== null}
-        duration={DURATION_MS}
-        wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]}
-        testID="receipt-saved"
-        action={saved ? { label: t('undo.action'), testID: 'receipt-saved-undo', onPress: () => void undo(saved) } : undefined}
-        onDismiss={() => setSaved(null)}>
-        {saved ? t('scan.saved', { amount: formatAmount(saved.totalMinor, language) }) : ''}
-      </Snackbar>
-      <Snackbar
-        visible={attached !== null}
-        duration={DURATION_MS}
-        wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]}
-        testID="receipt-attached"
-        action={attached ? { label: t('undo.action'), testID: 'receipt-attached-undo', onPress: () => void undoAttach(attached) } : undefined}
-        onDismiss={() => setAttached(null)}>
-        {attached ? (
-          <View style={styles.attached}>
-            <Text style={[styles.attachedText, { color: theme.colors.inverseOnSurface }]} numberOfLines={2}>
-              {t('scan.attached', { title: attached.title })}
-            </Text>
-            <Button
-              compact
-              mode="text"
-              textColor={theme.colors.inversePrimary}
-              testID="receipt-attached-open"
-              onPress={() => {
-                setAttached(null);
-                router.push({ pathname: '/transaction/[id]', params: { id: attached.transactionId } });
-              }}>
-              {t('scan.attached.open')}
-            </Button>
-          </View>
-        ) : (
-          ''
-        )}
-      </Snackbar>
-      <Snackbar visible={failed} duration={3000} wrapperStyle={[styles.wrapper, { bottom: bottomOffset }]} onDismiss={() => setFailed(false)}>
-        {t('undo.error.failed')}
-      </Snackbar>
-    </>
+  const what = shown?.what ?? null;
+  useStateToast(
+    shown === null || what === null
+      ? null
+      : what.kind === 'saved'
+        ? {
+            key: shown.seq,
+            message: t('scan.saved', { amount: formatAmount(what.entry.totalMinor, language) }),
+            tone: 'expense',
+            duration: DURATION_MS,
+            testID: 'receipt-saved',
+            action: { label: t('undo.action'), testID: 'receipt-saved-undo', onPress: () => void undo(what.entry) },
+          }
+        : what.kind === 'attached'
+          ? {
+              key: shown.seq,
+              message: t('scan.attached', { title: what.entry.title }),
+              tone: 'neutral',
+              duration: DURATION_MS,
+              testID: 'receipt-attached',
+              link: {
+                label: t('scan.attached.open'),
+                testID: 'receipt-attached-open',
+                onPress: () => router.push({ pathname: '/transaction/[id]', params: { id: what.entry.transactionId } }),
+              },
+              action: { label: t('undo.action'), testID: 'receipt-attached-undo', onPress: () => void undoAttach(what.entry) },
+            }
+          : { key: shown.seq, message: t('undo.error.failed'), tone: 'error', duration: 3000 },
+    () => setShown(null),
   );
+  return null;
 }
-
-const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-  },
-  attached: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  attachedText: {
-    flex: 1,
-  },
-});

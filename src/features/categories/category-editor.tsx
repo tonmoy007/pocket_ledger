@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, Modal, Portal, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { CATEGORY_NAME_MAX, SPEND_CLASSES, type ManagedCategory } from '@/domain/category/category';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '@/domain/category/category-style';
@@ -215,14 +216,18 @@ function EditorBody({ category, newType, error, busy, onDismiss, onSave, onHide,
           <Button onPress={onDismiss} disabled={busy} testID="category-editor-cancel">
             {t('editor.cancel')}
           </Button>
-          <Button
+          <ActionButton
+            kind="leave"
             mode="contained"
-            loading={busy}
-            disabled={busy || trimmed.length === 0}
+            label={t('editor.save')}
+            busyLabel={t('action.saving')}
+            failedLabel={t('common.retry')}
+            reason={error ?? undefined}
+            status={busy ? 'busy' : error !== null ? 'failed' : 'idle'}
+            disabled={trimmed.length === 0}
             testID="category-editor-save"
-            onPress={() => onSave({ ...values, name: trimmed })}>
-            {t('editor.save')}
-          </Button>
+            onPress={() => onSave({ ...values, name: trimmed })}
+          />
         </View>
       </View>
     </View>

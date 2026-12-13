@@ -49,18 +49,30 @@ function ToastPill({ toast, onDone }: { toast: Toast; onDone: () => void }) {
       exiting={FadeOut.duration(DURATION.filter).reduceMotion(ReduceMotion.System)}
       style={[styles.pill, { backgroundColor: colors.inverseSurface, borderColor: colors.outline }]}
       accessibilityLiveRegion="polite"
-      testID="toast">
+      testID={toast.testID ?? 'toast'}>
       <View style={[styles.dot, { backgroundColor: accent }]}>
         <Icon source={icon} size={16} color={colors.inverseSurface} />
       </View>
       <Text variant="bodyMedium" numberOfLines={2} style={[styles.message, { color: colors.inverseOnSurface }]} testID="toast-message">
         {toast.message}
       </Text>
+      {toast.link !== undefined ? (
+        <Button
+          compact
+          textColor={colors.inverseOnSurface}
+          testID={toast.link.testID ?? 'toast-link'}
+          onPress={() => {
+            onDone();
+            toast.link?.onPress();
+          }}>
+          {toast.link.label}
+        </Button>
+      ) : null}
       {toast.action !== undefined ? (
         <Button
           compact
           textColor={colors.inversePrimary}
-          testID="toast-action"
+          testID={toast.action.testID ?? 'toast-action'}
           onPress={() => {
             onDone();
             toast.action?.onPress();

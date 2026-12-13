@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, Divider, HelperText, Icon, IconButton, Menu, Portal, ProgressBar, RadioButton, Surface, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 import { MAX_ENTRIES_PER_RECEIPT, MAX_RECEIPTS_PER_ENTRY } from '@/domain/receipt-link/link-rules';
@@ -432,9 +433,17 @@ function LinkDialog({
         </Dialog.Content>
         <Dialog.Actions>
           <Button onPress={onDismiss}>{t('common.cancel')}</Button>
-          <Button mode="contained" disabled={chosen === null || amountMinor === null || busy} loading={busy} testID="link-save" onPress={() => void save()}>
-            {t('receipts.link.save')}
-          </Button>
+          <ActionButton
+            kind="leave"
+            compact
+            label={t('receipts.link.save')}
+            busyLabel={t('action.saving')}
+            reason={problem !== null ? t(problem) : undefined}
+            status={busy ? 'busy' : problem !== null ? 'failed' : 'idle'}
+            disabled={chosen === null || amountMinor === null}
+            testID="link-save"
+            onPress={() => void save()}
+          />
         </Dialog.Actions>
       </Dialog>
     </Portal>

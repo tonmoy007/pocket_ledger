@@ -1,12 +1,10 @@
-import { useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { Snackbar } from 'react-native-paper';
+import { useEffect, useRef } from 'react';
 
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { ReceiptLinkError } from '@/services/receipt-link-service';
-import { UndoError, type UndoResult } from '@/services/transaction-service';
+import { UndoError } from '@/services/transaction-service';
 import { useReceiptLinkService, useTransactionServices } from '@/services/use-services';
+import { useToastStore } from '@/stores/toast-store';
 import { useUndoStore, type PendingUndo } from '@/stores/undo-store';
 
 /** Long enough to notice and reach the button on a busy day; the change is already saved either way. */
@@ -18,99 +16,85 @@ function labelFor(pending: PendingUndo): TranslationKey {
   return pending.kind === 'updated' ? 'undo.updated' : `undo.deleted.${pending.type}`;
 }
 
-interface UndoSnackbarProps {
-  /** Called after an undo is saved, so the screen can reload. */
-  readonly onUndone?: (result: UndoResult) => void;
-  /** Lifts the snackbar above a floating button or a bottom bar. */
-  readonly bottomOffset?: number;
-}
-
 /**
- * Offers to undo the last edit or delete (SRS §6.3). Shown by whichever screen is in front, so
- * it follows the user back from the detail screen to the list. Undo writes first; the message
- * changes only after the database has the restored state.
+ * Offers to undo the last edit or delete (SRS §6.3) in the app's one toast (D-191). Mounted once,
+ * so the offer follows the user from the detail screen back to the list. Undo writes first; the
+ * message changes only after the database has the restored state, and then every screen that
+ * listens with `useUndone` reloads.
  */
-export function UndoSnackbar({ onUndone, bottomOffset = 0 }: UndoSnackbarProps) {
+export function UndoToast() {
   const { t } = useTranslation();
-  const focused = useIsFocused();
   const pending = useUndoStore((state) => state.pending);
-  const clear = useUndoStore((state) => state.clear);
   const { transactions } = useTransactionServices();
   const links = useReceiptLinkService();
-  const [result, setResult] = useState<TranslationKey | null>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = useRef(false);
+  const latest = useRef({ t, transactions, links });
+  useEffect(() => {
+    latest.current = { t, transactions, links };
+  });
 
   useEffect(() => {
-    if (result === null) return;
-    const timer = setTimeout(() => setResult(null), RESULT_DURATION_MS);
-    return () => clearTimeout(timer);
-  }, [result]);
+    if (pending === null) return;
+    const toasts = useToastStore.getState();
+    const say = (key: TranslationKey, tone: 'neutral' | 'error') =>
+      toasts.show({ message: latest.current.t(key), tone, duration: RESULT_DURATION_MS, testID: 'undo-result' });
 
-  const undo = async (offer: PendingUndo) => {
-    if (busy) return;
-    setBusy(true);
-    clear(offer.undoId);
-    try {
-      if (offer.kind === 'receipts') {
-        // Attach, link, remove and split are one group each (D-97).
-        await links.undo(offer.undoId);
-        setResult('undo.done');
-        onUndone?.({ transactionId: offer.transactionId, undone: 'update' });
-        return;
-      }
-      const done = await transactions.undo(offer.undoId);
-      setResult('undo.done');
-      onUndone?.(done);
-    } catch (error) {
-      if (error instanceof ReceiptLinkError) {
-        setResult(error.code === 'CANNOT_UNDO' ? 'undo.error.NOT_LATEST' : 'undo.error.failed');
-        return;
-      }
-      const code = error instanceof UndoError ? error.code : null;
-      if (code === 'ALREADY_UNDONE') {
-        // An earlier tap went through; reload so the screen shows it.
-        setResult('undo.done');
-        onUndone?.({ transactionId: offer.transactionId, undone: offer.kind === 'updated' ? 'update' : 'delete' });
-      } else {
-        setResult(code === 'NOT_LATEST' ? 'undo.error.NOT_LATEST' : 'undo.error.failed');
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const wrapper = [styles.wrapper, { bottom: bottomOffset }];
-  return (
-    <>
-      <Snackbar
-        visible={focused && pending !== null && result === null}
-        duration={UNDO_DURATION_MS}
-        wrapperStyle={wrapper}
-        testID="undo-snackbar"
-        action={
-          pending === null
-            ? undefined
-            : { label: t('undo.action'), testID: 'undo-action', onPress: () => void undo(pending) }
+    const undo = async (offer: PendingUndo) => {
+      if (busy.current) return;
+      busy.current = true;
+      useUndoStore.getState().clear(offer.undoId);
+      try {
+        if (offer.kind === 'receipts') {
+          // Attach, link, remove and split are one group each (D-97).
+          await latest.current.links.undo(offer.undoId);
+        } else {
+          await latest.current.transactions.undo(offer.undoId);
         }
-        onDismiss={() => {
-          if (pending !== null) clear(pending.undoId);
-        }}>
-        {pending === null ? '' : t(labelFor(pending))}
-      </Snackbar>
-      <Snackbar
-        visible={focused && result !== null}
-        duration={RESULT_DURATION_MS}
-        wrapperStyle={wrapper}
-        testID="undo-result"
-        onDismiss={() => setResult(null)}>
-        {result === null ? '' : t(result)}
-      </Snackbar>
-    </>
-  );
+        say('undo.done', 'neutral');
+        useUndoStore.getState().markUndone();
+      } catch (error) {
+        if (error instanceof ReceiptLinkError) {
+          say(error.code === 'CANNOT_UNDO' ? 'undo.error.NOT_LATEST' : 'undo.error.failed', 'error');
+          return;
+        }
+        const code = error instanceof UndoError ? error.code : null;
+        if (code === 'ALREADY_UNDONE') {
+          // An earlier tap went through; reload so the screen shows it.
+          say('undo.done', 'neutral');
+          useUndoStore.getState().markUndone();
+        } else {
+          say(code === 'NOT_LATEST' ? 'undo.error.NOT_LATEST' : 'undo.error.failed', 'error');
+        }
+      } finally {
+        busy.current = false;
+      }
+    };
+
+    toasts.show({
+      message: latest.current.t(labelFor(pending)),
+      tone: 'neutral',
+      duration: UNDO_DURATION_MS,
+      testID: 'undo-snackbar',
+      action: { label: latest.current.t('undo.action'), testID: 'undo-action', onPress: () => void undo(pending) },
+    });
+  }, [pending]);
+
+  return null;
 }
 
-const styles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-  },
-});
+/** Runs `reload` after every saved undo, so a screen showing the entry is never stale. */
+export function useUndone(reload: () => void): void {
+  const undone = useUndoStore((state) => state.undone);
+  const latest = useRef(reload);
+  useEffect(() => {
+    latest.current = reload;
+  });
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    latest.current();
+  }, [undone]);
+}

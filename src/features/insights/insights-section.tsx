@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Card, Icon, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Button, Card, Icon, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
+import { useStateToast } from '@/components/use-state-toast';
 import type { Weekday } from '@/domain/dashboard/dashboard';
 import type { Idea } from '@/domain/insights/ideas';
 import type { Insight } from '@/domain/insights/spending-memory';
@@ -57,6 +58,11 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
     setVersion((value) => value + 1);
   }, [insights, weekStart]);
   useFocusEffect(load);
+
+  useStateToast(
+    hidden ? { key: 'hidden', message: t('insights.notNow.done'), tone: 'neutral', duration: 3000, testID: 'insights-hidden-snackbar' } : null,
+    () => setHidden(false),
+  );
 
   if (state.status === 'loading') return null;
   if (state.status === 'error') {
@@ -148,9 +154,6 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
           ))}
         </View>
       ) : null}
-      <Snackbar visible={hidden} onDismiss={() => setHidden(false)} duration={3000} testID="insights-hidden-snackbar">
-        {t('insights.notNow.done')}
-      </Snackbar>
     </View>
   );
 }

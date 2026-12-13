@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, IconButton, List, SegmentedButtons, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/action-button';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
@@ -262,9 +263,18 @@ export function SetLimitScreen() {
           {t(error)}
         </HelperText>
       ) : null}
-      <Button mode="contained" icon="check" loading={busy} disabled={busy || targetId === null} testID="set-limit-save" onPress={() => void save()}>
-        {t('limits.edit.save')}
-      </Button>
+      <ActionButton
+        kind="leave"
+        icon="check"
+        label={t('limits.edit.save')}
+        busyLabel={t('action.saving')}
+        failedLabel={t('action.saveFailed')}
+        reason={error !== null ? t(error) : undefined}
+        status={busy ? 'busy' : error !== null ? 'failed' : 'idle'}
+        disabled={targetId === null}
+        testID="set-limit-save"
+        onPress={() => void save()}
+      />
       {editing !== null ? (
         <Button mode="text" icon="delete-outline" disabled={busy} testID="set-limit-remove" onPress={() => void remove()}>
           {t('limits.edit.remove')}

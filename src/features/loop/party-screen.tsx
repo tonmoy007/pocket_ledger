@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Share, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, Divider, Icon, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Button, Card, Chip, Divider, Icon, Text, useTheme } from 'react-native-paper';
 import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
+import { useStateToast } from '@/components/use-state-toast';
 import { REMINDER_TONES, type IouRecord, type ReminderTone } from '@/domain/habit/baki';
 import { formatAmount } from '@/domain/money/money';
 import { amountInputText } from '@/domain/transaction/manual-entry';
@@ -41,6 +42,8 @@ export function PartyScreen() {
   const [tone, setTone] = useState<ReminderTone>('warm');
   const [note, setNote] = useState<string | null>(null);
   const money = (minor: number) => formatAmount(minor, language);
+
+  useStateToast(note === null ? null : { key: note, message: note, tone: 'error' }, () => setNote(null));
 
   if (state.status === 'loading') return <StateView loading title={t('baki.title')} />;
   if (state.status === 'error') {
@@ -209,9 +212,6 @@ export function PartyScreen() {
           </Card>
         </Reveal>
       </ScrollView>
-      <Snackbar visible={note !== null} onDismiss={() => setNote(null)}>
-        {note ?? ''}
-      </Snackbar>
     </View>
   );
 }

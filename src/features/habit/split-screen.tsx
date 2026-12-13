@@ -6,6 +6,7 @@ import { Button, Card, HelperText, Icon, IconButton, Text, TextInput, useTheme }
 import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { z } from 'zod';
 
+import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { POT_NAME_MAX, sameAsLast, setPotAmount, type Allocation, type Pot, type PotKind } from '@/domain/habit/pots';
@@ -246,9 +247,19 @@ export function SplitScreen() {
           </Text>
         </View>
         {error !== null ? <HelperText type="error">{error}</HelperText> : null}
-        <Button mode="contained" icon="check" loading={busy} disabled={busy || total !== income} contentStyle={styles.saveContent} testID="split-confirm" onPress={() => void confirm()}>
-          {t('split.confirm')}
-        </Button>
+        <ActionButton
+          kind="leave"
+          icon="check"
+          label={t('split.confirm')}
+          busyLabel={t('action.saving')}
+          failedLabel={t('action.saveFailed')}
+          reason={error ?? undefined}
+          status={busy ? 'busy' : error !== null ? 'failed' : 'idle'}
+          disabled={total !== income}
+          contentStyle={styles.saveContent}
+          testID="split-confirm"
+          onPress={() => void confirm()}
+        />
         <Button
           testID="split-later"
           onPress={() => {

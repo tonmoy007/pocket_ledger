@@ -5,6 +5,7 @@ import type { ColorValue } from 'react-native';
 import { useTheme } from 'react-native-paper';
 
 import { Toaster } from '@/components/toaster';
+import { UndoToast } from '@/features/transactions/undo-snackbar';
 import { CaptureSheet } from '@/features/capture/capture-sheet';
 import { QuickAddSheet } from '@/features/capture/quick-add-sheet';
 import { PillTabBar } from '@/features/navigation/pill-tab-bar';
@@ -51,6 +52,7 @@ export default function TabLayout() {
       <CaptureSheet />
       <QuickAddSheet />
       <Toaster bottomOffset={BAR_HEIGHT} />
+      <UndoToast />
     </>
   );
 }
