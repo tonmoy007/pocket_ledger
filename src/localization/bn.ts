@@ -20,6 +20,8 @@ export const bn: Dictionary = {
   'home.action.scan': 'স্ক্যান',
   'home.empty.title': 'এখনো কোনো লেনদেন নেই',
   'home.empty.body': 'সারসংক্ষেপ দেখতে আপনার প্রথম আয় বা খরচ যোগ করুন।',
+  'home.loading': 'আপনার হিসাব আসছে',
+  'home.empty.action': 'একটি এন্ট্রি যোগ করুন',
   'home.openSettings': 'সেটিংস খুলুন',
   'home.net': 'নিট',
   'home.balance.since': 'শুরুর ব্যালেন্স এবং {date} থেকে সব লেনদেন',

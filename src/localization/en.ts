@@ -18,6 +18,8 @@ export const en = {
   'home.action.scan': 'Scan',
   'home.empty.title': 'No transactions yet',
   'home.empty.body': 'Add your first income or expense to see your summary here.',
+  'home.loading': 'Loading your summary',
+  'home.empty.action': 'Add an entry',
   'home.openSettings': 'Open settings',
   'home.net': 'Net',
   'home.balance.since': 'Opening balance plus everything since {date}',

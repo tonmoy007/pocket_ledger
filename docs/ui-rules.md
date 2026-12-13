@@ -54,3 +54,18 @@ Notes that pin the rules to the installed versions and to earlier repo decisions
 - **Colour is never the only signal:** amounts keep their `+` / `−`, and tiles keep their words.
 - **Ambient motion (D-176):** the only looping animation is Home's "Money tide" card (`src/features/dashboard/money-tide.tsx`). It uses `TIDE` from `motion.ts`, not `DURATION`: slow linear drifts and one eased level change, transform only, stopped with reduced motion and while Home is out of view. Don't add other looping backgrounds without the owner's say.
 - **SVG:** react-native-svg draws static shapes (the money card's waves and pattern). Animate the `Animated.View` around an `Svg`, never the SVG's own props.
+
+## 7. UX rules (owner, 2026-12-13)
+
+Eight more standing rules from the owner. They sit on top of §1 to §6.
+
+1. **Visual hierarchy:** make the key number the focal point and demote the rest. One display-size figure per card (on Home, the balance). Labels and secondary figures are smaller and muted.
+2. **Proximity:** use tight spacing inside a group and more space between groups. A label sits close to its own number, and groups are separated by clear gaps, not by lines.
+3. **Optical alignment:** centre icons by eye, not by bounding box. Arrows and wallet glyphs carry uneven weight, so nudge them where the box centre looks off, and check on screen.
+4. **Tabular numbers:** use equal-width digits for amounts, prices, dates, timers and tables (`MoneyText`, or `fontVariant: ['tabular-nums']`).
+5. **Skeleton loader:** while a screen loads, show placeholders shaped like the layout. Never a spinner (Home: `home-skeleton.tsx`).
+6. **Empty state:** say what shows up here, plus one next step (a single button).
+7. **Optimistic UI:** update instantly and roll back only on error. This rule does **not** override AGENTS.md "services persist first, then update the store", so it applies only where the write is local and fast. The UI moves at once (press, sheet closing, row appearing), and the saved row replaces it. If the write fails, the change is undone and an error toast says so. Never show a receipt or a model result as saved before it is.
+8. **Progressive disclosure:** put the essentials first and keep advanced options collapsed. Each screen has one primary path, and the rest sits behind "More" or a section that expands.
+
+Where this repo stands (2026-12-13): Home uses a skeleton and an empty state with one action. `StateView`'s spinner is still used on other screens (entries list, entry, capture, model card, Ask). Each moves to a layout-shaped skeleton when that screen is next changed.
