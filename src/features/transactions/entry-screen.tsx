@@ -2,7 +2,6 @@ import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
-  ActivityIndicator,
   Button,
   Chip,
   Dialog,
@@ -19,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardScreen } from '@/components/keyboard-screen';
+import { SkeletonChips, SkeletonGroup } from '@/components/skeleton';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
@@ -477,7 +477,9 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         <View style={styles.section}>
           <Text variant="titleSmall">{t('entry.category')}</Text>
           {loaded.status === 'loading' ? (
-            <ActivityIndicator accessibilityLabel={t('entry.category')} />
+            <SkeletonGroup label={t('entry.category')} testID="entry-categories-loading">
+              <SkeletonChips count={6} />
+            </SkeletonGroup>
           ) : loaded.status === 'error' ? (
             <View style={styles.inline}>
               <HelperText type="error">{t('transactions.loadError')}</HelperText>

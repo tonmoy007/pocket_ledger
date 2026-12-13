@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useTheme } from 'react-native-paper';
 
+import { SkeletonGroup } from '@/components/skeleton';
 import { useTranslation } from '@/localization/i18n';
 import { withAlpha } from '@/theme/color';
 import { tideColors, type AppTheme } from '@/theme/theme';
@@ -8,7 +9,7 @@ import { tideColors, type AppTheme } from '@/theme/theme';
 /**
  * Home while its first figures load (docs/ui-rules.md §7, skeleton loader): grey blocks in the
  * shape of the range switch, the money card and the quick actions, so nothing jumps when the real
- * card arrives. No spinner and no shimmer: it is usually on screen for a moment only.
+ * card arrives. No spinner: the blocks breathe gently (`SkeletonGroup`), still with reduced motion.
  */
 export function HomeSkeleton() {
   const { t } = useTranslation();
@@ -18,7 +19,8 @@ export function HomeSkeleton() {
   const onCard = withAlpha(tide.onSurface, 0.14);
 
   return (
-    <View style={styles.wrap} accessible accessibilityLabel={t('home.loading')} accessibilityLiveRegion="polite" testID="home-loading">
+    <SkeletonGroup label={t('home.loading')} testID="home-loading">
+      <View style={styles.wrap}>
       <View style={[styles.switch, { backgroundColor: block }]} />
       <View style={[styles.card, { backgroundColor: tide.bottom }]}>
         <View style={[styles.line, { width: '28%', backgroundColor: onCard }]} />
@@ -36,7 +38,8 @@ export function HomeSkeleton() {
           <View key={key} style={[styles.action, { backgroundColor: block }]} />
         ))}
       </View>
-    </View>
+      </View>
+    </SkeletonGroup>
   );
 }
 

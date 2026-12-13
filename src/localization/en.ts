@@ -243,6 +243,7 @@ export const en = {
   'transactions.end': 'That is everything: {n} entries.',
   'transactions.end.one': 'That is everything: {n} entry.',
   'transactions.loadMore.error': 'Could not load more entries.',
+  'transactions.loadingMore': 'Loading more entries',
   'transactions.saved.expense': 'Expense saved',
   'transactions.saved.income': 'Income saved',
 
@@ -1287,6 +1288,7 @@ export const en = {
   'ask.clarify': 'Which category did you mean?',
   'ask.unsupported': 'I can answer questions about spending, income, a category, a shop, the largest expenses and comparisons. Try one of these:',
   'ask.error': 'Could not answer. Try again.',
+  'ask.working': 'Working out the answer',
   'ask.note': 'Answered from your entries on this phone, by fixed rules.',
   'resume.title': 'A receipt scan stopped before it was saved',
   'resume.body': '{count} photos are still here. Continue reads them again and opens the review.',

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Dialog, HelperText, Portal, Surface, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, Dialog, HelperText, Portal, Surface, Switch, Text, useTheme } from 'react-native-paper';
 
 import { appModelSession } from '@/ai/llm/app-model';
 import { readPhoneState } from '@/ai/llm/expo-phone-state';
@@ -9,6 +9,7 @@ import { governor, type PhoneState } from '@/ai/llm/governor';
 import { runModelCheck } from '@/ai/llm/model-check';
 import type { CopyResult } from '@/ai/llm/model-session';
 import { Paths } from 'expo-file-system';
+import { SkeletonBlock, SkeletonGroup } from '@/components/skeleton';
 import { isModelOn, type AiSettings, type ModelSettings } from '@/domain/ai/ai-settings';
 import { formatBytes, formatCount, formatDecimal } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
@@ -159,7 +160,9 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
       ) : null}
       {working ? (
         <View style={styles.row} testID="ai-model-working">
-          <ActivityIndicator size="small" />
+          <SkeletonGroup label={status === 'copying' ? t('ai.model.status.copying') : t('ai.model.checking')}>
+            <SkeletonBlock width={28} height={8} radius={4} />
+          </SkeletonGroup>
           <Text variant="bodySmall">{status === 'copying' ? t('ai.model.status.copying') : t('ai.model.checking')}</Text>
         </View>
       ) : null}

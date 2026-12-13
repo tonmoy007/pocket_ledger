@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlashList } from '@shopify/flash-list';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import {
-  ActivityIndicator,
   Button,
   Divider,
   FAB,
@@ -16,6 +15,7 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { SkeletonGroup, SkeletonRows } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -38,6 +38,7 @@ import { formatCount, formatDate, formatDateRange } from '@/localization/format'
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
 import { withAlpha } from '@/theme/color';
+import { useAppColors } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 import { SOURCE_ICON } from './detail-screen';
@@ -167,7 +168,7 @@ export function TransactionsScreen() {
 
   let content;
   if (list.status === 'loading') {
-    content = <StateView loading title={t('tabs.transactions')} />;
+    content = <StateView loading skeleton="list" title={t('tabs.transactions')} testID="transactions-loading" />;
   } else if (list.status === 'error') {
     content = (
       <StateView
@@ -236,7 +237,9 @@ export function TransactionsScreen() {
         }
         ListFooterComponent={
           list.more === 'loading' ? (
-            <ActivityIndicator style={styles.footer} testID="transactions-loading-more" />
+            <SkeletonGroup label={t('transactions.loadingMore')} style={styles.moreSkeleton} testID="transactions-loading-more">
+              <SkeletonRows count={2} />
+            </SkeletonGroup>
           ) : list.more === 'failed' ? (
             <View style={styles.footer}>
               <Text variant="bodySmall" style={[styles.center, { color: theme.colors.error }]}>
@@ -392,6 +395,7 @@ export function TransactionRow({
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
+  const colors = useAppColors();
   const category = categoryLabel(
     { id: item.categoryId, name: item.categoryName, isDefault: item.categoryIsDefault },
     t,
@@ -440,7 +444,7 @@ export function TransactionRow({
             </View>
           </View>
           <View style={styles.amount}>
-            <Text variant="titleMedium" style={[styles.amountText, { color: expense ? theme.colors.error : theme.colors.primary }]}>
+            <Text variant="titleMedium" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
               {amount}
             </Text>
             <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -548,6 +552,10 @@ const styles = StyleSheet.create({
   },
   tabular: {
     fontVariant: ['tabular-nums'],
+  },
+  moreSkeleton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   footer: {
     padding: 24,

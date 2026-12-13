@@ -9,7 +9,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 
 export function DatabaseLoadingView() {
   const { t } = useTranslation();
-  return <StateView loading title={t('db.loading')} />;
+  return <StateView loading title={t('db.loading')} body={t('db.loading')} />;
 }
 
 export function DatabaseErrorView({ error, onRetry }: { error: unknown; onRetry: () => void }) {

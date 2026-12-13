@@ -245,6 +245,7 @@ export const bn: Dictionary = {
   'transactions.end': 'এই পর্যন্তই: {n}টি লেনদেন।',
   'transactions.end.one': 'এই পর্যন্তই: {n}টি লেনদেন।',
   'transactions.loadMore.error': 'আরও লেনদেন আনা যায়নি।',
+  'transactions.loadingMore': 'আরও লেনদেন আসছে',
   'transactions.saved.expense': 'খরচ সংরক্ষণ হয়েছে',
   'transactions.saved.income': 'আয় সংরক্ষণ হয়েছে',
 
@@ -1289,6 +1290,7 @@ export const bn: Dictionary = {
   'ask.clarify': 'কোন ক্যাটাগরির কথা বলছেন?',
   'ask.unsupported': 'খরচ, আয়, কোনো ক্যাটাগরি, কোনো দোকান, সবচেয়ে বড় খরচ আর তুলনা নিয়ে প্রশ্নের উত্তর দিতে পারি। এগুলোর একটি চেষ্টা করুন:',
   'ask.error': 'উত্তর দেওয়া যায়নি। আবার চেষ্টা করুন।',
+  'ask.working': 'উত্তর বের করা হচ্ছে',
   'ask.note': 'এই ফোনে থাকা আপনার এন্ট্রি থেকে, নির্দিষ্ট নিয়মে উত্তর।',
   'resume.title': 'একটি রসিদ স্ক্যান সেভ হওয়ার আগেই থেমে গেছে',
   'resume.body': '{count}টি ছবি এখনও আছে। চালিয়ে যান চাপলে আবার পড়ে রিভিউ খুলবে।',

@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Card, Chip, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Card, Chip, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
+import { SkeletonBlock, SkeletonGroup } from '@/components/skeleton';
 import type { AskAnswer } from '@/domain/ask/ask-answer';
 import type { AskCategory } from '@/domain/ask/ask-parser';
 import { ASK_MAX_QUESTION } from '@/domain/ask/ask-spec';
@@ -132,7 +133,15 @@ export function AskBox({ weekStart, money }: { weekStart: Weekday; money: (minor
             ))}
           </View>
         ) : null}
-        {state.status === 'working' ? <ActivityIndicator style={styles.spinner} /> : null}
+        {state.status === 'working' ? (
+          <SkeletonGroup label={t('ask.working')} style={styles.content} testID="ask-working">
+            <View style={styles.skeleton}>
+              <SkeletonBlock width="35%" height={12} />
+              <SkeletonBlock width="60%" height={28} radius={10} />
+              <SkeletonBlock width="85%" height={12} />
+            </View>
+          </SkeletonGroup>
+        ) : null}
         {state.status === 'error' ? (
           <Text variant="bodyMedium" style={{ color: theme.colors.error }} testID="ask-error">
             {t('ask.error')}
@@ -269,6 +278,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  spinner: { alignSelf: 'flex-start' },
+  skeleton: { gap: 8, paddingVertical: 4 },
   left: { alignSelf: 'flex-start' },
 });
