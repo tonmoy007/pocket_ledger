@@ -69,6 +69,7 @@
     "test:sqlcipher": "sh scripts/sqlcipher-test/build.sh && jest tests/integration/encrypted-backup.test.ts",
     "doctor": "expo-doctor",
     "verify": "npm run typecheck && npm run lint && npm test",
+    "e2e:baseline": "sh scripts/baseline-screens.sh",
     "e2e:smoke": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/smoke.yaml",
     "e2e:receipt": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/receipt-scan.yaml",
     "e2e:camera": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/receipt-live-ui.yaml",

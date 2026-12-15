@@ -1,0 +1,18 @@
+# P0 baseline: switches the app's language in Settings, keeping the data.
+#   maestro test -e LANGUAGE_LABEL=বাংলা .maestro/baseline-language.yaml
+#   maestro test -e LANGUAGE_LABEL=English .maestro/baseline-language.yaml
+appId: com.tonmoy007.pocketledger
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- openLink: pocketledger://settings
+- scrollUntilVisible:
+    element:
+      text: ${LANGUAGE_LABEL}
+    direction: DOWN
+- tapOn: ${LANGUAGE_LABEL}
+- waitForAnimationToEnd:
+    timeout: 2000

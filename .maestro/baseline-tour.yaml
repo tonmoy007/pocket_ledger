@@ -1,0 +1,192 @@
+# P0 baseline: opens every main screen and takes a screenshot of each, for the screen-by-screen
+# review. Finds elements by testID only, so it runs in English and in Bangla.
+#
+# Run after baseline-seed.yaml (it keeps the app's data):
+#   maestro test -e PREFIX=en .maestro/baseline-tour.yaml
+# Maestro keeps the screenshots under ~/.maestro/tests/.
+# hideKeyboard only where a field takes focus: with no keyboard open it presses Back on Android.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- takeScreenshot: ${PREFIX}-01-home
+- scroll
+- takeScreenshot: ${PREFIX}-02-home-lower
+- scroll
+- takeScreenshot: ${PREFIX}-03-home-bottom
+
+# Capture sheet and the quick-add keypad.
+- tapOn:
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-04-capture-sheet
+- tapOn:
+    id: "capture-quick-add"
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-key-1"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-05-quick-add
+- back
+
+# Transactions, one entry, and the full entry form.
+- tapOn:
+    id: "tab-transactions"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-06-transactions
+- tapOn:
+    id: "transaction-manual"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-07-transaction-detail
+- back
+- openLink: pocketledger://transaction/new
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- hideKeyboard
+- takeScreenshot: ${PREFIX}-08-entry-form
+- back
+
+# Reports and Plan.
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-09-reports
+- scroll
+- takeScreenshot: ${PREFIX}-10-reports-lower
+- tapOn:
+    id: "tab-plan"
+- extendedWaitUntil:
+    visible:
+      id: "plan-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-11-plan
+- scroll
+- takeScreenshot: ${PREFIX}-12-plan-lower
+
+# Habit-loop and bill screens.
+- openLink: pocketledger://bills
+- extendedWaitUntil:
+    visible:
+      id: "bills-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-13-bills
+- openLink: pocketledger://today
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-14-today
+- openLink: pocketledger://pocket-check
+- extendedWaitUntil:
+    visible:
+      id: "pocket-screen"
+    timeout: 10000
+- hideKeyboard
+- takeScreenshot: ${PREFIX}-15-pocket-check
+- openLink: pocketledger://baki
+- extendedWaitUntil:
+    visible:
+      id: "baki-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-16-baki
+- openLink: pocketledger://wishes
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-16b-wishes
+- openLink: pocketledger://occasions
+- extendedWaitUntil:
+    visible:
+      id: "occasions-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-16c-occasions
+- openLink: pocketledger://how
+- extendedWaitUntil:
+    visible:
+      id: "how-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-16d-how-am-i-doing
+- openLink: pocketledger://story
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-16e-story
+- openLink: pocketledger://rule
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-16f-rule
+
+# Scan, the receipt camera and Voice.
+- openLink: pocketledger://scan
+- extendedWaitUntil:
+    visible:
+      id: "scan-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-17-scan
+- openLink: pocketledger://receipt/capture
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${PREFIX}-18-receipt-camera
+- openLink: pocketledger://voice
+- extendedWaitUntil:
+    visible:
+      id: "voice-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-19-voice
+
+# Settings and its main sub-screens.
+- openLink: pocketledger://settings
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-20-settings
+- scroll
+- takeScreenshot: ${PREFIX}-21-settings-lower
+- openLink: pocketledger://settings/ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-22-settings-ai
+- openLink: pocketledger://settings/categories
+- extendedWaitUntil:
+    visible:
+      id: "manage-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-23-categories
+- openLink: pocketledger://settings/backup
+- extendedWaitUntil:
+    visible:
+      id: "backup-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-24-backup
+- openLink: pocketledger://settings/limits
+- extendedWaitUntil:
+    visible:
+      id: "limits-screen"
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-25-limits
+- openLink: pocketledger://settings/learned
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-26-learned-items
+- openLink: pocketledger://settings/beta
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${PREFIX}-27-beta-feedback

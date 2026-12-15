@@ -1,0 +1,117 @@
+# P0 baseline: a small, realistic ledger for the screen review (one income, four expenses in
+# different categories, one with a shop name). Screens are then opened and captured by
+# scripts/baseline-screens.sh.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# Income of 50,000 from the Capture sheet.
+- tapOn:
+    id: "tab-capture"
+- tapOn:
+    id: "capture-income"
+- tapOn:
+    id: "quick-add-key-5"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    visible:
+      id: "home-period-income"
+    timeout: 10000
+
+# Three expenses with the keypad.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-key-2"
+- tapOn:
+    id: "quick-add-key-5"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-category-cat_food"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "quick-add-sheet"
+    timeout: 10000
+
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-key-1"
+- tapOn:
+    id: "quick-add-key-2"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-category-cat_groceries"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "quick-add-sheet"
+    timeout: 10000
+
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-key-8"
+- tapOn:
+    id: "quick-add-key-0"
+- tapOn:
+    id: "quick-add-category-cat_transportation"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "quick-add-sheet"
+    timeout: 10000
+
+# One expense with the full form and a shop name.
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-more"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- tapOn:
+    id: "entry-amount"
+- inputText: "3500"
+- hideKeyboard
+- tapOn:
+    id: "entry-merchant"
+- inputText: "DESCO"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-screen"
+    timeout: 10000
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 10000
