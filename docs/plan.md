@@ -1,8 +1,16 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-10 · **Requirements:** [`srs.md`](../srs.md) v1.7 · **Phased plan:** [`execution-plan.md`](./execution-plan.md) · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-15 · **Requirements:** [`srs.md`](../srs.md) v1.8 · **Product evolution:** [`product-evolution-plan.md`](./product-evolution-plan.md) · **Phased plan:** [`execution-plan.md`](./execution-plan.md) · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
+
+## Current work — product evolution research (2026-12-15)
+
+P0 baseline verification and P1 receipt research and P2 on-device AI/voice research are underway in parallel. P0 gates new feature implementation; P1 and P2 may audit and prepare evaluations while baseline checks continue. Initial findings and environment blockers are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md).
+
+The product owner’s sequencing constraints are recorded in [`product-evolution-plan.md`](./product-evolution-plan.md): preserve the existing live scanner and overlap/reconciliation pipeline; research Whisper/LLM resource constraints before voice-agent work; keep grocery recommendations deterministic; reuse current savings foundations; require physical-device validation for camera, OCR, speech, and memory-sensitive release claims. P0–P8 are roadmap labels, not replacements for SRS milestones. Do not begin feature work beyond the accepted MVP scope through this research plan.
+
+The older [`execution-plan.md`](./execution-plan.md) keeps the existing M3b/M4b/Habit Loop sequence. Its 2026-12-10 “where things stand” section is historical; use this file’s status table and `AGENTS.md` for current milestone state.
 
 ## 1. Status
 
