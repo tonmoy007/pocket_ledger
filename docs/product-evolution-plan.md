@@ -2,7 +2,7 @@
 
 **Scope:** Guided Long Invoice Scanner, Receipt Intelligence, On-device AI Assistance, Shopping Intelligence, Savings Journey, Voice Agent and UX Integration.
 
-**Plan state (2026-12-15):** P0 is underway. P1 receipt research and P2 AI/voice research are also underway in parallel as repository audits and evaluation planning. P0 remains the gate for new feature implementation; research can proceed while its build and visual checks are pending. First-pass findings and blockers: [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md).
+**Plan state (2026-12-15):** P0 is complete: repository audit, build and test baseline, screen review and dependency map are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md); the dependency map waits for the owner's confirmation. P1 receipt research and P2 AI/voice research continue in parallel as evaluation planning, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the defects the screen review found.
 
 **Source of truth:** This roadmap adds future product work; it does not replace [`srs.md`](../srs.md), [`AGENTS.md`](../AGENTS.md), [`plan.md`](./plan.md), or [`execution-plan.md`](./execution-plan.md). Existing repo decisions, milestone acceptance gates, privacy rules, and explicit user instructions take precedence. P0–P8 are roadmap labels, not replacements for M0–M8. Future shopping, savings-coach, and conversational-agent implementation remains outside the current MVP until separately approved.
 
@@ -90,7 +90,7 @@ Relevant implementation references:
 
 | Phase | Name | Main outcome |
 |---|---|---|
-| P0 | Baseline verification and UX decisions | Reliable starting point; underway |
+| P0 | Baseline verification and UX decisions | Reliable starting point; complete 2026-12-15 |
 | P1 | Receipt and invoice intelligence research | Evidence-backed scanning architecture; parallel research underway |
 | P2 | On-device AI assistance research | Approved AI and voice architecture; parallel research underway |
 | P3 | Existing feature acceptance and foundation closure | Stable application foundation |
@@ -106,7 +106,7 @@ P0, P1 and P2 start in parallel. P0 establishes the repository and UX baseline; 
 
 # 4. P0 — Baseline verification and UX decisions
 
-**Objective:** Establish the real implementation state before extending the product. **Status: underway (2026-12-15).** First-pass repository and decision audit is recorded in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md).
+**Objective:** Establish the real implementation state before extending the product. **Status: complete (2026-12-15).** The baseline report is [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md).
 
 ## Tasks
 
@@ -119,28 +119,28 @@ P0, P1 and P2 start in parallel. P0 establishes the repository and UX baseline; 
 - [x] Identify unfinished migrations, test suites and acceptance gates (first pass; no new migration required by P0).
 
 ### P0.2 — Build and automated test baseline
-- [x] Run the existing project verification command (`npm run verify`; passed after Expo Router route types regenerated during Android build).
+- [x] Run the existing project verification command (`npm run verify`; 94 suites, 2,323 passed, 1 skipped once `npm run test:sqlcipher` has built the host SQLCipher).
 - [x] Run unit and integration tests separately (`npm test -- --runInBand`; 92 suites and 2,300 tests passed, 2 suites and 24 tests skipped).
 - [x] Run lint separately (`npm run lint`; passed).
 - [x] Run the available `e2e:smoke` flow on the debug client (partial; it reached the main tab routes and failed at the Settings encryption selector because the Expo developer menu interfered).
 - [x] Build and install the Android debug dev client on the configured emulator.
-- [ ] Build and install the Android release variant (x86_64-only attempt stopped during late packaging; no artifact confirmed).
-- [ ] Record build size and startup performance.
+- [x] Build and install the Android release variant (x86_64 only, 0.3.0 version code 4, after regenerating the stale native project; `e2e:smoke` 17/17 on it).
+- [x] Record build size and startup performance (109.9 MB x86_64 APK; cold start median 748 ms to first frame on the emulator; 152 MB PSS on Home).
 - [x] Record the typecheck failure separately from the passing Jest baseline.
 - [x] Check Expo route type generation; the earlier failure was stale generated types and cleared after `npx expo run:android` regenerated them.
 
 ### P0.3 — Screen-by-screen UX baseline
 Review:
-- [x] Home and balance (emulator screenshot and first-pass structural critique recorded in the baseline report; release screenshot, Bangla, and large-text review remain open).
-- [ ] Transactions and filters.
-- [ ] Manual expense/income entry.
-- [ ] Reports.
-- [ ] Bills.
-- [ ] Plan and existing habit features.
-- [ ] Capture sheet.
-- [ ] Receipt scan and review.
-- [ ] Settings and AI settings.
-- [ ] Categories and backup.
+- [x] Home and balance.
+- [x] Transactions and filters.
+- [x] Manual expense/income entry.
+- [x] Reports.
+- [x] Bills.
+- [x] Plan and existing habit features.
+- [x] Capture sheet.
+- [x] Receipt scan and camera (review needs a scanned receipt: left to `e2e:receipt` in P3).
+- [x] Settings and AI settings.
+- [x] Categories and backup.
 
 ### P0.4 — Navigation decision
 The current implementation and repo decision D-160 settle the navigation discrepancy: the pill bar displays Home, Transactions, Reports and Plan, with a separate + Capture action. Voice and Scan remain routes opened from Capture.
@@ -149,13 +149,13 @@ The current implementation and repo decision D-160 settle the navigation discrep
 - [x] Compare route registration with the rendered custom bar.
 - [x] Record the adopted navigation architecture (D-160).
 - [x] Define the Capture sheet as the entry point for Add, Scan and Voice.
-- [ ] Verify navigation visually on an emulator and review both languages.
+- [x] Verify navigation visually on an emulator and review both languages (defects N1, Plan opens as a pushed screen, and N2, "Transactions" cut in English, recorded for P3.1).
 
 Do not reopen this decision in P0 unless the visual audit finds a concrete defect or the owner changes D-160.
 
 ### P0 visible outcome
 
-A verified baseline report containing current feature status, build and test status, technical debt, screen inventory, navigation decision, and the approved feature dependency map. The first-pass repository audit is complete; build, emulator, visual review, and final dependency-map checks remain open.
+A verified baseline report containing current feature status, build and test status, technical debt, screen inventory, navigation decision, and the approved feature dependency map. Delivered 2026-12-15; the dependency map waits for the owner's confirmation. Screens were reviewed on the release build in English, Bangla and Bangla at 130% (`npm run e2e:baseline`).
 
 **Exit gate:** No new feature implementation until the repository audit, build/test baseline, screen review, and dependency map are documented. P1/P2 research may continue in parallel.
 
@@ -1332,7 +1332,7 @@ Do not optimize for the number of AI calls or recommendations. Optimize for fewe
 
 The first development cycle should be limited to:
 
-1. Complete P0 baseline and navigation audit.
+1. ~~Complete P0 baseline and navigation audit.~~ Done 2026-12-15.
 2. Start P1 receipt dataset collection and evaluation.
 3. Start P2 AI/voice capability and hardware research.
 4. Close existing P3 acceptance gaps that do not depend on the research.

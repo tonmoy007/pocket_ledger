@@ -50,6 +50,7 @@ npm run beta:apk                                            # sideloaded beta AP
 sh scripts/fetch-eval-model.sh                              # Qwen3.5 0.8B GGUF into git-ignored models/ for desktop evals only, checked by SHA-256 (D-174)
 npm run eval:build && npm run eval:helpers                  # helper accuracy with a GGUF model on this computer, against the +10 point gate (D-174; needs cmake)
 npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
+npm run e2e:baseline                                        # P0 screen review: seed, then 27 screens in English, Bangla and Bangla at 130% into dist/baseline-screens/
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
 ```

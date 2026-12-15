@@ -83,6 +83,7 @@ The release build has no `INTERNET` permission, so it cannot reach the network a
 | `npm run e2e:home` | Maestro: Home shows Net, then Balance after an opening balance is set; today's spending, week/month switch, hiding amounts, categories (clears app data) |
 | `npm run e2e:detail` | Maestro: open an entry, edit and undo, delete and undo (not yet run on a device) |
 | `npm run e2e:categories` | Maestro: category management and the quick picker (not yet run on a device) |
+| `npm run e2e:baseline` | P0 screen review: seeds a small ledger, then captures 27 screens in English, Bangla and Bangla at 130% into `dist/baseline-screens/` (clears app data, about 10 minutes) |
 
 On a development build, Settings → Developer tools → "Add 150 sample entries" fills the ledger with made-up entries for trying the list.
 

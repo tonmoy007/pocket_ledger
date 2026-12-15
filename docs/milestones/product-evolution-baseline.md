@@ -1,101 +1,254 @@
-# Product evolution — P0 baseline and parallel P1/P2 start
+# Product evolution — P0 baseline report
 
-**Updated:** 2026-12-15 · **Status:** P0 in progress; P1 and P2 research started in parallel · **Scope:** repository and documentation audit only; no feature implementation.
+**Updated:** 2026-12-15 · **Status:** P0 complete. The exit gate's four documents (repository audit, build and test baseline, screen review, dependency map) are below. P1 and P2 research continue in parallel. · **Scope:** verification and review only; no app code was changed. Everything below was observed on the `Medium_Phone_API_36.1` emulator (Android 16, x86_64) and this computer. Nothing was run on a physical phone or on iOS.
 
-## P0 first-pass findings
+## 1. Summary
+
+- `npm run verify` passes: 94 suites, 2,323 tests passed, 1 skipped (the model accuracy test, which needs a GGUF file). The encrypted-backup suites only run after `npm run test:sqlcipher` has built the host SQLCipher; without it they are skipped silently.
+- The release APK builds and installs: 0.3.0, version code 4, 109.9 MB for x86_64 alone. It declares no `INTERNET` permission and carries no model file. A clean native build takes 21 minutes here.
+- The native Android project had drifted from `app.json`: the first release build came out as 0.1.0, version code 1. `npx expo prebuild` fixed it (§5, T1).
+- Cold start to first frame on the emulator: 730–764 ms (median 748 ms) with an empty ledger, 1,615 ms on the very first run. 152 MB PSS on Home with a small ledger.
+- `npm run e2e:smoke` passes on the release build: 17 of 17 steps. The earlier P0 pass could not finish it on the debug client.
+- 27 screens (25 routes plus the Capture and quick-add sheets) were captured in English, in Bangla, and in Bangla at 130% font size: 32 screenshots each, 96 in all, with the new `npm run e2e:baseline`. The review found **6 defects**, 7 UX issues and 9 polish items (§4). Most are on Home.
+- Navigation follows D-160, except that **Plan opens as a pushed screen**, not a tab (§3).
+
+## 2. Build and test baseline (P0.2)
 
 | Check | Result |
 |---|---|
-| Branch and working tree before this plan update | `main`, clean, at `26b1835` (2026-12-13) |
-| Repo status | M0–M8 and current acceptance blockers summarized in `AGENTS.md` and `docs/plan.md`; the supplied roadmap’s baseline needs those newer facts carried forward |
-| Database schema | Migrations 001–012 are registered in `src/db/migrations/index.ts` |
-| Incomplete marker scan | No actionable TODO/FIXME/XXX/NotImplemented markers found in `app`, `src`, `tests`, or `docs`; the two text matches were a fixture and a data comment |
-| Navigation | D-160 is implemented: Home, Transactions, Reports and Plan in the pill bar, with a separate + Capture action. Voice and Scan remain routes opened from Capture. Confirmed in `app/(tabs)/_layout.tsx` and `src/features/navigation/pill-tab-bar.tsx` |
-| Dependency install | `npm ci` completed; lockfile-pinned dependencies and the two local patches installed. npm reported 25 moderate audit findings; no audit remediation was attempted |
-| `npm run verify` | **Passed on the commit check.** The earlier run failed because Expo Router’s generated route types were stale. `npx expo run:android` regenerated them; the final verify passed typecheck, lint, and Jest |
+| Branch | `main`, 1 commit ahead of `origin/main` (the roadmap docs, `4712cbd`) |
+| `npm ci` | Passed (earlier pass); ML Kit and llama.rn patches applied |
+| `npm audit` | 25 moderate, 0 high, 0 critical |
 | `npm run lint` | Passed |
-| Jest baseline | `npm test -- --runInBand` passed: 92 suites, 2,300 tests; 2 suites and 24 tests skipped |
-| Emulator/native builds and Maestro | `Medium_Phone_API_36.1` was started and is connected as `emulator-5554`. A debug dev-client build installed. The smoke flow reached Home, Transactions, Voice, Scan and Reports, then failed at the Settings encryption selector because the Expo developer menu interfered. It is not a passing release smoke run |
-| Android build environment | The emulator build used JDK 17, SDK `/mnt/data/projects/Android/Sdk`, and SDK CMake 3.22.1. The multi-ABI release build was stopped after extended llama.rn native compilation; an x86_64-only retry reached late app packaging but was stopped before an APK was produced |
-| Screen review in English/Bangla | An English Home screen was captured on the emulator. It is a debug build with a small developer tools overlay near Settings; the dashboard body is visible for hierarchy and layout critique. Bangla, large text, and a clean release screen remain open |
+| `npm run verify` (typecheck, lint, Jest) | **Passed**: 94 suites, 2,323 passed, 1 skipped, 57 s. Run after `npm run test:sqlcipher`; without the host SQLCipher, 2 backup suites skip (earlier pass: 92 suites, 2,300 passed, 24 skipped) |
+| `npm run test:sqlcipher` | Passed: 16 of 16 encrypted-backup tests, against the SQLCipher source the app ships |
+| Debug dev client | Built and installed (earlier pass) |
+| Native project | **Stale**: generated from an older `app.json` (0.1.0, version code 1). Regenerated with `npx expo prebuild --platform android --no-install`, which cleared `android/` |
+| Release build, x86_64 only | `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`: 21 min from a cleared `android/` (llama.rn compiles from source, D-173), 7.5 min before the prebuild. All four ABIs not built |
+| Release APK | 109.9 MB, `com.tonmoy007.pocketledger` 0.3.0 (4), min SDK 24, target SDK 36, compile SDK 37, signed with the debug key (no owner key on this computer) |
+| Permissions (`aapt2`) | `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `VIBRATE`, `USE_BIOMETRIC`, `USE_FINGERPRINT`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`. **No `INTERNET`** |
+| Model file in the APK | None (no `.gguf`) |
+| `npm run e2e:smoke` on the release build | **17 of 17 passed** |
+| `npm run e2e:baseline` (new) | Seed, then 27 screens (32 screenshots) in English, Bangla and Bangla at 130% (§4) |
 
-The checkout has no uncommitted product changes before the plan update. The repository audit does not close M0–M8 acceptance gates. Emulator, real-receipt, and physical-device evidence remain necessary where the milestone reports require it.
+### Size
 
-## P0 Home/dashboard UI critique — first pass
+| Part of the x86_64 APK | Size |
+|---|---|
+| Native libraries (`lib/x86_64`) | 82.9 MB |
+| `librnllama.so` and `librnllama_x86_64.so` (two CPU variants) | 15.2 MB each |
+| `libmlkit_google_ocr_pipeline.so` (text recognition) | 11.1 MB |
+| `libbarhopper_v3.so` (ML Kit barcode, though barcode scanning is off) | 5.6 MB |
+| `librnwhisper.so` and `librnwhisper_x86_64.so` (voice is not built yet) | 2.0 MB each |
+| `assets/` (JS bundle 6.4 MB, `ggml-hexagon` NPU libraries, fonts) | 19.3 MB |
+| `classes.dex` | 9.8 MB |
 
-The Home screenshot is from the installed debug client. Its body is visible, with a small developer tools overlay near the Settings button. It is adequate for hierarchy and spacing critique; release contrast and locale behavior still need review.
+The arm64 APK a phone would install was not built; its size is not known.
 
-- **The hero card carries too many jobs and dominates the first view.** It puts the overall balance/Net, explanatory copy, selected-period date, income-share status, a bar, three spent/received/left tiles with their own labels and captions, today's total, and an opening-balance action inside one rounded card. On this emulator viewport the card takes close to half the screen before the capture actions appear. The main figure loses focus among the supporting rows.
-- **The time labels compete and the row alignment feels awkward.** The range selector says “Today” while the card repeats a date; the summary row pairs that date on the left with “No income in this period yet” on the right. Those are different kinds of information, but their shared baseline makes them look like a matched pair. The long status is visually heavy and pulls the eye away from the number.
-- **The Taka symbol appears to have the wrong color in the hero amount.** In the captured image, the sign and digits are light but the smaller currency mark is dark against the teal surface, making the amount look split and slightly misaligned. Check nested `MoneyText` color inheritance on-device; this is a concrete visual defect to resolve in the dashboard pass.
-- **The card looks layered and heavy.** A dark gradient, ripple motif, internal divider, three inset tiles, progress bars, a “nothing spent today” pill, and CTA all compete inside one surface. The motif crosses behind text and tiles, adding texture where the card already has several information layers.
-- **Primary actions are visually subordinate and over-labeled.** The large header, three-way range control, and tall hero push Quick Actions below the first major block. Four equal-height tiles then repeat an icon, title, and subtitle; “Add / Keypad” overlaps the permanent + Capture affordance, and the subtitles add little to recognition.
-- **The next card is partially covered by the fixed navigation in the captured viewport.** “Today’s number” begins below the four action tiles, but its supporting lines continue behind the bottom tab bar. The scroll content needs enough bottom clearance and the first-screen stack should be shorter so the next card does not read as cut off.
-- **Text fit deserves a Bangla check.** Each quick-action title and subtitle is forced to one line inside four narrow columns. The current artifact does not prove truncation, but this is a likely place to check in Bangla and at large text sizes.
+### Startup and memory (emulator, release build)
 
-**Recommended direction for the next UX pass:** keep a compact balance/Net card with one clear focal figure and one short explanation. Put period figures in a separate, flatter summary with a single range label; remove the repeated date and empty-income sentence from the same row. Simplify the hero to one background treatment and fewer nested surfaces, align the Taka mark with the amount color, and reduce Quick Actions to one or two compact, clearly tappable shortcuts while retaining the established + Capture sheet for the full set. Keep the next card clear of the fixed navigation. Recheck English, Bangla, and large text before implementation.
+| Measure | Result |
+|---|---|
+| First run after clearing data (key generation, migrations to 012), `am start -W` | 1,615 ms to first frame |
+| Cold start, empty ledger, five runs | 748, 731, 753, 730, 764 ms (median 748) |
+| Cold start with the five-entry seed, one run | 969 ms |
+| Launch to Home's quick actions visible, from the Maestro log | 5.2 s, an upper bound (it includes Maestro's polling) |
+| Memory on Home, `dumpsys meminfo` | 152 MB PSS, 232 MB RSS, 58 MB native heap |
 
-No UI code was changed in this pass.
+These are emulator figures on a fast computer. The SRS §3 targets are judged on the 4 GB reference phone (D-44), not here.
 
-## P1 receipt research — started in parallel
+## 3. Navigation (P0.4)
 
-The existing scanner is already a substantial implementation. `docs/milestones/m3.md` records live Android scanning, manual/gallery multi-photo capture, overlap reconstruction, a deterministic English/Latin parser, arithmetic reconciliation, and review before save. `src/domain/receipt/stitch.ts` requires at least two matching informative rows and reports unmatched joins; `src/ai/receipt/ocr-provider.ts` selects bundled ML Kit Latin on Android and has no approved iOS OCR provider. No rewrite is planned.
+D-160 is implemented: a pill bar with Home, Transactions, Reports and Plan, and a separate + that opens the Capture sheet (quick add, scan, paid a bill, income, Baki, Pocket Check, full form, Talk to add). Voice and Scan open from Capture; the smoke flow reaches both.
 
-**P1 work completed in this pass:** repository/code-path inventory and identification of the existing evaluation gap.
+Found in the visual check:
 
-**P1 blocked inputs and work:**
+- **Defect N1.** Plan is not a tab. `pill-tab-bar.tsx` calls `router.push('/plan')`, so Plan opens as a stack screen with a back arrow, the pill bar disappears and no item shows as selected. The other three items switch tabs. Either make Plan a tab route or show it as the selected item on a screen that keeps the bar.
+- **Defect N2.** In English, "Transactions" is cut to "Transactio…" in the pill bar on a 1080 px wide phone. Bangla fits.
+- The Capture sheet's first and largest tile is "Talk to add", which is "coming soon" (see U4).
 
-- The held-out real-receipt benchmark, parser/error attribution, curated lists, and accuracy thresholds require the owner’s consented receipt set (the existing plan calls for about 30, including at least 10 long receipts).
-- Real camera movement, blur, capture timing, memory, and physical-device OCR behavior require the reference Android phone. iOS engine choice remains gated on the iOS spike and privacy requirements.
-- Until those measurements exist, P1 will produce an evaluation protocol and baseline inventory only. It will not change scanner capture, OCR, stitching, reconciliation, or parser rules.
+## 4. Screen-by-screen review (P0.3)
 
-## P2 AI and voice research — started in parallel
+Seeded with one income (৳50,000) and four expenses, then captured on the release build by `npm run e2e:baseline` (`.maestro/baseline-seed.yaml`, `baseline-tour.yaml`, `baseline-language.yaml`, `scripts/baseline-screens.sh`). Screenshots are written to `dist/baseline-screens/` (git-ignored); they contain only made-up figures.
 
-**Existing architecture findings:**
+**Severity:** *Defect*, something is wrong. *UX*, it works but costs clarity or effort. *Polish*, small. Each has a suggested owner phase.
 
-- The app already imports user-selected GGUF files, checks capacity and file integrity, and runs llama.rn locally. `docs/models.md` says the LLM is off by default and currently used only by the category suggester.
-- Helpers are declared in `src/ai/helpers/manifests.ts`; the tool gateway only permits manifest-listed reads. Workflows are fixed in `src/ai/workflows/definitions.ts`; the model cannot select steps, write records, calculate money, or access the network.
-- The current resource rules load only one model at a time, never load Whisper and the LLM together, and explicitly exclude the LLM from the voice path.
-- The Voice route currently renders a placeholder (`app/(tabs)/voice.tsx`); this checkout has no `src/ai/speech` implementation. M2 remains gated on the native spike and real device evidence.
+### Home and balance
 
-**P2 work completed in this pass:** first-pass helper, workflow, model import, OCR boundary, and voice-route inventory; existing constraints captured for the research design.
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| D1 | Defect | The ৳ in the hero amount is drawn dark on the teal card and collides with the + sign ("+৳44,970.00" reads as "+ 44,970.00" with a ghost mark). Same in Bangla and at 130%. Likely the nested `MoneyText` colour not inheriting the card's text colour | P3.1 |
+| D2 | Defect | Scrolled Home content runs under the transparent status bar: the clock and icons sit on top of cards. The pushed screens have an app bar and do not show it | P3.1 |
+| U1 | UX | The hero card carries the focal figure, an explanation, a date row with an income share, three tiles, a "Spent today" pill that repeats the first tile, and the opening-balance button. With five entries it fills about half the screen before the actions (first-pass critique, still true) | P8.1 |
+| U2 | UX | The Today / This week / This month switch sits above a card whose main figure is "Net up to today"; the switch changes the tiles, not that figure | P8.1 |
+| U3 | UX | "৳50,000 arrived. Plan it?" uses the rose surface that `docs/ui-rules.md` §2 reserves for expenses and over-budget, for good news about income | P3.1 |
+| U4 | UX | Unavailable voice takes prime space: the Voice tile ("Soon") among four quick actions, and the dark "Talk to add — coming soon" banner at the top of the Capture sheet | P8.3 |
+| P1 | Polish | The hero tiles show amounts without ৳ ("− 5,030.00"); everything else shows it | P3.1 |
+| P2 | Polish | Recent transactions cut the source: "Entered by h…" | P8.1 |
+| P3 | Polish | At 130% in Bangla the first quick action reads "যোগ ক…" | P8.5 |
 
-**P2 blocked inputs and work:**
+### Capture and quick add
 
-- The P2 runtime comparison must start from current imported-GGUF measurements and must test the Whisper/LLM memory constraint before any voice-agent architecture decision.
-- Representative Bangla/English/Banglish voice samples and the M0-S-A reference phone are needed for voice accuracy, latency, battery, and memory claims. Desktop results are not device acceptance.
-- No speech engine, assistant interaction model, built-in provider, or change to the LLM/voice constraint is selected by this audit.
+Clear: keypad, type switch, categories, Save disabled until an amount is typed. P4: "Bills and due da…" is cut in the English Capture sheet (Polish, P8.5).
 
-## Cross-plan decisions carried forward
+### Transactions and filters
 
-- P0, P1, and P2 research proceed in parallel. P0 remains the gate for feature implementation; P1/P2 research does not approve a new migration or feature.
-- P1 measures and improves the existing scanner only where evidence identifies a repeatable gap. P4 adds the specialised long-invoice user experience; it does not replace working capture, overlap, or reconciliation.
-- P2 research precedes voice-agent implementation. The current no-simultaneous-Whisper/LLM rule stays in force unless a measured, explicit decision changes it.
-- Shopping recommendations will use deterministic purchase intervals and unit prices, not an LLM.
-- Savings work will reuse pots, targets, salary allocation, and Aaj Koto? before adding new foundations.
-- Camera, OCR, speech, and memory-sensitive release claims require physical-device validation in addition to emulator coverage.
-- The supplied P0–P8 labels are roadmap phases, not new SRS milestone IDs. Work beyond accepted MVP scope remains deferred until separately approved.
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| U5 | UX | Two add buttons sit side by side: the list's "+ Add" FAB and the global + for Capture. The FAB also covers the end-of-list line ("That is everything: 5 entries.") in Bangla and at 130% | P8.3 |
 
-## Next actions
+Search, the type, period, source and category chips, the totals card and the day groups read well in both languages.
 
-| Track | Next action | Gate or required input |
-|---|---|---|
-| P0 | Rerun smoke flow on a release APK; review Home in Bangla and large text; then continue planned screen/flow review | Release build time; emulator available, reference physical device still required for relevant gates |
-| P1 | Prepare annotation schema and held-out evaluation protocol without editing scanner rules | Owner’s receipt set and retention consent for measured results |
-| P2 | Write capability/use-case and resource comparison from existing code and model evidence | Reference phone, representative voice samples, and preserved one-model-at-a-time constraint |
-| Acceptance | Continue existing M1–M8 device/emulator acceptance work independently of the new roadmap | Relevant devices, real receipt inputs, and signing-key decision where applicable |
+### Manual entry and transaction detail
 
-## Commands and results
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| U6 | UX | The amount, the only required field, comes after Paste a message, I lent, I borrowed and Thinking of buying. At 130% it starts mid-screen and the Expense / Income switch scrolls off. `mobile-ui-ux`: amount entry first and most prominent | P3.1 |
+| P5 | Polish | The date field stays in Latin digits (2026-12-15) in Bangla; there is no date picker | P8.5 |
 
-- `git status --short --branch` — clean on `main` before documentation changes.
-- `npm ci` — passed; installed 1,389 packages, applied the ML Kit and llama.rn patches; npm reported 25 moderate audit findings.
-- `npm run verify` — initially failed on stale Expo Router route types; after `npx expo run:android` regenerated them, the commit-check run passed typecheck, lint, and Jest (92 suites; 2,300 tests; 24 skipped).
-- `npm run lint` — passed.
-- `npm test -- --runInBand` — passed (92 suites; 2,300 tests; 24 tests skipped across 2 suites).
-- `adb devices -l` — passed after requesting host access; `emulator-5554` connected (`Medium_Phone_API_36.1`).
-- `npx expo run:android` — debug dev-client build compiled and installed on the emulator with JDK 17 and CMake 3.22.1.
-- `npm run e2e:smoke` — partial debug-client run only; navigation checks reached Home, Transactions, Voice, Scan, and Reports, then the Settings encryption selector failed because the Expo developer menu was present. Not a release acceptance pass.
-- `./gradlew assembleRelease -PreactNativeArchitectures=x86_64` — stopped during late release packaging after extended native compilation; no new release APK was confirmed.
-- Emulator screenshot — captured English Home for hierarchy/layout critique. No financial figures are reproduced here.
+The detail screen is clear: amount, type badge, category, date, paid to, source, the Add-the-receipt panel, and Delete / Edit.
 
-**Not verified:** Release-build installation or smoke pass, Bangla/large-text Home, iOS native build, physical-device behavior, real receipts, and voice recognition. No new dependency was added and no app implementation was changed.
+### Reports
+
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| U7 | UX | Ask Your Money sits above the period's figures, so the month's Spent starts at the bottom of the first view | P8.1 |
+
+The month card, day-by-day and six-month charts read well in both languages.
+
+### Bills, Plan and habit features
+
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| D3 | Defect | Plan's navigation (N1 above) | P3.1 |
+| P6 | Polish | The Pocket Check reminder weekdays wrap with Friday alone on a second line (English and Bangla) | P8.1 |
+
+Bills, Today's number, Pocket Check, Baki Khata, the 48-hour list, Occasions, How am I doing, Your week and My rule show clear empty states with one next step, no shame language, and "estimate" labels where needed.
+
+### Scan, receipt camera and voice
+
+The Scan tab and the camera screen are clear in both languages. The emulator camera shows its virtual room, so nothing was read; the camera's real behaviour needs the phone (P1). Voice is a placeholder ("This feature is under development", U4).
+
+### Settings, AI, categories, backup and limits
+
+| # | Severity | Finding | Phase |
+|---|---|---|---|
+| D4 | Defect | "1 entries" on the Categories screen in English (singular not handled) | P3.1 |
+| D5 | Defect | The Backup & export cards and the AI-on-this-phone cards use drop shadows; `docs/ui-rules.md` §2 asks for flat outlined surfaces | P3.6 |
+| D6 | Defect | Navigation N2 (pill label cut in English) | P3.1 |
+| P7 | Polish | The info strip on AI on this phone has almost no inner padding; its text touches the edge | P8.1 |
+| P8 | Polish | Learned items' empty state sets a three-line sentence in headline size | P8.1 |
+| P9 | Polish | The "New category" button covers the last rows of the list; the list has no bottom padding | P8.1 |
+
+Settings, the language and theme switches, the opening balance, Limits, Beta feedback (which shows exactly what would be shared) and Backup are otherwise clear in both languages.
+
+## 5. Technical debt
+
+| # | Item | Effect | Suggested action |
+|---|---|---|---|
+| T1 | The generated `android/` project drifts from `app.json` until `expo prebuild` runs again | A release APK can carry the wrong version and native config. The first build today came out as 0.1.0 (1) | Always prebuild before a release build (`beta:apk` already does `--clean`); consider a check that compares `android/app/build.gradle` with `app.json` |
+| T2 | Clean native builds take 21 min for one ABI | llama.rn compiles from source (D-173); four ABIs take longer | Keep `-PreactNativeArchitectures` for emulator builds; build arm64 only for the phone |
+| T3 | APK size: 110 MB for one ABI | Two llama.rn and two whisper variants, the ML Kit barcode library with barcode scanning off, the Hexagon NPU libraries in a CPU-only build, whisper libraries for voice not yet built | Measure the arm64 APK; check whether the barcode and Hexagon payloads and the duplicate variants can be dropped (P8.6) |
+| T4 | Encrypted-backup tests skip without `npm run test:sqlcipher` | `npm run verify` passes with the backup suites silently skipped | Run `test:sqlcipher` once per machine, or report the skip in `verify` |
+| T5 | 25 moderate `npm audit` findings | Build and test tooling (earlier analysis in `docs/dependencies.md`) | Re-check after the next Expo patch release |
+| T6 | Expo Router route types go stale until Expo regenerates them | `npm run verify` can fail on a fresh checkout | Start Expo once, or regenerate types, before `verify` |
+| T7 | Smoke and acceptance flows can't pass on the debug client: the Expo developer menu covers Settings | Debug-client runs are not evidence | Run acceptance flows on release builds only |
+| T8 | Permissions not explained anywhere: `USE_BIOMETRIC`, `USE_FINGERPRINT`, `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE` | Unexplained permissions in the release manifest | Justify each in `docs/dependencies.md` or add it to `blockedPermissions` (P3.6) |
+| T9 | Environment: this computer's system disk is 99% full (3.2 GB free) and the emulator's snapshot mode writes its whole RAM to it | The emulator stalls in quick-boot mode | Start it with `-no-snapshot`; move `~/.android/avd` to `/mnt/data` |
+| T10 | Emulator keyboard: the stylus handwriting screen swallows typed text | Maestro types nothing | `adb shell settings put secure stylus_handwriting_enabled 0` (in `docs/architecture.md`) |
+
+No TODO, FIXME or "not implemented" markers in `app`, `src`, `tests` or `docs` (earlier pass).
+
+## 6. Screen inventory
+
+36 routes. "Tour" means captured in English, Bangla and Bangla at 130% by `npm run e2e:baseline`. The rest need a record id or a state the tour does not create; their existing flows cover them and they are reviewed in P3.
+
+| Route | Screen | Tour | Covered elsewhere |
+|---|---|---|---|
+| `/` | Home | ✓ (three scroll positions) | `e2e:home`, `e2e:quick-add` |
+| Capture sheet, quick add | Bottom sheets | ✓ | `e2e:quick-add` |
+| `/transactions` | Transactions | ✓ | `e2e:list`, `e2e:filters` |
+| `/transaction/[id]` | Entry detail | ✓ | `e2e:detail` |
+| `/transaction/[id]/edit` | Edit entry | — | `e2e:detail` |
+| `/transaction/new` | Full entry form | ✓ | `e2e:entry` |
+| `/reports` | Reports | ✓ | `e2e:reports` |
+| `/plan`, `/plan/split` | Plan, split an income | Plan ✓ | `e2e:habit`, `e2e:h2` |
+| `/bills`, `/bills/edit` | Bills, bill editor | Bills ✓ | `e2e:bills` |
+| `/today` | Today's number | ✓ | `e2e:habit` |
+| `/pocket-check` | Pocket Check | ✓ | `e2e:habit` |
+| `/baki`, `/baki/new`, `/baki/[id]` | Baki Khata | List ✓ | `e2e:baki` |
+| `/wishes` | 48-hour list | ✓ | `e2e:baki` |
+| `/occasions`, `/occasions/fund` | Occasions, fund | List ✓ | `e2e:h2` |
+| `/how` | How am I doing | ✓ | `e2e:h2` |
+| `/story` | Your week | ✓ | `e2e:h2` |
+| `/rule` | My rule | ✓ | `e2e:h2` |
+| `/insight/working` | How a figure is worked out | — | `e2e:insights` |
+| `/scan`, `/receipt/capture` | Scan, camera | ✓ | `e2e:camera`, `e2e:receipt` |
+| `/receipt/review`, `/receipt/[id]`, `/receipt/split` | Receipt review, receipt, split | — | `e2e:receipt`, `e2e:attach`, `e2e:resume` |
+| `/voice` | Voice (placeholder) | ✓ | `e2e:smoke` |
+| `/settings` | Settings | ✓ (two scroll positions) | `e2e:smoke` |
+| `/settings/ai` | AI on this phone | ✓ | `e2e:resume`, `e2e:model` |
+| `/settings/categories` | Categories | ✓ | `e2e:categories`, `e2e:categories-groups` |
+| `/settings/backup` | Backup & export | ✓ | `e2e:backup` |
+| `/settings/limits`, `/settings/limit` | Limits, one limit | Limits ✓ | `e2e:limits` |
+| `/settings/learned` | Learned items | ✓ | `e2e:categories-groups` |
+| `/settings/beta` | Beta feedback | ✓ | `e2e:habit` |
+
+## 7. Dependency map
+
+Proposed for the owner to confirm. It joins the roadmap phases (P1 to P8) to the SRS milestones and to the inputs only the owner can supply (open items 1 to 4 in `docs/plan.md` §6). Rule from `product-evolution-plan.md` §17: never run two work packages at once that change the same schema, navigation or shared UI.
+
+| Work | Needs first | Can start now | Waits for |
+|---|---|---|---|
+| P1 receipt research | P0 (done) | Annotation schema and evaluation protocol | ~30 real receipts, ≥10 long (open item 1); the 4 GB phone (open item 2) |
+| P2 AI and voice research | P0 (done) | Capability and resource comparison from code and existing GGUF results | The 4 GB phone and voice samples (M0-S-A); a 6 GB phone for model limits |
+| P3.1 ledger, navigation, Home | P0 | Yes: emulator, plus defects D1 to D6 and U3, U6 from §4 | — |
+| P3.2 receipts and entries | P0 | Flows on the emulator (`e2e:attach`, `e2e:receipt`, `e2e:resume`) | Accuracy: the receipts (session R) |
+| P3.3 bills, P3.4 intelligence, P3.5 habit loop | P0 | Yes: emulator (`e2e:bills`, `e2e:insights`, `e2e:ask`, `e2e:habit`, `e2e:baki`, `e2e:h2`) | — |
+| P3.6 backup and release | P0 | Emulator: backup, CSV, permissions (T8), offline | Backup check and Home speed on the 4 GB phone (D-44) |
+| P4 Guided long invoice | P1 decision; P3.2 accepted; P3 exit (no new migration before) | — | P1 |
+| P5 Shopping and purchase memory | P3 exit; M3b line categories and Learned items accepted. Matching and Bazaar Memory (P5.3, P5.4) also need P4.6 | List MVP after P3 | Deterministic only, no model |
+| P6 Savings journey | P3.5 accepted (pots, targets, salary split, Aaj Koto?); P3 exit | After P3 | — |
+| P7 Voice agent | P2 decision; M0-S-A accepted; M2 voice on Android; P3.4 (allowlisted queries) | — | The phone and voice samples |
+| P8 UX integration and release | P4 to P7 slices. P8.1 Home refinement may start after P3.1, using U1, U2, U7 | After P3.1 | — |
+| iOS release | M0 iOS (Mac), M0-S-i (iPhone), the iOS OCR engine | — | Open items 3 and 4 |
+
+## 8. Exit gate
+
+| Exit gate item | State |
+|---|---|
+| Repository audit | Done (earlier pass; migrations 001 to 012, no markers, D-160 confirmed) |
+| Build and test baseline | Done: verify (with SQLCipher), release build, install, size, startup, memory, smoke on release |
+| Screen review | Done for 27 screens in three variants; 11 record- or state-dependent routes are left to their P3 flows (§6) |
+| Dependency map | Done (§7), waiting for the owner's confirmation |
+| Navigation decision (P0.4) | D-160 stands; defects N1 and N2 recorded, not reopened |
+
+P0 is complete. New feature work may begin where §7 allows. Per the P3 exit gate, regressions and the defects above are fixed before any new migration.
+
+**Not verified:** anything on a physical phone (camera, OCR, speech, memory, the SRS §3 timings); the arm64 and four-ABI APKs; iOS; restoring a backup by hand; the 11 routes in §6 not in the tour; dark theme; reduced motion.
+
+## 9. P1 receipt research — started in parallel (unchanged)
+
+The scanner is already a substantial implementation (`docs/milestones/m3.md`): live Android scanning, manual and gallery capture, overlap joining, a deterministic English parser, arithmetic checks and review before saving. `src/domain/receipt/stitch.ts` requires at least two matching informative rows. `src/ai/receipt/ocr-provider.ts` selects bundled ML Kit Latin on Android; iOS has no approved provider. No rewrite is planned.
+
+Blocked: the held-out benchmark, error attribution, curated lists and thresholds need the owner's consented receipts (about 30, at least 10 long); camera movement, blur, timing and memory need the reference phone. Until then P1 prepares the evaluation protocol and does not change capture, OCR, joining, reconciliation or parser rules.
+
+## 10. P2 AI and voice research — started in parallel (unchanged)
+
+The app imports a user-chosen GGUF file, checks it and the phone, and runs llama.rn locally, off by default and only for the category suggester (`docs/models.md`). Helpers are declared in `src/ai/helpers/manifests.ts`; the tool gateway allows only listed reads; workflows are fixed in `src/ai/workflows/definitions.ts`. One model loads at a time; Whisper and the LLM never load together; the LLM is excluded from voice. The Voice route is a placeholder; there is no `src/ai/speech` yet.
+
+Blocked: runtime comparison on the phone, the Whisper and LLM memory test, and voice accuracy need the reference phone and Bangla, English and Banglish recordings. No engine or provider is chosen by this audit.
+
+## 11. Commands and results
+
+- `npm run test:sqlcipher` — passed, 16 tests, 40 s.
+- `npm run verify` — passed, 94 suites, 2,323 passed, 1 skipped, 57 s.
+- `npm audit` — 25 moderate, 0 high, 0 critical.
+- `npx expo prebuild --platform android --no-install` — regenerated `android/` (version 0.3.0, version code 4).
+- `(cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64)` — APK in 21 min, 109.9 MB.
+- `aapt2 dump badging | dump permissions` on the APK — version and permissions as in §2; no `INTERNET`. `unzip -l` — no `.gguf`.
+- `adb install -r` — installed over the debug client (same debug key).
+- `adb shell am start -W -n com.tonmoy007.pocketledger/.MainActivity` — six runs after `pm clear`, as in §2.
+- `adb shell dumpsys meminfo com.tonmoy007.pocketledger` — as in §2.
+- `npm run e2e:smoke` — 17 of 17 on the release build.
+- `npm run e2e:baseline` (`sh scripts/baseline-screens.sh`) — the whole script in one go: 96 screenshots, 10 min 46 s, no failures.

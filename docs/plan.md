@@ -6,7 +6,13 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 
 ## Current work — product evolution research (2026-12-15)
 
-P0 baseline verification and P1 receipt research and P2 on-device AI/voice research are underway in parallel. P0 gates new feature implementation; P1 and P2 may audit and prepare evaluations while baseline checks continue. Initial findings and environment blockers are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md).
+**P0 baseline is complete (2026-12-15)**, report in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md):
+- `npm run verify` passes (94 suites, 2,323 tests, after `npm run test:sqlcipher`).
+- The release APK builds and passes `e2e:smoke`. The native project had drifted from `app.json` and was regenerated.
+- 27 screens were reviewed on the release build in English, Bangla and Bangla at 130%, with the new `npm run e2e:baseline`. The review found 6 defects, 7 UX issues and 9 polish items. The defects are the ৳ colour on Home's hero, content under the status bar, Plan opening as a pushed screen, the cut "Transactions" label, "1 entries", and shadowed cards.
+- The proposed dependency map waits for the owner's confirmation (open item 13).
+
+P1 receipt research and P2 on-device AI/voice research continue in parallel, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the screen-review defects (P3.1).
 
 The product owner’s sequencing constraints are recorded in [`product-evolution-plan.md`](./product-evolution-plan.md): preserve the existing live scanner and overlap/reconciliation pipeline; research Whisper/LLM resource constraints before voice-agent work; keep grocery recommendations deterministic; reuse current savings foundations; require physical-device validation for camera, OCR, speech, and memory-sensitive release claims. P0–P8 are roadmap labels, not replacements for SRS milestones. Do not begin feature work beyond the accepted MVP scope through this research plan.
 
@@ -464,6 +470,10 @@ Raised by the designs of 2026-12-10:
 10. Limit alert levels (D-114): Close 80%, Reached 100%, Pace from day 7, Halfway off.
 11. Should Reports open on By group?
 12. D-71: keep shared backup and CSV files in private storage until the next export?
+
+Raised by the P0 baseline (2026-12-15):
+
+13. Confirm the dependency map in `milestones/product-evolution-baseline.md` §7 (which roadmap work waits for which milestone and which of your inputs).
 
 ## 7. Review of 2026-12-08: what happened to each item
 
