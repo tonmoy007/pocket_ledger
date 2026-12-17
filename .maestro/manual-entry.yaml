@@ -68,6 +68,11 @@ appId: com.tonmoy007.pocketledger
 - assertVisible: "−৳1,250.50"
 - assertVisible: ".*Groceries · Entered by hand.*"
 - takeScreenshot: entry-2-list
+# The saved toast covers the Add FAB for a moment: let it go first.
+- extendedWaitUntil:
+    notVisible:
+      id: "transactions-saved"
+    timeout: 10000
 
 # Income from the Transactions tab: the category follows the type.
 - tapOn:
@@ -78,6 +83,8 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - tapOn:
     id: "entry-type-income"
+# The amount opens focused, so the keyboard covers the categories until it is put away.
+- hideKeyboard
 - assertVisible:
     id: "entry-category-cat_salary"
 - assertNotVisible:
@@ -100,6 +107,10 @@ appId: com.tonmoy007.pocketledger
 - assertVisible: "Income saved"
 - assertVisible: "Acme Ltd"
 - assertVisible: "\\+৳50,000.00"
+- extendedWaitUntil:
+    notVisible:
+      id: "transactions-saved"
+    timeout: 10000
 
 # The same income again: warned, and nothing is saved on Cancel.
 - tapOn:

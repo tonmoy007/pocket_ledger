@@ -33,4 +33,10 @@ describe('translate', () => {
     expect(translate('bn', 'settings.schemaVersion', { version: 1 })).toBe('ডাটাবেস স্কিমা সংস্করণ 1');
     expect(translate('en', 'settings.schemaVersion')).toBe('Database schema version {version}');
   });
+
+  it('uses a singular category count for one entry', () => {
+    expect(translate('en', 'manage.count.one', { n: '1' })).toBe('1 entry');
+    expect(translate('en', 'manage.count', { n: '2' })).toBe('2 entries');
+    expect(translate('bn', 'manage.count.one', { n: '১' })).toBe('১টি লেনদেন');
+  });
 });

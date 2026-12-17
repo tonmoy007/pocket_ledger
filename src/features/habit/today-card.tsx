@@ -44,7 +44,7 @@ export function TodayCard({
             {t('today.covered', { date: date(number.nextIncomeDate) })}
           </Text>
           <View style={styles.actions}>
-            <Button compact mode="contained-tonal" icon="chart-donut" testID="today-review-pots" onPress={() => router.push('/plan')}>
+            <Button compact mode="contained-tonal" icon="chart-donut" testID="today-review-pots" onPress={() => router.navigate('/plan')}>
               {t('today.reviewPots')}
             </Button>
           </View>
@@ -145,7 +145,7 @@ export function TodayCard({
               style={styles.plan}
               accessibilityLabel={t('plan.title')}
               testID="today-open-plan"
-              onPress={() => router.push('/plan')}
+              onPress={() => router.navigate('/plan')}
             />
           </View>
           {body}

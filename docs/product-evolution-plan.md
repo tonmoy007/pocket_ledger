@@ -471,13 +471,15 @@ This phase closes existing unfinished acceptance work rather than rebuilding tho
 
 ## P3.1 — Core ledger and navigation
 - [ ] Run transaction creation, editing and deletion tests.
-- [ ] Validate opening balance behaviour.
+- [x] Validate opening balance behaviour.
 - [ ] Validate undo and grouped undo.
 - [ ] Validate date and amount formatting.
-- [ ] Validate category management.
-- [ ] Resolve the navigation implementation discrepancy.
+- [x] Validate category management.
+- [x] Resolve the navigation implementation discrepancy.
 - [ ] Validate Home and transaction list on emulator.
 - [ ] Review English and Bangla layouts.
+
+PR 1 of the UX audit fixed this phase's usability defects on 2026-12-17: the balance hero currency, Home safe area, Plan tab navigation and selected state, the "Transactions" label, singular category count, salary-card colours, amount-first entry form and summary-tile currency ([report](./milestones/p3.1-ux-pr1.md)).
 
 ## P3.2 — Receipt and transaction integration
 - [ ] Run `e2e:attach`.

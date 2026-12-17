@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
 import {
@@ -56,6 +57,7 @@ const HIDDEN_AMOUNT = '৳ ••••';
 export function DashboardScreen() {
   const { t, language } = useTranslation();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const dashboard = useDashboardService();
   const openingBalance = useSettingsStore((state) => state.openingBalance);
@@ -242,11 +244,11 @@ export function DashboardScreen() {
   }
 
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
     <ScrollView
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior="never"
       testID="home-screen"
       refreshControl={
         <RefreshControl

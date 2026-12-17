@@ -88,7 +88,7 @@ export function SettingsScreen() {
         right={(props) => <List.Icon {...props} icon="chevron-right" />}
         style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
         testID="settings-plan"
-        onPress={() => router.push('/plan')}
+        onPress={() => router.navigate('/plan')}
       />
       <List.Item
         title={t('settings.ai')}

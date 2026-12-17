@@ -519,6 +519,7 @@ export const bn: Dictionary = {
   'manage.tab.expense': 'খরচ',
   'manage.tab.income': 'আয়',
   'manage.count': '{n}টি লেনদেন',
+  'manage.count.one': '{n}টি লেনদেন',
   'manage.count.none': 'এখনো ব্যবহার হয়নি',
   'manage.pin': '{name} পিন করুন',
   'manage.unpin': '{name} আনপিন করুন',
