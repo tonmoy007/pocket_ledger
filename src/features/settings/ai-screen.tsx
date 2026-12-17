@@ -65,7 +65,7 @@ export function AiScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content} testID="ai-screen">
-      <Surface style={styles.card} elevation={1}>
+      <Surface mode="flat" elevation={0} style={[styles.card, { borderColor: theme.colors.outlineVariant }]}>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Text variant="titleMedium">{t('ai.master')}</Text>
@@ -90,7 +90,7 @@ export function AiScreen() {
 
       <ModelCard ai={ai} save={saveTracked} />
 
-      <Surface style={styles.card} elevation={1}>
+      <Surface mode="flat" elevation={0} style={[styles.card, { borderColor: theme.colors.outlineVariant }]}>
         <View style={styles.row}>
           <View style={styles.flex}>
             <Text variant="titleSmall">{t('ai.phoneDetails')}</Text>
@@ -151,7 +151,7 @@ export function AiScreen() {
           {t('ai.helpers.body')}
         </Text>
       </View>
-      <Surface style={styles.list} elevation={1} testID="ai-helpers">
+      <Surface mode="flat" elevation={0} style={[styles.list, { borderColor: theme.colors.outlineVariant }]} testID="ai-helpers">
         {HELPER_MANIFESTS.map((manifest) => {
           const later = manifest.status === 'later';
           const on = isHelperOn(ai, manifest.id);
@@ -190,7 +190,7 @@ export function AiScreen() {
           {t('ai.workflows.body')}
         </Text>
       </View>
-      <Surface style={styles.list} elevation={1} testID="ai-workflows">
+      <Surface mode="flat" elevation={0} style={[styles.list, { borderColor: theme.colors.outlineVariant }]} testID="ai-workflows">
         {WORKFLOWS.map((workflow) => (
           <List.Item
             key={workflow.id}
@@ -320,8 +320,8 @@ function HelperSheet({
 
 const styles = StyleSheet.create({
   content: { padding: 16, gap: 12, paddingBottom: 48 },
-  card: { borderRadius: 16, padding: 16, gap: 12 },
-  list: { borderRadius: 16, overflow: 'hidden' },
+  card: { borderRadius: 16, padding: 16, gap: 12, borderWidth: 1 },
+  list: { borderRadius: 16, overflow: 'hidden', borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   gap: { gap: 4 },

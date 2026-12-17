@@ -202,7 +202,7 @@ export function ModelCard({ ai, save }: { ai: AiSettings; save: (next: AiSetting
   const planVerdict = plan === null ? null : checkPlan(plan, { totalRamBytes: phone?.totalRamBytes ?? null, freeBytes: free });
 
   return (
-    <Surface style={[styles.card, { borderColor: theme.colors.outlineVariant }]} elevation={0} testID="ai-model">
+    <Surface mode="flat" style={[styles.card, { borderColor: theme.colors.outlineVariant }]} elevation={0} testID="ai-model">
       {/* Group 1: what it is and the switch. */}
       <View style={styles.group}>
         <View style={styles.row}>
@@ -499,7 +499,7 @@ export function PhoneLines() {
 
 /** Proximity: 4 inside a group, 16 between groups. */
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, padding: 16, gap: 16, borderWidth: StyleSheet.hairlineWidth * 2 },
+  card: { borderRadius: 16, padding: 16, gap: 16, borderWidth: 1 },
   group: { gap: 8 },
   tight: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },

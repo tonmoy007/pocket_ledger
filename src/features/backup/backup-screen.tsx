@@ -94,8 +94,12 @@ function Card({ icon, title, body, highlight = false, testID, children }: {
   const theme = useTheme();
   return (
     <Surface
-      elevation={1}
-      style={[styles.card, highlight ? { borderColor: theme.colors.primary, borderWidth: 2 } : null]}
+      mode="flat"
+      elevation={0}
+      style={[
+        styles.card,
+        { borderColor: highlight ? theme.colors.primary : theme.colors.outlineVariant, borderWidth: highlight ? 2 : 1 },
+      ]}
       testID={testID}>
       <MotionView layout={LAYOUT} style={styles.cardBody}>
         <View style={styles.row}>
