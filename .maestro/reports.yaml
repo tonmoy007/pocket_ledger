@@ -37,6 +37,11 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "transactions-saved"
     timeout: 10000
+# The saved toast covers the Add FAB for a moment: let it go first.
+- extendedWaitUntil:
+    notVisible:
+      id: "transactions-saved"
+    timeout: 10000
 - tapOn:
     id: "transactions-add"
 - extendedWaitUntil:
@@ -69,19 +74,20 @@ appId: com.tonmoy007.pocketledger
 - assertVisible:
     id: "reports-net"
     text: "\\+৳19,550.00"
-# The Ask box (session 7) sits above the chart: scroll to it.
+# The Ask box (session 7) sits between the figures and the chart: scroll to the chart.
 - scrollUntilVisible:
     element:
       id: "reports-chart"
 - takeScreenshot: reports-2-month
 
-# Week and year show the same entries.
+# Week and year show the same entries. The chart scroll left the figures above: scroll back up.
 - tapOn:
     id: "reports-period-week"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "reports-spent"
       text: "৳450.00"
+    direction: UP
     timeout: 10000
 - tapOn:
     id: "reports-period-year"

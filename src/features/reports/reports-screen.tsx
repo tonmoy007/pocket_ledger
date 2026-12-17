@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import {
   Button,
   Card,
@@ -18,6 +18,7 @@ import {
 } from 'react-native-paper';
 
 import { ActionButton } from '@/components/action-button';
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { StateView } from '@/components/state-view';
 import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown } from '@/domain/dashboard/dashboard';
 import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
@@ -83,6 +84,8 @@ export function ReportsScreen() {
   const [byGroup, setByGroup] = useState(false);
   const openWorking = useOpenWorking();
   const request = useRef(0);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const askTop = useRef(0);
   const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
   const requestKey = `${period}:${anchor ?? 'today'}:${weekStart}`;
 
@@ -165,9 +168,6 @@ export function ReportsScreen() {
       <>
         <ProgressBar indeterminate visible={pending} style={styles.progress} />
         <Reveal index={0}>
-          <AskBox weekStart={weekStart} money={money} />
-        </Reveal>
-        <Reveal index={0}>
           <PeriodNavigator
             snapshot={snapshot}
             onPrevious={() => step(snapshot, -1)}
@@ -181,6 +181,14 @@ export function ReportsScreen() {
         <Reveal index={1}>
           <SummaryCard snapshot={snapshot} money={money} onOpen={() => openRange(snapshot.range)} />
         </Reveal>
+        <View
+          onLayout={(event) => {
+            askTop.current = event.nativeEvent.layout.y;
+          }}>
+          <Reveal index={1}>
+            <AskBox weekStart={weekStart} money={money} onFocus={() => scroll.current?.scrollTo({ y: Math.max(0, askTop.current - 8), animated: true })} />
+          </Reveal>
+        </View>
         <Reveal index={2}>
           <BucketsCard
             snapshot={snapshot}
@@ -252,7 +260,7 @@ export function ReportsScreen() {
   }
 
   return (
-    <View style={[styles.fill, { backgroundColor: theme.colors.background }]} testID="reports-screen">
+    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]} testID="reports-screen">
       <View style={styles.periods}>
         <SegmentedButtons
           value={period}
@@ -265,6 +273,7 @@ export function ReportsScreen() {
         />
       </View>
       <ScrollView
+        ref={scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -278,7 +287,7 @@ export function ReportsScreen() {
         }>
         {body}
       </ScrollView>
-    </View>
+    </KeyboardScreen>
   );
 }
 

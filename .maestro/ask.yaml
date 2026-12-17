@@ -33,11 +33,19 @@ appId: com.tonmoy007.pocketledger
     id: "tab-reports"
 - extendedWaitUntil:
     visible:
-      id: "ask-box"
+      id: "reports-spent"
     timeout: 10000
+# The Ask box sits below the period's figures (UX-013): scroll to it.
+- scrollUntilVisible:
+    element:
+      id: "ask-input"
+    direction: DOWN
 - tapOn:
     id: "ask-input"
 - inputText: "How much did I spend this month?"
+# Focusing the box scrolls it clear of the keyboard, so Ask stays reachable while typing.
+- assertVisible:
+    id: "ask-submit"
 - tapOn:
     id: "ask-submit"
 - extendedWaitUntil:
@@ -56,6 +64,10 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "working-back"
 # A question it cannot read says what it can answer and offers examples.
+- scrollUntilVisible:
+    element:
+      id: "ask-input"
+    direction: DOWN
 - tapOn:
     id: "ask-input"
 - eraseText: 60

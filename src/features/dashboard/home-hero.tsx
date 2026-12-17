@@ -1,20 +1,23 @@
 import { useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { Button, Icon, IconButton, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { MoneyText } from '@/components/money-text';
-import { heroMeters, sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
+import { sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
+import { splitAmount } from '@/domain/money/money';
 import type { TransactionSummary } from '@/domain/transaction/transaction-query';
-import { formatCount, formatDate } from '@/localization/format';
+import { shortDate } from '@/features/bills/bill-text';
+import { formatCount, formatDate, formatWeekdayShort } from '@/localization/format';
 import { greetingKey } from '@/localization/greeting';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { DashboardSnapshot } from '@/services/dashboard-service';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { withAlpha } from '@/theme/color';
-import { tideColors, useAppColors, type AppTheme } from '@/theme/theme';
+import { tideColors, useAppColors, type AppTheme, type TideColors } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 import { MoneyTide } from './money-tide';
@@ -26,12 +29,14 @@ export const HERO_MOTIF: TideMotif = 'ripples';
 
 type HeroTile = {
   readonly key: 'expense' | 'income' | 'net';
+  /** Short label on the tile; the range is shown by the switch above it. */
   readonly label: string;
+  /** Spoken label, with the range ("Spent today"). */
+  readonly spoken: string;
   readonly value: string;
   readonly color: string;
   readonly icon: string;
-  /** Percent of income for the tile's meter; undefined when nothing came in. */
-  readonly meter: number | undefined;
+  readonly zero: boolean;
 };
 
 /**
@@ -44,6 +49,9 @@ const ICON_NUDGE: Record<HeroTile['key'], ViewStyle> = {
   net: {},
 };
 
+/** Icon buttons are drawn small on the card; this keeps their touch target at 48 dp. */
+const TOUCH_SLOP = 8;
+
 type Money = (minor: number) => string;
 type IconName = ComponentProps<typeof Icon>['source'];
 
@@ -51,189 +59,260 @@ type IconName = ComponentProps<typeof Icon>['source'];
 export type HeroRange = 'today' | DashboardPeriod;
 export const HERO_RANGES: readonly HeroRange[] = ['today', 'week', 'month'];
 
-/** Date and greeting on the left, hide-amounts and settings on the right. */
-export function HomeHeader({ hidden, onToggleHidden, onOpenSettings }: { hidden: boolean; onToggleHidden: () => void; onOpenSettings: () => void }) {
+/** Short date and greeting on the left, one quiet settings button on the right (UX-01a). */
+export function HomeHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t, language } = useTranslation();
   const colors = useAppColors();
   const now = systemClock();
+  const today = toLocalDate(now);
+  const date = t('home.header.date', { weekday: formatWeekdayShort(now.getDay(), language), date: shortDate(today, language, today) });
   return (
     <View style={styles.header}>
       <View style={styles.flex}>
-        <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
-          {formatDate(toLocalDate(now), language)}
+        <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }} testID="home-date">
+          {date}
         </Text>
         <Text variant="headlineSmall" accessibilityRole="header" style={styles.greeting}>
           {t(greetingKey(now.getHours()))}
         </Text>
       </View>
-      <IconButton
-        mode="outlined"
-        icon={hidden ? 'eye-off-outline' : 'eye-outline'}
-        accessibilityLabel={t(hidden ? 'home.amounts.show' : 'home.amounts.hide')}
-        testID="home-toggle-amounts"
-        onPress={onToggleHidden}
-      />
-      <IconButton mode="outlined" icon="cog-outline" accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} />
+      <IconButton icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} />
     </View>
   );
 }
 
-/** The Today / Week / Month switch above the hero. */
-export function HeroRangeSwitch({ value, onChange }: { value: HeroRange; onChange: (range: HeroRange) => void }) {
+/** The Today / Week / Month switch inside the money card, right above the tiles it scopes (UX-010). */
+function HeroRangeSwitch({ value, onChange, colors }: { value: HeroRange; onChange: (range: HeroRange) => void; colors: TideColors }) {
   const { t } = useTranslation();
   return (
     <SegmentedButtons
+      density="small"
       value={value}
       onValueChange={(next) => {
         const range = HERO_RANGES.find((option) => option === next);
         if (range !== undefined) onChange(range);
       }}
-      buttons={HERO_RANGES.map((option) => ({ value: option, label: t(`home.period.${option}`), testID: `home-period-${option}` }))}
+      theme={{ colors: { secondaryContainer: withAlpha(colors.onSurface, 0.18), outline: withAlpha(colors.onSurface, 0.32) } }}
+      buttons={HERO_RANGES.map((option) => ({
+        value: option,
+        label: t(`home.period.${option}`),
+        testID: `home-period-${option}`,
+        checkedColor: colors.onSurface,
+        uncheckedColor: colors.onSurface,
+      }))}
     />
   );
 }
 
 /**
- * The hero (docs/ui-rules.md): a flat dark card with the balance as the one big number, then the
- * chosen range's spent, received and net, and how much of the income went out. "Balance" only
- * with an opening balance; otherwise "Net" (SRS §6.1).
+ * The money card (docs/ui-rules.md, UX-01a): the balance as the one big number with the
+ * hide-amounts eye beside it, then the range switch and that range's spent, received and left.
+ * "Balance" only with an opening balance; otherwise "Net" (SRS §6.1). What the figure means sits
+ * behind the info icon, not on the card.
  */
 export function HeroCard({
   snapshot,
   range,
+  onRangeChange,
   money,
   hidden,
+  onToggleHidden,
   onOpenSettings,
 }: {
   snapshot: DashboardSnapshot;
   range: HeroRange;
+  onRangeChange: (range: HeroRange) => void;
   money: Money;
   hidden: boolean;
+  onToggleHidden: () => void;
   onOpenSettings: () => void;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme<AppTheme>();
   const feature = tideColors(theme);
+  const [info, setInfo] = useState(false);
   const { balance, todayTotals } = snapshot;
   const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
   const rawValue = money(balance.amountMinor);
   const value = balance.kind === 'net' && balance.amountMinor > 0 && !hidden ? `+${rawValue}` : rawValue;
   const totals: TransactionSummary = range === 'today' ? todayTotals : snapshot.period.totals;
   const net = totals.incomeMinor - totals.expenseMinor;
-  const netText = net > 0 && !hidden ? `+${money(net)}` : money(net);
   const share = totals.incomeMinor > 0 ? Math.min(100, sharePercent(totals.expenseMinor, totals.incomeMinor)) : totals.expenseMinor > 0 ? 100 : 0;
-  const rangeLabel =
-    range === 'today'
-      ? formatDate(toLocalDate(systemClock()), language)
-      : t('home.period.range', { from: formatDate(snapshot.period.range.from, language), to: formatDate(snapshot.period.range.to, language) });
-  const meters = heroMeters(totals.expenseMinor, totals.incomeMinor);
+  // A sign only on a shown, non-zero amount: "−৳0.00" says nothing, and a hidden amount keeps no hint.
+  const signed = (sign: '+' | '−', minor: number) => (minor !== 0 && !hidden ? `${sign}${money(minor)}` : money(minor));
   const tiles: readonly HeroTile[] = [
-    { key: 'expense', label: t(`home.hero.spent.${range}`), value: `−${money(totals.expenseMinor)}`, color: feature.expense, icon: 'arrow-bottom-right', meter: meters?.spent },
-    { key: 'income', label: t('home.hero.received'), value: `+${money(totals.incomeMinor)}`, color: feature.income, icon: 'arrow-top-right', meter: meters?.received },
-    { key: 'net', label: t('home.hero.left'), value: netText, color: feature.onSurface, icon: 'wallet-outline', meter: meters?.left },
+    {
+      key: 'expense',
+      label: t('home.hero.spent'),
+      spoken: t(`home.hero.spent.${range}`),
+      value: signed('−', totals.expenseMinor),
+      color: feature.expense,
+      icon: 'arrow-bottom-right',
+      zero: totals.expenseMinor === 0,
+    },
+    {
+      key: 'income',
+      label: t('home.hero.received'),
+      spoken: t('home.hero.received'),
+      value: signed('+', totals.incomeMinor),
+      color: feature.income,
+      icon: 'arrow-top-right',
+      zero: totals.incomeMinor === 0,
+    },
+    {
+      key: 'net',
+      label: t('home.hero.left'),
+      spoken: t('home.hero.left'),
+      value: net > 0 && !hidden ? `+${money(net)}` : money(net),
+      color: feature.onSurface,
+      icon: 'wallet-outline',
+      zero: net === 0,
+    },
   ];
+  const openSettings = () => {
+    setInfo(false);
+    onOpenSettings();
+  };
 
   return (
     <View style={[styles.hero, { backgroundColor: feature.surface }]} testID="home-balance-card">
       <MoneyTide share={share} colors={feature} motif={HERO_MOTIF} />
       <View style={styles.row}>
-        <Text variant="labelLarge" style={[styles.flex, { color: feature.onSurface, opacity: 0.8 }]} testID={`home-balance-label-${balance.kind}`}>
-          {label}
-        </Text>
-        {balance.kind === 'balance' ? (
-          <IconButton
-            icon="pencil-outline"
-            size={18}
-            iconColor={feature.onSurface}
-            style={styles.noMargin}
-            accessibilityLabel={t('home.balance.edit')}
-            testID="home-opening-balance"
-            onPress={onOpenSettings}
-          />
-        ) : null}
+        <PressableScale
+          style={styles.labelRow}
+          hitSlop={TOUCH_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}. ${t('home.info.open')}`}
+          testID="home-balance-info"
+          onPress={() => setInfo(true)}>
+          <Text variant="labelLarge" style={{ color: feature.onSurface, opacity: 0.8 }} testID={`home-balance-label-${balance.kind}`}>
+            {label}
+          </Text>
+          <Icon source="information-outline" size={16} color={withAlpha(feature.onSurface, 0.8)} />
+        </PressableScale>
+        <IconButton
+          icon={hidden ? 'eye-off-outline' : 'eye-outline'}
+          size={20}
+          iconColor={feature.onSurface}
+          style={styles.noMargin}
+          hitSlop={TOUCH_SLOP}
+          accessibilityLabel={t(hidden ? 'home.amounts.show' : 'home.amounts.hide')}
+          accessibilityState={{ selected: hidden }}
+          testID="home-toggle-amounts"
+          onPress={onToggleHidden}
+        />
       </View>
       <FadeSwap swapKey={value}>
-        <MoneyText
-          variant="displaySmall"
-          value={value}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          accessibilityLabel={`${label}, ${hidden ? t('home.amounts.hidden') : value}`}
-          style={[styles.big, { color: feature.onSurface }]}
-          testID="home-balance-value"
-        />
+        <HeroAmount value={value} spoken={`${label}, ${hidden ? t('home.amounts.hidden') : value}`} color={feature.onSurface} />
       </FadeSwap>
-      <Text variant="bodySmall" style={[styles.tabular, { color: feature.onSurface, opacity: 0.7 }]}>
-        {balance.kind === 'balance' ? t('home.balance.since', { date: formatDate(balance.since, language) }) : t('home.net.body')}
-      </Text>
+      {balance.kind === 'net' ? (
+        <Button
+          compact
+          mode="outlined"
+          icon="wallet-plus-outline"
+          textColor={feature.onSurface}
+          style={[styles.setBalance, { borderColor: withAlpha(feature.onSurface, 0.35) }]}
+          contentStyle={styles.setBalanceContent}
+          labelStyle={styles.setBalanceLabel}
+          testID="home-opening-balance"
+          onPress={onOpenSettings}>
+          {t('home.net.action')}
+        </Button>
+      ) : null}
 
-      <View style={styles.divider} />
-      <View style={styles.row}>
-        <Text variant="labelMedium" style={[styles.flex, styles.tabular, { color: feature.onSurface, opacity: 0.8 }]} testID="home-period-range">
-          {rangeLabel}
-        </Text>
-        <Text variant="labelMedium" style={[styles.tabular, { color: feature.onSurface, opacity: 0.8 }]}>
-          {totals.incomeMinor > 0 ? t('home.hero.share', { percent: formatCount(share, language) }) : t('home.hero.noIncome')}
-        </Text>
+      <View style={styles.switch}>
+        <HeroRangeSwitch value={range} onChange={onRangeChange} colors={feature} />
       </View>
-      <AnimatedBar percent={share} color={feature.expense} track={withAlpha(feature.onSurface, 0.15)} />
       <View style={styles.tiles} testID="home-period-card">
-        {tiles.map((tile) => {
-          const caption = tile.meter === undefined ? t('home.hero.meterNone') : t('home.hero.meter', { percent: formatCount(tile.meter, language) });
-          return (
-            <View key={tile.key} style={[styles.tile, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} accessible accessibilityLabel={`${tile.label}, ${tile.value}, ${caption}`}>
-              <View style={styles.tileHead}>
-                <Text variant="labelSmall" numberOfLines={1} style={[styles.flex, { color: feature.onSurface, opacity: 0.75 }]}>
-                  {tile.label}
-                </Text>
-                <View style={ICON_NUDGE[tile.key]}>
-                  <Icon source={tile.icon} size={14} color={tile.color} />
-                </View>
+        {tiles.map((tile) => (
+          <View
+            key={tile.key}
+            style={[styles.tile, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]}
+            accessible
+            accessibilityLabel={`${tile.spoken}, ${hidden ? t('home.amounts.hidden') : tile.value}`}>
+            <View style={styles.tileHead}>
+              <View style={ICON_NUDGE[tile.key]}>
+                <Icon source={tile.icon} size={14} color={tile.color} />
               </View>
-              <FadeSwap swapKey={`${range}-${tile.value}`}>
-                <MoneyText variant="titleSmall" value={tile.value} numberOfLines={1} adjustsFontSizeToFit style={[styles.tileValue, { color: tile.color }]} testID={`home-period-${tile.key}`} />
-              </FadeSwap>
-              <View style={styles.meter}>
-                <AnimatedBar thin percent={tile.meter ?? 0} color={tile.color} track={withAlpha(feature.onSurface, 0.12)} />
-              </View>
-              <Text variant="labelSmall" numberOfLines={1} style={[styles.caption, styles.tabular, { color: feature.onSurface }]} testID={`home-meter-${tile.key}`}>
-                {caption}
+              <Text variant="labelSmall" numberOfLines={1} style={[styles.flex, { color: feature.onSurface, opacity: 0.75 }]}>
+                {tile.label}
               </Text>
             </View>
-          );
-        })}
+            <FadeSwap swapKey={`${range}-${tile.value}`}>
+              <MoneyText
+                variant="titleSmall"
+                value={tile.value}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[styles.tileValue, { color: tile.color }, tile.zero ? styles.muted : null]}
+                testID={`home-period-${tile.key}`}
+              />
+            </FadeSwap>
+          </View>
+        ))}
       </View>
-
-      <View style={styles.bottom}>
-        <View style={[styles.pill, { backgroundColor: withAlpha(feature.tile, feature.tileOpacity) }]} testID="home-today">
-          <Icon source="calendar-today" size={16} color={feature.onSurface} />
-          <Text variant="labelLarge" style={[styles.tabular, { color: feature.onSurface }]}>
-            {todayTotals.expenseMinor > 0 ? t('home.today.spent', { amount: money(todayTotals.expenseMinor) }) : t('home.today.none')}
+      {totals.incomeMinor > 0 ? (
+        <View style={styles.share} testID="home-hero-share">
+          <View style={styles.flex}>
+            <AnimatedBar percent={share} color={feature.expense} track={withAlpha(feature.onSurface, 0.15)} />
+          </View>
+          <Text variant="labelSmall" style={[styles.tabular, { color: feature.onSurface, opacity: 0.8 }]}>
+            {t('home.hero.spentShare', { percent: formatCount(share, language) })}
           </Text>
         </View>
-        {balance.kind === 'net' ? (
-          <Button compact mode="contained" buttonColor={feature.action} textColor={feature.onAction} icon="wallet-plus-outline" testID="home-opening-balance" onPress={onOpenSettings}>
-            {t('home.net.action')}
+      ) : null}
+      <BottomSheet visible={info} onDismiss={() => setInfo(false)} accessibilityLabel={t('common.close')} testID="home-balance-sheet">
+        <View style={styles.sheet}>
+          <Text variant="titleLarge" accessibilityRole="header">
+            {label}
+          </Text>
+          <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+            {balance.kind === 'balance' ? t('home.balance.since', { date: formatDate(balance.since, language) }) : t('home.net.body')}
+          </Text>
+          <Button mode="contained-tonal" icon={balance.kind === 'balance' ? 'pencil-outline' : 'wallet-plus-outline'} testID="home-balance-sheet-action" onPress={openSettings}>
+            {t(balance.kind === 'balance' ? 'home.balance.edit' : 'home.net.action')}
           </Button>
-        ) : null}
-      </View>
+        </View>
+      </BottomSheet>
     </View>
   );
 }
 
-/** Four thumb-sized tiles, each with a line under it saying what it opens. */
+/**
+ * The card's one big figure (UX-01a): sign and "৳" small, muted and raised to the top of the digits,
+ * the whole amount bold, the paisa smaller and muted, so the taka figure reads first. The screen
+ * reader hears one string.
+ */
+function HeroAmount({ value, spoken, color }: { value: string; spoken: string; color: string }) {
+  const parts = splitAmount(value);
+  const amount = parts.value.trim();
+  const dot = amount.lastIndexOf('.');
+  const whole = dot < 0 ? amount : amount.slice(0, dot);
+  const fraction = dot < 0 ? '' : amount.slice(dot);
+  const muted = withAlpha(color, 0.72);
+  return (
+    <View style={styles.amount} accessible accessibilityLabel={spoken} testID="home-balance-value">
+      {parts.sign + parts.symbol === '' ? null : <Text style={[styles.amountUnit, { color: muted }]}>{parts.sign + parts.symbol}</Text>}
+      <Text variant="displaySmall" numberOfLines={1} adjustsFontSizeToFit style={[styles.big, styles.tabular, styles.amountWhole, { color }]}>
+        {whole}
+        {fraction === '' ? null : <Text style={[styles.amountFraction, { color: muted }]}>{fraction}</Text>}
+      </Text>
+    </View>
+  );
+}
+
+/** Three thumb-sized tiles, an icon and one word each (UX-01a). Voice waits in the Capture sheet until it ships. */
 export function QuickActions() {
   const { t } = useTranslation();
   const colors = useAppColors();
   const router = useRouter();
   const openQuickAdd = useCaptureStore((state) => state.openQuickAdd);
-  const actions: readonly { key: string; icon: IconName; label: TranslationKey; sub: TranslationKey; bg: string; fg: string; go: () => void }[] = [
-    { key: 'add', icon: 'plus', label: 'home.action.add', sub: 'home.action.add.sub', bg: colors.primary, fg: colors.onPrimary, go: () => openQuickAdd('expense') },
+  const actions: readonly { key: string; icon: IconName; label: TranslationKey; bg: string; fg: string; go: () => void }[] = [
+    { key: 'add', icon: 'plus', label: 'home.action.add', bg: colors.primary, fg: colors.onPrimary, go: () => openQuickAdd('expense') },
     {
       key: 'scan',
       icon: 'line-scan',
       label: 'home.action.scan',
-      sub: 'home.action.scan.sub',
       bg: colors.pendingContainer,
       fg: colors.onPendingContainer,
       go: () => {
@@ -241,8 +320,7 @@ export function QuickActions() {
         router.push('/receipt/capture');
       },
     },
-    { key: 'voice', icon: 'microphone', label: 'home.action.voice', sub: 'home.action.voice.sub', bg: colors.surfaceVariant, fg: colors.onSurfaceVariant, go: () => router.navigate('/voice') },
-    { key: 'bills', icon: 'receipt-text-outline', label: 'home.action.bills', sub: 'home.action.bills.sub', bg: colors.expenseContainer, fg: colors.onExpenseContainer, go: () => router.push('/bills') },
+    { key: 'bills', icon: 'calendar-clock', label: 'home.action.bills', bg: colors.expenseContainer, fg: colors.onExpenseContainer, go: () => router.push('/bills') },
   ];
   return (
     <View style={styles.actions} accessibilityLabel={t('home.quickActions')} testID="home-quick-actions">
@@ -251,7 +329,7 @@ export function QuickActions() {
           key={action.key}
           style={[styles.action, { backgroundColor: colors.surface, borderColor: colors.outlineVariant }]}
           accessibilityRole="button"
-          accessibilityLabel={`${t(action.label)}, ${t(action.sub)}`}
+          accessibilityLabel={t(action.label)}
           testID={`home-${action.key}`}
           onPress={action.go}>
           <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
@@ -259,9 +337,6 @@ export function QuickActions() {
           </View>
           <Text variant="labelLarge" numberOfLines={1}>
             {t(action.label)}
-          </Text>
-          <Text variant="labelSmall" numberOfLines={1} style={{ color: colors.onSurfaceVariant }}>
-            {t(action.sub)}
           </Text>
         </PressableScale>
       ))}
@@ -272,22 +347,29 @@ export function QuickActions() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6 },
   tabular: { fontVariant: ['tabular-nums'] },
   noMargin: { margin: 0 },
+  muted: { opacity: 0.6 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingTop: 8 },
   greeting: { fontWeight: '600' },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
-  divider: { height: 8 },
+  amount: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  amountUnit: { fontSize: 20, lineHeight: 24, fontWeight: '600', marginTop: 7, fontVariant: ['tabular-nums'] },
+  amountWhole: { flexShrink: 1 },
+  amountFraction: { fontSize: 22, fontWeight: '600' },
+  setBalance: { alignSelf: 'flex-start', borderRadius: 16, marginTop: 4 },
+  setBalanceContent: { height: 32 },
+  setBalanceLabel: { marginVertical: 0, fontSize: 13, letterSpacing: 0 },
+  switch: { marginTop: 10 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  tile: { flex: 1, borderRadius: 16, padding: 10, gap: 2 },
+  tile: { flex: 1, borderRadius: 16, padding: 10, gap: 4 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tileValue: { fontWeight: '600' },
-  meter: { marginTop: 6 },
-  caption: { opacity: 0.7, fontSize: 10, lineHeight: 14 },
-  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  share: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  sheet: { gap: 12, paddingBottom: 8 },
   actions: { flexDirection: 'row', gap: 8 },
-  action: { borderWidth: 1, borderRadius: 18, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 4 },
+  action: { borderWidth: 1, borderRadius: 18, alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 4 },
   actionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });
