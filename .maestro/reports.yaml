@@ -70,10 +70,10 @@ appId: com.tonmoy007.pocketledger
     id: "reports-current"
 - assertVisible:
     id: "reports-received"
-    text: "\\+৳20,000.00"
+    text: "৳20,000.00"
 - assertVisible:
     id: "reports-net"
-    text: "\\+৳19,550.00"
+    text: "৳19,550.00"
 # The Ask box (session 7) sits between the figures and the chart: scroll to the chart.
 - scrollUntilVisible:
     element:
@@ -132,7 +132,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "transactions-summary-spent"
-      text: "−৳450.00"
+      text: "৳450.00"
     timeout: 10000
 - assertVisible:
     id: "transactions-filter-clear"

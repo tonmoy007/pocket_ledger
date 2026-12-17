@@ -305,12 +305,12 @@ function SummaryCard({
       : t(`transactions.period.${filter.period === 'custom' ? 'all' : filter.period}`);
   const net = summary.incomeMinor - summary.expenseMinor;
   const all = [
-    { key: 'spent', label: t('transactions.summary.spent'), value: `−${money(summary.expenseMinor)}`, color: theme.colors.error },
-    { key: 'received', label: t('transactions.summary.received'), value: `+${money(summary.incomeMinor)}`, color: theme.colors.primary },
+    { key: 'spent', label: t('transactions.summary.spent'), value: money(summary.expenseMinor), color: theme.colors.error },
+    { key: 'received', label: t('transactions.summary.received'), value: money(summary.incomeMinor), color: theme.colors.primary },
     {
       key: 'net',
       label: t('transactions.summary.net'),
-      value: `${net > 0 ? '+' : ''}${money(net)}`,
+      value: money(net),
       color: theme.colors.onSurface,
     },
   ];
@@ -365,7 +365,7 @@ function DayHeader({ section, today, money }: { section: DaySection; today: Loca
       <View style={styles.dayTotals}>
         {section.incomeMinor > 0 ? (
           <Text variant="labelMedium" style={[styles.tabular, { color: theme.colors.primary }]}>
-            {`+${money(section.incomeMinor)}`}
+            {money(section.incomeMinor)}
           </Text>
         ) : null}
         {section.expenseMinor > 0 ? (
@@ -401,7 +401,7 @@ export function TransactionRow({
   );
   const title = item.merchant ?? item.description ?? category;
   const expense = item.type === 'expense';
-  const amount = `${expense ? '−' : '+'}${money(item.amountMinor)}`;
+  const amount = money(item.amountMinor);
   const details = [category, t(`transactions.source.${item.source}`)];
   if (item.receiptItemCount > 0) details.push(t('transactions.items', { n: formatCount(item.receiptItemCount, language) }));
   // A receipt tag where the source icon does not already say it (D-91): attached, or more than one.
@@ -436,7 +436,7 @@ export function TransactionRow({
             <View style={styles.details}>
               <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
               {receiptTag ? <Icon source="paperclip" size={14} color={theme.colors.onSurfaceVariant} /> : null}
-              <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
+              <Text variant="bodySmall" numberOfLines={2} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
                 {details.join(' · ')}
               </Text>
             </View>
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
   },
   details: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 4,
   },
   amount: {

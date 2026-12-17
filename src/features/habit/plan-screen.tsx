@@ -168,13 +168,16 @@ export function PlanScreen() {
                 {plan.lastCheck === null ? t('plan.pocket.never') : t('plan.pocket.last', { date: date(plan.lastCheck.asOfDate), amount: money(plan.lastCheck.totalMinor) })}
               </Text>
               <Text variant="labelLarge">{t('plan.pocket.day')}</Text>
-              <View style={styles.chips}>
+              <View style={styles.days}>
                 {WEEKDAYS.map((day) => (
                   <Chip
                     key={day}
                     compact
                     selected={pocketCheckDay === day}
                     showSelectedOverlay
+                    showSelectedCheck={false}
+                    style={styles.day}
+                    textStyle={styles.dayText}
                     testID={`plan-pocket-day-${day}`}
                     onPress={() => settings.setPocketCheckDay(day).catch(() => undefined)}>
                     {formatWeekdayShort(day, language)}
@@ -503,6 +506,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  days: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  day: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dayText: {
+    flex: 1,
+    marginHorizontal: 0,
+    textAlign: 'center',
   },
   start: {
     alignSelf: 'flex-start',

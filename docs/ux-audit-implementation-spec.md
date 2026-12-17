@@ -574,6 +574,7 @@ Do not communicate status by colour alone.
 | UX-027 | Add voice action preview and confirmation | S1 | New | P7 |
 | UX-028 | Fix "Bills and due da…" label truncation in the Capture sheet | S3 | Existing P4 | P8.5 |
 | UX-029 | Add a date picker and localized date display in entry | S2 | Existing P5 | P8.5 |
+| UX-030 | Drop redundant `+` / `−` where a word says the direction; no `+` on positive amounts | S3 | Owner, 2026-12-18 | P8.1 |
 
 All 22 baseline findings (6 defects, 7 UX issues, 9 polish items) have a backlog row; the nine polish items must remain traceable in the P0 baseline report.
 

@@ -681,7 +681,6 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
   const [focused, setFocused] = useState(false);
   const accent = type === 'expense' ? theme.colors.error : theme.colors.primary;
   const onAccent = type === 'expense' ? theme.colors.onError : theme.colors.onPrimary;
-  const sign = type === 'expense' ? '−' : '+';
   const borderColor = error ? theme.colors.error : focused ? theme.colors.primary : theme.colors.outlineVariant;
 
   return (
@@ -704,7 +703,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
 
         <View style={styles.amountRow}>
           <Text style={[styles.amountSymbol, { color: accent }]} maxFontSizeMultiplier={1.4}>
-            {`${sign}৳`}
+            {`৳`}
           </Text>
           <NativeTextInput
             ref={input}
@@ -745,7 +744,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
           </Text>
         ) : amountMinor !== null ? (
           <Text variant="titleMedium" style={[styles.amountPreview, { color: accent }]} testID="entry-amount-preview">
-            {`${sign}${formatAmount(amountMinor, language, { alwaysShowFraction: true })}`}
+            {formatAmount(amountMinor, language, { alwaysShowFraction: true })}
           </Text>
         ) : (
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

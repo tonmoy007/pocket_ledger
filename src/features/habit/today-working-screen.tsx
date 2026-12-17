@@ -190,17 +190,17 @@ function OnHandRows({
   const start = onHand.kind === 'counted' ? onHand.anchor.totalMinor : onHand.openingMinor;
   const from = onHand.kind === 'counted' ? onHand.anchor.asOfDate : onHand.since;
   const extras = [
-    { key: 'borrowed', value: terms.borrowedMinor + terms.repaidToMeMinor + terms.shopCreditMinor, sign: '+' },
-    { key: 'lent', value: terms.lentMinor + terms.repaidByMeMinor, sign: '−' },
+    { key: 'borrowed', value: terms.borrowedMinor + terms.repaidToMeMinor + terms.shopCreditMinor },
+    { key: 'lent', value: terms.lentMinor + terms.repaidByMeMinor },
   ] as const;
   return (
     <>
       <Row icon="wallet-outline" label={startLabel} value={money(start)} testID="today-working-start" />
-      <Row icon="arrow-down" label={t('today.working.income')} value={`+ ${money(terms.incomeMinor)}`} onPress={() => onOpen(from)} />
-      <Row icon="arrow-up" label={t('today.working.expenses')} value={`− ${money(terms.expenseMinor)}`} onPress={() => onOpen(from)} />
+      <Row icon="arrow-down" label={t('today.working.income')} value={money(terms.incomeMinor)} onPress={() => onOpen(from)} />
+      <Row icon="arrow-up" label={t('today.working.expenses')} value={money(terms.expenseMinor)} onPress={() => onOpen(from)} />
       {extras.map((extra) =>
         extra.value > 0 ? (
-          <Row key={extra.key} icon="account-cash-outline" label={t(`today.working.${extra.key}`)} value={`${extra.sign} ${money(extra.value)}`} />
+          <Row key={extra.key} icon="account-cash-outline" label={t(`today.working.${extra.key}`)} value={money(extra.value)} />
         ) : null,
       )}
       <Row icon="equal" label={t('today.working.onHand')} value={money(onHand.amountMinor)} strong testID="today-working-onhand" />
