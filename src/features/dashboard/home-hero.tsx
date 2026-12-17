@@ -7,6 +7,7 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import { MoneyText } from '@/components/money-text';
 import { sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
+import { splitAmount } from '@/domain/money/money';
 import type { TransactionSummary } from '@/domain/transaction/transaction-query';
 import { shortDate } from '@/features/bills/bill-text';
 import { formatCount, formatDate, formatWeekdayShort } from '@/localization/format';
@@ -202,16 +203,22 @@ export function HeroCard({
         />
       </View>
       <FadeSwap swapKey={value}>
-        <MoneyText
-          variant="displaySmall"
-          value={value}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          accessibilityLabel={`${label}, ${hidden ? t('home.amounts.hidden') : value}`}
-          style={[styles.big, { color: feature.onSurface }]}
-          testID="home-balance-value"
-        />
+        <HeroAmount value={value} spoken={`${label}, ${hidden ? t('home.amounts.hidden') : value}`} color={feature.onSurface} />
       </FadeSwap>
+      {balance.kind === 'net' ? (
+        <Button
+          compact
+          mode="outlined"
+          icon="wallet-plus-outline"
+          textColor={feature.onSurface}
+          style={[styles.setBalance, { borderColor: withAlpha(feature.onSurface, 0.35) }]}
+          contentStyle={styles.setBalanceContent}
+          labelStyle={styles.setBalanceLabel}
+          testID="home-opening-balance"
+          onPress={onOpenSettings}>
+          {t('home.net.action')}
+        </Button>
+      ) : null}
 
       <View style={styles.switch}>
         <HeroRangeSwitch value={range} onChange={onRangeChange} colors={feature} />
@@ -254,14 +261,6 @@ export function HeroCard({
           </Text>
         </View>
       ) : null}
-      {balance.kind === 'net' ? (
-        <View style={styles.bottom}>
-          <Button compact mode="contained" buttonColor={feature.action} textColor={feature.onAction} icon="wallet-plus-outline" testID="home-opening-balance" onPress={onOpenSettings}>
-            {t('home.net.action')}
-          </Button>
-        </View>
-      ) : null}
-
       <BottomSheet visible={info} onDismiss={() => setInfo(false)} accessibilityLabel={t('common.close')} testID="home-balance-sheet">
         <View style={styles.sheet}>
           <Text variant="titleLarge" accessibilityRole="header">
@@ -275,6 +274,29 @@ export function HeroCard({
           </Button>
         </View>
       </BottomSheet>
+    </View>
+  );
+}
+
+/**
+ * The card's one big figure (UX-01a): sign and "৳" small, muted and raised to the top of the digits,
+ * the whole amount bold, the paisa smaller and muted, so the taka figure reads first. The screen
+ * reader hears one string.
+ */
+function HeroAmount({ value, spoken, color }: { value: string; spoken: string; color: string }) {
+  const parts = splitAmount(value);
+  const amount = parts.value.trim();
+  const dot = amount.lastIndexOf('.');
+  const whole = dot < 0 ? amount : amount.slice(0, dot);
+  const fraction = dot < 0 ? '' : amount.slice(dot);
+  const muted = withAlpha(color, 0.72);
+  return (
+    <View style={styles.amount} accessible accessibilityLabel={spoken} testID="home-balance-value">
+      {parts.sign + parts.symbol === '' ? null : <Text style={[styles.amountUnit, { color: muted }]}>{parts.sign + parts.symbol}</Text>}
+      <Text variant="displaySmall" numberOfLines={1} adjustsFontSizeToFit style={[styles.big, styles.tabular, styles.amountWhole, { color }]}>
+        {whole}
+        {fraction === '' ? null : <Text style={[styles.amountFraction, { color: muted }]}>{fraction}</Text>}
+      </Text>
     </View>
   );
 }
@@ -333,13 +355,19 @@ const styles = StyleSheet.create({
   greeting: { fontWeight: '600' },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
+  amount: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  amountUnit: { fontSize: 20, lineHeight: 24, fontWeight: '600', marginTop: 7, fontVariant: ['tabular-nums'] },
+  amountWhole: { flexShrink: 1 },
+  amountFraction: { fontSize: 22, fontWeight: '600' },
+  setBalance: { alignSelf: 'flex-start', borderRadius: 16, marginTop: 4 },
+  setBalanceContent: { height: 32 },
+  setBalanceLabel: { marginVertical: 0, fontSize: 13, letterSpacing: 0 },
   switch: { marginTop: 10 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 6 },
   tile: { flex: 1, borderRadius: 16, padding: 10, gap: 4 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tileValue: { fontWeight: '600' },
   share: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  bottom: { flexDirection: 'row', marginTop: 8 },
   sheet: { gap: 12, paddingBottom: 8 },
   actions: { flexDirection: 'row', gap: 8 },
   action: { borderWidth: 1, borderRadius: 18, alignItems: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 4 },

@@ -110,14 +110,14 @@ Good afternoon                                (gear)
 
 ┌─ money card (tide) ─────────────────────────────┐
 │ Net (i)                                    (eye)│
-│ ৳0.00                                           │
+│ ⁺৳44,970.⁰⁰                                     │
+│ (wallet+ Set opening balance)  (until it is set)│
 │ [ Today | Week | Month ]                        │
 │ ┌───────────┐ ┌───────────┐ ┌───────────┐       │
 │ │↘ Spent    │ │↗ Received │ │▣ Left     │       │
 │ │−৳0.00     │ │+৳0.00     │ │৳0.00      │       │
 │ └───────────┘ └───────────┘ └───────────┘       │
 │ ▬▬▬▬▬▬▬▬▬░░░░░░░  10% spent    (income > 0 only)│
-│ (wallet+ Set opening balance)  (until it is set)│
 └─────────────────────────────────────────────────┘
    (+) Add        (scan) Scan       (calendar) Bills
 ```
@@ -128,13 +128,13 @@ Good afternoon                                (gear)
 | Settings | Plain icon button, `onSurfaceVariant`, no outlined container; stays on Home (the only entry to Settings); keeps `home-open-settings` | `cog-outline` |
 | Hide amounts | Moves from the header into the money card's top row, beside the label it hides; keeps `home-toggle-amounts`; not saved (as before) | `eye-outline` / `eye-off-outline` |
 | Card label | `Net` until an opening balance is set, then `Balance` (SRS §6.1). An info icon opens a sheet with the explanation and the opening-balance action; the two-line explanation is no longer on the card | `information-outline` |
-| Focal figure | The only display-size number; unchanged | — |
+| Focal figure | The only display-size number. Sign and `৳` small (about 55%), muted and raised to the top of the digits; whole taka bold; paisa (`.00`) smaller and muted. Read aloud as one string | — |
 | Range switch | Inside the card, directly above the tiles, so it visibly scopes only them: `Today` / `Week` / `Month` (bn: আজ / সপ্তাহ / মাস) | — |
 | Date row, "No income in this period yet" | Removed (the date is in the header) | — |
 | Tiles | Icon and short label, then the amount. No per-tile bar and no caption. The spoken label keeps the range ("Spent today, ৳0.00") | `arrow-bottom-right`, `arrow-top-right`, `wallet-outline` |
 | Share bar | One bar under the tiles with `{n}% spent`, only when the range has income | — |
 | "Spent today" pill | Removed: it repeated the Spent tile | — |
-| Opening-balance chip | Compact; hidden once a balance is set (then changed from the info sheet) | `wallet-plus-outline` |
+| Opening-balance chip | Directly under the figure it turns from Net into Balance. A ghost chip: transparent, thin `onSurface` outline at 35%, 32 dp tall, so it never outshines the figure. Hidden once a balance is set (then changed from the info sheet) | `wallet-plus-outline` |
 | Quick actions | Three tiles, icon plus one word, no subtitles | `plus`, `line-scan`, `calendar-clock` |
 | Voice tile | Removed from Home until voice ships; still reachable from the Capture sheet | — |
 

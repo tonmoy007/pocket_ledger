@@ -32,6 +32,23 @@ describe('Home top section follows UX-01a', () => {
     expect(source).not.toContain('home.today.');
   });
 
+  it('draws the big figure with a raised, muted symbol and smaller paisa, read as one string', () => {
+    const amount = source.slice(source.indexOf('function HeroAmount'), source.indexOf('export function QuickActions'));
+    expect(card).toContain('<HeroAmount');
+    expect(amount).toContain('accessible accessibilityLabel={spoken} testID="home-balance-value"');
+    expect(amount).toContain('styles.amountUnit');
+    expect(amount).toContain('styles.amountFraction');
+  });
+
+  it('puts the opening-balance action right under the figure as a ghost chip', () => {
+    const figure = card.indexOf('<HeroAmount');
+    const chip = card.indexOf('testID="home-opening-balance"');
+    expect(chip).toBeGreaterThan(figure);
+    expect(chip).toBeLessThan(card.indexOf('<HeroRangeSwitch'));
+    expect(card).not.toContain('mode="contained" buttonColor');
+    expect(card).toMatch(/mode="outlined"\s+icon="wallet-plus-outline"/);
+  });
+
   it('shows the share bar only when the range has income', () => {
     expect(card).toMatch(/totals\.incomeMinor > 0 \? \(\s*<View style=\{styles\.share\} testID="home-hero-share">/);
   });

@@ -18,7 +18,7 @@ appId: com.tonmoy007.pocketledger
 - scrollUntilVisible:
     element:
       id: "home-balance-value"
-      text: "৳0.00"
+      text: "Net, ৳0\\.00"
     direction: UP
 - takeScreenshot: home-1-empty
 
@@ -71,7 +71,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "home-balance-value"
-      text: "\\+৳19,550.00"
+      text: "Net, \\+৳19,550\\.00"
     timeout: 10000
 - assertVisible:
     id: "home-period-expense"
@@ -110,7 +110,7 @@ appId: com.tonmoy007.pocketledger
     id: "home-toggle-amounts"
 - assertVisible:
     id: "home-balance-value"
-    text: "৳ ••••"
+    text: "Net, Hidden"
 - tapOn:
     id: "home-toggle-amounts"
 
@@ -141,5 +141,5 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - assertVisible:
     id: "home-balance-value"
-    text: "৳24,550.00"
+    text: "Balance, ৳24,550\\.00"
 - takeScreenshot: home-4-balance
