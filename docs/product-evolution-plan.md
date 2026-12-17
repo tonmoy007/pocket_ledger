@@ -528,6 +528,8 @@ PR 1 of the UX audit fixed this phase's usability defects on 2026-12-17: the bal
 - [ ] Verify Android release permissions.
 - [ ] Recheck app startup and Home performance.
 
+PR 2 of the UX audit fixed this phase's surface consistency on 2026-12-17: the Backup & export and AI-on-this-phone cards moved from shadows to flat outlined theme-token surfaces, and the Backup screen was rechecked ([report](./milestones/p3.6-surface-pr2.md)).
+
 ### P3 visible outcome
 
 A stable, tested application baseline with existing feature journeys working on the emulator and documented device acceptance still outstanding.
