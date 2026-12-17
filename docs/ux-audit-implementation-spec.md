@@ -49,7 +49,9 @@ These are heuristics, not universal laws. Validate them through actual task test
 - **P1:** Important usability improvement.
 - **P2:** Enhancement or future-feature preparation.
 
-Preserve existing P0 baseline defect IDs; do not replace them with unrelated identifiers.
+Preserve existing P0 baseline defect IDs; do not replace them with unrelated identifiers. Two baseline rows share one defect: D3 and N1 are the Plan navigation issue, and D6 and N2 are the cut "Transactions" label. The backlog uses N1 and N2 as canonical; D3 and D6 are aliases, not separate defects.
+
+Baseline categories map to severity as: Defect → S1 or S2, UX → S2, Polish → S3 unless evidence raises an item. Priority is separate from the roadmap phase.
 
 ---
 
@@ -514,8 +516,12 @@ Do not communicate status by colour alone.
 | UX-025 | Add Shopping interaction patterns | S2 | New | P5 |
 | UX-026 | Add Savings progress interaction patterns | S2 | New | P6 |
 | UX-027 | Add voice action preview and confirmation | S1 | New | P7 |
+| UX-028 | Fix "Bills and due da…" label truncation in the Capture sheet | S3 | Existing P4 | P8.5 |
+| UX-029 | Add a date picker and localized date display in entry | S2 | Existing P5 | P8.5 |
 
-The nine existing polish items must remain traceable in the P0 baseline report.
+All 22 baseline findings (6 defects, 7 UX issues, 9 polish items) have a backlog row; the nine polish items must remain traceable in the P0 baseline report.
+
+UX-021 and UX-022 sit in P8.1, which may start after P3.1, but their shopping and savings parts need P5 and P6. Ship the slot and snapshot without those inputs, then add them.
 
 ---
 
@@ -534,7 +540,7 @@ Tasks:
 8. Create a savings goal.
 9. Add an item to the shopping list.
 
-Record:
+Record, by hand in observed sessions (paper or notes), not through app instrumentation — the app has no analytics and must not log usage, amounts or merchants (AGENTS.md invariants 1 and 10):
 - Completion rate.
 - Time to completion.
 - Number of taps.
@@ -590,6 +596,7 @@ Do not:
 - Category count.
 - Salary card semantics.
 - Manual-entry order.
+- Summary tile currency (UX-014).
 
 **PR 2 — P3.6 surface consistency**
 - Backup and AI settings cards.
