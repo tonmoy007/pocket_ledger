@@ -37,7 +37,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 import type { AppTheme } from '@/theme/theme';
 
-import { HeroCard, HeroRangeSwitch, HomeHeader, QuickActions, type HeroRange } from './home-hero';
+import { HeroCard, HomeHeader, QuickActions, type HeroRange } from './home-hero';
 import { HomeSkeleton } from './home-skeleton';
 import { AnimatedBar, Reveal } from './motion';
 
@@ -155,15 +155,19 @@ export function DashboardScreen() {
     const { snapshot } = state;
     body = (
       <>
-        <Reveal index={0} style={styles.section}>
-          <HeroRangeSwitch
-            value={heroRange}
-            onChange={(range) => {
+        <Reveal index={0}>
+          <HeroCard
+            snapshot={snapshot}
+            range={heroRange}
+            onRangeChange={(range) => {
               setHeroRange(range);
               if (range !== 'today') setPeriod(range);
             }}
+            money={money}
+            hidden={hidden}
+            onToggleHidden={() => setHidden((value) => !value)}
+            onOpenSettings={() => router.push('/settings')}
           />
-          <HeroCard snapshot={snapshot} range={heroRange} money={money} hidden={hidden} onOpenSettings={() => router.push('/settings')} />
         </Reveal>
         <Reveal index={1}>
           <QuickActions />
@@ -259,7 +263,7 @@ export function DashboardScreen() {
           }}
         />
       }>
-      <HomeHeader hidden={hidden} onToggleHidden={() => setHidden((value) => !value)} onOpenSettings={() => router.push('/settings')} />
+      <HomeHeader onOpenSettings={() => router.push('/settings')} />
       {body}
       <View style={styles.offline}>
         <Icon source="shield-lock-outline" size={16} color={theme.colors.onSurfaceVariant} />

@@ -83,8 +83,8 @@ Baseline categories map to severity as: Defect → S1 or S2, UX → S2, Polish �
 - [ ] Fix D2 status-bar safe-area handling.
 - [ ] Resolve U3 semantic card colour.
 - [ ] Fix P1 currency display consistency.
-- [ ] Implement consistent period-based financial summary.
-- [ ] Remove redundant spent-today presentation.
+- [x] Implement consistent period-based financial summary (UX-01a: the range switch sits above the figures it changes).
+- [x] Remove redundant spent-today presentation.
 - [ ] Introduce compact contextual action selection.
 - [ ] Introduce compact savings snapshot when savings goals are implemented.
 - [ ] Keep detailed analytics in Reports.
@@ -99,6 +99,62 @@ Baseline categories map to severity as: Defect → S1 or S2, UX → S2, Polish �
 - All amounts use consistent currency formatting.
 
 **Priority:** S1, then P1 refinements.
+
+#### UX-01a — Home top section: less text, icon-led (owner, 2026-12-17)
+
+Applies UX-009, UX-010 and UX-011 to the header, money card and quick actions. Goal: at most 12 visible words in the money card on an empty English ledger, one focal figure, one next step.
+
+```
+Wed, 17 Dec
+Good afternoon                                (gear)
+
+┌─ money card (tide) ─────────────────────────────┐
+│ Net (i)                                    (eye)│
+│ ৳0.00                                           │
+│ [ Today | Week | Month ]                        │
+│ ┌───────────┐ ┌───────────┐ ┌───────────┐       │
+│ │↘ Spent    │ │↗ Received │ │▣ Left     │       │
+│ │−৳0.00     │ │+৳0.00     │ │৳0.00      │       │
+│ └───────────┘ └───────────┘ └───────────┘       │
+│ ▬▬▬▬▬▬▬▬▬░░░░░░░  10% spent    (income > 0 only)│
+│ (wallet+ Set opening balance)  (until it is set)│
+└─────────────────────────────────────────────────┘
+   (+) Add        (scan) Scan       (calendar) Bills
+```
+
+| Element | Rule | Icon (MaterialCommunityIcons) |
+|---|---|---|
+| Header date | Short weekday and date, e.g. `Wed, 17 Dec`; small, muted | — |
+| Settings | Plain icon button, `onSurfaceVariant`, no outlined container; stays on Home (the only entry to Settings); keeps `home-open-settings` | `cog-outline` |
+| Hide amounts | Moves from the header into the money card's top row, beside the label it hides; keeps `home-toggle-amounts`; not saved (as before) | `eye-outline` / `eye-off-outline` |
+| Card label | `Net` until an opening balance is set, then `Balance` (SRS §6.1). An info icon opens a sheet with the explanation and the opening-balance action; the two-line explanation is no longer on the card | `information-outline` |
+| Focal figure | The only display-size number; unchanged | — |
+| Range switch | Inside the card, directly above the tiles, so it visibly scopes only them: `Today` / `Week` / `Month` (bn: আজ / সপ্তাহ / মাস) | — |
+| Date row, "No income in this period yet" | Removed (the date is in the header) | — |
+| Tiles | Icon and short label, then the amount. No per-tile bar and no caption. The spoken label keeps the range ("Spent today, ৳0.00") | `arrow-bottom-right`, `arrow-top-right`, `wallet-outline` |
+| Share bar | One bar under the tiles with `{n}% spent`, only when the range has income | — |
+| "Spent today" pill | Removed: it repeated the Spent tile | — |
+| Opening-balance chip | Compact; hidden once a balance is set (then changed from the info sheet) | `wallet-plus-outline` |
+| Quick actions | Three tiles, icon plus one word, no subtitles | `plus`, `line-scan`, `calendar-clock` |
+| Voice tile | Removed from Home until voice ships; still reachable from the Capture sheet | — |
+
+**States**
+- Empty ledger: tiles show muted zero amounts, no captions, no bar; the only next step is the opening-balance chip.
+- With entries: spent in the expense colour with `−`, received in the income colour with `+`, left neutral; bar once the range has income.
+- Balance set: label `Balance`, chip gone, info icon stays.
+- Amounts hidden: every amount `৳ ••••`; icons and labels stay.
+
+**Rules**
+- Colour is never the only signal: each tile keeps its icon, label and sign. Amounts use `MoneyText` (tabular).
+- Every icon-only control has a 48 dp target and a localized `accessibilityLabel`; each tile is one accessible element.
+- No domain or database change; the figures and their rules stay the same.
+
+**Acceptance**
+1. Empty English ledger: at most 12 visible words in the money card.
+2. 1080×2400 at 100% font: header, money card and quick actions fit without scrolling, in both languages.
+3. No figure or message repeats on screen.
+4. The range switch changes only the figures below it.
+5. Bangla at 130%: no tile or quick-action label is cut.
 
 ### UX-02 — Bottom Navigation and Capture Hub
 

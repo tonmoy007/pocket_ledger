@@ -21,12 +21,10 @@ export function HomeSkeleton() {
   return (
     <SkeletonGroup label={t('home.loading')} testID="home-loading">
       <View style={styles.wrap}>
-      <View style={[styles.switch, { backgroundColor: block }]} />
       <View style={[styles.card, { backgroundColor: tide.bottom }]}>
         <View style={[styles.line, { width: '28%', backgroundColor: onCard }]} />
         <View style={[styles.big, { backgroundColor: onCard }]} />
-        <View style={[styles.line, { width: '55%', backgroundColor: onCard }]} />
-        <View style={[styles.bar, { backgroundColor: onCard }]} />
+        <View style={[styles.switch, { backgroundColor: onCard }]} />
         <View style={styles.tiles}>
           {[0, 1, 2].map((key) => (
             <View key={key} style={[styles.tile, { backgroundColor: withAlpha(tide.tile, tide.tileOpacity) }]} />
@@ -34,7 +32,7 @@ export function HomeSkeleton() {
         </View>
       </View>
       <View style={styles.actions}>
-        {[0, 1, 2, 3].map((key) => (
+        {[0, 1, 2].map((key) => (
           <View key={key} style={[styles.action, { backgroundColor: block }]} />
         ))}
       </View>
@@ -45,13 +43,12 @@ export function HomeSkeleton() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
-  switch: { height: 40, borderRadius: 20 },
+  switch: { height: 32, borderRadius: 16, marginTop: 6 },
   card: { borderRadius: 24, padding: 18, gap: 10 },
   line: { height: 12, borderRadius: 6 },
   big: { height: 36, width: '62%', borderRadius: 10 },
-  bar: { height: 8, borderRadius: 4, marginTop: 6 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  tile: { flex: 1, height: 88, borderRadius: 16 },
+  tile: { flex: 1, height: 60, borderRadius: 16 },
   actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, height: 76, borderRadius: 20 },
 });

@@ -74,8 +74,10 @@ appId: com.tonmoy007.pocketledger
       text: "\\+৳19,550.00"
     timeout: 10000
 - assertVisible:
-    id: "home-today"
-- assertVisible: "Spent today: ৳450.00"
+    id: "home-period-expense"
+    text: "−৳450.00"
+- assertVisible:
+    id: "home-hero-share"
 # The category card sits below the comparison card: scroll to it.
 - scrollUntilVisible:
     element:

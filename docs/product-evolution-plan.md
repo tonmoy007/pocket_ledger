@@ -1008,14 +1008,16 @@ Only if approved by P2 research:
 
 ## P8.1 — Home dashboard refinement
 
-- [ ] Preserve balance-first information hierarchy.
+- [x] Preserve balance-first information hierarchy.
 - [ ] Separate ledger balance from available cash.
-- [ ] Simplify opening balance presentation.
+- [x] Simplify opening balance presentation.
 - [ ] Make empty states compact and useful.
 - [ ] Introduce one contextual recommendation slot.
 - [ ] Add compact savings progress.
 - [ ] Provide Quick Add, Scan and Voice entry points.
-- [ ] Avoid duplicate financial summaries.
+- [x] Avoid duplicate financial summaries.
+
+PR 3a of the UX audit (2026-12-17) applied UX-01a to Home: a quiet header, the hide-amounts eye on the money card, the range switch above the tiles, the explanation behind an info icon, no repeated spent-today pill, and three one-word quick actions (Voice waits in the Capture sheet until it ships). Reports now shows the period's figures before Ask Your Money ([report](./milestones/p8.1-home-3a.md)).
 
 ## P8.2 — Plan hub
 

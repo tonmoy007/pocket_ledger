@@ -25,10 +25,11 @@ type State = { readonly status: 'idle' } | { readonly status: 'working' } | { re
 const EXAMPLES = ['ask.example.1', 'ask.example.2', 'ask.example.3'] as const satisfies readonly TranslationKey[];
 
 /**
- * The Ask box at the top of Reports (SRS §10.1): typed questions only, answered from fixed queries.
- * Every figure opens its entries. The question stays on screen only; it is never saved or logged.
+ * The Ask box on Reports, below the period's figures (SRS §10.1, UX-013): typed questions only,
+ * answered from fixed queries. Every figure opens its entries. The question stays on screen only;
+ * it is never saved or logged. `onFocus` lets the screen scroll the box clear of the keyboard.
  */
-export function AskBox({ weekStart, money }: { weekStart: Weekday; money: (minor: number) => string }) {
+export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; money: (minor: number) => string; onFocus?: () => void }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
@@ -88,6 +89,7 @@ export function AskBox({ weekStart, money }: { weekStart: Weekday; money: (minor
           placeholder={t('ask.placeholder')}
           onChangeText={setQuestion}
           onSubmitEditing={() => submit(question)}
+          onFocus={onFocus}
           returnKeyType="search"
           autoCorrect={false}
           testID="ask-input"

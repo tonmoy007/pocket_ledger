@@ -47,7 +47,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "home-period-expense"
-      text: "−৳0.00"
+      text: "৳0.00"
     timeout: 10000
 
 # Income from the Capture sheet.
