@@ -22,12 +22,14 @@ export function MoneyText({
   const theme = useTheme();
   const parts = splitAmount(value);
   const variant = props.variant;
-  const size = StyleSheet.flatten(style)?.fontSize ?? (variant === undefined ? undefined : theme.fonts[variant].fontSize);
+  const flat = StyleSheet.flatten(style);
+  const size = flat?.fontSize ?? (variant === undefined ? undefined : theme.fonts[variant].fontSize);
+  const color = flat?.color ?? theme.colors.onSurface;
   return (
     <Text {...props} style={[styles.tabular, style]}>
       {parts.sign}
       {parts.symbol === '' ? null : (
-        <Text style={[styles.symbol, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>{parts.symbol}</Text>
+        <Text style={[styles.symbol, { color }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>{parts.symbol}</Text>
       )}
       {parts.value}
     </Text>

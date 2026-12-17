@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -16,17 +15,17 @@ export const BAR_TABS: readonly { readonly route: string; readonly icon: IconNam
   { route: 'index', icon: 'home-variant-outline', label: 'tabs.home', testID: 'tab-home' },
   { route: 'transactions', icon: 'format-list-bulleted', label: 'tabs.transactions', testID: 'tab-transactions' },
   { route: 'reports', icon: 'chart-donut', label: 'tabs.reports', testID: 'tab-reports' },
+  { route: 'plan', icon: 'calendar-month-outline', label: 'tabs.plan', testID: 'tab-plan' },
 ];
 
 /**
- * A flat pill of tabs with the + button beside it (docs/ui-rules.md): Home, Entries, Reports and
- * Plan, which opens the Plan hub, then + for the Capture sheet. Outlined, no shadow. The active tab
- * is a filled pill, so it does not rely on colour alone.
+ * A flat pill of tabs with the + button beside it (docs/ui-rules.md): Home, Transactions,
+ * Reports and Plan, then + for the Capture sheet. Outlined, no shadow. The active tab is a
+ * filled pill, so it does not rely on colour alone.
  */
 export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const { t } = useTranslation();
   const colors = useAppColors();
-  const router = useRouter();
   const openCapture = useCaptureStore((store) => store.openCapture);
   const focusedKey = state.routes[state.index]?.key;
 
@@ -51,18 +50,17 @@ export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets 
               testID={tab.testID}
               onPress={onPress}>
               <Icon source={tab.icon} size={22} color={focused ? colors.onSecondaryContainer : colors.onSurfaceVariant} />
-              <Text variant="labelSmall" numberOfLines={1} style={{ color: focused ? colors.onSecondaryContainer : colors.onSurfaceVariant }}>
+              <Text
+                variant="labelSmall"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={[styles.tabLabel, { color: focused ? colors.onSecondaryContainer : colors.onSurfaceVariant }]}>
                 {t(tab.label)}
               </Text>
             </PressableScale>
           );
         })}
-        <PressableScale style={styles.tab} accessibilityRole="button" accessibilityLabel={t('tabs.plan')} testID="tab-plan" onPress={() => router.push('/plan')}>
-          <Icon source="calendar-month-outline" size={22} color={colors.onSurfaceVariant} />
-          <Text variant="labelSmall" numberOfLines={1} style={{ color: colors.onSurfaceVariant }}>
-            {t('tabs.plan')}
-          </Text>
-        </PressableScale>
       </View>
       <View style={styles.plusCell}>
         <PressableScale
@@ -96,12 +94,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   tab: {
+    flex: 1,
+    minWidth: 0,
     height: 52,
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    paddingHorizontal: 2,
+    paddingHorizontal: 0,
+  },
+  tabLabel: {
+    letterSpacing: 0,
   },
   plusCell: {
     width: 64,

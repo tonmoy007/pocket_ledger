@@ -102,7 +102,7 @@ export function TodayWorkingScreen() {
                     key={line.kind === 'pot' ? `pot-${line.potId}` : `bill-${line.billId}-${line.dueDate}`}
                     accessibilityRole="button"
                     onPress={() =>
-                      line.kind === 'pot' ? router.push('/plan') : router.push({ pathname: '/bills/edit', params: { id: line.billId } })
+                      line.kind === 'pot' ? router.navigate('/plan') : router.push({ pathname: '/bills/edit', params: { id: line.billId } })
                     }>
                     <View style={[styles.row, styles.indent]}>
                       <Text variant="bodyMedium" style={styles.flex} numberOfLines={2}>

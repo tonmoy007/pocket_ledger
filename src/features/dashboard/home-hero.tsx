@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { Button, Icon, IconButton, SegmentedButtons, Text, useTheme } from 'react-native-paper';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MoneyText } from '@/components/money-text';
 import { heroMeters, sharePercent, type DashboardPeriod } from '@/domain/dashboard/dashboard';
@@ -56,10 +55,9 @@ export const HERO_RANGES: readonly HeroRange[] = ['today', 'week', 'month'];
 export function HomeHeader({ hidden, onToggleHidden, onOpenSettings }: { hidden: boolean; onToggleHidden: () => void; onOpenSettings: () => void }) {
   const { t, language } = useTranslation();
   const colors = useAppColors();
-  const insets = useSafeAreaInsets();
   const now = systemClock();
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+    <View style={styles.header}>
       <View style={styles.flex}>
         <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
           {formatDate(toLocalDate(now), language)}
@@ -276,7 +274,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tabular: { fontVariant: ['tabular-nums'] },
   noMargin: { margin: 0 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingTop: 8 },
   greeting: { fontWeight: '600' },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },

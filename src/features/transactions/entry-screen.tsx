@@ -400,6 +400,16 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           ]}
         />
 
+        <AmountField
+          type={form.type}
+          value={form.amount}
+          amountMinor={evaluation.amountMinor}
+          error={amountError}
+          locked={locked.has('amount')}
+          autoFocus={!editing}
+          onChange={(amount) => set({ amount })}
+        />
+
         {editing === undefined ? (
           <>
             <PasteButton
@@ -448,16 +458,6 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         ) : null}
 
         {businessMode && form.sphere !== undefined ? <SphereToggle value={form.sphere} onChange={(sphere) => set({ sphere })} /> : null}
-
-        <AmountField
-          type={form.type}
-          value={form.amount}
-          amountMinor={evaluation.amountMinor}
-          error={amountError}
-          locked={locked.has('amount')}
-          autoFocus={!editing}
-          onChange={(amount) => set({ amount })}
-        />
 
         {/* Paid to comes before the category, so the category can be suggested from it. */}
         <View style={styles.section}>

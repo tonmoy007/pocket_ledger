@@ -517,6 +517,7 @@ export const en = {
   'manage.tab.expense': 'Expense',
   'manage.tab.income': 'Income',
   'manage.count': '{n} entries',
+  'manage.count.one': '{n} entry',
   'manage.count.none': 'Not used yet',
   'manage.pin': 'Pin {name}',
   'manage.unpin': 'Unpin {name}',

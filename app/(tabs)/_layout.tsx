@@ -48,6 +48,7 @@ export default function TabLayout() {
         <Tabs.Screen name="voice" options={{ title: t('tabs.voice'), tabBarIcon: tabIcon('microphone') }} />
         <Tabs.Screen name="scan" options={{ title: t('tabs.scan'), tabBarIcon: tabIcon('line-scan') }} />
         <Tabs.Screen name="reports" options={{ title: t('tabs.reports'), tabBarIcon: tabIcon('chart-donut') }} />
+        <Tabs.Screen name="plan" options={{ title: t('tabs.plan'), tabBarIcon: tabIcon('calendar-month-outline') }} />
       </Tabs>
       <CaptureSheet />
       <QuickAddSheet />

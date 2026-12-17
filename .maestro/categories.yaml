@@ -89,6 +89,11 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible: "Transportation"
     timeout: 5000
+# The undo toast sits over the bottom rows: let it go first.
+- extendedWaitUntil:
+    notVisible:
+      id: "manage-snackbar"
+    timeout: 10000
 
 # Hide and undo.
 - tapOn:

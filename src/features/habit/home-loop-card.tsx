@@ -9,6 +9,7 @@ import { shortDate } from '@/features/bills/bill-text';
 import { LoopCard } from '@/features/loop/loop-card';
 import { useTranslation } from '@/localization/i18n';
 import type { HabitHome } from '@/services/habit-service';
+import type { AppTheme } from '@/theme/theme';
 
 const ENTER = FadeIn.duration(240).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
@@ -31,7 +32,7 @@ export function HomeLoopCard({
   onChanged: () => void;
 }) {
   const { t, language } = useTranslation();
-  const theme = useTheme();
+  const theme = useTheme<AppTheme>();
   const router = useRouter();
   const { card, planLink, today } = home;
   const date = (value: LocalDate) => shortDate(value, language, today);
@@ -75,21 +76,24 @@ export function HomeLoopCard({
       ? t('pocket.card.first')
       : t('pocket.card.body', { date: date(card.lastCheckDate) });
 
+  const splitColors = split
+    ? { backgroundColor: theme.colors.incomeContainer, ink: theme.colors.onIncomeContainer }
+    : { backgroundColor: theme.colors.tertiaryContainer, ink: theme.colors.onTertiaryContainer };
   return (
     <MotionView key={key} entering={ENTER} exiting={EXIT}>
-      <Card mode="contained" style={{ backgroundColor: theme.colors.tertiaryContainer }} testID={split ? 'home-split-card' : 'home-pocket-card'}>
+      <Card mode="contained" style={{ backgroundColor: splitColors.backgroundColor }} testID={split ? 'home-split-card' : 'home-pocket-card'}>
         <Card.Content style={styles.content}>
           <View style={styles.row}>
-            <Icon source={split ? 'chart-donut' : 'wallet-outline'} size={22} color={theme.colors.onTertiaryContainer} />
-            <Text variant="titleMedium" style={[styles.flex, { color: theme.colors.onTertiaryContainer }]}>
+            <Icon source={split ? 'chart-donut' : 'wallet-outline'} size={22} color={splitColors.ink} />
+            <Text variant="titleMedium" style={[styles.flex, { color: splitColors.ink }]}>
               {title}
             </Text>
           </View>
-          <Text variant="bodyMedium" style={{ color: theme.colors.onTertiaryContainer }}>
+          <Text variant="bodyMedium" style={{ color: splitColors.ink }}>
             {body}
           </Text>
           <View style={styles.actions}>
-            <Button compact testID={split ? 'home-split-later' : 'home-pocket-skip'} textColor={theme.colors.onTertiaryContainer} onPress={() => onDismiss(key)}>
+            <Button compact testID={split ? 'home-split-later' : 'home-pocket-skip'} textColor={splitColors.ink} onPress={() => onDismiss(key)}>
               {t(split ? 'common.notNow' : 'pocket.card.skip')}
             </Button>
             <Button

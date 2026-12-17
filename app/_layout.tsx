@@ -43,7 +43,6 @@ export default function RootLayout() {
                 <Stack.Screen name="bills/edit" options={{ title: t('bills.edit.title') }} />
                 <Stack.Screen name="today" options={{ title: t('today.title') }} />
                 <Stack.Screen name="pocket-check" options={{ title: t('pocket.title') }} />
-                <Stack.Screen name="plan/index" options={{ title: t('plan.title') }} />
                 <Stack.Screen name="plan/split" options={{ title: t('split.title') }} />
                 <Stack.Screen name="baki/index" options={{ title: t('baki.title') }} />
                 <Stack.Screen name="baki/new" options={{ title: t('baki.entry.title') }} />

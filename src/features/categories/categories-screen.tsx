@@ -273,7 +273,7 @@ export function CategoriesScreen() {
                     {[
                       category.transactionCount === 0
                         ? t('manage.count.none')
-                        : t('manage.count', { n: formatCount(category.transactionCount, language) }),
+                        : t(category.transactionCount === 1 ? 'manage.count.one' : 'manage.count', { n: formatCount(category.transactionCount, language) }),
                       ...(category.spendClass === 'essential' && category.type !== 'income' ? [t('manage.essential')] : []),
                     ].join(' · ')}
                   </Text>
