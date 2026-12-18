@@ -85,8 +85,8 @@ Baseline categories map to severity as: Defect → S1 or S2, UX → S2, Polish �
 - [ ] Fix P1 currency display consistency.
 - [x] Implement consistent period-based financial summary (UX-01a: the range switch sits above the figures it changes).
 - [x] Remove redundant spent-today presentation.
-- [ ] Introduce compact contextual action selection.
-- [ ] Introduce compact savings snapshot when savings goals are implemented.
+- [x] Introduce compact contextual action selection (UX-021: `pickContextualAction` in `src/domain/dashboard/next-action.ts`; Home shows one of resume scan, due bill, salary split or habit card).
+- [ ] Introduce compact savings snapshot when savings goals are implemented (UX-022: no savings goals yet, P6).
 - [ ] Keep detailed analytics in Reports.
 - [ ] Test empty, sparse and populated ledgers.
 

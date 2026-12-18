@@ -16,19 +16,11 @@ function photosOf(run: WorkflowRun): string[] {
   return Array.isArray(photos) ? photos.filter((item): item is string => typeof item === 'string') : [];
 }
 
-/**
- * The resume card (D-135): a receipt scan the app stopped during (closed or killed before Save).
- * Continue reads the same photos again and opens the review; Discard ends the run and removes the
- * app's temporary copies. No entry was saved, so nothing in the ledger changes either way.
- */
-export function HomeResumeCard({ version }: { version: number }) {
-  const { t, language } = useTranslation();
+/** The first resumable run, or null. Home reads it to decide whether the slot is the resume card (UX-021). */
+export function useResumeRun(version: number): { run: WorkflowRun | null; clear: () => void } {
   const runner = useWorkflowRunner();
-  const flow = useScanFlow();
-  const { images } = useReceiptServices();
   const startup = useStartupStore((state) => state.summary);
   const [run, setRun] = useState<WorkflowRun | null>(null);
-
   useEffect(() => {
     let cancelled = false;
     runner.resumable().then(
@@ -41,8 +33,20 @@ export function HomeResumeCard({ version }: { version: number }) {
       cancelled = true;
     };
   }, [runner, version, startup]);
+  return { run, clear: () => setRun(null) };
+}
 
-  if (run === null) return null;
+/**
+ * The resume card (D-135): a receipt scan the app stopped during (closed or killed before Save).
+ * Continue reads the same photos again and opens the review; Discard ends the run and removes the
+ * app's temporary copies. No entry was saved, so nothing in the ledger changes either way.
+ */
+export function HomeResumeCard({ run, onDone }: { run: WorkflowRun; onDone: () => void }) {
+  const { t, language } = useTranslation();
+  const runner = useWorkflowRunner();
+  const flow = useScanFlow();
+  const { images } = useReceiptServices();
+
   const photos = photosOf(run);
   return (
     <MotionView entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
@@ -60,7 +64,7 @@ export function HomeResumeCard({ version }: { version: number }) {
           <Button
             testID="home-resume-discard"
             onPress={() => {
-              setRun(null);
+              onDone();
               void runner.finish(run.id, 'discarded', 'user').then(() => images.discard(photos)).catch(() => undefined);
             }}>
             {t('resume.discard')}
@@ -69,7 +73,7 @@ export function HomeResumeCard({ version }: { version: number }) {
             mode="contained-tonal"
             testID="home-resume-continue"
             onPress={() => {
-              setRun(null);
+              onDone();
               void runner.finish(run.id, 'discarded', 'resumed').catch(() => undefined);
               // The journal keeps prepared copies: upright, in order. The new scan starts its own run.
               flow.start(photos, { reorder: false, from: 'tab' });

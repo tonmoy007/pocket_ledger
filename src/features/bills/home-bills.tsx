@@ -34,6 +34,7 @@ export function HomeBills({
   version,
   onPaidDifferent,
   onCardChange,
+  showCard = true,
 }: {
   money: (minor: number) => string;
   /** Tells Home whether a bill card is showing: it then takes the one loop-card place (SRS §23.6). */
@@ -42,6 +43,8 @@ export function HomeBills({
   /** Bumped after a bill action so the section reloads. */
   version: number;
   onPaidDifferent: (due: DueBill) => void;
+  /** False when Home's one contextual slot is taken by a higher-priority action (UX-021). */
+  showCard?: boolean;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme<AppTheme>();
@@ -109,7 +112,7 @@ export function HomeBills({
 
   return (
     <MotionView layout={LAYOUT} style={styles.section} testID="home-bills">
-      {card !== undefined ? (
+      {card !== undefined && showCard ? (
         <DueBillCard
           key={card.occurrenceId}
           due={card}
