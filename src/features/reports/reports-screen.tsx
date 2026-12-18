@@ -358,7 +358,7 @@ function PeriodNavigator({
 }
 
 function signed(minor: number, money: Money): string {
-  return minor > 0 ? `+${money(minor)}` : money(minor);
+  return minor < 0 ? `−${money(-minor)}` : money(minor);
 }
 
 /** Spent, received and net for the period, the comparison with the one before, and the daily average. */
@@ -412,7 +412,7 @@ function SummaryCard({ snapshot, money, onOpen }: { snapshot: ReportSnapshot; mo
         </View>
       </TouchableRipple>
       <View style={styles.figures}>
-        <Figure label={t('reports.received')} value={`+${money(totals.incomeMinor)}`} color={onCard} testID="reports-received" />
+        <Figure label={t('reports.received')} value={money(totals.incomeMinor)} color={onCard} testID="reports-received" />
         <Figure label={t('reports.net')} value={signed(net, money)} color={onCard} testID="reports-net" />
         <Figure
           label={t('reports.perDay')}

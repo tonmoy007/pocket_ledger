@@ -226,13 +226,16 @@ export function SettingsScreen() {
           />
         </View>
         <Text variant="bodyLarge">{t('settings.loop.storyDay')}</Text>
-        <View style={styles.chips}>
+        <View style={styles.days}>
           {[0, 1, 2, 3, 4, 5, 6].map((day) => (
             <Chip
               key={day}
               compact
               selected={storyDay === day}
               showSelectedOverlay
+              showSelectedCheck={false}
+              style={styles.day}
+              textStyle={styles.dayText}
               testID={`settings-story-day-${day}`}
               onPress={() => persist(settingsService.setStoryDay(day))}>
               {formatWeekdayShort(day, language)}
@@ -399,7 +402,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  days: { flexDirection: 'row', gap: 4 },
+  day: { flex: 1, minWidth: 0 },
+  dayText: { flex: 1, marginHorizontal: 0, textAlign: 'center' },
   flex: {
     flex: 1,
   },

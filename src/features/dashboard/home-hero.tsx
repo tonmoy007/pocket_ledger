@@ -134,18 +134,18 @@ export function HeroCard({
   const { balance, todayTotals } = snapshot;
   const label = t(balance.kind === 'balance' ? 'home.balance' : 'home.net');
   const rawValue = money(balance.amountMinor);
-  const value = balance.kind === 'net' && balance.amountMinor > 0 && !hidden ? `+${rawValue}` : rawValue;
+  // The formatter adds "−" when a net is negative; a positive figure is unsigned.
+  const value = rawValue;
   const totals: TransactionSummary = range === 'today' ? todayTotals : snapshot.period.totals;
   const net = totals.incomeMinor - totals.expenseMinor;
   const share = totals.incomeMinor > 0 ? Math.min(100, sharePercent(totals.expenseMinor, totals.incomeMinor)) : totals.expenseMinor > 0 ? 100 : 0;
-  // A sign only on a shown, non-zero amount: "−৳0.00" says nothing, and a hidden amount keeps no hint.
-  const signed = (sign: '+' | '−', minor: number) => (minor !== 0 && !hidden ? `${sign}${money(minor)}` : money(minor));
+  // No sign on a tile: its label (Spent / Received / Left) says the direction. A negative net keeps the formatter's "−".
   const tiles: readonly HeroTile[] = [
     {
       key: 'expense',
       label: t('home.hero.spent'),
       spoken: t(`home.hero.spent.${range}`),
-      value: signed('−', totals.expenseMinor),
+      value: money(totals.expenseMinor),
       color: feature.expense,
       icon: 'arrow-bottom-right',
       zero: totals.expenseMinor === 0,
@@ -154,7 +154,7 @@ export function HeroCard({
       key: 'income',
       label: t('home.hero.received'),
       spoken: t('home.hero.received'),
-      value: signed('+', totals.incomeMinor),
+      value: money(totals.incomeMinor),
       color: feature.income,
       icon: 'arrow-top-right',
       zero: totals.incomeMinor === 0,
@@ -163,7 +163,7 @@ export function HeroCard({
       key: 'net',
       label: t('home.hero.left'),
       spoken: t('home.hero.left'),
-      value: net > 0 && !hidden ? `+${money(net)}` : money(net),
+      value: money(net),
       color: feature.onSurface,
       icon: 'wallet-outline',
       zero: net === 0,

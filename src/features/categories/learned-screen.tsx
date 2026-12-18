@@ -93,7 +93,7 @@ export function LearnedItemsScreen() {
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('learned.intro')}
         </Text>
-        {lines.length === 0 && shops.length === 0 ? <StateView icon="school-outline" title={t('learned.empty')} testID="learned-empty" /> : null}
+        {lines.length === 0 && shops.length === 0 ? <StateView icon="school-outline" title={t('learned.emptyTitle')} body={t('learned.empty')} testID="learned-empty" /> : null}
         {lines.length > 0 ? (
           <>
             <Text variant="titleSmall">{t('learned.lines')}</Text>

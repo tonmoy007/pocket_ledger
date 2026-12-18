@@ -71,11 +71,11 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "home-balance-value"
-      text: "Net, \\+৳19,550\\.00"
+      text: "Net, ৳19,550\\.00"
     timeout: 10000
 - assertVisible:
     id: "home-period-expense"
-    text: "−৳450.00"
+    text: "৳450.00"
 - assertVisible:
     id: "home-hero-share"
 # The category card sits below the comparison card: scroll to it.
@@ -93,12 +93,12 @@ appId: com.tonmoy007.pocketledger
 - scrollUntilVisible:
     element:
       id: "home-period-expense"
-      text: "−৳450.00"
+      text: "৳450.00"
 - tapOn:
     id: "home-period-week"
 - assertVisible:
     id: "home-period-expense"
-    text: "−৳450.00"
+    text: "৳450.00"
 - takeScreenshot: home-2-net
 
 # Hide and show amounts.

@@ -44,7 +44,7 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - assertVisible:
     id: "detail-amount"
-    text: "−৳250.00"
+    text: "৳250.00"
 - assertVisible:
     id: "detail-merchant"
 - takeScreenshot: detail-1
@@ -67,7 +67,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "detail-amount"
-      text: "−৳300.00"
+      text: "৳300.00"
     timeout: 10000
 - assertVisible:
     id: "undo-snackbar"
@@ -77,7 +77,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "detail-amount"
-      text: "−৳250.00"
+      text: "৳250.00"
     timeout: 10000
 
 # Leaving an edit with changes asks first.
@@ -98,7 +98,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "detail-amount"
-      text: "−৳250.00"
+      text: "৳250.00"
     timeout: 10000
 
 # Delete, then undo from the list.

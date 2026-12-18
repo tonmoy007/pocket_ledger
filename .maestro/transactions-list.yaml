@@ -115,7 +115,7 @@ appId: com.tonmoy007.pocketledger
 - assertNotVisible: "Pathao"
 - assertVisible:
     id: "transactions-summary-received"
-    text: "\\+৳50,000.00"
+    text: "৳50,000.00"
 - assertNotVisible:
     id: "transactions-summary-spent"
 - takeScreenshot: list-3-income

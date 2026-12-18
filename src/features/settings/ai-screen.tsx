@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, HelperText, IconButton, List, Portal, SegmentedButtons, Surface, Switch, Text, useTheme } from 'react-native-paper';
+import { Button, Chip, Dialog, HelperText, Icon, IconButton, List, Portal, SegmentedButtons, Surface, Switch, Text, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { HELPER_MANIFESTS, NEVER_DOES, type HelperManifest } from '@/ai/helpers/manifests';
@@ -76,7 +76,7 @@ export function AiScreen() {
           <Switch value={ai.helpersOn} onValueChange={(helpersOn) => save({ ...ai, helpersOn })} testID="ai-master" accessibilityLabel={t('ai.master')} />
         </View>
         <View style={[styles.note, { backgroundColor: theme.colors.secondaryContainer }]}>
-          <List.Icon icon="information-outline" color={theme.colors.onSecondaryContainer} />
+          <Icon source="information-outline" size={20} color={theme.colors.onSecondaryContainer} />
           <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSecondaryContainer }]} testID="ai-no-model">
             {t('ai.noModel')}
           </Text>
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   gap: { gap: 4 },
-  note: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingRight: 12 },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 12, padding: 12 },
   sheet: { gap: 8, paddingVertical: 8 },
   start: { alignSelf: 'flex-start' },
 });

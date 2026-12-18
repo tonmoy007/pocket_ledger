@@ -89,7 +89,7 @@ export function HomeBills({
     when: shortDate(item.nextDueDate, language, overview.today),
     title: item.bill.name,
     sub: null as string | null,
-    amount: `−${money(item.usual.amountMinor)}`,
+    amount: money(item.usual.amountMinor),
     income: false,
   }));
   const income = overview.income;
@@ -100,7 +100,7 @@ export function HomeBills({
       when: shortDate(income.nextDate, language, overview.today),
       title: t('bills.home.income'),
       sub: t('bills.home.income.sub'),
-      amount: `+${money(income.usualAmountMinor)}`,
+      amount: money(income.usualAmountMinor),
       income: true,
     });
     rows.sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));

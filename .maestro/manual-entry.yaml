@@ -32,14 +32,14 @@ appId: com.tonmoy007.pocketledger
 - inputText: "1,250.50"
 - assertVisible:
     id: "entry-amount-preview"
-    text: "−৳1,250.50"
+    text: "৳1,250.50"
 - hideKeyboard
 # Quick amounts add to what was typed, then the clear button empties the field.
 - tapOn:
     id: "entry-amount-add-100"
 - assertVisible:
     id: "entry-amount-preview"
-    text: "−৳1,350.50"
+    text: "৳1,350.50"
 - tapOn:
     id: "entry-amount-clear"
 - assertVisible:
@@ -65,7 +65,7 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - assertVisible: "Expense saved"
 - assertVisible: "Karim Tea Stall"
-- assertVisible: "−৳1,250.50"
+- assertVisible: "৳1,250.50"
 - assertVisible: ".*Groceries · Entered by hand.*"
 - takeScreenshot: entry-2-list
 # The saved toast covers the Add FAB for a moment: let it go first.
@@ -106,7 +106,7 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 - assertVisible: "Income saved"
 - assertVisible: "Acme Ltd"
-- assertVisible: "\\+৳50,000.00"
+- assertVisible: "৳50,000.00"
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"

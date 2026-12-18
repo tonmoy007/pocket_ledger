@@ -73,7 +73,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "home-period-income"
-      text: "\\+৳5,000.00"
+      text: "৳5,000.00"
     timeout: 10000
 
 # The other tabs still open from the pill bar.

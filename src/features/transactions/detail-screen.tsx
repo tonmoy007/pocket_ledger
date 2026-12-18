@@ -112,7 +112,7 @@ export function TransactionDetailScreen() {
     t('transactions.uncategorized'),
   );
   const title = transaction.merchant ?? transaction.description ?? category;
-  const amount = `${expense ? '−' : '+'}${money(transaction.amountMinor)}`;
+  const amount = money(transaction.amountMinor);
   const today = toLocalDate(systemClock());
   const dateText =
     transaction.transactionDate === today
