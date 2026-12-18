@@ -5,13 +5,8 @@ import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
-import {
-  percentChange,
-  resolveWeekStart,
-  sharePercent,
-  type CategoryBreakdown,
-  type DashboardPeriod,
-} from '@/domain/dashboard/dashboard';
+import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown, type DashboardPeriod } from '@/domain/dashboard/dashboard';
+import { pickContextualAction } from '@/domain/dashboard/next-action';
 import { formatAmount } from '@/domain/money/money';
 import { AmountSheet } from '@/features/bills/amount-sheet';
 import { BillSnackbar } from '@/features/bills/bill-snackbar';
@@ -20,7 +15,7 @@ import { useBillActions } from '@/features/bills/use-bill-actions';
 import { HomeLoopCard } from '@/features/habit/home-loop-card';
 import { TodayCard } from '@/features/habit/today-card';
 import { HomeMemorySlot } from '@/features/insights/home-memory-slot';
-import { HomeResumeCard } from '@/features/insights/home-resume-card';
+import { HomeResumeCard, useResumeRun } from '@/features/insights/home-resume-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -94,6 +89,9 @@ export function DashboardScreen() {
   }, [habitService, handSetIncomeDate, openingBalance, pocketCheckDay, weekStartSetting, storyDay, worthItCard]);
 
   const [limitVersion, setLimitVersion] = useState(0);
+  // UX-021: one contextual action on Home. The receipt scan, due bill and habit card all report
+  // here; pickContextualAction keeps at most one of them on screen.
+  const { run: resumeRun, clear: clearResume } = useResumeRun(limitVersion);
   const load = useCallback(() => {
     loadHabit();
     setLimitVersion((value) => value + 1);
@@ -153,6 +151,12 @@ export function DashboardScreen() {
     );
   } else {
     const { snapshot } = state;
+    const action = pickContextualAction({
+      receipt: resumeRun !== null,
+      bill: billCardShowing,
+      salarySplit: habit?.card?.kind === 'split',
+      pocketCheck: habit?.card != null,
+    });
     body = (
       <>
         <Reveal index={0}>
@@ -177,8 +181,15 @@ export function DashboardScreen() {
             <TodayCard number={habit.todayNumber} today={habit.today} money={money} onChanged={loadHabit} />
           </Reveal>
         ) : null}
-        <HomeBills money={money} actions={billActions} version={billsVersion} onPaidDifferent={setAmountFor} onCardChange={setBillCardShowing} />
-        {habit !== null && !billCardShowing ? (
+        <HomeBills
+          money={money}
+          actions={billActions}
+          version={billsVersion}
+          onPaidDifferent={setAmountFor}
+          onCardChange={setBillCardShowing}
+          showCard={action === 'bill'}
+        />
+        {habit !== null && (action === 'salary-split' || action === 'pocket-check' || (action === null && habit.planLink !== null)) ? (
           <HomeLoopCard
             home={habit}
             money={money}
@@ -188,7 +199,7 @@ export function DashboardScreen() {
             onChanged={load}
           />
         ) : null}
-        <HomeResumeCard version={limitVersion} />
+        {action === 'receipt' && resumeRun !== null ? <HomeResumeCard run={resumeRun} onDone={clearResume} /> : null}
         <HomeMemorySlot version={limitVersion} money={money} />
         {snapshot.hasTransactions ? (
           <>
