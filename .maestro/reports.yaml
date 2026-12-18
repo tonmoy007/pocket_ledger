@@ -37,13 +37,19 @@ appId: com.tonmoy007.pocketledger
     visible:
       id: "transactions-saved"
     timeout: 10000
-# The saved toast covers the Add FAB for a moment: let it go first.
+# The saved toast sits over the tab bar for a moment: let it go first.
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"
     timeout: 10000
 - tapOn:
-    id: "transactions-add"
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- tapOn:
+    id: "capture-full-entry"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"

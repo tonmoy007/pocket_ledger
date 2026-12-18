@@ -36,7 +36,13 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 
 - tapOn:
-    id: "transactions-add"
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- tapOn:
+    id: "capture-full-entry"
 - tapOn:
     id: "entry-amount"
 - inputText: "120"
@@ -56,7 +62,13 @@ appId: com.tonmoy007.pocketledger
     timeout: 10000
 
 - tapOn:
-    id: "transactions-add"
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- tapOn:
+    id: "capture-full-entry"
 - tapOn:
     id: "entry-type-income"
 - tapOn:
@@ -166,7 +178,13 @@ appId: com.tonmoy007.pocketledger
     times: 30
     commands:
       - tapOn:
-          id: "transactions-add"
+          id: "tab-capture"
+      - extendedWaitUntil:
+          visible:
+            id: "capture-sheet"
+          timeout: 10000
+      - tapOn:
+          id: "capture-full-entry"
       - tapOn:
           id: "entry-amount"
       - inputRandomNumber:

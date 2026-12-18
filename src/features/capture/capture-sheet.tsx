@@ -14,7 +14,7 @@ import { useWorkflowRunner } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
-import { featureColors, type AppTheme } from '@/theme/theme';
+import { type AppTheme } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 type IconName = ComponentProps<typeof Icon>['source'];
@@ -29,21 +29,26 @@ interface Tile {
   readonly go: () => void;
 }
 
+interface Group {
+  readonly key: string;
+  readonly label: TranslationKey;
+  readonly tiles: readonly Tile[];
+}
+
 function photosOf(run: WorkflowRun): string[] {
   const photos = run.refs.photos;
   return Array.isArray(photos) ? photos.filter((item): item is string => typeof item === 'string') : [];
 }
 
 /**
- * The Capture sheet behind the + button: every way to add something, one tap each. Voice sits
- * on top (not built yet, so it says so), then six tiles, then a scan the app stopped during, if
- * there is one. Opening it changes no data.
+ * The Capture sheet behind the + button, grouped by task (UX-023): Record, Capture, Assist and
+ * Manage. Voice is a quiet Assist tile until it ships (UX-011). A scan the app stopped during,
+ * if any, sits below. Opening it changes no data.
  */
 export function CaptureSheet() {
   const { t, language } = useTranslation();
   const theme = useTheme<AppTheme>();
   const colors = theme.colors;
-  const feature = featureColors(theme);
   const router = useRouter();
   const view = useCaptureStore((state) => state.view);
   const close = useCaptureStore((state) => state.close);
@@ -72,25 +77,64 @@ export function CaptureSheet() {
     router.push(href);
   };
 
-  const tiles: readonly Tile[] = [
-    { key: 'quick-add', icon: 'plus', title: 'quick.tile.add', sub: 'quick.tile.add.sub', tone: (c) => ({ bg: c.primary, fg: c.onPrimary }), go: () => openQuickAdd('expense') },
+  const groups: readonly Group[] = [
     {
-      key: 'scan',
-      icon: 'line-scan',
-      title: 'quick.tile.scan',
-      sub: 'quick.tile.scan.sub',
-      tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
-      // The Scan screen offers the camera and photos already taken.
-      go: () => {
-        useReceiptScanStore.getState().setTarget(null);
-        close();
-        router.navigate('/scan');
-      },
+      key: 'record',
+      label: 'quick.group.record',
+      tiles: [
+        { key: 'quick-add', icon: 'plus', title: 'quick.tile.add', sub: 'quick.tile.add.sub', tone: (c) => ({ bg: c.primary, fg: c.onPrimary }), go: () => openQuickAdd('expense') },
+        { key: 'income', icon: 'arrow-down', title: 'quick.tile.income', sub: 'quick.tile.income.sub', tone: (c) => ({ bg: c.incomeContainer, fg: c.onIncomeContainer }), go: () => openQuickAdd('income') },
+        { key: 'full-entry', icon: 'form-select', title: 'quick.tile.full', sub: 'quick.tile.full.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/transaction/new') },
+      ],
     },
-    { key: 'bill', icon: 'receipt-text-check-outline', title: 'quick.tile.bill', sub: 'quick.tile.bill.sub', tone: (c) => ({ bg: c.expenseContainer, fg: c.onExpenseContainer }), go: () => goTo('/bills') },
-    { key: 'income', icon: 'arrow-down', title: 'quick.tile.income', sub: 'quick.tile.income.sub', tone: (c) => ({ bg: c.incomeContainer, fg: c.onIncomeContainer }), go: () => openQuickAdd('income') },
-    { key: 'baki', icon: 'account-cash-outline', title: 'quick.tile.baki', sub: 'quick.tile.baki.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/baki') },
-    { key: 'pocket', icon: 'wallet-outline', title: 'quick.tile.pocket', sub: 'quick.tile.pocket.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/pocket-check') },
+    {
+      key: 'capture',
+      label: 'quick.group.capture',
+      tiles: [
+        {
+          key: 'scan',
+          icon: 'line-scan',
+          title: 'quick.tile.scan',
+          sub: 'quick.tile.scan.sub',
+          tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
+          // The Scan screen offers the camera and photos already taken.
+          go: () => {
+            useReceiptScanStore.getState().setTarget(null);
+            close();
+            router.navigate('/scan');
+          },
+        },
+        {
+          key: 'invoice',
+          icon: 'file-document-outline',
+          title: 'quick.tile.invoice',
+          sub: 'quick.tile.invoice.sub',
+          tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
+          // The guided camera: move down the receipt, overlapping the last lines.
+          go: () => {
+            useReceiptScanStore.getState().setTarget(null);
+            close();
+            router.push('/receipt/capture');
+          },
+        },
+      ],
+    },
+    {
+      key: 'assist',
+      label: 'quick.group.assist',
+      tiles: [
+        { key: 'voice', icon: 'microphone', title: 'quick.tile.voice', sub: 'quick.tile.voice.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/voice') },
+      ],
+    },
+    {
+      key: 'manage',
+      label: 'quick.group.manage',
+      tiles: [
+        { key: 'bill', icon: 'receipt-text-check-outline', title: 'quick.tile.bill', sub: 'quick.tile.bill.sub', tone: (c) => ({ bg: c.expenseContainer, fg: c.onExpenseContainer }), go: () => goTo('/bills') },
+        { key: 'pocket', icon: 'wallet-outline', title: 'quick.tile.pocket', sub: 'quick.tile.pocket.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/pocket-check') },
+        { key: 'baki', icon: 'account-cash-outline', title: 'quick.tile.baki', sub: 'quick.tile.baki.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/baki') },
+      ],
+    },
   ];
 
   const today = formatDate(toLocalDate(systemClock()), language);
@@ -110,53 +154,39 @@ export function CaptureSheet() {
         <IconButton icon="close" mode="outlined" accessibilityLabel={t('quick.sheet.close')} testID="capture-sheet-close" onPress={close} />
       </View>
 
-      <TouchableRipple
-        borderless
-        rippleColor={SUBTLE_RIPPLE}
-        style={[styles.voice, { backgroundColor: feature.surface }]}
-        accessibilityRole="button"
-        accessibilityLabel={`${t('quick.voice.title')}. ${t('quick.voice.body')}`}
-        testID="capture-voice"
-        onPress={() => goTo('/voice')}>
-        <View style={styles.row}>
-          <View style={[styles.mic, { backgroundColor: colors.primary }]}>
-            <Icon source="microphone" size={22} color={colors.onPrimary} />
-          </View>
-          <View style={styles.flex}>
-            <Text variant="titleSmall" style={{ color: feature.onSurface }}>
-              {t('quick.voice.title')}
+      <View style={styles.groups}>
+        {groups.map((group) => (
+          <View key={group.key} style={styles.group} testID={`capture-group-${group.key}`}>
+            <Text variant="labelMedium" accessibilityRole="header" style={[styles.groupLabel, { color: colors.onSurfaceVariant }]}>
+              {t(group.label)}
             </Text>
-            <Text variant="bodySmall" style={{ color: feature.onSurface, opacity: 0.75 }}>
-              {t('quick.voice.body')}
-            </Text>
-          </View>
-        </View>
-      </TouchableRipple>
-
-      <View style={styles.grid}>
-        {tiles.map((tile) => {
-          const tone = tile.tone(colors);
-          return (
-            <View key={tile.key} style={styles.cell}>
-              <PressableScale
-                style={[styles.tile, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
-                accessibilityRole="button"
-                accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
-                testID={`capture-${tile.key}`}
-                onPress={tile.go}>
-                <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
-                  <Icon source={tile.icon} size={22} color={tone.fg} />
-                </View>
-                <Text variant="labelLarge" numberOfLines={1} style={styles.center}>
-                  {t(tile.title)}
-                </Text>
-                <Text variant="bodySmall" numberOfLines={1} style={[styles.center, { color: colors.onSurfaceVariant }]}>
-                  {t(tile.sub)}
-                </Text>
-              </PressableScale>
+            <View style={styles.grid}>
+              {group.tiles.map((tile) => {
+                const tone = tile.tone(colors);
+                return (
+                  <View key={tile.key} style={styles.cell}>
+                    <PressableScale
+                      style={[styles.tile, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
+                      testID={`capture-${tile.key}`}
+                      onPress={tile.go}>
+                      <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
+                        <Icon source={tile.icon} size={20} color={tone.fg} />
+                      </View>
+                      <Text variant="labelLarge" numberOfLines={1} style={styles.center}>
+                        {t(tile.title)}
+                      </Text>
+                      <Text variant="bodySmall" numberOfLines={1} style={[styles.center, { color: colors.onSurfaceVariant }]}>
+                        {t(tile.sub)}
+                      </Text>
+                    </PressableScale>
+                  </View>
+                );
+              })}
             </View>
-          );
-        })}
+          </View>
+        ))}
       </View>
 
       {resume !== null ? (
@@ -186,14 +216,6 @@ export function CaptureSheet() {
         </TouchableRipple>
       ) : null}
 
-      <TouchableRipple rippleColor={SUBTLE_RIPPLE} style={styles.full} accessibilityRole="link" testID="capture-full-entry" onPress={() => goTo('/transaction/new')}>
-        <View style={styles.row}>
-          <Icon source="form-select" size={18} color={colors.primary} />
-          <Text variant="labelLarge" style={{ color: colors.primary }}>
-            {t('quick.full')}
-          </Text>
-        </View>
-      </TouchableRipple>
     </BottomSheet>
   );
 }
@@ -204,13 +226,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
-  voice: { marginTop: 14, borderRadius: 20, padding: 12 },
-  mic: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, marginHorizontal: -4 },
+  groups: { marginTop: 8 },
+  group: { marginTop: 6 },
+  groupLabel: { marginLeft: 4, marginBottom: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
   cell: { width: '33.333%', padding: 4 },
-  tile: { borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 6, alignItems: 'center', gap: 6, minHeight: 112 },
-  tileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  resume: { marginTop: 10, borderWidth: 1, borderRadius: 18, padding: 12 },
+  tile: { borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center', gap: 3, minHeight: 86 },
+  tileIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  resume: { marginTop: 8, borderWidth: 1, borderRadius: 18, padding: 12 },
   bar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
-  full: { marginTop: 8, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
 });
