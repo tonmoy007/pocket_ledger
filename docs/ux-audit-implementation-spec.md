@@ -179,9 +179,9 @@ Voice and Scan remain accessible through Capture.
 - [ ] Fix Plan selected-state and navigation behaviour.
 - [ ] Resolve English Transactions label truncation.
 - [ ] Maintain consistent bottom navigation visibility.
-- [ ] Remove redundant Add FAB from Transactions if it duplicates global Capture.
-- [ ] Remove unavailable Voice actions from prominent locations until implemented.
-- [ ] Group Capture actions by task.
+- [x] Remove redundant Add FAB from Transactions if it duplicates global Capture.
+- [x] Remove unavailable Voice actions from prominent locations until implemented.
+- [x] Group Capture actions by task.
 - [ ] Maintain accessible labels and test IDs.
 - [ ] Verify back navigation and Android system back behaviour.
 

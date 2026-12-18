@@ -5,7 +5,6 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import {
   Button,
   Divider,
-  FAB,
   Icon,
   ProgressBar,
   Surface,
@@ -276,13 +275,6 @@ export function TransactionsScreen() {
       />
       <ProgressBar indeterminate visible={pending} style={styles.progress} />
       <View style={styles.flex}>{content}</View>
-      <FAB
-        icon="plus"
-        label={t('transactions.add')}
-        style={styles.fab}
-        testID="transactions-add"
-        onPress={() => router.push('/transaction/new')}
-      />
     </View>
   );
 }
@@ -467,7 +459,7 @@ const styles = StyleSheet.create({
     height: 2,
   },
   list: {
-    paddingBottom: 112,
+    paddingBottom: 24,
   },
   summary: {
     marginHorizontal: 16,
@@ -558,10 +550,5 @@ const styles = StyleSheet.create({
   footer: {
     padding: 24,
     alignItems: 'center',
-  },
-  fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
   },
 });

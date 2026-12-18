@@ -68,7 +68,7 @@ appId: com.tonmoy007.pocketledger
 - assertVisible: "৳1,250.50"
 - assertVisible: ".*Groceries · Entered by hand.*"
 - takeScreenshot: entry-2-list
-# The saved toast covers the Add FAB for a moment: let it go first.
+# The saved toast sits over the tab bar for a moment: let it go first.
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"
@@ -76,7 +76,13 @@ appId: com.tonmoy007.pocketledger
 
 # Income from the Transactions tab: the category follows the type.
 - tapOn:
-    id: "transactions-add"
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- tapOn:
+    id: "capture-full-entry"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"
@@ -114,7 +120,13 @@ appId: com.tonmoy007.pocketledger
 
 # The same income again: warned, and nothing is saved on Cancel.
 - tapOn:
-    id: "transactions-add"
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- tapOn:
+    id: "capture-full-entry"
 - extendedWaitUntil:
     visible:
       id: "entry-amount"
