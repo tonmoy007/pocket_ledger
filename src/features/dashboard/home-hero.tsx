@@ -335,7 +335,7 @@ export function QuickActions() {
           <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
             <Icon source={action.icon} size={22} color={action.fg} />
           </View>
-          <Text variant="labelLarge" numberOfLines={1}>
+          <Text variant="labelLarge" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {t(action.label)}
           </Text>
         </PressableScale>

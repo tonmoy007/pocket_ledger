@@ -1,3 +1,4 @@
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -24,7 +25,7 @@ import { normalizeCategoryName, type Category } from '@/domain/category/category
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
-import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, isValidLocalDate, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
   ENTRY_TEXT_LIMITS,
@@ -151,6 +152,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const [askLowerLinks, setAskLowerLinks] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pasted, setPasted] = useState<PastedFill | null>(null);
+  const [pickingDate, setPickingDate] = useState(false);
   const [feeAdded, setFeeAdded] = useState(false);
   const [shopCredit, setShopCredit] = useState(false);
   // Lending, borrowing or a wish: the typed amount moves to that screen, so nothing is discarded.
@@ -348,6 +350,13 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const amountError = showErrors ? evaluation.errors.get('amount') : undefined;
   const categoryError = showErrors && evaluation.errors.has('category');
   const dateInvalid = evaluation.errors.has('date');
+  const pickedDate = isValidLocalDate(form.date) ? form.date : today;
+  const onPickDate = (event: DateTimePickerEvent, picked?: Date) => {
+    setPickingDate(false);
+    if (event.type !== 'set' || picked === undefined) return;
+    const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
+    if (date !== null) set({ date });
+  };
   const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
   // Live limit meters (D-115). An edited entry on the same day and category is not counted twice.
   const sameAsSaved =
@@ -532,19 +541,23 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
               );
             })}
           </View>
-          <TextInput
+          <Button
             mode="outlined"
-            dense
-            label={t('entry.date')}
-            value={form.date}
-            maxLength={10}
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            error={dateInvalid}
+            icon="calendar"
             disabled={locked.has('date')}
+            contentStyle={styles.dateButton}
+            accessibilityLabel={`${t('entry.date')}: ${formatDate(form.date, language)}`}
             testID="entry-date"
-            onChangeText={(date) => set({ date })}
-          />
+            onPress={() => setPickingDate(true)}>
+            {formatDate(form.date, language)}
+          </Button>
+          {pickingDate ? (
+            <DateTimePicker
+              value={new Date(`${pickedDate}T12:00:00`)}
+              mode="date"
+              onChange={onPickDate}
+            />
+          ) : null}
           {dateInvalid ? (
             <HelperText type="error" testID="entry-date-error">
               {t('entry.date.invalid')}
@@ -553,9 +566,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             <HelperText type="info" testID="entry-date-future">
               {t('entry.date.future', { date: formatDate(form.date, language) })}
             </HelperText>
-          ) : (
-            <HelperText type="info">{formatDate(form.date, language)}</HelperText>
-          )}
+          ) : null}
         </View>
 
         <View style={styles.section}>
@@ -845,6 +856,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  dateButton: {
+    justifyContent: 'flex-start',
+    minHeight: 48,
   },
   inline: {
     flexDirection: 'row',

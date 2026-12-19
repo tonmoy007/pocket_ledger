@@ -174,10 +174,15 @@ export function CaptureSheet() {
                       <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
                         <Icon source={tile.icon} size={20} color={tone.fg} />
                       </View>
-                      <Text variant="labelLarge" numberOfLines={1} style={styles.center}>
+                      <Text variant="labelLarge" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.center}>
                         {t(tile.title)}
                       </Text>
-                      <Text variant="bodySmall" numberOfLines={1} style={[styles.center, { color: colors.onSurfaceVariant }]}>
+                      <Text
+                        variant="bodySmall"
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                        style={[styles.center, { color: colors.onSurfaceVariant }]}>
                         {t(tile.sub)}
                       </Text>
                     </PressableScale>
