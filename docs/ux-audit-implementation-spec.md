@@ -218,7 +218,7 @@ Optional actions such as Paste a Message, lending and wishes should not compete 
 - [ ] Reuse recent merchant and category history.
 - [ ] Keep advanced fields behind More details.
 - [ ] Keep Save visible without hiding required inputs.
-- [ ] Support date picker and localized date display.
+- [x] Support date picker and localized date display.
 - [ ] Preserve draft values when opening secondary details.
 - [ ] Preserve validation and undo behaviour.
 
