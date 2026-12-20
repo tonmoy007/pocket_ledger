@@ -129,7 +129,7 @@ export function ReceiptsSection({
               <Button mode="text" icon="line-scan" testID="detail-add-another" onPress={() => void scan('camera')}>
                 {t('receipts.addAnother')}
               </Button>
-              <IconButton icon="image-multiple" accessibilityLabel={t('receipts.add.gallery')} testID="detail-add-another-gallery" onPress={() => void scan('gallery')} />
+              <IconButton hitSlop={8} icon="image-multiple" accessibilityLabel={t('receipts.add.gallery')} testID="detail-add-another-gallery" onPress={() => void scan('gallery')} />
             </View>
           )}
         </>
@@ -264,7 +264,7 @@ function ReceiptSummaryCard({
           visible={menu}
           onDismiss={() => setMenu(false)}
           anchor={
-            <IconButton icon="dots-vertical" accessibilityLabel={t('receipts.card.more')} testID={`detail-receipt-${index}-menu`} onPress={() => setMenu(true)} />
+            <IconButton hitSlop={8} icon="dots-vertical" accessibilityLabel={t('receipts.card.more')} testID={`detail-receipt-${index}-menu`} onPress={() => setMenu(true)} />
           }>
           {canShare ? (
             <Menu.Item leadingIcon="link-variant-plus" title={t('receipts.menu.link')} testID={`detail-receipt-${index}-link`} onPress={() => { setMenu(false); onLink(); }} />

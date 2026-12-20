@@ -222,7 +222,7 @@ export function SetLimitScreen() {
       />
 
       <View style={styles.amountRow}>
-        <IconButton icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down')} testID="set-limit-down" onPress={() => step(-1)} />
+        <IconButton hitSlop={8} icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down')} testID="set-limit-down" onPress={() => step(-1)} />
         <TextInput
           mode="outlined"
           style={styles.flex}
@@ -236,7 +236,7 @@ export function SetLimitScreen() {
             setAmount(value);
           }}
         />
-        <IconButton icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up')} testID="set-limit-up" onPress={() => step(1)} />
+        <IconButton hitSlop={8} icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up')} testID="set-limit-up" onPress={() => step(1)} />
       </View>
       {usualText !== null ? (
         <HelperText type="info" testID="set-limit-usual">

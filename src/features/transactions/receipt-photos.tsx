@@ -102,7 +102,7 @@ function PhotoViewer({ photos, index, onIndex }: { photos: readonly ResolvedPhot
               ? t('detail.photos.part', { n: formatCount(index + 1, language), total: formatCount(photos.length, language) })
               : ''}
           </Text>
-          <IconButton icon="close" iconColor="#fff" accessibilityLabel={t('common.close')} testID="detail-photo-close" onPress={close} />
+          <IconButton hitSlop={8} icon="close" iconColor="#fff" accessibilityLabel={t('common.close')} testID="detail-photo-close" onPress={close} />
         </View>
         <View style={styles.viewerBody}>
           {photo?.uri ? (
@@ -119,6 +119,7 @@ function PhotoViewer({ photos, index, onIndex }: { photos: readonly ResolvedPhot
         </View>
         <View style={styles.viewerBar}>
           <IconButton
+            hitSlop={8}
             icon="chevron-left"
             iconColor="#fff"
             disabled={index === null || index === 0}
@@ -127,6 +128,7 @@ function PhotoViewer({ photos, index, onIndex }: { photos: readonly ResolvedPhot
             onPress={() => step(-1)}
           />
           <IconButton
+            hitSlop={8}
             icon="chevron-right"
             iconColor="#fff"
             disabled={index === null || index >= photos.length - 1}

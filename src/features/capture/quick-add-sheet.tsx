@@ -160,7 +160,7 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
   return (
     <View testID="quick-add">
       <View style={styles.top}>
-        <IconButton icon="arrow-left" accessibilityLabel={t('quick.add.back')} testID="quick-add-back" onPress={openCapture} />
+        <IconButton hitSlop={8} icon="arrow-left" accessibilityLabel={t('quick.add.back')} testID="quick-add-back" onPress={openCapture} />
         <SegmentedButtons
           style={styles.flex}
           density="small"

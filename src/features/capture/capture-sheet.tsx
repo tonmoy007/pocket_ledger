@@ -151,7 +151,7 @@ export function CaptureSheet() {
             {t('quick.sheet.subtitle', { date: today })}
           </Text>
         </View>
-        <IconButton icon="close" mode="outlined" accessibilityLabel={t('quick.sheet.close')} testID="capture-sheet-close" onPress={close} />
+        <IconButton hitSlop={8} icon="close" mode="outlined" accessibilityLabel={t('quick.sheet.close')} testID="capture-sheet-close" onPress={close} />
       </View>
 
       <View style={styles.groups}>

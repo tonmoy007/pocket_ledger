@@ -228,6 +228,7 @@ export function PocketCheckScreen() {
                   }}
                 />
                 <IconButton
+                  hitSlop={8}
                   icon="pencil-outline"
                   size={20}
                   accessibilityLabel={t('pocket.place.edit', { name: place.name })}
@@ -427,7 +428,7 @@ function ResultCard({
                 <Text variant="bodyMedium" style={[styles.amount, { color: fg }]}>
                   {money(part.amountMinor)}
                 </Text>
-                <IconButton icon="close" size={18} iconColor={fg} accessibilityLabel={t('common.remove')} onPress={() => onRemovePart(index)} />
+                <IconButton hitSlop={8} icon="close" size={18} iconColor={fg} accessibilityLabel={t('common.remove')} onPress={() => onRemovePart(index)} />
               </MotionView>
             ))}
             {left > 0 ? (

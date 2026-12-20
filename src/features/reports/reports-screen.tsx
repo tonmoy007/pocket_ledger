@@ -323,6 +323,7 @@ function PeriodNavigator({
   return (
     <View style={styles.navigator}>
       <IconButton
+        hitSlop={8}
         icon="chevron-left"
         mode="contained-tonal"
         accessibilityLabel={t(`reports.previous.${snapshot.period}`)}
@@ -346,6 +347,7 @@ function PeriodNavigator({
         )}
       </View>
       <IconButton
+        hitSlop={8}
         icon="chevron-right"
         mode="contained-tonal"
         disabled={!snapshot.canGoForward}

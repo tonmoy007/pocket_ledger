@@ -739,6 +739,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
             <Icon source="lock-outline" size={22} color={theme.colors.onSurfaceVariant} />
           ) : value.length > 0 ? (
             <IconButton
+              hitSlop={8}
               icon="close-circle"
               size={22}
               iconColor={theme.colors.onSurfaceVariant}

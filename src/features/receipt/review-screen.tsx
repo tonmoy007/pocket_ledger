@@ -1357,7 +1357,7 @@ function ItemSheet({
         <Text variant="titleMedium" accessibilityRole="header">
           {t(isNew ? 'review.item.new' : 'review.item.edit')}
         </Text>
-        <IconButton icon="close" accessibilityLabel={t('common.close')} onPress={onCancel} />
+        <IconButton hitSlop={8} icon="close" accessibilityLabel={t('common.close')} onPress={onCancel} />
       </View>
       {crop ? (
         <View style={styles.field} testID="item-source">
@@ -1456,9 +1456,10 @@ function PhotoViewer({ image, onClose }: { image: PreparedImage | null; onClose:
       {image ? (
         <>
           <View style={styles.viewerBar}>
-            <IconButton icon="magnify-minus-outline" disabled={zoom === 0} accessibilityLabel={t('review.photo.zoomOut')} onPress={() => setZoom((value) => Math.max(0, value - 1))} />
+            <IconButton hitSlop={8} icon="magnify-minus-outline" disabled={zoom === 0} accessibilityLabel={t('review.photo.zoomOut')} onPress={() => setZoom((value) => Math.max(0, value - 1))} />
             <Text variant="labelLarge">{`${formatCount(scale, language)}×`}</Text>
             <IconButton
+              hitSlop={8}
               icon="magnify-plus-outline"
               disabled={zoom === ZOOM_STEPS.length - 1}
               accessibilityLabel={t('review.photo.zoomIn')}
@@ -1466,7 +1467,7 @@ function PhotoViewer({ image, onClose }: { image: PreparedImage | null; onClose:
               onPress={() => setZoom((value) => Math.min(ZOOM_STEPS.length - 1, value + 1))}
             />
             <View style={styles.flex} />
-            <IconButton icon="close" accessibilityLabel={t('common.close')} onPress={close} />
+            <IconButton hitSlop={8} icon="close" accessibilityLabel={t('common.close')} onPress={close} />
           </View>
           <ScrollView>
             <ScrollView horizontal>
