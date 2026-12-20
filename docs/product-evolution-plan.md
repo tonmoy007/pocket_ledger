@@ -1012,12 +1012,12 @@ Only if approved by P2 research:
 - [ ] Separate ledger balance from available cash.
 - [x] Simplify opening balance presentation.
 - [ ] Make empty states compact and useful.
-- [ ] Introduce one contextual recommendation slot.
+- [x] Introduce one contextual recommendation slot.
 - [ ] Add compact savings progress.
 - [ ] Provide Quick Add, Scan and Voice entry points.
 - [x] Avoid duplicate financial summaries.
 
-PR 3a of the UX audit (2026-12-17) applied UX-01a to Home: a quiet header, the hide-amounts eye on the money card, the range switch above the tiles, the explanation behind an info icon, no repeated spent-today pill, and three one-word quick actions (Voice waits in the Capture sheet until it ships). Reports now shows the period's figures before Ask Your Money ([report](./milestones/p8.1-home-3a.md)).
+PR 3a of the UX audit (2026-12-17) applied UX-01a to Home: a quiet header, the hide-amounts eye on the money card, the range switch above the tiles, the explanation behind an info icon, no repeated spent-today pill, and three one-word quick actions (Voice waits in the Capture sheet until it ships). Reports now shows the period's figures before Ask Your Money ([report](./milestones/p8.1-home-3a.md)). PR 3b polished entry rows, weekday chips, the AI note and the Learned empty state ([report](./milestones/p8.1-polish-3b.md)). PR 3c added the one contextual next action, picked by `pickContextualAction` (receipt > bill > salary split > Pocket Check > savings > shopping) ([report](./milestones/p8.1-next-action-3c.md)). Still open here: compact empty states outside Learned, ledger balance versus available cash (needs a cash model), and the savings snapshot (the slot's `savings` input is ready, but no savings goals exist until P6).
 
 ## P8.2 — Plan hub
 
@@ -1028,23 +1028,27 @@ Organise Plan around:
 3. Shopping Plan.
 4. Financial Commitments.
 
-- [ ] Reorganise existing Plan navigation.
-- [ ] Reuse existing pot and bill components where possible.
+- [x] Reorganise existing Plan navigation.
+- [x] Reuse existing pot and bill components where possible.
 - [ ] Add Shopping List entry.
 - [ ] Add Savings Goals entry.
-- [ ] Preserve Baki Khata and existing habit features.
-- [ ] Avoid excessive dashboard cards.
+- [x] Preserve Baki Khata and existing habit features.
+- [x] Avoid excessive dashboard cards.
+
+The Plan hub was regrouped on 2026-12-20 (report: [`milestones/p8.2-plan-hub.md`](./milestones/p8.2-plan-hub.md)) into four labelled sections on one screen: **Savings goals** (pots with planned against actual, the zakat helper for a giving pot), **Salary allocation** (the split this income came from, re-plan when the income changed, the Pocket Check day), **Shopping plan** (the 48-hour list) and **Commitments** (Baki Khata, money lent, the "Still using it?" subscription check, the family pot suggestion). The remaining tools (Occasions, My rule, Your week, How am I doing) stay in "More ways to plan". Still open: a real shopping list (P5) and savings goals beyond pots (P6).
 
 ## P8.3 — Universal capture hub
 
-- [ ] Add Quick Expense.
-- [ ] Add Income.
-- [ ] Add Quick Receipt Scan.
+- [x] Add Quick Expense.
+- [x] Add Income.
+- [x] Add Quick Receipt Scan.
 - [ ] Add Guided Long Invoice.
 - [ ] Add Voice Assistant.
-- [ ] Add Paid Bill.
+- [x] Add Paid Bill.
 - [ ] Add Shopping List.
 - [ ] Preserve appropriate contextual navigation.
+
+PR 4 of the UX audit (2026-12-18) grouped the Capture sheet into Record (Expense, Income, Full form), Capture (Scan receipt, Long invoice), Assist (Voice) and Manage (Paid bill, Pocket check, Baki), and removed the duplicate Add FAB from Transactions ([report](./milestones/p8.3-capture-4.md)). Ticked boxes are the tiles that record data today. Still open: Guided Long Invoice (its tile opens the existing guided receipt camera, not the P4 layout), Voice (placeholder screen, waits for M2), and Shopping List (no feature yet).
 
 ## P8.4 — Cross-feature integration
 
@@ -1093,15 +1097,17 @@ Implement these end-to-end journeys:
 
 ## P8.5 — Accessibility and localization
 
-- [ ] Verify English and Bangla layouts.
-- [ ] Verify Bangla number and currency formatting.
+- [x] Verify English and Bangla layouts.
+- [x] Verify Bangla number and currency formatting.
 - [ ] Verify screen-reader labels.
 - [ ] Verify keyboard navigation and input focus.
 - [ ] Verify touch-target sizes.
-- [ ] Verify dark and light themes.
+- [x] Verify dark and light themes.
 - [ ] Verify smaller screens.
 - [ ] Verify reduced-motion preferences.
 - [ ] Verify camera and microphone permission explanations.
+
+PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill subtitle (UX-016, UX-028) and replaced the entry date text field with a localized date button and native picker (UX-029). Checked on the OnePlus 8T in English, Bangla, Bangla at 135% and in dark and light themes ([report](./milestones/p8.5-accessibility-5.md)). Still open: the focus and screen-reader pass (labels, tab order, announcements), touch-target measurements, small screens, reduced motion, and the camera and microphone permission texts.
 
 ## P8.6 — Performance and reliability
 

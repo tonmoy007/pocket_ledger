@@ -25,13 +25,14 @@ const LINKS: readonly HubLink[] = [
 ];
 
 /** The H2 and H3 tools, one tap from Plan. Two columns of quiet tiles. */
-export function PlanHub() {
+export function PlanHub({ only }: { only?: readonly string[] } = {}) {
   const { t } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
+  const links = only === undefined ? LINKS : LINKS.filter((link) => only.includes(link.key));
   return (
     <View style={styles.grid}>
-      {LINKS.map((link) => (
+      {links.map((link) => (
         <Card key={link.key} mode="contained" style={styles.tile} testID={`plan-hub-${link.key}`}>
           <TouchableRipple borderless style={styles.ripple} accessibilityRole="button" accessibilityLabel={t(link.title)} onPress={() => router.push(link.href)}>
             <View style={styles.tileBody}>
