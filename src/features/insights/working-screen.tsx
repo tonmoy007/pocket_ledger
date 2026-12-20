@@ -66,7 +66,7 @@ export function WorkingScreen() {
         </Text>
       </View>
       {result.items.length === 0 ? (
-        <StateView icon="text-box-search-outline" title={t('working.empty')} testID="working-empty" />
+        <StateView icon="text-box-search-outline" title={t('working.empty')} body={t('working.empty.body')} testID="working-empty" />
       ) : (
         <View testID="working-list">
           {result.items.map((item, index) => (
