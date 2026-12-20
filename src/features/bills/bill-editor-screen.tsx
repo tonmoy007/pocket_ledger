@@ -323,6 +323,7 @@ function EditorForm({
             </Text>
           </View>
           <IconButton
+            hitSlop={8}
             icon="minus"
             mode="contained-tonal"
             disabled={form.remindDaysBefore <= 0}
@@ -331,6 +332,7 @@ function EditorForm({
             onPress={() => set({ remindDaysBefore: Math.max(0, form.remindDaysBefore - 1) })}
           />
           <IconButton
+            hitSlop={8}
             icon="plus"
             mode="contained-tonal"
             disabled={form.remindDaysBefore >= REMIND_DAYS_MAX}

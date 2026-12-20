@@ -244,6 +244,7 @@ function WorthRows({ items, money, onAllAnswered }: { items: readonly WorthItem[
             {given === undefined ? (
               <>
                 <IconButton
+                  hitSlop={8}
                   icon="thumb-up-outline"
                   mode="contained-tonal"
                   size={20}
@@ -252,6 +253,7 @@ function WorthRows({ items, money, onAllAnswered }: { items: readonly WorthItem[
                   onPress={() => answer(item.id, true)}
                 />
                 <IconButton
+                  hitSlop={8}
                   icon="thumb-down-outline"
                   size={20}
                   accessibilityLabel={t('worth.no')}

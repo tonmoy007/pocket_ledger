@@ -139,6 +139,7 @@ export function TodayCard({
               </Text>
             </View>
             <IconButton
+              hitSlop={8}
               icon="chart-donut"
               size={18}
               iconColor={fg}

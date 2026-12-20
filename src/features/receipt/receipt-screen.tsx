@@ -430,7 +430,7 @@ function ShopSheet({ merchantKey, name, categories, money, onClose }: { merchant
             <Text variant="titleLarge" style={styles.flex} numberOfLines={1}>
               {name}
             </Text>
-            <IconButton icon="close" accessibilityLabel={t('common.close')} testID="shop-close" onPress={onClose} />
+            <IconButton hitSlop={8} icon="close" accessibilityLabel={t('common.close')} testID="shop-close" onPress={onClose} />
           </View>
           {failed ? (
             <Text variant="bodyMedium" style={{ color: theme.colors.error }}>

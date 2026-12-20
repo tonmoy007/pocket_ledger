@@ -145,7 +145,7 @@ export function WishesScreen() {
                     </Text>
                   </View>
                   <View style={styles.actions}>
-                    <IconButton icon="delete-outline" size={20} accessibilityLabel={t('wish.remove')} testID={`wish-remove-${wish.id}`} onPress={() => answer(wish, 'remove')} />
+                    <IconButton hitSlop={8} icon="delete-outline" size={20} accessibilityLabel={t('wish.remove')} testID={`wish-remove-${wish.id}`} onPress={() => answer(wish, 'remove')} />
                     <Button compact testID={`wish-later-${wish.id}`} onPress={() => answer(wish, 'not_now')}>
                       {t('wish.notNow')}
                     </Button>

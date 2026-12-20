@@ -76,7 +76,7 @@ export function HomeHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
           {t(greetingKey(now.getHours()))}
         </Text>
       </View>
-      <IconButton icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} />
+      <IconButton hitSlop={8} icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} />
     </View>
   );
 }

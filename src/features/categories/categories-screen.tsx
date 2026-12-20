@@ -281,6 +281,7 @@ export function CategoriesScreen() {
                 {reordering ? (
                   <>
                     <IconButton
+                      hitSlop={8}
                       icon="chevron-up"
                       disabled={index === 0 || busy}
                       accessibilityLabel={t('manage.moveUp', { name: label(category) })}
@@ -288,6 +289,7 @@ export function CategoriesScreen() {
                       onPress={() => move(index, -1)}
                     />
                     <IconButton
+                      hitSlop={8}
                       icon="chevron-down"
                       disabled={index === visible.length - 1 || busy}
                       accessibilityLabel={t('manage.moveDown', { name: label(category) })}
@@ -297,6 +299,7 @@ export function CategoriesScreen() {
                   </>
                 ) : (
                   <IconButton
+                    hitSlop={8}
                     icon={category.pinned ? 'pin' : 'pin-outline'}
                     iconColor={category.pinned ? theme.colors.primary : theme.colors.onSurfaceVariant}
                     selected={category.pinned}

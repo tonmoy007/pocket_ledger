@@ -284,6 +284,7 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
       <View style={[styles.top, { paddingTop: insets.top }]}>
         <View style={styles.topIcons}>
           <IconButton
+            hitSlop={8}
             icon="close"
             iconColor={ON_SCRIM}
             containerColor={SCRIM}
@@ -292,6 +293,7 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
             onPress={() => router.back()}
           />
           <IconButton
+            hitSlop={8}
             icon={camera.torch ? 'flashlight' : 'flashlight-off'}
             iconColor={ON_SCRIM}
             containerColor={SCRIM}
@@ -700,6 +702,7 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
       </Text>
       <View style={styles.controls}>
         <IconButton
+          hitSlop={8}
           icon="undo"
           size={28}
           iconColor={ON_SCRIM}

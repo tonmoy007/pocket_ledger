@@ -112,13 +112,14 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
                   {t('groups.count', { n: formatCount(categories.length, language) })}
                 </Text>
               </View>
-              <IconButton icon="pencil-outline" accessibilityLabel={t('groups.rename')} testID={`group-rename-${group.id}`} onPress={() => {
+              <IconButton hitSlop={8} icon="pencil-outline" accessibilityLabel={t('groups.rename')} testID={`group-rename-${group.id}`} onPress={() => {
                 setName(groupLabel(group, t));
                 setNameError(null);
                 setNaming({ mode: 'rename', group });
               }} />
-              <IconButton icon="chevron-up" disabled={index === 0 || busy} accessibilityLabel={t('groups.up')} testID={`group-up-${group.id}`} onPress={() => move(index, -1)} />
+              <IconButton hitSlop={8} icon="chevron-up" disabled={index === 0 || busy} accessibilityLabel={t('groups.up')} testID={`group-up-${group.id}`} onPress={() => move(index, -1)} />
               <IconButton
+                hitSlop={8}
                 icon="chevron-down"
                 disabled={index === groups.length - 1 || busy}
                 accessibilityLabel={t('groups.down')}

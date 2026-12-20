@@ -215,6 +215,7 @@ export function SplitScreen() {
                         <View style={styles.flex} />
                       )}
                       <IconButton
+                        hitSlop={8}
                         icon="minus"
                         mode="contained-tonal"
                         size={18}
@@ -224,6 +225,7 @@ export function SplitScreen() {
                         onPress={() => change(pot.id, amount - STEP_MINOR)}
                       />
                       <IconButton
+                        hitSlop={8}
                         icon="plus"
                         mode="contained-tonal"
                         size={18}

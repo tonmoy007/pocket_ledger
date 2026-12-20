@@ -125,6 +125,7 @@ export function AiScreen() {
             </Text>
           </View>
           <IconButton
+            hitSlop={8}
             icon="minus"
             mode="outlined"
             accessibilityLabel={t('ai.battery.down')}
@@ -133,6 +134,7 @@ export function AiScreen() {
             testID="ai-battery-down"
           />
           <IconButton
+            hitSlop={8}
             icon="plus"
             mode="outlined"
             accessibilityLabel={t('ai.battery.up')}
