@@ -30,8 +30,10 @@ const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
 
 /**
- * The Plan section reached from Home (SRS §23.6): pots with planned against actual, the Pocket
- * Check day, money lent, and the quarterly "Still using it?" check of subscriptions.
+ * The Plan hub (SRS §23.6, P8.2): four labelled groups on one screen — savings goals (pots with
+ * planned against actual), salary allocation (the split and the Pocket Check day), shopping plan
+ * (the 48-hour list) and commitments (Baki Khata, money lent, the "Still using it?" check of
+ * subscriptions, the family pot suggestion) — then the quieter planning tools.
  */
 export function PlanScreen() {
   const { t, language } = useTranslation();
@@ -117,27 +119,12 @@ export function PlanScreen() {
         <Reveal index={1} style={styles.section}>
           <View style={styles.row}>
             <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
-              {t('plan.pots.title')}
+              {t('plan.group.savings')}
             </Text>
             <Button compact icon="plus" testID="plan-pot-add" onPress={() => setEditing('new')}>
               {t('plan.pots.add')}
             </Button>
           </View>
-          {plan.split !== null ? (
-            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-              {t('plan.pots.from', { amount: money(plan.split.incomeMinor), date: date(plan.split.incomeDate) })}
-            </Text>
-          ) : null}
-          {plan.split?.stale === true ? (
-            <Button
-              mode="contained-tonal"
-              icon="chart-donut"
-              style={styles.start}
-              testID="plan-split-again"
-              onPress={() => router.push({ pathname: '/plan/split', params: { incomeId: plan.split?.incomeId ?? '' } })}>
-              {t('plan.pots.splitAgain')}
-            </Button>
-          ) : null}
           {plan.pots.length === 0 ? (
             <Card mode="contained">
               <Card.Content>
@@ -156,14 +143,31 @@ export function PlanScreen() {
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('split.labelsNote')}
           </Text>
+          {plan.pots.some((item) => item.pot.kind === 'giving') ? <ZakatHelper /> : null}
         </Reveal>
 
         <Reveal index={2} style={styles.section}>
           <Text variant="titleMedium" accessibilityRole="header">
-            {t('pocket.title')}
+            {t('plan.group.salary')}
           </Text>
+          {plan.split !== null ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('plan.pots.from', { amount: money(plan.split.incomeMinor), date: date(plan.split.incomeDate) })}
+            </Text>
+          ) : null}
+          {plan.split?.stale === true ? (
+            <Button
+              mode="contained-tonal"
+              icon="chart-donut"
+              style={styles.start}
+              testID="plan-split-again"
+              onPress={() => router.push({ pathname: '/plan/split', params: { incomeId: plan.split?.incomeId ?? '' } })}>
+              {t('plan.pots.splitAgain')}
+            </Button>
+          ) : null}
           <Card mode="contained">
             <Card.Content style={styles.card}>
+              <Text variant="titleSmall">{t('pocket.title')}</Text>
               <Text variant="bodyMedium">
                 {plan.lastCheck === null ? t('plan.pocket.never') : t('plan.pocket.last', { date: date(plan.lastCheck.asOfDate), amount: money(plan.lastCheck.totalMinor) })}
               </Text>
@@ -191,13 +195,22 @@ export function PlanScreen() {
           </Card>
         </Reveal>
 
-        {plan.lent.length > 0 ? (
-          <Reveal index={3} style={styles.section}>
-            <Text variant="titleMedium" accessibilityRole="header">
-              {t('plan.lent.title')}
-            </Text>
+        <Reveal index={3} style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">
+            {t('plan.group.shopping')}
+          </Text>
+          <PlanHub only={['wishes']} />
+        </Reveal>
+
+        <Reveal index={4} style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">
+            {t('plan.group.commitments')}
+          </Text>
+          <PlanHub only={['baki']} />
+          {plan.lent.length > 0 ? (
             <Card mode="contained">
               <Card.Content style={styles.card}>
+                <Text variant="titleSmall">{t('plan.lent.title')}</Text>
                 {plan.lent.map((row) => (
                   <View key={row.partyId} style={styles.row}>
                     <Icon source="account-arrow-right-outline" size={20} color={theme.colors.onSurfaceVariant} />
@@ -214,47 +227,11 @@ export function PlanScreen() {
                 ))}
               </Card.Content>
             </Card>
-          </Reveal>
-        ) : null}
-
-        <Reveal index={4} style={styles.section}>
-          <Text variant="titleMedium" accessibilityRole="header">
-            {t('hub.title')}
-          </Text>
-          <PlanHub />
-        </Reveal>
-
-        {plan.pots.some((item) => item.pot.kind === 'family') ? null : (
-          <Reveal index={5}>
-            <Card mode="outlined" testID="plan-family-suggest">
-              <Card.Content style={styles.card}>
-                <View style={styles.row}>
-                  <Icon source="home-heart" size={22} color={theme.colors.primary} />
-                  <Text variant="bodyMedium" style={styles.flex}>
-                    {t('family.suggest')}
-                  </Text>
-                </View>
-                <Button compact mode="contained-tonal" style={styles.start} testID="plan-family-add" onPress={() => setEditing('new')}>
-                  {t('family.suggest.add')}
-                </Button>
-              </Card.Content>
-            </Card>
-          </Reveal>
-        )}
-
-        {plan.pots.some((item) => item.pot.kind === 'giving') ? (
-          <Reveal index={6}>
-            <ZakatHelper />
-          </Reveal>
-        ) : null}
-
-        {plan.subscriptionsCheckDue && pendingSubscriptions.length > 0 ? (
-          <Reveal index={4} style={styles.section}>
-            <Text variant="titleMedium" accessibilityRole="header">
-              {t('plan.subs.title')}
-            </Text>
+          ) : null}
+          {plan.subscriptionsCheckDue && pendingSubscriptions.length > 0 ? (
             <Card mode="contained" testID="plan-subs">
               <Card.Content style={styles.card}>
+                <Text variant="titleSmall">{t('plan.subs.title')}</Text>
                 {pendingSubscriptions.map((item) => (
                   <MotionView key={item.billId} layout={LAYOUT} exiting={EXIT} style={styles.sub}>
                     <Text variant="bodyMedium">
@@ -283,8 +260,30 @@ export function PlanScreen() {
                 </Text>
               </Card.Content>
             </Card>
-          </Reveal>
-        ) : null}
+          ) : null}
+          {plan.pots.some((item) => item.pot.kind === 'family') ? null : (
+            <Card mode="outlined" testID="plan-family-suggest">
+              <Card.Content style={styles.card}>
+                <View style={styles.row}>
+                  <Icon source="home-heart" size={22} color={theme.colors.primary} />
+                  <Text variant="bodyMedium" style={styles.flex}>
+                    {t('family.suggest')}
+                  </Text>
+                </View>
+                <Button compact mode="contained-tonal" style={styles.start} testID="plan-family-add" onPress={() => setEditing('new')}>
+                  {t('family.suggest.add')}
+                </Button>
+              </Card.Content>
+            </Card>
+          )}
+        </Reveal>
+
+        <Reveal index={5} style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">
+            {t('hub.title')}
+          </Text>
+          <PlanHub only={['occasions', 'rule', 'story', 'how']} />
+        </Reveal>
         {error !== null ? <HelperText type="error">{error}</HelperText> : null}
       </ScrollView>
 
@@ -509,14 +508,13 @@ const styles = StyleSheet.create({
   },
   days: {
     flexDirection: 'row',
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   day: {
-    flex: 1,
-    minWidth: 0,
+    minWidth: 48,
   },
   dayText: {
-    flex: 1,
     marginHorizontal: 0,
     textAlign: 'center',
   },

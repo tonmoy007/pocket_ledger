@@ -15,14 +15,15 @@ describe('PR 3b polish', () => {
     expect(row).not.toMatch(/numberOfLines=\{1\}[^>]*>\s*\{details\.join/);
   });
 
-  it('UX-017: lays the Pocket Check weekdays out in one row of equal cells', () => {
+  it('UX-017: keeps the Pocket Check weekdays short and check-free, wrapping when a 411 dp screen cannot hold them whole', () => {
     const source = read('habit', 'plan-screen.tsx');
     const days = source.slice(source.indexOf('<View style={styles.days}>'), source.indexOf('testID="plan-pocket-now"'));
     expect(days).toContain('plan-pocket-day-');
     expect(days).toContain('style={styles.day}');
     expect(days).toContain('showSelectedCheck={false}');
     const style = source.slice(source.indexOf('  days: {'), source.indexOf('  dayText: {'));
-    expect(style).not.toContain('flexWrap');
+    expect(style).toContain('flexWrap');
+    expect(style).toContain('minWidth: 48');
   });
 
   it('UX-017: lays the weekly story day out the same way in Settings', () => {
