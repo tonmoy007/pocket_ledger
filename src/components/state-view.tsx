@@ -37,7 +37,7 @@ export function StateView({ title, body, icon, loading = false, skeleton = 'card
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]} accessibilityLiveRegion="polite">
       {icon ? (
-        <Icon source={icon} size={56} color={accent} />
+        <Icon source={icon} size={40} color={accent} />
       ) : null}
       <Text variant="titleLarge" style={styles.title} accessibilityRole="header" testID={testID}>
         {title}
@@ -59,17 +59,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
-    gap: 12,
+    paddingHorizontal: 24,
+    gap: 8,
   },
   title: {
     textAlign: 'center',
   },
   body: {
     textAlign: 'center',
-    maxWidth: 420,
+    maxWidth: 380,
   },
   action: {
-    marginTop: 8,
+    marginTop: 4,
   },
 });

@@ -101,7 +101,7 @@ export function LimitsScreen() {
           {t('limits.intro')}
         </Text>
         {statuses.length === 0 ? (
-          <StateView icon="gauge-empty" title={t('limits.empty')} testID="limits-empty" />
+          <StateView icon="gauge-empty" title={t('limits.empty')} body={t('limits.empty.body')} testID="limits-empty" />
         ) : (
           statuses.map((status, index) => {
             const name = limitTargetLabel(status.limit, categories, groups, t);

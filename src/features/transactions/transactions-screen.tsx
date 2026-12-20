@@ -36,6 +36,7 @@ import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount, formatDate, formatDateRange } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService } from '@/services/use-services';
+import { useCaptureStore } from '@/stores/capture-store';
 import { withAlpha } from '@/theme/color';
 import { useAppColors } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
@@ -63,6 +64,7 @@ export function TransactionsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const ledger = useLedgerService();
+  const openQuickAdd = useCaptureStore((store) => store.openQuickAdd);
   const params = useLocalSearchParams<{ saved?: string; entry?: string; at?: string }>();
   const { saved, entry } = params;
   const [dismissedEntry, setDismissedEntry] = useState<string | null>(null);
@@ -189,7 +191,19 @@ export function TransactionsScreen() {
       />
     );
   } else if (list.items.length === 0 && !isFiltered(list.filter)) {
-    content = <StateView icon="format-list-bulleted" title={t('transactions.empty.title')} body={t('transactions.empty.body')} />;
+    content = (
+      <StateView
+        icon="format-list-bulleted"
+        title={t('transactions.empty.title')}
+        body={t('transactions.empty.body')}
+        testID="transactions-empty"
+        action={
+          <Button mode="contained" icon="plus" testID="transactions-empty-add" onPress={() => openQuickAdd('expense')}>
+            {t('home.empty.action')}
+          </Button>
+        }
+      />
+    );
   } else if (list.items.length === 0) {
     content = (
       <StateView

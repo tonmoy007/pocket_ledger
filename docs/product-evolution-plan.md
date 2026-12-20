@@ -1011,13 +1011,13 @@ Only if approved by P2 research:
 - [x] Preserve balance-first information hierarchy.
 - [ ] Separate ledger balance from available cash.
 - [x] Simplify opening balance presentation.
-- [ ] Make empty states compact and useful.
+- [x] Make empty states compact and useful.
 - [x] Introduce one contextual recommendation slot.
 - [ ] Add compact savings progress.
 - [ ] Provide Quick Add, Scan and Voice entry points.
 - [x] Avoid duplicate financial summaries.
 
-PR 3a of the UX audit (2026-12-17) applied UX-01a to Home: a quiet header, the hide-amounts eye on the money card, the range switch above the tiles, the explanation behind an info icon, no repeated spent-today pill, and three one-word quick actions (Voice waits in the Capture sheet until it ships). Reports now shows the period's figures before Ask Your Money ([report](./milestones/p8.1-home-3a.md)). PR 3b polished entry rows, weekday chips, the AI note and the Learned empty state ([report](./milestones/p8.1-polish-3b.md)). PR 3c added the one contextual next action, picked by `pickContextualAction` (receipt > bill > salary split > Pocket Check > savings > shopping) ([report](./milestones/p8.1-next-action-3c.md)). Still open here: compact empty states outside Learned, ledger balance versus available cash (needs a cash model), and the savings snapshot (the slot's `savings` input is ready, but no savings goals exist until P6).
+PR 3a of the UX audit (2026-12-17) applied UX-01a to Home: a quiet header, the hide-amounts eye on the money card, the range switch above the tiles, the explanation behind an info icon, no repeated spent-today pill, and three one-word quick actions (Voice waits in the Capture sheet until it ships). Reports now shows the period's figures before Ask Your Money ([report](./milestones/p8.1-home-3a.md)). PR 3b polished entry rows, weekday chips, the AI note and the Learned empty state ([report](./milestones/p8.1-polish-3b.md)). PR 3c added the one contextual next action, picked by `pickContextualAction` (receipt > bill > salary split > Pocket Check > savings > shopping) ([report](./milestones/p8.1-next-action-3c.md)). Empty states were made compact and actionable on 2026-12-20: smaller shared `StateView`, a quick-add button on the empty Transactions list, and one-line explanations for Limits and the working list ([report](./milestones/p8.1-empty-states.md)). Still open here: ledger balance versus available cash (needs a cash model), and the savings snapshot (the slot's `savings` input is ready, but no savings goals exist until P6).
 
 ## P8.2 — Plan hub
 
