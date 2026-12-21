@@ -1,6 +1,6 @@
 # Database
 
-SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **8**.
+SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). File: `pocketledger.db` in the app's private storage. Current schema version: **12**.
 
 ## Conventions
 

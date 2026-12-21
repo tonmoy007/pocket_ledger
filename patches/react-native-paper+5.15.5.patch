@@ -1,0 +1,47 @@
+diff --git a/node_modules/react-native-paper/src/components/Button/Button.tsx b/node_modules/react-native-paper/src/components/Button/Button.tsx
+index 2e4d2cf..cb45c6f 100644
+--- a/node_modules/react-native-paper/src/components/Button/Button.tsx
++++ b/node_modules/react-native-paper/src/components/Button/Button.tsx
+@@ -365,7 +365,7 @@ const Button = (
+         accessibilityRole={accessibilityRole}
+         accessibilityState={{ disabled }}
+         accessible={accessible}
+-        hitSlop={hitSlop}
++        hitSlop={hitSlop ?? { top: 6, bottom: 6 }}
+         disabled={disabled}
+         rippleColor={rippleColor}
+         style={getButtonTouchableRippleStyle(touchableStyle, borderWidth)}
+diff --git a/node_modules/react-native-paper/src/components/Chip/Chip.tsx b/node_modules/react-native-paper/src/components/Chip/Chip.tsx
+index a51d3d1..36cf878 100644
+--- a/node_modules/react-native-paper/src/components/Chip/Chip.tsx
++++ b/node_modules/react-native-paper/src/components/Chip/Chip.tsx
+@@ -334,7 +334,7 @@ const Chip = ({
+         accessibilityState={accessibilityState}
+         testID={testID}
+         theme={theme}
+-        hitSlop={hitSlop}
++        hitSlop={hitSlop ?? { top: 8, bottom: 8, left: 2, right: 2 }}
+       >
+         <View
+           style={[styles.content, isV3 && styles.md3Content, contentSpacings]}
+@@ -415,6 +415,7 @@ const Chip = ({
+             disabled={disabled}
+             accessibilityRole="button"
+             accessibilityLabel={closeIconAccessibilityLabel}
++            hitSlop={15}
+           >
+             <View
+               style={[
+diff --git a/node_modules/react-native-paper/src/components/SegmentedButtons/SegmentedButtonItem.tsx b/node_modules/react-native-paper/src/components/SegmentedButtons/SegmentedButtonItem.tsx
+index 92623d2..88251ae 100644
+--- a/node_modules/react-native-paper/src/components/SegmentedButtons/SegmentedButtonItem.tsx
++++ b/node_modules/react-native-paper/src/components/SegmentedButtons/SegmentedButtonItem.tsx
+@@ -224,7 +224,7 @@ const SegmentedButtonItem = ({
+         style={rippleStyle}
+         background={background}
+         theme={theme}
+-        hitSlop={hitSlop}
++        hitSlop={hitSlop ?? { top: 6, bottom: 6 }}
+       >
+         <View style={[styles.content, { paddingVertical }]}>
+           {showCheckedIcon ? (

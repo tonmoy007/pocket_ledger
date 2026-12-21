@@ -80,7 +80,7 @@ export function BottomSheet({
       if (event.translationY > CLOSE_DISTANCE || event.velocityY > CLOSE_VELOCITY) {
         scheduleOnRN(onDismiss);
       } else {
-        drag.set(withSpring(0, GESTURE_SPRING));
+        drag.set(reduceMotion ? 0 : withSpring(0, GESTURE_SPRING));
       }
     },
   });

@@ -83,6 +83,8 @@ In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermi
 
 `patch-package` runs on `postinstall` and applies `patches/@react-native-ml-kit+text-recognition+2.0.0.patch` (D-63). Upgrading the ML Kit wrapper means redoing the patch; `tests/unit/app-config.test.ts` fails if the patch is not applied.
 
+`patches/react-native-paper+5.15.5.patch` (2026-12-21) gives `Button`, `Chip` (and its close icon) and `SegmentedButtonItem` a default `hitSlop` so their touch targets reach 48 dp when the caller passes none. `tests/unit/touch-targets.test.ts` fails if the patch or the patched sources are missing. Upgrading Paper means redoing it.
+
 Session 8: `expo-clipboard` added (D-149).
 
 2026-12-12: `llama.rn` 0.13.0 (patched, built from source, D-173), `expo-device` and `expo-battery` added for the bundled model (D-166 to D-169). llama.cpp's ggml is now in the APK twice, once in `whisper.rn` and once in `llama.rn`; each loads its own library.

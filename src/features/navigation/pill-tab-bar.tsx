@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   tab: {
-    flex: 1,
+    width: '100%',
     minWidth: 0,
     height: 52,
     borderRadius: 26,
