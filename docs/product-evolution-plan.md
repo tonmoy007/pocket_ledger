@@ -1111,18 +1111,20 @@ PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill
 
 ## P8.6 — Performance and reliability
 
-- [ ] Measure Home render performance.
-- [ ] Measure transaction-list performance.
+- [x] Measure Home render performance.
+- [x] Measure transaction-list performance.
 - [ ] Measure receipt capture and OCR.
-- [ ] Measure model load and unload.
+- [x] Measure model load and unload.
 - [ ] Measure speech recognition latency.
 - [ ] Test memory pressure.
-- [ ] Test app background/foreground transitions.
-- [ ] Test interrupted scans and workflows.
-- [ ] Test database migration from existing user data.
-- [ ] Test encrypted backup and restore.
-- [ ] Verify offline operation.
-- [ ] Verify no sensitive prompt or transcript logging.
+- [x] Test app background/foreground transitions.
+- [x] Test interrupted scans and workflows.
+- [x] Test database migration from existing user data.
+- [x] Test encrypted backup and restore.
+- [x] Verify offline operation.
+- [x] Verify no sensitive prompt or transcript logging.
+
+Measured 2026-12-21 on the Android 16 x86_64 emulator with a release build and a seeded ledger, plus the off-device timing run and the existing suites: cold start median 1,344 ms, resume 159 ms, Home p95 4.0 ms over 20,000 rows in Node SQLite, PSS 207.7 MB on Home and 195.8 MB in background, encrypted backup/restore 16 tests, migrations from v1 with data, offline guard and release APK with no `INTERNET`, and a new guard test that keeps console output to the DEV-only database diagnostic and the llama.rn prompt-log patch ([report](./milestones/p8.6-performance-reliability.md)). Still open: receipt capture and OCR timing (needs a phone and real receipts), speech latency (no speech engine yet), and memory pressure (needs the 4 GB reference phone). Emulator frame times are recorded but the phone measurements stay in P8.7.
 
 ## P8.7 — Release acceptance
 
