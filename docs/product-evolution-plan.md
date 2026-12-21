@@ -1099,15 +1099,17 @@ Implement these end-to-end journeys:
 
 - [x] Verify English and Bangla layouts.
 - [x] Verify Bangla number and currency formatting.
-- [ ] Verify screen-reader labels.
+- [x] Verify screen-reader labels.
 - [ ] Verify keyboard navigation and input focus.
-- [ ] Verify touch-target sizes.
+- [x] Verify touch-target sizes.
 - [x] Verify dark and light themes.
-- [ ] Verify smaller screens.
-- [ ] Verify reduced-motion preferences.
+- [x] Verify smaller screens.
+- [x] Verify reduced-motion preferences.
 - [ ] Verify camera and microphone permission explanations.
 
-PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill subtitle (UX-016, UX-028) and replaced the entry date text field with a localized date button and native picker (UX-029). Checked on the OnePlus 8T in English, Bangla, Bangla at 135% and in dark and light themes ([report](./milestones/p8.5-accessibility-5.md)). Still open: the focus and screen-reader pass (labels, tab order, announcements), touch-target measurements, small screens, reduced motion, and the camera and microphone permission texts.
+PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill subtitle (UX-016, UX-028) and replaced the entry date text field with a localized date button and native picker (UX-029). Checked on the OnePlus 8T in English, Bangla, Bangla at 135% and in dark and light themes ([report](./milestones/p8.5-accessibility-5.md)). Emulator pass of 2026-12-21 ([report](./milestones/p8.5-accessibility-remaining.md)): labels (no unlabeled control), touch targets (Paper patch, pill tab bar fix), 360×640 dp screens and reduced motion checked. Still open: keyboard navigation and input focus (TAB order seen on the entry screen only; no Shift-TAB, Enter or focus-return checks), and the camera and microphone permission texts (camera rationale verified; microphone waits for voice, M2). TalkBack speech was not heard on the emulator (no audio).
+
+Release acceptance ([report](./milestones/p8.7-release-acceptance.md)): the boxes below not ticked need the owner's phone: all Maestro flows, supported physical devices.
 
 ## P8.6 — Performance and reliability
 
@@ -1129,15 +1131,15 @@ Measured 2026-12-21 on the Android 16 x86_64 emulator with a release build and a
 ## P8.7 — Release acceptance
 
 - [ ] Run all critical Maestro flows.
-- [ ] Run unit and integration suites.
-- [ ] Validate Android release build.
+- [x] Run unit and integration suites.
+- [x] Validate Android release build.
 - [ ] Validate supported physical Android devices.
-- [ ] Record iOS feature parity and limitations.
-- [ ] Validate backup/restore.
-- [ ] Complete security and privacy review.
-- [ ] Prepare release notes.
-- [ ] Prepare migration and rollback instructions.
-- [ ] Prepare beta feedback process.
+- [x] Record iOS feature parity and limitations.
+- [x] Validate backup/restore.
+- [x] Complete security and privacy review.
+- [x] Prepare release notes.
+- [x] Prepare migration and rollback instructions.
+- [x] Prepare beta feedback process.
 
 ### P8 visible outcome
 

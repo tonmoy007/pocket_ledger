@@ -61,4 +61,21 @@ describe('layout animations go through MotionView', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it('a dragged sheet settles without a spring under reduced motion', () => {
+    const sheet = readFileSync(join(root, 'src/components/bottom-sheet.tsx'), 'utf8');
+    expect(sheet).toContain('drag.set(reduceMotion ? 0 : withSpring(0, GESTURE_SPRING));');
+  });
+
+  it('every file with a shared-value animation checks reduced motion', () => {
+    const offenders: string[] = [];
+    for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'app'))]) {
+      const text = readFileSync(file, 'utf8');
+      if (!text.includes('useAnimatedStyle')) continue;
+      if (!text.includes('useReducedMotion') && !text.includes('MotionView')) {
+        offenders.push(relative(root, file));
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

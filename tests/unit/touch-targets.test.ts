@@ -61,4 +61,19 @@ describe('Touch targets and screen-reader labels (PR 5 focus pass)', () => {
     }
     expect(unlabeled).toEqual([]);
   });
+
+  it('keeps the react-native-paper touch-target patch: Paper buttons, chips and segmented buttons reach 48 dp', () => {
+    const patch = readFileSync(join(root, 'patches/react-native-paper+5.15.5.patch'), 'utf8');
+    expect(patch).toContain('hitSlop={hitSlop ?? { top: 6, bottom: 6 }}');
+    expect(patch).toContain('hitSlop={hitSlop ?? { top: 8, bottom: 8, left: 2, right: 2 }}');
+    expect(patch).toContain('hitSlop={15}');
+
+    const paper = join(root, 'node_modules/react-native-paper/src/components');
+    expect(readFileSync(join(paper, 'Button/Button.tsx'), 'utf8')).toContain('hitSlop={hitSlop ?? { top: 6, bottom: 6 }}');
+    expect(readFileSync(join(paper, 'Chip/Chip.tsx'), 'utf8')).toContain('hitSlop={hitSlop ?? { top: 8, bottom: 8, left: 2, right: 2 }}');
+    expect(readFileSync(join(paper, 'Chip/Chip.tsx'), 'utf8')).toContain('hitSlop={15}');
+    expect(readFileSync(join(paper, 'SegmentedButtons/SegmentedButtonItem.tsx'), 'utf8')).toContain(
+      'hitSlop={hitSlop ?? { top: 6, bottom: 6 }}',
+    );
+  });
 });
