@@ -36,6 +36,7 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="settings/limits" options={{ title: t('limits.title') }} />
                 <Stack.Screen name="settings/limit" options={{ title: t('limits.edit.title') }} />
+                <Stack.Screen name="settings/quick-add" options={{ title: t('quickAdd.title') }} />
                 <Stack.Screen name="settings/learned" options={{ title: t('learned.title') }} />
                 <Stack.Screen name="settings/ai" options={{ title: t('ai.title') }} />
                 <Stack.Screen name="insight/working" options={{ title: t('working.title') }} />

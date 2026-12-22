@@ -11,6 +11,8 @@ import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
 import { toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput } from '@/domain/money/money';
+import { toQuickAddInput, type QuickAddItem } from '@/domain/quick-add/quick-add';
+import { amountInputText } from '@/domain/transaction/manual-entry';
 import { KEYPAD_KEYS, keypadDisplay, keypadMinor, pressKey, type KeypadKey } from '@/domain/transaction/keypad';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { PressableScale } from '@/features/dashboard/motion';
@@ -19,6 +21,7 @@ import { formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService, useTransactionServices, useWorkflowRunner } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useToastStore } from '@/stores/toast-store';
 import { EASE_OUT } from '@/theme/easing';
 import { DURATION } from '@/theme/motion';
@@ -51,16 +54,19 @@ type Categories = { readonly status: 'loading' } | { readonly status: 'error' } 
 export function QuickAddSheet() {
   const view = useCaptureStore((state) => state.view);
   const close = useCaptureStore((state) => state.close);
+  const items = useSettingsStore((state) => state.quickAddItems);
   const visible = view.kind === 'quick-add';
   const initialType: TransactionType = view.kind === 'quick-add' ? view.type : 'expense';
+  const presetId = view.kind === 'quick-add' ? view.presetId : undefined;
+  const preset = presetId === undefined ? undefined : items.find((item) => item.id === presetId);
   return (
     <BottomSheet visible={visible} onDismiss={close} testID="quick-add-sheet">
-      {visible ? <QuickAddBody key={initialType} initialType={initialType} /> : null}
+      {visible ? <QuickAddBody key={`${initialType}-${preset?.id ?? 'custom'}`} initialType={initialType} preset={preset} /> : null}
     </BottomSheet>
   );
 }
 
-function QuickAddBody({ initialType }: { initialType: TransactionType }) {
+function QuickAddBody({ initialType, preset }: { initialType: TransactionType; preset?: QuickAddItem }) {
   const { t, language } = useTranslation();
   const colors = useAppColors();
   const router = useRouter();
@@ -70,15 +76,16 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
   const close = useCaptureStore((state) => state.close);
   const openCapture = useCaptureStore((state) => state.openCapture);
   const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
-  const [type, setType] = useState<TransactionType>(initialType);
-  const [amount, setAmount] = useState('');
+  const [type, setType] = useState<TransactionType>(preset?.type ?? initialType);
+  const [amount, setAmount] = useState(preset === undefined ? '' : amountInputText(preset.defaultAmountMinor));
   const [categories, setCategories] = useState<Categories>({ status: 'loading' });
-  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState<string | null>(preset?.categoryId ?? null);
   const [saving, setSaving] = useState(false);
   const [duplicateSeen, setDuplicateSeen] = useState(false);
   const [error, setError] = useState(false);
   const id = useMemo(() => newId(), [newId]);
   const today = toLocalDate(systemClock());
+  const presetCategoryId = preset?.categoryId;
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +93,12 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
       (list) => {
         if (cancelled) return;
         setCategories({ status: 'ready', list });
-        setCategoryId((current) => (current !== null && list.some((category) => category.id === current) ? current : (list[0]?.id ?? null)));
+        setCategoryId((current) => {
+          if (presetCategoryId !== undefined) {
+            return list.some((category) => category.id === presetCategoryId) ? presetCategoryId : current;
+          }
+          return current !== null && list.some((category) => category.id === current) ? current : (list[0]?.id ?? null);
+        });
       },
       () => {
         if (!cancelled) setCategories({ status: 'error' });
@@ -95,14 +107,15 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
     return () => {
       cancelled = true;
     };
-  }, [ledger, type]);
+  }, [ledger, type, presetCategoryId]);
 
   const minor = keypadMinor(amount);
   const chips = categories.status === 'ready' ? categories.list.slice(0, CHIP_COUNT) : [];
   const picked = categories.status === 'ready' ? categories.list.find((category) => category.id === categoryId) : undefined;
   const pickedName = picked === undefined ? '' : categoryLabel(picked, t, picked.name);
   const tone = type === 'expense' ? colors.expense : colors.income;
-  const canSave = minor !== null && categoryId !== null && !saving;
+  const presetMissing = preset !== undefined && categories.status === 'ready' && picked === undefined;
+  const canSave = minor !== null && (preset !== undefined ? picked !== undefined : categoryId !== null) && !saving;
 
   const press = (key: KeypadKey) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
@@ -123,8 +136,36 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
     }
   };
 
+  const openDetails = () => {
+    close();
+    router.push({
+      pathname: '/transaction/new',
+      params: {
+        ...(minor === null ? {} : { amount: formatAmountForInput(minor) }),
+        ...(categoryId === null ? {} : { categoryId }),
+        ...(preset === undefined
+          ? {}
+          : {
+              type: preset.type,
+              merchant: preset.name,
+              ...(preset.description === null ? {} : { description: preset.description }),
+              ...(preset.notes === null ? {} : { notes: preset.notes }),
+              ...(preset.sphere === undefined ? {} : { sphere: preset.sphere }),
+            }),
+      },
+    });
+  };
+
   const save = async () => {
-    if (minor === null || categoryId === null) return;
+    const input =
+      preset !== undefined
+        ? picked === undefined
+          ? null
+          : toQuickAddInput(preset, minor ?? 0, today, id)
+        : categoryId === null || minor === null
+          ? null
+          : { id, type, amountMinor: minor, categoryId, transactionDate: today, merchant: null, description: null, notes: null };
+    if (input === null || minor === null) return;
     setSaving(true);
     setError(false);
     try {
@@ -135,7 +176,6 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
           return;
         }
       }
-      const input = { id, type, amountMinor: minor, categoryId, transactionDate: today, merchant: null, description: null, notes: null };
       await transactions.addManual(input);
       if (type === 'income') {
         workflows.runAll('salary_day', 'income_logged', [async () => ({ entry: id }), async () => undefined]).catch(() => undefined);
@@ -161,22 +201,44 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
     <View testID="quick-add">
       <View style={styles.top}>
         <IconButton hitSlop={8} icon="arrow-left" accessibilityLabel={t('quick.add.back')} testID="quick-add-back" onPress={openCapture} />
-        <SegmentedButtons
-          style={styles.flex}
-          density="small"
-          value={type}
-          onValueChange={(value) => {
-            if ((value === 'expense' || value === 'income') && value !== type) {
-              setCategories({ status: 'loading' });
-              setType(value);
-              setDuplicateSeen(false);
-            }
-          }}
-          buttons={[
-            { value: 'expense', label: t('home.expenses'), testID: 'quick-add-type-expense' },
-            { value: 'income', label: t('home.income'), testID: 'quick-add-type-income' },
-          ]}
-        />
+        {preset === undefined ? (
+          <SegmentedButtons
+            style={styles.flex}
+            density="small"
+            value={type}
+            onValueChange={(value) => {
+              if ((value === 'expense' || value === 'income') && value !== type) {
+                setCategories({ status: 'loading' });
+                setType(value);
+                setDuplicateSeen(false);
+              }
+            }}
+            buttons={[
+              { value: 'expense', label: t('home.expenses'), testID: 'quick-add-type-expense' },
+              { value: 'income', label: t('home.income'), testID: 'quick-add-type-income' },
+            ]}
+          />
+        ) : (
+          <>
+            <View style={styles.flex}>
+              <Text variant="titleMedium" numberOfLines={1} testID="quick-add-preset-name">
+                {preset.name}
+              </Text>
+              <Text variant="bodySmall" numberOfLines={1} style={{ color: colors.onSurfaceVariant }} testID="quick-add-preset-summary">
+                {t(type === 'expense' ? 'transactions.type.expense' : 'transactions.type.income')}
+                {pickedName.length > 0 ? ` · ${pickedName}` : presetMissing ? ` · ${t('quick.add.preset.missingCategory')}` : ''}
+              </Text>
+            </View>
+            <IconButton
+              hitSlop={8}
+              size={20}
+              icon="pencil-outline"
+              accessibilityLabel={t('quick.add.details')}
+              testID="quick-add-details"
+              onPress={openDetails}
+            />
+          </>
+        )}
       </View>
 
       <View style={styles.amountBlock} accessible accessibilityLabel={minor === null ? t('quick.add.placeholder') : formatAmount(minor, language)} accessibilityLiveRegion="polite">
@@ -201,28 +263,40 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
         </Text>
       </View>
 
-      <View style={styles.chips}>
-        {categories.status === 'error' ? (
-          <HelperText type="error">{t('quick.add.categoriesError')}</HelperText>
+      {preset !== undefined ? (
+        categories.status === 'error' ? (
+          <HelperText type="error" testID="quick-add-categories-error">
+            {t('quick.add.categoriesError')}
+          </HelperText>
         ) : (
-          chips.map((category) => (
-            <Chip
-              key={category.id}
-              mode="outlined"
-              icon={category.icon}
-              selected={category.id === categoryId}
-              showSelectedOverlay
-              compact
-              testID={`quick-add-category-${category.id}`}
-              onPress={() => {
-                setCategoryId(category.id);
-                setDuplicateSeen(false);
-              }}>
-              {categoryLabel(category, t, category.name)}
-            </Chip>
-          ))
-        )}
-      </View>
+          <HelperText type={presetMissing ? 'error' : 'info'} testID="quick-add-preset-note">
+            {t(presetMissing ? 'quick.add.preset.missingCategory' : 'quick.add.preset.onlyAmount')}
+          </HelperText>
+        )
+      ) : (
+        <View style={styles.chips}>
+          {categories.status === 'error' ? (
+            <HelperText type="error">{t('quick.add.categoriesError')}</HelperText>
+          ) : (
+            chips.map((category) => (
+              <Chip
+                key={category.id}
+                mode="outlined"
+                icon={category.icon}
+                selected={category.id === categoryId}
+                showSelectedOverlay
+                compact
+                testID={`quick-add-category-${category.id}`}
+                onPress={() => {
+                  setCategoryId(category.id);
+                  setDuplicateSeen(false);
+                }}>
+                {categoryLabel(category, t, category.name)}
+              </Chip>
+            ))
+          )}
+        </View>
+      )}
 
       {duplicateSeen ? (
         <HelperText type="info" testID="quick-add-duplicate">
@@ -257,18 +331,11 @@ function QuickAddBody({ initialType }: { initialType: TransactionType }) {
       </View>
 
       <View style={styles.actions}>
-        <Button
-          mode="outlined"
-          testID="quick-add-more"
-          onPress={() => {
-            close();
-            router.push({
-              pathname: '/transaction/new',
-              params: { ...(minor === null ? {} : { amount: formatAmountForInput(minor) }), ...(categoryId === null ? {} : { categoryId }) },
-            });
-          }}>
-          {t('quick.add.more')}
-        </Button>
+        {preset === undefined ? (
+          <Button mode="outlined" testID="quick-add-more" onPress={openDetails}>
+            {t('quick.add.more')}
+          </Button>
+        ) : null}
         <ActionButton
           kind="leave"
           style={styles.flex}

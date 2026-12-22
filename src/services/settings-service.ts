@@ -1,6 +1,7 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
 import { isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import type { AiSettings } from '@/domain/ai/ai-settings';
+import type { QuickAddItem } from '@/domain/quick-add/quick-add';
 import {
   defaultSettings,
   openingBalanceSchema,
@@ -39,6 +40,8 @@ export interface SettingsService {
   setLastSphere(sphere: 'household' | 'business'): Promise<void>;
   setWorthItCard(enabled: boolean): Promise<void>;
   setStoryDay(day: number): Promise<void>;
+  /** Replaces the Quick Add presets (D-194); refuses values the schema does not allow. */
+  setQuickAddItems(items: readonly QuickAddItem[]): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -133,6 +136,11 @@ export function createSettingsService(
       if (!parsed.success) throw new RangeError('A weekday is 0 to 6');
       await repository.write('storyDay', parsed.data);
       store.getState().apply({ storyDay: parsed.data });
+    },
+    async setQuickAddItems(items) {
+      const parsed = SETTING_SCHEMAS.quickAddItems.parse(items);
+      await repository.write('quickAddItems', parsed);
+      store.getState().apply({ quickAddItems: parsed });
     },
   };
 }

@@ -1,0 +1,94 @@
+# Quick Add preset (D-194): create one in Settings, use it from Capture with the amount
+# pre-filled, save with only the amount changed, then open the full entry from the pencil icon.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-quick-add"
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-settings"
+    timeout: 10000
+- tapOn:
+    id: "quick-add-add"
+- tapOn:
+    id: "quick-add-editor-name"
+- inputText: "Lunch"
+- pressKey: Enter
+- tapOn:
+    id: "quick-add-editor-category-cat_food"
+- tapOn:
+    id: "quick-add-editor-amount"
+- inputText: "150"
+- pressKey: Enter
+- tapOn:
+    id: "quick-add-editor-save"
+- extendedWaitUntil:
+    visible: "Lunch"
+    timeout: 10000
+- assertVisible: "৳150"
+# Settings › Quick add returns to Settings; a second Back reaches Home.
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 10000
+
+# Use the preset from Capture: amount starts at 150 and only the keypad is offered.
+- tapOn:
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-group-presets"
+    timeout: 10000
+- tapOn: "Lunch"
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-preset-name"
+    timeout: 10000
+- assertVisible:
+    id: "quick-add-preset-note"
+- takeScreenshot: quick-add-preset-1
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    visible:
+      id: "home-period-expense"
+      text: "৳150.00"
+    timeout: 10000
+
+# The pencil icon opens the full entry with the preset fields pre-filled.
+- tapOn:
+    id: "tab-capture"
+- tapOn: "Lunch"
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-details"
+    timeout: 10000
+- tapOn:
+    id: "quick-add-details"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- assertVisible:
+    id: "entry-amount"
+    text: "150.00"
+- scrollUntilVisible:
+    element:
+      id: "entry-merchant"
+    direction: DOWN
+- assertVisible:
+    id: "entry-merchant"
+    text: "Lunch"
+- takeScreenshot: quick-add-preset-2-full-entry

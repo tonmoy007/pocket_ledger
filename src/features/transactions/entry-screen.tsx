@@ -89,11 +89,15 @@ const NOTHING_LOCKED = lockedFields('manual');
 /** Long enough not to re-suggest on every key press, short enough to feel live. */
 const SUGGEST_DELAY_MS = 300;
 
-/** Route params that pre-fill a new entry: a wish being bought, a family pot's "Add it" (SRS §23.5). */
+/** Route params that pre-fill a new entry: a wish being bought, a family pot's "Add it" (SRS §23.5), or a Quick Add preset (D-194). */
 interface EntryParams {
   readonly amount?: string;
+  readonly type?: string;
+  readonly merchant?: string;
   readonly description?: string;
+  readonly notes?: string;
   readonly categoryId?: string;
+  readonly sphere?: string;
   readonly wishId?: string;
   [key: string]: string | string[] | undefined;
 }
@@ -101,12 +105,17 @@ interface EntryParams {
 function prefilled(today: LocalDate, params: EntryParams, sphere: Sphere | undefined): EntryForm {
   const base = emptyEntryForm(today);
   const text = (value: string | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+  const type = params.type === 'income' || params.type === 'expense' ? params.type : base.type;
+  const parsedSphere = params.sphere === 'business' || params.sphere === 'household' ? params.sphere : sphere;
   return {
     ...base,
+    type,
     amount: text(params.amount, 16),
+    merchant: text(params.merchant, ENTRY_TEXT_LIMITS.merchant),
     description: text(params.description, ENTRY_TEXT_LIMITS.description),
+    notes: text(params.notes, ENTRY_TEXT_LIMITS.notes),
     categoryId: typeof params.categoryId === 'string' && params.categoryId.length > 0 ? params.categoryId : null,
-    ...(sphere === undefined ? {} : { sphere }),
+    ...(parsedSphere === undefined ? {} : { sphere: parsedSphere }),
   };
 }
 

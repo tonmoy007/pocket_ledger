@@ -1,18 +1,23 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, IconButton, Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { BottomSheet } from '@/components/bottom-sheet';
+import type { Category } from '@/domain/category/category';
 import { toLocalDate } from '@/domain/date/local-date';
+import { formatAmount } from '@/domain/money/money';
+import { offerableQuickAddItems } from '@/domain/quick-add/quick-add';
 import type { WorkflowRun } from '@/db/repositories/workflow-run-repository';
+import { CategoryBadge } from '@/features/categories/category-badge';
 import { PressableScale } from '@/features/dashboard/motion';
 import { useScanFlow } from '@/features/receipt/use-scan-flow';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
-import { useWorkflowRunner } from '@/services/use-services';
+import { useLedgerService, useWorkflowRunner } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
 import { type AppTheme } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
@@ -53,9 +58,13 @@ export function CaptureSheet() {
   const view = useCaptureStore((state) => state.view);
   const close = useCaptureStore((state) => state.close);
   const openQuickAdd = useCaptureStore((state) => state.openQuickAdd);
+  const openQuickAddPreset = useCaptureStore((state) => state.openQuickAddPreset);
+  const quickAddItems = useSettingsStore((state) => state.quickAddItems);
+  const ledger = useLedgerService();
   const runner = useWorkflowRunner();
   const flow = useScanFlow();
   const [resume, setResume] = useState<WorkflowRun | null>(null);
+  const [categories, setCategories] = useState<readonly Category[] | null>(null);
   const visible = view.kind === 'capture';
 
   useEffect(() => {
@@ -71,6 +80,24 @@ export function CaptureSheet() {
       cancelled = true;
     };
   }, [visible, runner]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    let cancelled = false;
+    ledger.listCategories().then(
+      (list) => {
+        if (!cancelled) setCategories(list);
+      },
+      () => {
+        if (!cancelled) setCategories([]);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, ledger, quickAddItems]);
+
+  const presets = categories === null ? [] : offerableQuickAddItems(quickAddItems, categories);
 
   const goTo = (href: Href) => {
     close();
@@ -155,6 +182,35 @@ export function CaptureSheet() {
       </View>
 
       <View style={styles.groups}>
+        {presets.length > 0 ? (
+          <View style={styles.group} testID="capture-group-presets">
+            <Text variant="labelMedium" accessibilityRole="header" style={[styles.groupLabel, { color: colors.onSurfaceVariant }]}>
+              {t('quick.group.presets')}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+              {presets.map(({ item, category }) => {
+                const shown = formatAmount(item.defaultAmountMinor, language);
+                return (
+                  <PressableScale
+                    key={item.id}
+                    style={[styles.preset, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.name}, ${shown}`}
+                    testID={`capture-quick-${item.id}`}
+                    onPress={() => openQuickAddPreset(item.id, item.type)}>
+                    <CategoryBadge icon={category.icon} color={category.color} size={30} />
+                    <Text variant="labelLarge" numberOfLines={1} style={styles.presetName}>
+                      {item.name}
+                    </Text>
+                    <Text variant="bodySmall" numberOfLines={1} style={[styles.tabular, { color: colors.onSurfaceVariant }]}>
+                      {shown}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
         {groups.map((group) => (
           <View key={group.key} style={styles.group} testID={`capture-group-${group.key}`}>
             <Text variant="labelMedium" accessibilityRole="header" style={[styles.groupLabel, { color: colors.onSurfaceVariant }]}>
@@ -234,6 +290,9 @@ const styles = StyleSheet.create({
   groups: { marginTop: 8 },
   group: { marginTop: 6 },
   groupLabel: { marginLeft: 4, marginBottom: 2 },
+  presetRow: { gap: 8, paddingHorizontal: 4, paddingVertical: 2 },
+  preset: { width: 108, borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center', gap: 3 },
+  presetName: { textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
   cell: { width: '33.333%', padding: 4 },
   tile: { borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center', gap: 3, minHeight: 86 },
