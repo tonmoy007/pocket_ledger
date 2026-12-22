@@ -2,6 +2,7 @@ import type { LocalDate } from '@/domain/date/local-date';
 import { toAsciiDigits } from '@/domain/money/money';
 
 import { findReceiptDate } from './parse-date';
+import { reconcileReceipt } from './reconcile';
 import type { ParsedItem, ParsedReceipt, ReceiptRow } from './types';
 
 /**
@@ -52,6 +53,7 @@ const ARTICLE_CODE_TOKEN = /^[A-Z]{3,}[A-Z0-9]*\d{3,}$/;
 const ARTICLE_COLUMN = /\b(article|code|sku|barcode)\b/i;
 /** A unit column ("UM", "Unit") printed after the name: "... 500gm EA". */
 const UNIT_COLUMN = /\b(um|uom)\b/i;
+const GLUED_UNIT = /^(.*\d)EA$/;
 /** A currency word printed after an amount as its own word: "310.00 Tk." */
 const CURRENCY_TOKEN = /^(tk\.?|taka|bdt|৳|\/-)$/i;
 
@@ -60,17 +62,19 @@ const META_ROW =
 
 /** Within this, quantity × unit price and the line total are the same line with one digit misread. */
 const LINE_PRODUCT_TOLERANCE_MINOR = 100;
-/** A weighed quantity (three decimals) may round the line total by one poisha either way. */
+/** A weighed quantity (three or four decimals) may round the line total by one poisha either way. */
 const WEIGHED_ROUNDING_MINOR = 1;
-const MAX_QUANTITY_MILLI = 999_000;
+/** Quantities are read in ten-thousandths: a shop scale prints up to four decimals ("0.3813"). */
+const QUANTITY_SCALE = 10_000;
+const MAX_QUANTITY_SCALED = 999 * QUANTITY_SCALE;
 /** Whole numbers this long are barcodes or ids, not amounts. */
 const MAX_PLAIN_INTEGER_DIGITS = 6;
 
 interface NumberToken {
-  /** Signed poisha, or null when the token has three decimals and so cannot be money. */
+  /** Signed poisha, or null when the token has three or four decimals and so cannot be money. */
   readonly minor: number | null;
-  /** Absolute value in thousandths, for reading quantities without floating point. */
-  readonly milli: number;
+  /** Absolute value in ten-thousandths, for reading quantities without floating point. */
+  readonly scaled: number;
   readonly decimals: number;
   readonly negative: boolean;
 }
@@ -108,18 +112,17 @@ function readNumber(token: string): NumberToken | null {
     negative = true;
     text = text.slice(0, -1);
   }
-  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,3})(0?))?$/.exec(text);
+  const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,4}))?$/.exec(text);
   if (!match) return null;
   const whole = (match[1] ?? '').replace(/,/g, '');
-  // A fourth decimal is only accepted as a trailing zero ("1.0000"): a quantity, never money.
-  const fraction = match[3] === '0' ? (match[2] ?? '').padEnd(3, '0') : (match[2] ?? '');
+  const fraction = match[2] ?? '';
   if (fraction.length === 0 && whole.length > MAX_PLAIN_INTEGER_DIGITS) return null;
   if (whole.length > 10) return null;
   const magnitude = Number(whole);
   const minor = fraction.length <= 2 ? magnitude * 100 + Number(fraction.padEnd(2, '0')) : null;
   return {
     minor: minor === null ? null : negative ? -minor : minor,
-    milli: magnitude * 1000 + Number(fraction.padEnd(3, '0')),
+    scaled: magnitude * QUANTITY_SCALE + Number(fraction.padEnd(4, '0')),
     decimals: fraction.length,
     negative,
   };
@@ -209,7 +212,7 @@ function hasLetters(text: string): boolean {
 
 function looksLikeQuantity(token: NumberToken): boolean {
   if (token.negative) return false;
-  return token.decimals === 3 || (token.decimals === 0 && token.milli <= MAX_QUANTITY_MILLI);
+  return token.decimals >= 3 || (token.decimals === 0 && token.scaled <= MAX_QUANTITY_SCALED);
 }
 
 type ProductMatch = 'exact' | 'close' | 'none';
@@ -217,8 +220,8 @@ type ProductMatch = 'exact' | 'close' | 'none';
 /** Compares quantity × unit price with the line total, in integers. */
 function matchProduct(quantity: NumberToken, unitPrice: NumberToken, total: NumberToken): ProductMatch {
   if (unitPrice.minor === null || total.minor === null || quantity.negative) return 'none';
-  const difference = Math.abs(Math.round((quantity.milli * Math.abs(unitPrice.minor)) / 1000) - Math.abs(total.minor));
-  const allowed = quantity.milli % 1000 === 0 ? 0 : WEIGHED_ROUNDING_MINOR;
+  const difference = Math.abs(Math.round((quantity.scaled * Math.abs(unitPrice.minor)) / QUANTITY_SCALE) - Math.abs(total.minor));
+  const allowed = quantity.scaled % QUANTITY_SCALE === 0 ? 0 : WEIGHED_ROUNDING_MINOR;
   if (difference <= allowed) return 'exact';
   return difference <= LINE_PRODUCT_TOLERANCE_MINOR ? 'close' : 'none';
 }
@@ -228,7 +231,7 @@ function productMatches(quantity: NumberToken, unitPrice: NumberToken, total: Nu
 }
 
 function quantityValue(token: NumberToken): number | null {
-  return token.milli > 0 ? token.milli / 1000 : null;
+  return token.scaled > 0 ? token.scaled / QUANTITY_SCALE : null;
 }
 
 function cleanName(tokens: readonly string[]): string {
@@ -251,7 +254,7 @@ function readPair(candidate: NumberToken, totalMinor: number): ItemNumbers {
     return {
       consumed: 2,
       quantity: quantityValue(candidate),
-      unitPriceMinor: candidate.milli === 1000 ? Math.abs(totalMinor) : null,
+      unitPriceMinor: candidate.scaled === QUANTITY_SCALE ? Math.abs(totalMinor) : null,
       needsReview: false,
     };
   }
@@ -273,19 +276,20 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
   if (!total || !middle) return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
   if (!outer) return readPair(middle, totalMinor);
 
-  // Quantity, price, discount, amount: quantity × price − discount = amount, exactly.
+  // Quantity, price, discount, amount, exactly. Shops differ on the amount: some print it after
+  // the discount, some before it (the discount then comes off once, in the totals block).
   const first = numbers[numbers.length - 4];
   if (
     first &&
     // "1.00" is a quantity here too: the exact sum below rules out a misread.
-    (looksLikeQuantity(first) || (first.decimals === 2 && !first.negative && first.milli <= MAX_QUANTITY_MILLI)) &&
+    (looksLikeQuantity(first) || (first.decimals === 2 && !first.negative && first.scaled <= MAX_QUANTITY_SCALED)) &&
     outer.minor !== null &&
     outer.minor >= 0 &&
     middle.minor !== null &&
     middle.minor >= 0 &&
     middle.decimals === 2 &&
     total.minor !== null &&
-    Math.round((first.milli * outer.minor) / 1000) - middle.minor === total.minor
+    [total.minor, total.minor + middle.minor].includes(Math.round((first.scaled * outer.minor) / QUANTITY_SCALE))
   ) {
     return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false };
   }
@@ -442,7 +446,7 @@ function spacedAmount(tail: RowTail): number | null {
   if (!last || !before || last.tokenIndex !== before.tokenIndex + 1) return null;
   if (last.value.decimals !== 0 || before.value.decimals !== 0 || before.value.negative) return null;
   if ((tail.tokens[last.tokenIndex] ?? '').length !== 2) return null;
-  return (before.value.milli / 1000) * 100 + last.value.milli / 1000;
+  return (before.value.scaled / QUANTITY_SCALE) * 100 + last.value.scaled / QUANTITY_SCALE;
 }
 
 function isNumbersOnly(tail: RowTail): boolean {
@@ -509,10 +513,39 @@ export function looksLikeOtherScript(name: string): boolean {
 
 const SUMMARY_KINDS: ReadonlySet<RowKind> = new Set(['count', 'subtotal', 'rounding', 'tax', 'total_strong', 'total_bare']);
 
+/** How far a damaged "Sub-Total" label may be from the word and still be taken for it. */
+const DAMAGED_SUBTOTAL_DISTANCE = 3;
+
+/**
+ * The row of a subtotal whose label is badly printed ("Sub T tal: 3,440.25") and was therefore
+ * read as the last purchase. Both must hold: the label still resembles "subtotal", and the
+ * printed total follows from that amount. Otherwise the row stays an item.
+ */
+function findDamagedSubtotal(parsed: ParsedReceipt): number | null {
+  const item = parsed.items[parsed.items.length - 1];
+  const from = parsed.itemRows[parsed.itemRows.length - 1];
+  if (!item || !from || from.length !== 1 || parsed.items.length < 2) return null;
+  if (parsed.subtotalMinor !== null || parsed.totalMinor === null) return null;
+  if (item.quantity !== null || item.unitPriceMinor !== null) return null;
+  const label = item.name.toLowerCase().replace(/[^a-z]/g, '');
+  if (editDistance(label, 'subtotal') > DAMAGED_SUBTOTAL_DISTANCE) return null;
+  const check = reconcileReceipt({ ...parsed, itemTotalsMinor: [], subtotalMinor: item.totalMinor });
+  return check.total.status === 'matched' ? (from[0] ?? null) : null;
+}
+
 export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
+  const parsed = readReceipt(rows, options, null);
+  const subtotalRow = findDamagedSubtotal(parsed);
+  return subtotalRow === null ? parsed : readReceipt(rows, options, subtotalRow);
+}
+
+/** `subtotalRow`: a row known to be the subtotal although its label does not say so. */
+function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, subtotalRow: number | null): ParsedReceipt {
   const tails = rows.map((row) => splitTail(row.text));
   const labels = rows.map((row) => repairLabel(row.text));
-  const kinds = rows.map((_, index) => classify(labels[index] ?? '', tails[index] ?? EMPTY_TAIL));
+  const kinds = rows.map((_, index) =>
+    index === subtotalRow ? 'subtotal' : classify(labels[index] ?? '', tails[index] ?? EMPTY_TAIL),
+  );
 
   const startsSummary = (index: number): boolean => {
     const kind = kinds[index] ?? 'other';
@@ -536,7 +569,12 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
     let tokens = text.split(/\s+/).filter((token) => token.length > 0);
     if (dropSerial && stripSerial && tokens.length > 1 && SERIAL_TOKEN.test(tokens[0] ?? '')) tokens = tokens.slice(1);
     if (stripArticle && tokens.length > 1 && ARTICLE_CODE_TOKEN.test(tokens[0] ?? '')) tokens = tokens.slice(1);
-    if (stripUnit && tokens.length > 1 && UNIT_WORD.test(tokens[tokens.length - 1] ?? '')) tokens = tokens.slice(0, -1);
+    if (stripUnit && tokens.length > 1) {
+      const last = tokens[tokens.length - 1] ?? '';
+      if (UNIT_WORD.test(last)) tokens = tokens.slice(0, -1);
+      // A long name runs into the unit column: "Cleaner Citrus 9EA".
+      else if (GLUED_UNIT.test(last)) tokens = [...tokens.slice(0, -1), last.replace(GLUED_UNIT, '$1')];
+    }
     return tokens;
   };
 

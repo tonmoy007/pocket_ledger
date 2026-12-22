@@ -284,11 +284,10 @@ describe('parseReceipt: numbers first, name below (supershop POS with a code col
     expect(parsed.unreadRows).toEqual([]);
   });
 
-  it('accepts a fourth decimal only as a trailing zero', () => {
+  it('reads quantities with four decimals', () => {
     const parsed = parse(['Sl Description Qty MRP Amount', 'Rice 2.5000 80.00 200.00', 'Flour 1.2345 80.00 98.76', 'Total 298.76']);
     expect(parsed.items[0]).toMatchObject({ name: 'Rice', quantity: 2.5, unitPriceMinor: 8000, totalMinor: 20000 });
-    // "1.2345" is not a number the parser reads, so it stays part of the name rather than a guessed quantity.
-    expect(parsed.items[1]?.name).toContain('1.2345');
+    expect(parsed.items[1]).toMatchObject({ name: 'Flour', quantity: 1.2345, unitPriceMinor: 8000, totalMinor: 9876, needsReview: false });
   });
 
   it('keeps the name-first layout and a coded row with a name on the same line working', () => {
@@ -359,6 +358,62 @@ describe('parseReceipt: layouts from real Dhaka supershop receipts (synthetic co
     expect(parsed.totalMinor).toBe(45900);
     expect(parsed.discountMinor).toBe(1100);
     expect(parsed.receiptDate).toBe('2026-12-05');
+  });
+
+  // Synthetic copies of what the owner's receipts of December 2026 showed (docs/milestones/m3.md).
+  const family = (labelledSubtotal: string) => [
+    'SAMPLE FAMILY MART',
+    'INVOICE DATE : 03-Dec-2026 12:39:49',
+    'Sl Description Qty MRP Dis Amt Amount',
+    '1 30001 0.3813 118.00 0.00 44.99',
+    'Fresh Chilli Local',
+    'Act. MRP= 118.00',
+    '2 8900000000001 1.0000 130.00 12.00 130.00',
+    'Sample Flour 2 Kg',
+    'Act. MRP= 130.00',
+    '3 8900000000002 2.0000 230.00 40.00 460.00',
+    'Sample Eggs 12pcs Box',
+    'Act. MRP= 230.00',
+    labelledSubtotal,
+    'Discount: 52.00',
+    'VAT: 0.00',
+    'Net Amount: 582.00',
+    'Paid Amount 0.00',
+  ];
+  const familyItems = [
+    ['Fresh Chilli Local', 0.3813, 11800, 4499, false],
+    ['Sample Flour 2 Kg', 1, 13000, 13000, false],
+    ['Sample Eggs 12pcs Box', 2, 23000, 46000, false],
+  ];
+
+  it.each(['Sub-Total: 634.99', 'Sub T tal: 634.99', 'Suh T tal: 634.99'])(
+    'reads four-decimal weights, amounts printed before the discount and the subtotal row %p',
+    (subtotal) => {
+      const parsed = parse(family(subtotal));
+      expect(parsed.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor, item.needsReview])).toEqual(familyItems);
+      expect(parsed.unreadRows).toEqual([]);
+      expect(parsed.subtotalMinor).toBe(63499);
+      expect(parsed.discountMinor).toBe(5200);
+      expect(parsed.totalMinor).toBe(58200);
+    },
+  );
+
+  it('keeps the last row as a purchase unless both its label and the total say it is the subtotal', () => {
+    // The total does not follow from the row's amount.
+    expect(parse(family('Sub T tal: 700.00')).items).toHaveLength(4);
+    // The total follows from it, but the name is nothing like "subtotal".
+    expect(parse(family('Sample Rice 634.99')).items).toHaveLength(4);
+  });
+
+  it('separates a unit that ran into the end of a long name', () => {
+    const parsed = parse([
+      'Sl. Article Description UM',
+      'Quantity Unit Price Discount Total(TK)',
+      '1 ABCDEFXX007 Sample Surface Cleaner Citrus 9EA',
+      '1.00 315.00 0.00 315.00',
+      'Net Payable Amount : 315.00 Tk.',
+    ]);
+    expect(parsed.items.map((item) => item.name)).toEqual(['Sample Surface Cleaner Citrus 9']);
   });
 
   it('keeps a number at the start of a name printed below its numbers row', () => {

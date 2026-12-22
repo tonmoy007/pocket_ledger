@@ -47,9 +47,9 @@ const MAX_FIXES = 3;
 
 function productMinor(item: ItemValues): number | null {
   if (item.quantity === null || item.unitPriceMinor === null) return null;
-  // Quantity has at most three decimals, so work in thousandths to stay in integers.
-  const milli = Math.round(item.quantity * 1000);
-  return Math.round((milli * item.unitPriceMinor) / 1000);
+  // Quantity has at most four decimals, so work in ten-thousandths to stay in integers.
+  const scaled = Math.round(item.quantity * 10_000);
+  return Math.round((scaled * item.unitPriceMinor) / 10_000);
 }
 
 /**

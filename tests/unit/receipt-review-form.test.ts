@@ -125,7 +125,7 @@ describe('readItemDraft', () => {
     { total: 'abc' },
     { quantity: '0' },
     { quantity: '-1' },
-    { quantity: '1.2345' },
+    { quantity: '1.23456' },
     { unitPrice: '-5' },
     { unitPrice: '9.999' },
   ])('rejects %p', (change) => {
