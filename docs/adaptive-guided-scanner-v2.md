@@ -1,6 +1,6 @@
 # Adaptive Guided Receipt Scanner v2 — Implementation Plan
 
-**Status:** Proposed  
+**Status:** Phase 0 (research) approved for Android only, 2026-12-22 (D-196). Phases 1 to 7 and iOS are proposed; the owner decides from the Phase 0 results.  
 **Scope:** Planning/documentation only; this PR does not change scanner runtime behaviour.  
 **Product constraints:** Android and iOS; English receipts for the first release; offline-only processing; mid-range devices; downloadable model assets must remain within 100 MB.
 
@@ -298,6 +298,8 @@ All performance targets must be measured on physical mid-range devices, not infe
 ## 10. Implementation phases and visible outcomes
 
 ### Phase 0 — Baseline and feasibility research
+
+**Approved scope (D-196):** Android only. Measure the current scanner on real receipts first, then try live camera frames in a throwaway build. The iOS tasks and the "both platforms" exit criterion below do not apply to this step. The report must also answer three points this plan leaves open: the 8-photo limit (SRS §8.7), the review that opens by itself when the numbers add up (SRS §8.7), and whether extending the current scanner is enough.
 
 **Tasks**
 - Map the current camera lifecycle and capture call graph.

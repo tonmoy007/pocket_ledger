@@ -209,7 +209,7 @@ It joins the roadmap phases (P1 to P8) to the SRS milestones and to the inputs o
 | P3.3 bills, P3.4 intelligence, P3.5 habit loop | P0 | Yes: emulator (`e2e:bills`, `e2e:insights`, `e2e:ask`, `e2e:habit`, `e2e:baki`, `e2e:h2`) | — |
 | P3.6 backup and release | P0 | Emulator: backup, CSV, permissions (T8), offline | Backup check on any physical Android phone. Speed and memory targets on the 4 GB phone (D-43) are measured when it arrives and do not hold P3 open |
 | P4 Guided long invoice | P1 decision; P3.2 flows passing; P3 exit (no new migration before) | — | P1 |
-| Scanner v2 ([`adaptive-guided-scanner-v2.md`](../adaptive-guided-scanner-v2.md), proposed, not approved by this map) | Part of P4: P1's measurements of the current scanner on real receipts; P3 exit for any migration | — | P1; the owner's decision on the plan |
+| Scanner v2 ([`adaptive-guided-scanner-v2.md`](../adaptive-guided-scanner-v2.md), only the Android research step approved, D-196) | Part of P4: P1's measurements of the current scanner on real receipts; P3 exit for any migration | Research step on Android: the evaluation protocol and a throwaway camera-frame build | Real receipts for the measurements; the owner's decision on the rebuild after them |
 | P5.2 Shopping list MVP | P3 exit; the P5.1 design | After P3 | — |
 | P5.3 to P5.6 Matching, Bazaar Memory, recommendations, shopping budget | P5.2; P4.6; M3b line categories and Learned items accepted | — | Real receipts, through M3b and P4. Deterministic only, no model |
 | P6 Savings journey | P3.5 accepted (pots, targets, salary split, Aaj Koto?); P3 exit | After P3 | — |

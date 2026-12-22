@@ -542,7 +542,7 @@ A stable, tested application baseline with existing feature journeys working on 
 
 **Objective:** Deliver a specialised, guided scanning experience for long English supermarket and grocery invoices.
 
-This extends the existing receipt scanner; it does not replace it. The proposed [`adaptive-guided-scanner-v2.md`](./adaptive-guided-scanner-v2.md) belongs to this phase and waits for P1's measurements of the current scanner (D-195); it is not approved yet.
+This extends the existing receipt scanner; it does not replace it. The proposed [`adaptive-guided-scanner-v2.md`](./adaptive-guided-scanner-v2.md) belongs to this phase and waits for P1's measurements of the current scanner (D-195). Only its Android research step is approved (D-196).
 
 ## P4.1 — Scanner entry experience
 
