@@ -40,6 +40,8 @@ describe('Home top section follows UX-01a', () => {
     expect(amount).toContain('styles.amountFraction');
     expect(amount).toContain("parts.sign + parts.symbol === '' ? null :");
     expect(source).toContain("amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 }");
+    expect(source).toContain('masked ? styles.amountCentered : null');
+    expect(source).toContain('amountCentered: { alignItems: \'center\' }');
     expect(source).not.toMatch(/amountUnit: \{[^}]*marginTop/);
   });
 
@@ -48,6 +50,10 @@ describe('Home top section follows UX-01a', () => {
     const body = moneyText.slice(moneyText.indexOf('return ('), moneyText.indexOf('const styles'));
     expect(body).toMatch(/\{parts\.sign\}\s*\{parts\.symbol\}/);
     expect(body).toContain('styles.symbol');
+    expect(body).toContain('maskedRow');
+    expect(body).toContain('maskedEnd');
+    expect(body).not.toContain('translateY');
+    expect(moneyText).toContain("maskedRow: {\n    flexDirection: 'row',\n    alignItems: 'center',\n    gap: 4,\n  }");
   });
 
   it('keeps the opening-balance action out of the card, behind the info sheet', () => {
