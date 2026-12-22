@@ -10,7 +10,7 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 - `npm run verify` passes (94 suites, 2,323 tests, after `npm run test:sqlcipher`).
 - The release APK builds and passes `e2e:smoke`. The native project had drifted from `app.json` and was regenerated.
 - 27 screens were reviewed on the release build in English, Bangla and Bangla at 130%, with the new `npm run e2e:baseline`. The review found 6 defects, 7 UX issues and 9 polish items. The defects are the ৳ colour on Home's hero, content under the status bar, Plan opening as a pushed screen, the cut "Transactions" label, "1 entries", and shadowed cards.
-- The proposed dependency map waits for the owner's confirmation (open item 13).
+- The owner confirmed the dependency map on 2026-12-22 with three corrections (D-195).
 
 P1 receipt research and P2 on-device AI/voice research continue in parallel, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the screen-review defects (P3.1).
 
@@ -384,6 +384,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-192 | 2026-12-13 | Bangla buttons use "সেভ", not "সংরক্ষণ"; Undo is "ফিরিয়ে আনুন" everywhere; failures read "… হয়নি · আবার চেষ্টা" | Owner (go 2026-12-13) |
 | D-193 | 2026-12-13 | How long success stays: A leaves at once (no artificial wait) and the next screen's toast confirms; B shows "Saved" until something changes; a finished card leaves 600 ms after its check; E stays done until the screen is left. Success shows only after the write returns (persist first) | Owner (go 2026-12-13) |
 | D-194 | 2026-12-22 | Quick Add items are presets saved in the `quickAddItems` settings key (max 8, unique ids and names): name (saved as merchant), expense/income, category, default amount, optional description, notes and business-mode sphere. Entry time changes only the amount; a pencil icon opens the full entry form with every field pre-filled. The preset saves as a `manual` entry dated today, with the usual duplicate check and Undo. A preset whose category is gone or no longer fits is hidden from Capture and flagged in Settings; it is never deleted automatically. No migration; the key is in backups | Owner (go 2026-12-22) |
+| D-195 | 2026-12-22 | The dependency map (`milestones/product-evolution-baseline.md` §7) is confirmed with three corrections: P3 closes when its flows pass, with receipt accuracy judged in P1 and P4 and the 4 GB phone needed only for speed and memory targets; the shopping list MVP (P5.2) needs only the P3 exit and its design, not M3b acceptance; scanner v2 sits in P4, after P1's measurements, and is still only proposed | Owner (2026-12-22) |
 
 ## 4. M0-S report format
 
@@ -474,7 +475,7 @@ Raised by the designs of 2026-12-10:
 
 Raised by the P0 baseline (2026-12-15):
 
-13. Confirm the dependency map in `milestones/product-evolution-baseline.md` §7 (which roadmap work waits for which milestone and which of your inputs).
+13. ~~Confirm the dependency map~~ Confirmed 2026-12-22 with three corrections (D-195): `milestones/product-evolution-baseline.md` §7 (which roadmap work waits for which milestone and which of your inputs).
 
 ## 7. Review of 2026-12-08: what happened to each item
 

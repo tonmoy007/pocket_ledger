@@ -2,7 +2,7 @@
 
 **Scope:** Guided Long Invoice Scanner, Receipt Intelligence, On-device AI Assistance, Shopping Intelligence, Savings Journey, Voice Agent and UX Integration.
 
-**Plan state (2026-12-15):** P0 is complete: repository audit, build and test baseline, screen review and dependency map are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md); the dependency map waits for the owner's confirmation. P1 receipt research and P2 AI/voice research continue in parallel as evaluation planning, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the defects the screen review found.
+**Plan state (2026-12-15):** P0 is complete: repository audit, build and test baseline, screen review and dependency map are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md); the owner confirmed the dependency map on 2026-12-22 with three corrections (D-195). P1 receipt research and P2 AI/voice research continue in parallel as evaluation planning, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the defects the screen review found.
 
 **Source of truth:** This roadmap adds future product work; it does not replace [`srs.md`](../srs.md), [`AGENTS.md`](../AGENTS.md), [`plan.md`](./plan.md), or [`execution-plan.md`](./execution-plan.md). Existing repo decisions, milestone acceptance gates, privacy rules, and explicit user instructions take precedence. P0–P8 are roadmap labels, not replacements for M0–M8. Future shopping, savings-coach, and conversational-agent implementation remains outside the current MVP until separately approved.
 
@@ -155,7 +155,7 @@ Do not reopen this decision in P0 unless the visual audit finds a concrete defec
 
 ### P0 visible outcome
 
-A verified baseline report containing current feature status, build and test status, technical debt, screen inventory, navigation decision, and the approved feature dependency map. Delivered 2026-12-15; the dependency map waits for the owner's confirmation. Screens were reviewed on the release build in English, Bangla and Bangla at 130% (`npm run e2e:baseline`).
+A verified baseline report containing current feature status, build and test status, technical debt, screen inventory, navigation decision, and the approved feature dependency map. Delivered 2026-12-15; the owner confirmed the dependency map on 2026-12-22 with three corrections (D-195). Screens were reviewed on the release build in English, Bangla and Bangla at 130% (`npm run e2e:baseline`).
 
 **Exit gate:** No new feature implementation until the repository audit, build/test baseline, screen review, and dependency map are documented. P1/P2 research may continue in parallel.
 
@@ -534,7 +534,7 @@ PR 2 of the UX audit fixed this phase's surface consistency on 2026-12-17: the B
 
 A stable, tested application baseline with existing feature journeys working on the emulator and documented device acceptance still outstanding.
 
-**Exit gate:** Critical ledger, backup, receipt, bill and habit workflows pass their acceptance tests. Existing regressions are resolved before new database migrations are introduced.
+**Exit gate:** Critical ledger, backup, receipt, bill and habit workflows pass their acceptance tests. Existing regressions are resolved before new database migrations are introduced. Receipt accuracy on real receipts is judged in P1 and P4, and speed and memory on the 4 GB reference phone are measured when it arrives; neither holds P3 open (D-195).
 
 ---
 
@@ -542,7 +542,7 @@ A stable, tested application baseline with existing feature journeys working on 
 
 **Objective:** Deliver a specialised, guided scanning experience for long English supermarket and grocery invoices.
 
-This extends the existing receipt scanner; it does not replace it.
+This extends the existing receipt scanner; it does not replace it. The proposed [`adaptive-guided-scanner-v2.md`](./adaptive-guided-scanner-v2.md) belongs to this phase and waits for P1's measurements of the current scanner (D-195); it is not approved yet.
 
 ## P4.1 — Scanner entry experience
 
@@ -674,6 +674,8 @@ Tasks:
 **Objective:** Build a practical shopping companion using confirmed purchase history.
 
 This is separate from the existing 48-hour discretionary wishes feature.
+
+The list MVP (P5.2) needs only the P3 exit and the P5.1 design. Matching and everything built on purchase history (P5.3 to P5.6) also need P4.6 and accepted M3b line categories (D-195).
 
 ## P5.1 — Shopping domain design
 
