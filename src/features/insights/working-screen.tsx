@@ -75,6 +75,7 @@ export function WorkingScreen() {
               item={item}
               first={index === 0}
               last={index === result.items.length - 1}
+              flush
               money={money}
               onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
             />

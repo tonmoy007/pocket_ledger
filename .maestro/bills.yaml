@@ -12,7 +12,7 @@ appId: com.tonmoy007.pocketledger
       id: "home-balance-label-net"
     timeout: 60000
 - tapOn:
-    id: "home-opening-balance"
+    id: "home-open-settings"
 - tapOn:
     id: "settings-bills"
 - extendedWaitUntil:

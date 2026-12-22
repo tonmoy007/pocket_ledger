@@ -143,7 +143,7 @@ Review:
 - [x] Categories and backup.
 
 ### P0.4 — Navigation decision
-The current implementation and repo decision D-160 settle the navigation discrepancy: the pill bar displays Home, Transactions, Reports and Plan, with a separate + Capture action. Voice and Scan remain routes opened from Capture.
+The current implementation and repo decision D-160 settle the navigation discrepancy: the pill bar displays Home, Entries (the Transactions screen), Plan and Reports, with a separate + Capture action. Voice and Scan remain routes opened from Capture.
 
 - [x] Establish the current implementation from `app/(tabs)/_layout.tsx` and `src/features/navigation/pill-tab-bar.tsx`.
 - [x] Compare route registration with the rendered custom bar.
@@ -1107,7 +1107,7 @@ Implement these end-to-end journeys:
 - [x] Verify reduced-motion preferences.
 - [ ] Verify camera and microphone permission explanations.
 
-PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill subtitle (UX-016, UX-028) and replaced the entry date text field with a localized date button and native picker (UX-029). Checked on the OnePlus 8T in English, Bangla, Bangla at 135% and in dark and light themes ([report](./milestones/p8.5-accessibility-5.md)). Emulator pass of 2026-12-21 ([report](./milestones/p8.5-accessibility-remaining.md)): labels (no unlabeled control), touch targets (Paper patch, pill tab bar fix), 360×640 dp screens and reduced motion checked. Still open: keyboard navigation and input focus (TAB order seen on the entry screen only; no Shift-TAB, Enter or focus-return checks), and the camera and microphone permission texts (camera rationale verified; microphone waits for voice, M2). TalkBack speech was not heard on the emulator (no audio).
+PR 5 of the UX audit (2026-12-19) fixed the clipped Bangla quick action and bill subtitle (UX-016, UX-028) and replaced the entry date text field with a localized date button and native picker (UX-029). Checked on the OnePlus 8T in English, Bangla, Bangla at 135% and in dark and light themes ([report](./milestones/p8.5-accessibility-5.md)). Emulator pass of 2026-12-21 ([report](./milestones/p8.5-accessibility-remaining.md)): labels (no unlabeled control), touch targets (Paper patch, pill tab bar fix), 360×640 dp screens and reduced motion checked. Still open: keyboard navigation and input focus (TAB order seen on the entry screen only; no Shift-TAB, Enter or focus-return checks), and the camera and microphone permission texts (camera rationale verified; microphone waits for voice, M2). TalkBack speech was not heard on the emulator (no audio). Owner-review follow-up 2026-12-22 ([report](./milestones/p8.5-nav-list-polish.md)): fixed the again-cut "Transactions" label (UX-004) and aligned the transaction row padding, hand-icon source with a category badge and the entry-type arrow on Home, Reports, Working and Ask.
 
 Release acceptance ([report](./milestones/p8.7-release-acceptance.md)): the boxes below not ticked need the owner's phone: all Maestro flows, supported physical devices.
 

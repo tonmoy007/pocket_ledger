@@ -245,6 +245,7 @@ export function ReportsScreen() {
                   item={item}
                   first={index === 0}
                   last={index === snapshot.largest.length - 1}
+                  flush
                   money={money}
                   onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
                 />

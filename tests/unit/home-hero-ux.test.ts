@@ -32,21 +32,28 @@ describe('Home top section follows UX-01a', () => {
     expect(source).not.toContain('home.today.');
   });
 
-  it('draws the big figure with a raised, muted symbol and smaller paisa, read as one string', () => {
+  it('draws the big figure with a small, muted, baseline-aligned symbol and smaller paisa, read as one string', () => {
     const amount = source.slice(source.indexOf('function HeroAmount'), source.indexOf('export function QuickActions'));
     expect(card).toContain('<HeroAmount');
     expect(amount).toContain('accessible accessibilityLabel={spoken} testID="home-balance-value"');
     expect(amount).toContain('styles.amountUnit');
     expect(amount).toContain('styles.amountFraction');
+    expect(amount).toContain("parts.sign + parts.symbol === '' ? null :");
+    expect(source).toContain("amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 }");
+    expect(source).not.toMatch(/amountUnit: \{[^}]*marginTop/);
   });
 
-  it('puts the opening-balance action right under the figure as a ghost chip', () => {
-    const figure = card.indexOf('<HeroAmount');
-    const chip = card.indexOf('testID="home-opening-balance"');
-    expect(chip).toBeGreaterThan(figure);
-    expect(chip).toBeLessThan(card.indexOf('<HeroRangeSwitch'));
-    expect(card).not.toContain('mode="contained" buttonColor');
-    expect(card).toMatch(/mode="outlined"\s+icon="wallet-plus-outline"/);
+  it('keeps a negative sign with the small taka symbol in MoneyText', () => {
+    const moneyText = readFileSync(join(__dirname, '..', '..', 'src', 'components', 'money-text.tsx'), 'utf8');
+    const body = moneyText.slice(moneyText.indexOf('return ('), moneyText.indexOf('const styles'));
+    expect(body).toMatch(/\{parts\.sign\}\s*\{parts\.symbol\}/);
+    expect(body).toContain('styles.symbol');
+  });
+
+  it('keeps the opening-balance action out of the card, behind the info sheet', () => {
+    expect(card).not.toContain('testID="home-opening-balance"');
+    expect(card).toContain('testID="home-balance-sheet-action"');
+    expect(card).not.toContain('setBalance');
   });
 
   it('shows the share bar only when the range has income', () => {

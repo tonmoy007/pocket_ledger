@@ -21,11 +21,25 @@ describe('pill tab bar', () => {
     expect(tab).not.toMatch(/\bflex\s*:/);
   });
 
-  it('keeps the four tabs and the separate capture button', () => {
-    expect(source).toContain("{ route: 'index'");
-    expect(source).toContain("{ route: 'transactions'");
-    expect(source).toContain("{ route: 'reports'");
-    expect(source).toContain("{ route: 'plan'");
+  it('keeps the four tabs in the agreed order and the separate capture button', () => {
+    const home = source.indexOf("{ route: 'index'");
+    const transactions = source.indexOf("{ route: 'transactions'");
+    const plan = source.indexOf("{ route: 'plan'");
+    const reports = source.indexOf("{ route: 'reports'");
+    expect(home).toBeGreaterThan(-1);
+    expect(home).toBeLessThan(transactions);
+    expect(transactions).toBeLessThan(plan);
+    expect(plan).toBeLessThan(reports);
     expect(source).toContain('testID="tab-capture"');
+    expect(source).toContain("label: 'tabs.entries'");
+  });
+
+  it('keeps a long tab label inside the rounded pill', () => {
+    const label = /tabLabel: \{([\s\S]*?)\n  \},/.exec(source)?.[1] ?? '';
+    expect(label).toContain('fontSize: 10');
+    expect(label).toContain('lineHeight: 14');
+    expect(label).toContain("textAlign: 'center'");
+    expect(label).not.toContain('paddingHorizontal');
+    expect(source).toContain('maxFontSizeMultiplier={1}');
   });
 });

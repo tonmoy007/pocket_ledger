@@ -13,14 +13,14 @@ type IconName = ComponentProps<typeof Icon>['source'];
 /** The tabs drawn in the bar, in order. Voice and Scan stay routes but are reached from Capture. */
 export const BAR_TABS: readonly { readonly route: string; readonly icon: IconName; readonly label: TranslationKey; readonly testID: string }[] = [
   { route: 'index', icon: 'home-variant-outline', label: 'tabs.home', testID: 'tab-home' },
-  { route: 'transactions', icon: 'format-list-bulleted', label: 'tabs.transactions', testID: 'tab-transactions' },
-  { route: 'reports', icon: 'chart-donut', label: 'tabs.reports', testID: 'tab-reports' },
+  { route: 'transactions', icon: 'format-list-bulleted', label: 'tabs.entries', testID: 'tab-transactions' },
   { route: 'plan', icon: 'calendar-month-outline', label: 'tabs.plan', testID: 'tab-plan' },
+  { route: 'reports', icon: 'chart-donut', label: 'tabs.reports', testID: 'tab-reports' },
 ];
 
 /**
- * A flat pill of tabs with the + button beside it (docs/ui-rules.md): Home, Transactions,
- * Reports and Plan, then + for the Capture sheet. Outlined, no shadow. The active tab is a
+ * A flat pill of tabs with the + button beside it (docs/ui-rules.md): Home, Entries,
+ * Plan and Reports, then + for the Capture sheet. Outlined, no shadow. The active tab is a
  * filled pill, so it does not rely on colour alone.
  */
 export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
@@ -53,8 +53,7 @@ export function PillTabBar({ state, descriptors, emitter, navigateToTab, insets 
               <Text
                 variant="labelSmall"
                 numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
+                maxFontSizeMultiplier={1}
                 style={[styles.tabLabel, { color: focused ? colors.onSecondaryContainer : colors.onSurfaceVariant }]}>
                 {t(tab.label)}
               </Text>
@@ -104,7 +103,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   tabLabel: {
+    fontSize: 10,
+    lineHeight: 14,
     letterSpacing: 0,
+    textAlign: 'center',
   },
   plusCell: {
     width: 64,

@@ -205,21 +205,6 @@ export function HeroCard({
       <FadeSwap swapKey={value}>
         <HeroAmount value={value} spoken={`${label}, ${hidden ? t('home.amounts.hidden') : value}`} color={feature.onSurface} />
       </FadeSwap>
-      {balance.kind === 'net' ? (
-        <Button
-          compact
-          mode="outlined"
-          icon="wallet-plus-outline"
-          textColor={feature.onSurface}
-          style={[styles.setBalance, { borderColor: withAlpha(feature.onSurface, 0.35) }]}
-          contentStyle={styles.setBalanceContent}
-          labelStyle={styles.setBalanceLabel}
-          testID="home-opening-balance"
-          onPress={onOpenSettings}>
-          {t('home.net.action')}
-        </Button>
-      ) : null}
-
       <View style={styles.switch}>
         <HeroRangeSwitch value={range} onChange={onRangeChange} colors={feature} />
       </View>
@@ -279,9 +264,9 @@ export function HeroCard({
 }
 
 /**
- * The card's one big figure (UX-01a): sign and "৳" small, muted and raised to the top of the digits,
- * the whole amount bold, the paisa smaller and muted, so the taka figure reads first. The screen
- * reader hears one string.
+ * The card's one big figure (UX-01a): sign and "৳" small, muted and set on the baseline with the
+ * digits, the whole amount bold, the paisa smaller and muted, so the taka figure reads first. The
+ * screen reader hears one string.
  */
 function HeroAmount({ value, spoken, color }: { value: string; spoken: string; color: string }) {
   const parts = splitAmount(value);
@@ -355,13 +340,10 @@ const styles = StyleSheet.create({
   greeting: { fontWeight: '600' },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
-  amount: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
-  amountUnit: { fontSize: 20, lineHeight: 24, fontWeight: '600', marginTop: 7, fontVariant: ['tabular-nums'] },
+  amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  amountUnit: { fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   amountWhole: { flexShrink: 1 },
   amountFraction: { fontSize: 22, fontWeight: '600' },
-  setBalance: { alignSelf: 'flex-start', borderRadius: 16, marginTop: 4 },
-  setBalanceContent: { height: 32 },
-  setBalanceLabel: { marginVertical: 0, fontSize: 13, letterSpacing: 0 },
   switch: { marginTop: 10 },
   tiles: { flexDirection: 'row', gap: 8, marginTop: 6 },
   tile: { flex: 1, borderRadius: 16, padding: 10, gap: 4 },

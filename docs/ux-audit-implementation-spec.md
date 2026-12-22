@@ -128,7 +128,7 @@ Good afternoon                                (gear)
 | Settings | Plain icon button, `onSurfaceVariant`, no outlined container; stays on Home (the only entry to Settings); keeps `home-open-settings` | `cog-outline` |
 | Hide amounts | Moves from the header into the money card's top row, beside the label it hides; keeps `home-toggle-amounts`; not saved (as before) | `eye-outline` / `eye-off-outline` |
 | Card label | `Net` until an opening balance is set, then `Balance` (SRS §6.1). An info icon opens a sheet with the explanation and the opening-balance action; the two-line explanation is no longer on the card | `information-outline` |
-| Focal figure | The only display-size number. Sign and `৳` small (about 55%), muted and raised to the top of the digits; whole taka bold; paisa (`.00`) smaller and muted. Read aloud as one string | — |
+| Focal figure | The only display-size number. Sign and `৳` small (about 55%), muted and aligned on the baseline with the digits (owner, 2026-12-22); whole taka bold; paisa (`.00`) smaller and muted. Read aloud as one string | — |
 | Range switch | Inside the card, directly above the tiles, so it visibly scopes only them: `Today` / `Week` / `Month` (bn: আজ / সপ্তাহ / মাস) | — |
 | Date row, "No income in this period yet" | Removed (the date is in the header) | — |
 | Tiles | Icon and short label, then the amount. No per-tile bar and no caption. The spoken label keeps the range ("Spent today, ৳0.00") | `arrow-bottom-right`, `arrow-top-right`, `wallet-outline` |

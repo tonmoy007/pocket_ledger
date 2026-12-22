@@ -173,5 +173,6 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "entry-save"
 - extendedWaitUntil:
-    visible: ".*Rickshaw · Entered by hand.*"
+    visible:
+      id: "transaction-manual"
     timeout: 10000

@@ -228,7 +228,7 @@ function AnswerBody({
             {result.items.length === 0 ? t('ask.largest.none', { range }) : t('ask.largest', { range })}
           </Text>
           {result.items.map((item, index) => (
-            <TransactionRow key={item.id} item={item} first={index === 0} last={index === result.items.length - 1} money={money} onOpen={() => onOpenEntry(item.id)} />
+            <TransactionRow key={item.id} item={item} first={index === 0} last={index === result.items.length - 1} flush money={money} onOpen={() => onOpenEntry(item.id)} />
           ))}
         </>
       );

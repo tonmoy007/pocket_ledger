@@ -58,7 +58,7 @@ appId: com.tonmoy007.pocketledger
 - takeScreenshot: habit-3-plan
 - back
 - tapOn:
-    id: "home-opening-balance"
+    id: "home-open-settings"
 - scrollUntilVisible:
     element:
       id: "settings-beta"

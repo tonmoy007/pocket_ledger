@@ -389,12 +389,15 @@ export function TransactionRow({
   first,
   last,
   money,
+  flush,
   onOpen,
 }: {
   item: TransactionListItem;
   first: boolean;
   last: boolean;
   money: (minor: number) => string;
+  /** For a screen whose content already has 16 dp side padding (Home, Reports, Working, Ask). */
+  flush?: boolean;
   onOpen: () => void;
 }) {
   const { t, language } = useTranslation();
@@ -408,18 +411,32 @@ export function TransactionRow({
   const title = item.merchant ?? item.description ?? category;
   const expense = item.type === 'expense';
   const amount = money(item.amountMinor);
-  const details = [category, t(`transactions.source.${item.source}`)];
-  if (item.receiptItemCount > 0) details.push(t('transactions.items', { n: formatCount(item.receiptItemCount, language) }));
+  const sourceLabel = t(`transactions.source.${item.source}`);
+  // The full line stays in the screen-reader label; the row itself shows the source icon and a category badge.
+  const details = [sourceLabel, category];
+  const extras: string[] = [];
+  if (item.receiptItemCount > 0) {
+    const label = t('transactions.items', { n: formatCount(item.receiptItemCount, language) });
+    details.push(label);
+    extras.push(label);
+  }
   // A receipt tag where the source icon does not already say it (D-91): attached, or more than one.
   const receiptTag = item.receiptCount > 0 && !(item.source === 'receipt' && item.receiptCount === 1);
-  if (receiptTag) details.push(t(item.receiptCount === 1 ? 'transactions.receipts.one' : 'transactions.receipts', { n: formatCount(item.receiptCount, language) }));
-  if (item.merchant !== null && item.description !== null) details.push(item.description);
+  if (receiptTag) {
+    const label = t(item.receiptCount === 1 ? 'transactions.receipts.one' : 'transactions.receipts', { n: formatCount(item.receiptCount, language) });
+    details.push(label);
+    if (item.receiptCount !== 1) extras.push(label);
+  }
+  if (item.merchant !== null && item.description !== null) {
+    details.push(item.description);
+    extras.push(item.description);
+  }
   const tint = item.categoryColor ?? theme.colors.outline;
 
   return (
     <View
       style={[
-        styles.rowCard,
+        flush ? null : styles.rowCard,
         { backgroundColor: theme.colors.elevation.level1 },
         first ? styles.rowFirst : null,
         last ? styles.rowLast : null,
@@ -442,18 +459,28 @@ export function TransactionRow({
             <View style={styles.details}>
               <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
               {receiptTag ? <Icon source="paperclip" size={14} color={theme.colors.onSurfaceVariant} /> : null}
-              <Text variant="bodySmall" numberOfLines={2} style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
-                {details.join(' · ')}
-              </Text>
+              <View style={[styles.categoryBadge, { backgroundColor: withAlpha(tint, 0.15) }]}>
+                <Text variant="labelSmall" numberOfLines={1} style={{ color: tint }}>
+                  {category}
+                </Text>
+              </View>
+              {extras.length > 0 ? (
+                <Text variant="bodySmall" numberOfLines={2} style={[styles.extras, { color: theme.colors.onSurfaceVariant }]}>
+                  {extras.join(' · ')}
+                </Text>
+              ) : null}
             </View>
           </View>
           <View style={styles.amount}>
             <Text variant="titleMedium" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
               {amount}
             </Text>
-            <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-              {t(`transactions.type.${item.type}`)}
-            </Text>
+            <View style={styles.type}>
+              <Icon source={expense ? 'arrow-top-right' : 'arrow-bottom-left'} size={12} color={theme.colors.onSurfaceVariant} />
+              <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t(`transactions.type.${item.type}`)}
+              </Text>
+            </View>
           </View>
         </View>
       </TouchableRipple>
@@ -531,6 +558,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     marginLeft: 68,
+    marginRight: 12,
   },
   icon: {
     width: 44,
@@ -544,11 +572,25 @@ const styles = StyleSheet.create({
   },
   details: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 4,
+  },
+  categoryBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  extras: {
+    flexShrink: 1,
   },
   amount: {
     alignItems: 'flex-end',
+  },
+  type: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   amountText: {
     fontWeight: '700',
