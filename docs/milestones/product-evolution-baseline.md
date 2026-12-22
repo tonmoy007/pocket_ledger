@@ -196,18 +196,22 @@ No TODO, FIXME or "not implemented" markers in `app`, `src`, `tests` or `docs` (
 
 ## 7. Dependency map
 
-Proposed for the owner to confirm. It joins the roadmap phases (P1 to P8) to the SRS milestones and to the inputs only the owner can supply (open items 1 to 4 in `docs/plan.md` §6). Rule from `product-evolution-plan.md` §17: never run two work packages at once that change the same schema, navigation or shared UI.
+**Confirmed by the owner on 2026-12-22 with three corrections (D-195), applied below:** what closes P3, what the shopping list MVP waits for, and where scanner v2 sits. Confirming the order does not authorize any feature work.
+
+It joins the roadmap phases (P1 to P8) to the SRS milestones and to the inputs only the owner can supply (open items 1 to 4 in `docs/plan.md` §6). Rule from `product-evolution-plan.md` §17: never run two work packages at once that change the same schema, navigation or shared UI.
 
 | Work | Needs first | Can start now | Waits for |
 |---|---|---|---|
 | P1 receipt research | P0 (done) | Annotation schema and evaluation protocol | ~30 real receipts, ≥10 long (open item 1); the 4 GB phone (open item 2) |
 | P2 AI and voice research | P0 (done) | Capability and resource comparison from code and existing GGUF results | The 4 GB phone and voice samples (M0-S-A); a 6 GB phone for model limits |
 | P3.1 ledger, navigation, Home | P0 | Yes: emulator, plus defects D1 to D6 and U3, U6 from §4 | — |
-| P3.2 receipts and entries | P0 | Flows on the emulator (`e2e:attach`, `e2e:receipt`, `e2e:resume`) | Accuracy: the receipts (session R) |
+| P3.2 receipts and entries | P0 | Flows (`e2e:attach`, `e2e:receipt`, `e2e:resume`) | — (accuracy on real receipts is judged in P1 and P4, not here) |
 | P3.3 bills, P3.4 intelligence, P3.5 habit loop | P0 | Yes: emulator (`e2e:bills`, `e2e:insights`, `e2e:ask`, `e2e:habit`, `e2e:baki`, `e2e:h2`) | — |
-| P3.6 backup and release | P0 | Emulator: backup, CSV, permissions (T8), offline | Backup check and Home speed on the 4 GB phone (D-44) |
-| P4 Guided long invoice | P1 decision; P3.2 accepted; P3 exit (no new migration before) | — | P1 |
-| P5 Shopping and purchase memory | P3 exit; M3b line categories and Learned items accepted. Matching and Bazaar Memory (P5.3, P5.4) also need P4.6 | List MVP after P3 | Deterministic only, no model |
+| P3.6 backup and release | P0 | Emulator: backup, CSV, permissions (T8), offline | Backup check on any physical Android phone. Speed and memory targets on the 4 GB phone (D-43) are measured when it arrives and do not hold P3 open |
+| P4 Guided long invoice | P1 decision; P3.2 flows passing; P3 exit (no new migration before) | — | P1 |
+| Scanner v2 ([`adaptive-guided-scanner-v2.md`](../adaptive-guided-scanner-v2.md), only the Android research step approved, D-196) | Part of P4: P1's measurements of the current scanner on real receipts; P3 exit for any migration | Research step on Android: the evaluation protocol and a throwaway camera-frame build | Real receipts for the measurements; the owner's decision on the rebuild after them |
+| P5.2 Shopping list MVP | P3 exit; the P5.1 design | After P3 | — |
+| P5.3 to P5.6 Matching, Bazaar Memory, recommendations, shopping budget | P5.2; P4.6; M3b line categories and Learned items accepted | — | Real receipts, through M3b and P4. Deterministic only, no model |
 | P6 Savings journey | P3.5 accepted (pots, targets, salary split, Aaj Koto?); P3 exit | After P3 | — |
 | P7 Voice agent | P2 decision; M0-S-A accepted; M2 voice on Android; P3.4 (allowlisted queries) | — | The phone and voice samples |
 | P8 UX integration and release | P4 to P7 slices. P8.1 Home refinement may start after P3.1, using U1, U2, U7 | After P3.1 | — |
@@ -220,7 +224,7 @@ Proposed for the owner to confirm. It joins the roadmap phases (P1 to P8) to the
 | Repository audit | Done (earlier pass; migrations 001 to 012, no markers, D-160 confirmed) |
 | Build and test baseline | Done: verify (with SQLCipher), release build, install, size, startup, memory, smoke on release |
 | Screen review | Done for 27 screens in three variants; 11 record- or state-dependent routes are left to their P3 flows (§6) |
-| Dependency map | Done (§7), waiting for the owner's confirmation |
+| Dependency map | Done (§7), confirmed by the owner 2026-12-22 with three corrections (D-195) |
 | Navigation decision (P0.4) | D-160 stands; defects N1 and N2 recorded, not reopened |
 
 P0 is complete. New feature work may begin where §7 allows. Per the P3 exit gate, regressions and the defects above are fixed before any new migration.
