@@ -109,7 +109,7 @@ function readOptionalAmount(text: string, allowNegative: boolean): OptionalAmoun
 function readQuantity(text: string): { value: number | null; valid: boolean } {
   const cleaned = toAsciiDigits(text).trim();
   if (cleaned.length === 0) return { value: null, valid: true };
-  if (!/^\d{1,6}(\.\d{1,3})?$/.test(cleaned)) return { value: null, valid: false };
+  if (!/^\d{1,6}(\.\d{1,4})?$/.test(cleaned)) return { value: null, valid: false };
   const value = Number(cleaned);
   return value > 0 ? { value, valid: true } : { value: null, valid: false };
 }
