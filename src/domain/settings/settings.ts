@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { aiSettingsSchema, DEFAULT_AI_SETTINGS, type AiSettings } from '@/domain/ai/ai-settings';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+import { quickAddItemsSchema, type QuickAddItem } from '@/domain/quick-add/quick-add';
 
 export const languageSchema = z.enum(['en', 'bn']);
 export const themeModeSchema = z.enum(['system', 'light', 'dark']);
@@ -52,6 +53,8 @@ export interface AppSettings {
   readonly worthItCard: boolean;
   /** Weekday of the weekly story card, 0 = Sunday (SRS §23.5.8; Friday afternoon by default). */
   readonly storyDay: number;
+  /** Preset Quick Add items: only the amount changes at entry time (D-194). */
+  readonly quickAddItems: QuickAddItem[];
 }
 
 export const SETTING_SCHEMAS = {
@@ -68,6 +71,7 @@ export const SETTING_SCHEMAS = {
   lastSphere: z.enum(['household', 'business']),
   worthItCard: z.boolean(),
   storyDay: z.number().int().min(0).max(6),
+  quickAddItems: quickAddItemsSchema,
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -104,6 +108,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     lastSphere: pick(SETTING_SCHEMAS.lastSphere, stored.lastSphere, defaults.lastSphere),
     worthItCard: pick(SETTING_SCHEMAS.worthItCard, stored.worthItCard, defaults.worthItCard),
     storyDay: pick(SETTING_SCHEMAS.storyDay, stored.storyDay, defaults.storyDay),
+    quickAddItems: pick(SETTING_SCHEMAS.quickAddItems, stored.quickAddItems, defaults.quickAddItems),
   };
 }
 
@@ -123,5 +128,6 @@ export function defaultSettings(language: Language): AppSettings {
     lastSphere: 'household',
     worthItCard: true,
     storyDay: 5,
+    quickAddItems: [],
   };
 }

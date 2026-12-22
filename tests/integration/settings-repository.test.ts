@@ -27,6 +27,22 @@ describe('settings repository', () => {
     expect(count?.n).toBe(2);
   });
 
+  it('round-trips the Quick Add presets', async () => {
+    const items = [
+      {
+        id: 'quick_lunch',
+        name: 'Lunch',
+        type: 'expense' as const,
+        categoryId: 'cat_food',
+        defaultAmountMinor: 15_000,
+        description: null,
+        notes: null,
+      },
+    ];
+    await repository.write('quickAddItems', items);
+    expect(await repository.readAll()).toEqual({ quickAddItems: items });
+  });
+
   it('rejects values outside the allowlist before writing', async () => {
     await expect(repository.write('language', 'fr' as Language)).rejects.toThrow();
     expect(await repository.readAll()).toEqual({});

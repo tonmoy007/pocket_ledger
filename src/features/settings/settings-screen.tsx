@@ -64,6 +64,15 @@ export function SettingsScreen() {
         onPress={() => router.push('/settings/limits')}
       />
       <List.Item
+        title={t('settings.quickAdd')}
+        description={t('settings.quickAdd.body')}
+        left={(props) => <List.Icon {...props} icon="lightning-bolt-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-quick-add"
+        onPress={() => router.push('/settings/quick-add')}
+      />
+      <List.Item
         title={t('settings.learned')}
         description={t('settings.learned.body')}
         left={(props) => <List.Icon {...props} icon="school-outline" />}

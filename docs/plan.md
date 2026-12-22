@@ -383,6 +383,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-191 | 2026-12-13 | Every Paper Snackbar moves to the one Toaster (from the toast store, or from screen state with `useStateToast`). One at a time, one action, 8 s with an action, 4 s without. A test bans `<Snackbar` | Owner (go 2026-12-13) |
 | D-192 | 2026-12-13 | Bangla buttons use "সেভ", not "সংরক্ষণ"; Undo is "ফিরিয়ে আনুন" everywhere; failures read "… হয়নি · আবার চেষ্টা" | Owner (go 2026-12-13) |
 | D-193 | 2026-12-13 | How long success stays: A leaves at once (no artificial wait) and the next screen's toast confirms; B shows "Saved" until something changes; a finished card leaves 600 ms after its check; E stays done until the screen is left. Success shows only after the write returns (persist first) | Owner (go 2026-12-13) |
+| D-194 | 2026-12-22 | Quick Add items are presets saved in the `quickAddItems` settings key (max 8, unique ids and names): name (saved as merchant), expense/income, category, default amount, optional description, notes and business-mode sphere. Entry time changes only the amount; a pencil icon opens the full entry form with every field pre-filled. The preset saves as a `manual` entry dated today, with the usual duplicate check and Undo. A preset whose category is gone or no longer fits is hidden from Capture and flagged in Settings; it is never deleted automatically. No migration; the key is in backups | Owner (go 2026-12-22) |
 
 ## 4. M0-S report format
 
