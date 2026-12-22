@@ -5,6 +5,7 @@ export const en = {
 
   'tabs.home': 'Home',
   'tabs.transactions': 'Transactions',
+  'tabs.entries': 'Entries',
   'tabs.voice': 'Voice',
   'tabs.scan': 'Scan',
   'tabs.reports': 'Reports',

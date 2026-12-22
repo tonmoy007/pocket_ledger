@@ -27,9 +27,11 @@ export function MoneyText({
   const color = flat?.color ?? theme.colors.onSurface;
   return (
     <Text {...props} style={[styles.tabular, style]}>
-      {parts.sign}
       {parts.symbol === '' ? null : (
-        <Text style={[styles.symbol, { color }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>{parts.symbol}</Text>
+        <Text style={[styles.symbol, { color }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>
+          {parts.sign}
+          {parts.symbol}
+        </Text>
       )}
       {parts.value}
     </Text>

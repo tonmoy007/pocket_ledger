@@ -7,6 +7,7 @@ export const bn: Dictionary = {
 
   'tabs.home': 'হোম',
   'tabs.transactions': 'লেনদেন',
+  'tabs.entries': 'এন্ট্রি',
   'tabs.voice': 'ভয়েস',
   'tabs.scan': 'স্ক্যান',
   'tabs.reports': 'রিপোর্ট',

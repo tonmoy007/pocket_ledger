@@ -25,7 +25,7 @@ import { systemClock } from '@/utils/clock';
 import { ReceiptsSection } from './receipts-section';
 import { useUndone } from './undo-snackbar';
 
-export const SOURCE_ICON = { manual: 'pencil-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline', reconcile: 'wallet-outline', paste: 'clipboard-text-outline' } as const;
+export const SOURCE_ICON = { manual: 'file-edit-outline', voice: 'microphone-outline', receipt: 'receipt-text-outline', recurring: 'calendar-check-outline', reconcile: 'wallet-outline', paste: 'clipboard-text-outline' } as const;
 
 type DetailState =
   | { readonly status: 'loading' }
