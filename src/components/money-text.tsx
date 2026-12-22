@@ -1,4 +1,4 @@
-import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { Text, useTheme, type TextProps } from 'react-native-paper';
 
 import { splitAmount } from '@/domain/money/money';
@@ -25,6 +25,36 @@ export function MoneyText({
   const flat = StyleSheet.flatten(style);
   const size = flat?.fontSize ?? (variant === undefined ? undefined : theme.fonts[variant].fontSize);
   const color = flat?.color ?? theme.colors.onSurface;
+  // A masked value ("৳ ••••") has no digits to sit on, so centre the small symbol on the dots.
+  if (/^[\s•]+$/.test(parts.value)) {
+    const { color: _color, textAlign, opacity, minWidth, ...textStyle } = flat ?? {};
+    return (
+      <View
+        accessible
+        accessibilityLabel={props.accessibilityLabel ?? value}
+        testID={props.testID}
+        style={[
+          styles.maskedRow,
+          minWidth === undefined ? null : { minWidth },
+          textAlign === 'right' ? styles.maskedEnd : null,
+          opacity === undefined ? null : { opacity },
+        ]}>
+        {parts.symbol === '' ? null : (
+          <Text style={[styles.symbol, { color }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>
+            {parts.sign}
+            {parts.symbol}
+          </Text>
+        )}
+        <Text
+          variant={props.variant}
+          numberOfLines={props.numberOfLines}
+          adjustsFontSizeToFit={props.adjustsFontSizeToFit}
+          style={[styles.tabular, textStyle, { color }]}>
+          {parts.value.trim()}
+        </Text>
+      </View>
+    );
+  }
   return (
     <Text {...props} style={[styles.tabular, style]}>
       {parts.symbol === '' ? null : (
@@ -41,6 +71,14 @@ export function MoneyText({
 const styles = StyleSheet.create({
   tabular: {
     fontVariant: ['tabular-nums'],
+  },
+  maskedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  maskedEnd: {
+    justifyContent: 'flex-end',
   },
   symbol: {
     opacity: 0.6,

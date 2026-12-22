@@ -274,9 +274,10 @@ function HeroAmount({ value, spoken, color }: { value: string; spoken: string; c
   const dot = amount.lastIndexOf('.');
   const whole = dot < 0 ? amount : amount.slice(0, dot);
   const fraction = dot < 0 ? '' : amount.slice(dot);
+  const masked = /^[\s•]+$/.test(parts.value);
   const muted = withAlpha(color, 0.72);
   return (
-    <View style={styles.amount} accessible accessibilityLabel={spoken} testID="home-balance-value">
+    <View style={[styles.amount, masked ? styles.amountCentered : null]} accessible accessibilityLabel={spoken} testID="home-balance-value">
       {parts.sign + parts.symbol === '' ? null : <Text style={[styles.amountUnit, { color: muted }]}>{parts.sign + parts.symbol}</Text>}
       <Text variant="displaySmall" numberOfLines={1} adjustsFontSizeToFit style={[styles.big, styles.tabular, styles.amountWhole, { color }]}>
         {whole}
@@ -341,6 +342,7 @@ const styles = StyleSheet.create({
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
   amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  amountCentered: { alignItems: 'center' },
   amountUnit: { fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   amountWhole: { flexShrink: 1 },
   amountFraction: { fontSize: 22, fontWeight: '600' },
