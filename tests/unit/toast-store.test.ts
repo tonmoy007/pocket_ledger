@@ -1,4 +1,4 @@
-import { TOAST_ACTION_DURATION_MS, TOAST_DURATION_MS, useToastStore } from '@/stores/toast-store';
+import { TOAST_ACTION_DURATION_MS, TOAST_DURATION_MS, toastTimeout, useToastStore } from '@/stores/toast-store';
 
 describe('toast store', () => {
   beforeEach(() => {
@@ -21,5 +21,21 @@ describe('toast store', () => {
     expect(useToastStore.getState().current?.id).toBe(shown);
     useToastStore.getState().hide(shown);
     expect(useToastStore.getState().current).toBeNull();
+  });
+});
+
+describe('toastTimeout', () => {
+  it('keeps the toast duration when the phone asks for nothing longer', () => {
+    expect(toastTimeout(TOAST_ACTION_DURATION_MS, TOAST_ACTION_DURATION_MS)).toBe(TOAST_ACTION_DURATION_MS);
+    expect(toastTimeout(4_000, 0)).toBe(4_000);
+  });
+
+  it('waits as long as the accessibility timeout asks', () => {
+    expect(toastTimeout(TOAST_ACTION_DURATION_MS, 60_000)).toBe(60_000);
+  });
+
+  it('never closes sooner than its own duration, and ignores a bad value', () => {
+    expect(toastTimeout(TOAST_ACTION_DURATION_MS, 1_000)).toBe(TOAST_ACTION_DURATION_MS);
+    expect(toastTimeout(TOAST_DURATION_MS, Number.NaN)).toBe(TOAST_DURATION_MS);
   });
 });

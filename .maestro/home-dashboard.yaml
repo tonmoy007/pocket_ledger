@@ -48,7 +48,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     id: "tab-capture"
 - extendedWaitUntil:

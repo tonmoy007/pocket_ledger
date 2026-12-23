@@ -42,6 +42,9 @@ appId: com.tonmoy007.pocketledger
 
 # Undo from the toast straight away: the toast lasts 8 s, and on a real phone each Maestro step
 # can take several seconds, so checking Home first could let the toast expire before the tap.
+# The toast slides up: tapping its button mid-slide lands below it, so let it settle first.
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn:
     id: "toast-action"
 - extendedWaitUntil:

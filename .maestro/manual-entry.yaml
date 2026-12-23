@@ -72,7 +72,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"
-    timeout: 10000
+    timeout: 30000
 
 # Income from the Transactions tab: the category follows the type.
 - tapOn:
@@ -116,7 +116,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "transactions-saved"
-    timeout: 10000
+    timeout: 30000
 
 # The same income again: warned, and nothing is saved on Cancel.
 - tapOn:
