@@ -22,14 +22,16 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible: "Photo taken on.*"
     timeout: 15000
+- runFlow: subflows/open-test-album.yaml
+# A picked photo reads "Selected Photo taken on ...": match both, so the indexes stay put.
 - tapOn:
-    text: "Photo taken on.*"
+    text: ".*Photo taken on.*"
     index: 0
 - tapOn:
-    text: "Photo taken on.*"
+    text: ".*Photo taken on.*"
     index: 1
 - tapOn:
-    text: "Photo taken on.*"
+    text: ".*Photo taken on.*"
     index: 2
 - tapOn: "Done"
 # Reading three photos on the device.
