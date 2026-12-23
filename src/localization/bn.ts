@@ -1270,7 +1270,7 @@ export const bn: Dictionary = {
   'widget.settings.amounts.body':
     'বন্ধ থাকলে আজকের উইজেটে শুধু এন্ট্রির সংখ্যা আর আয়ের কত ভাগ খরচ হয়েছে তা দেখা যায়, টাকার অঙ্ক নয়। চালু থাকলে যে কেউ হোম স্ক্রিনে টাকার অঙ্ক পড়তে পারবে, আর স্ক্রিনশটেও তা থাকবে।',
   'widget.settings.add': 'হোম স্ক্রিনে যোগ করুন',
-  'widget.settings.add.body': 'কোথায় বসবে, ফোন জিজ্ঞেস করবে।',
+  'widget.settings.add.body': 'ফোন আগে জিজ্ঞেস করবে, তারপর যে পাতায় জায়গা আছে সেখানে বসাবে। না দেখলে অন্য পাতাগুলো দেখুন।',
   'widget.settings.add.manual': 'হোম স্ক্রিনের ফাঁকা জায়গা চেপে ধরে রাখুন, Widgets চাপুন, তারপর PocketLedger খুঁজুন।',
   'widget.settings.add.failed': 'ফোন উইজেটটি যোগ করেনি। হোম স্ক্রিন চেপে ধরে রাখুন, Widgets চাপুন, তারপর PocketLedger খুঁজুন।',
   'settings.quickAdd': 'দ্রুত যোগ আইটেম',

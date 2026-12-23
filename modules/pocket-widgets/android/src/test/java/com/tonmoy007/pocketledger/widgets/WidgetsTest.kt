@@ -251,6 +251,23 @@ class WidgetsTest {
   }
 
   @Test
+  fun `asking the phone to add a widget hands it a picture that keeps amounts hidden`() {
+    shadowOf(android.appwidget.AppWidgetManager.getInstance(context)).setRequestPinAppWidgetSupported(true)
+    SnapshotStore.write(context, snapshotJson(Snapshot.today(), hidden = true))
+    val preview = Renderer.todayPreview(context, Snapshot.parse(SnapshotStore.read(context)), Snapshot.today())
+      .apply(context, FrameLayout(context))
+    assertEquals("৳••••", preview.text(R.id.pocket_amount))
+    assertTrue(Widgets.pin(context, "today") && Widgets.pin(context, "quick_add"))
+    assertFalse(Widgets.pin(context, "other"))
+  }
+
+  @Test
+  fun `the picture before the app has sent anything asks for the app`() {
+    val preview = Renderer.todayPreview(context, null, day).apply(context, FrameLayout(context))
+    assertEquals("Open PocketLedger to update", preview.text(R.id.pocket_title))
+  }
+
+  @Test
   fun `a placed today widget schedules the next day without waking the phone`() {
     SnapshotStore.write(context, snapshotJson(Snapshot.today()))
     val widgets = shadowOf(android.appwidget.AppWidgetManager.getInstance(context))

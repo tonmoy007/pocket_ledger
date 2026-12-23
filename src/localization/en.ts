@@ -1268,7 +1268,7 @@ export const en = {
   'widget.settings.amounts.body':
     'Off: the Today widget shows how many entries you made and the share of income spent, but no amounts. On: anyone who can see your home screen can read the amounts, and they appear in screenshots of it.',
   'widget.settings.add': 'Add to home screen',
-  'widget.settings.add.body': 'Your phone asks where to put it.',
+  'widget.settings.add.body': 'Your phone asks first, then puts it on a page with enough room. If you don’t see it, check your other pages.',
   'widget.settings.add.manual': 'Press and hold an empty spot on your home screen, tap Widgets, then find PocketLedger.',
   'widget.settings.add.failed': 'Your phone did not add it. Press and hold the home screen, tap Widgets, then find PocketLedger.',
   'settings.quickAdd': 'Quick add items',

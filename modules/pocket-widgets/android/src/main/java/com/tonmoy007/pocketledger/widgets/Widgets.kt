@@ -8,7 +8,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import androidx.annotation.RequiresApi
 import java.util.Calendar
 
 /** Redraws the widgets and keeps the change of day scheduled. */
@@ -22,6 +24,22 @@ internal object Widgets {
     for (id in quickAdd) manager.updateAppWidget(id, Renderer.quickAdd(context, snapshot, manager.getAppWidgetOptions(id)))
     for (id in today) manager.updateAppWidget(id, Renderer.today(context, snapshot, Snapshot.today(), manager.getAppWidgetOptions(id)))
     if (today.isNotEmpty()) scheduleNextDay(context)
+  }
+
+  /**
+   * Asks the phone to add a widget, with a picture of it for the question the phone shows. True only means the
+   * phone took the request: it picks the page itself, and Android does not tell the app when placing fails.
+   */
+  @RequiresApi(Build.VERSION_CODES.O)
+  fun pin(context: Context, kind: String): Boolean {
+    val snapshot = Snapshot.parse(SnapshotStore.read(context))
+    val (provider, preview) = when (kind) {
+      "quick_add" -> QuickAddWidget::class.java to Renderer.quickAddPreview(context, snapshot)
+      "today" -> TodayWidget::class.java to Renderer.todayPreview(context, snapshot, Snapshot.today())
+      else -> return false
+    }
+    val extras = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }
+    return AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, provider), extras, null)
   }
 
   /** The first second of tomorrow. Set through the calendar, so days of 23 or 25 hours are right. */

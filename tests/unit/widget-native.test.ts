@@ -69,6 +69,19 @@ describe('widget module', () => {
     expect(manifest.match(/android:exported="false"/g)).toHaveLength(3);
   });
 
+  it('has a picture for launchers that ignore the preview layout, and asks for no more rows than it needs', () => {
+    // Launchers without target cells count rows as (height + 30) / 70, rounded up.
+    const rows = { quick_add: 1, today: 2 };
+    for (const [name, count] of Object.entries(rows)) {
+      for (const folder of ['xml', 'xml-v36']) {
+        const info = read(`res/${folder}/pocket_widget_${name}_info.xml`);
+        expect(info).toContain(`android:previewImage="@drawable/pocket_widget_preview_${name}"`);
+        expect(info).toContain(`android:targetCellHeight="${count}"`);
+        expect(Math.ceil((Number(/minHeight="(\d+)dp"/.exec(info)?.[1]) + 30) / 70)).toBe(count);
+      }
+    }
+  });
+
   it('stays off the lock screen', () => {
     for (const name of ['quick_add', 'today']) expect(read(`res/xml-v36/pocket_widget_${name}_info.xml`)).toContain('android:widgetCategory="home_screen|not_keyguard"');
   });
