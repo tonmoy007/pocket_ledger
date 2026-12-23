@@ -56,9 +56,10 @@ export const BACKUP_EXCLUDED_TABLES = {
 /**
  * Settings that describe this phone rather than the ledger, such as model switches (SRS §16.4).
  * `ai` holds the helper and workflow switches, the battery cut-off and "Show phone details"
- * (D-126 to D-132). They are left out of the file and kept as they are on restore.
+ * (D-126 to D-132). `widgetAmounts` shows money on this phone's home screen, so a restore on another
+ * phone starts with it off (D-199). They are left out of the file and kept as they are on restore.
  */
-export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = ['ai'];
+export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = ['ai', 'widgetAmounts'];
 
 export type BackedUpTable = (typeof BACKED_UP_TABLES)[number];
 export type ExcludedTable = keyof typeof BACKUP_EXCLUDED_TABLES;

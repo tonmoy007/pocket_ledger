@@ -42,6 +42,8 @@ export interface SettingsService {
   setStoryDay(day: number): Promise<void>;
   /** Replaces the Quick Add presets (D-194); refuses values the schema does not allow. */
   setQuickAddItems(items: readonly QuickAddItem[]): Promise<void>;
+  /** Shows or hides amounts on the home screen widget (D-199). */
+  setWidgetAmounts(enabled: boolean): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -141,6 +143,11 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.quickAddItems.parse(items);
       await repository.write('quickAddItems', parsed);
       store.getState().apply({ quickAddItems: parsed });
+    },
+    async setWidgetAmounts(enabled) {
+      const parsed = SETTING_SCHEMAS.widgetAmounts.parse(enabled);
+      await repository.write('widgetAmounts', parsed);
+      store.getState().apply({ widgetAmounts: parsed });
     },
   };
 }

@@ -1,0 +1,53 @@
+# Home screen widgets (D-198 to D-203): the Widgets settings page and the links the widgets open.
+# Placing a widget is done by the phone's launcher, which differs per phone, so that part is
+# checked by hand (docs/milestones/home-widgets.md).
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-widgets"
+- extendedWaitUntil:
+    visible:
+      id: "widgets-screen"
+    timeout: 10000
+- tapOn:
+    id: "widgets-show-amounts"
+- takeScreenshot: widgets-1-settings
+
+# The Expense button's link opens the keypad over whatever is on screen. Saving stays a tap in the app.
+- openLink: pocketledger://quick-add?type=expense
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-key-2"
+    timeout: 10000
+- tapOn:
+    id: "quick-add-key-2"
+- tapOn:
+    id: "quick-add-key-5"
+- tapOn:
+    id: "quick-add-save"
+- extendedWaitUntil:
+    visible:
+      id: "toast-message"
+      text: "Spent ৳25 · .*"
+    timeout: 10000
+- assertVisible:
+    id: "widgets-screen"
+
+# From a closed app, the same link opens the keypad over Home.
+- stopApp
+- openLink: pocketledger://quick-add?type=income
+- extendedWaitUntil:
+    visible:
+      id: "quick-add-key-2"
+    timeout: 60000
+- takeScreenshot: widgets-2-cold-link

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- cellphone, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M17.02 18.98H6.98V5.02H17.02ZM17.02 0.98H6.98Q6.19 0.98 5.6 1.57Q5.02 2.16 5.02 3V21Q5.02 21.84 5.6 22.43Q6.19 23.02 6.98 23.02H17.02Q17.81 23.02 18.4 22.43Q18.98 21.84 18.98 21V3Q18.98 2.16 18.4 1.57Q17.81 0.98 17.02 0.98Z" />
+</vector>

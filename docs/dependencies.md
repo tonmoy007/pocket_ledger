@@ -64,6 +64,10 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | Whisper model weights | to be selected in M0 spike | MIT (OpenAI) | Size/language benchmark pending. |
 | Google ML Kit Text Recognition v2 | @react-native-ml-kit/text-recognition | Google ML Kit Terms (proprietary) | Latin used for receipts; Devanagari also bundled for the M0-S Bengali check. Chinese, Japanese and Korean removed by the patch (D-63). Sends usage analytics to Google; see "ML Kit telemetry" below. |
 
+## Local native module
+
+`modules/pocket-widgets` (D-198): the Android home screen widgets, our own Kotlin, found by Expo autolinking. It adds no library, permission or network use to the app. Its tests use JUnit 4.13.2 (EPL-1.0) and Robolectric 4.18.1 (MIT), which Gradle fetches only for `:pocket-widgets:testDebugUnitTest` and which are not in the app. The icons in its `res/drawable` are drawn from the installed MaterialCommunityIcons font by `scripts/build-widget-icons.py` (needs Python `fonttools`); run it again when a category icon is added.
+
 ## Tooling outside npm
 
 | Tool | Version | License | Use |

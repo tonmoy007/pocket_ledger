@@ -7,7 +7,7 @@ Instructions for coding agents working in this repository. Read this file first,
 | Priority | Source | Use for |
 |---|---|---|
 | 1 | Explicit user instructions in the current session | Overrides everything below |
-| 2 | [`srs.md`](./srs.md) (v1.8; changes listed in its Appendix A) | Product scope, requirements, milestones, acceptance criteria |
+| 2 | [`srs.md`](./srs.md) (v1.9; changes listed in its Appendix A) | Product scope, requirements, milestones, acceptance criteria |
 | 3 | This file + `docs/` ([UI and motion rules](./docs/ui-rules.md), [plan and decision log](./docs/plan.md), [architecture](./docs/architecture.md), [database](./docs/database.md), [dependencies](./docs/dependencies.md), [local models](./docs/models.md), [milestone reports](./docs/milestones/)) | Decisions already made in this repo |
 | 4 | `.agents/skills/*/SKILL.md` | Domain guidance and checklists |
 | 5 | Installed package types/docs (`node_modules`, lockfile), then upstream docs | API facts. Never invent APIs; verify against the installed version |
@@ -50,6 +50,8 @@ npm run beta:apk                                            # sideloaded beta AP
 sh scripts/fetch-eval-model.sh                              # Qwen3.5 0.8B GGUF into git-ignored models/ for desktop evals only, checked by SHA-256 (D-174)
 npm run eval:build && npm run eval:helpers                  # helper accuracy with a GGUF model on this computer, against the +10 point gate (D-174; needs cmake)
 npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
+npm run e2e:widgets                                         # Maestro: Settings › Widgets and the links the widgets open
+(cd android && ./gradlew :pocket-widgets:testDebugUnitTest) # home screen widgets: Kotlin tests, no device needed
 npm run e2e:baseline                                        # P0 screen review: seed, then 27 screens in English, Bangla and Bangla at 130% into dist/baseline-screens/
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test
@@ -110,6 +112,7 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 - **Native permissions:** in `app.json`, never set a plugin's `cameraPermission` or `microphonePermission` to `false`: the `expo-image-picker` plugin then strips `CAMERA` / `RECORD_AUDIO` from the whole app. `tests/unit/app-config.test.ts` guards this. After any `app.json` change, check the built APK with `aapt2 dump permissions`.
 - **UI and motion:** every screen and component follows [`docs/ui-rules.md`](./docs/ui-rules.md) (the owner's standing rules, 2026-12-12): Paper MD3 theme tokens only, the `income` / `expense` / `pending` colours, flat outlined surfaces, tabular numerals, zero-bounce motion from `src/theme/motion.ts`, FlashList for feeds, gesture-handler sheets, reduced motion respected. Plus the UX rules in §7 (2026-12-13): one focal number per card, proximity, optical icon alignment, tabular numbers, skeletons instead of spinners, empty states with one next step, optimistic UI only within "persist first", progressive disclosure.
 - **Navigation (D-160):** the tab bar is a pill with Home, Transactions, Reports and Plan, and a separate + that opens the Capture sheet. Voice and Scan are still tab routes, opened from Capture.
+- **Home screen widgets (D-198 to D-203):** `modules/pocket-widgets` (Kotlin) only draws text that `src/services/widget-snapshot.ts` prepares; it never opens the database or works out a figure. While amounts are hidden, no amount may reach it. A new category icon needs `scripts/build-widget-icons.py`; a theme colour change needs the module's colour files.
 - **Test IDs:** every screen and primary action has a stable `testID`. The Maestro smoke flow finds elements by ID so it passes in both languages.
 - **Errors:** use typed error codes (see `src/db/errors.ts`) and map them to localized messages. Diagnostic logging is `__DEV__`-only and must not contain financial data.
 - **Tests:**
