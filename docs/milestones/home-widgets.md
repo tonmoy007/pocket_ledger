@@ -31,9 +31,19 @@ Owner request: a widget for the app, started ahead of P3's close ("start now"), 
 | Drawn in 13 sizes and states, in light, dark, Bangla and 130% text | Looked at; found and fixed overlapping buttons on a short 4 × 2 and a bar squeezed out of the smallest 2 × 2 |
 | `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` | BUILD SUCCESSFUL. `aapt2`: no `INTERNET`; the widgets module declares no permission; all three of its receivers are `exported=false`; the shrinker kept the module and its constructor |
 
+## First phone check (2026-12-23, OnePlus 8T, beta 0.4.1)
+
+Settings › Widgets › Today opened Android's "Add to Home screen" question, but with a blank picture. After Add, Android listed the widget, but it was not found on the home screen.
+
+- **Blank picture:** the widgets had only `previewLayout`, and the request carried no picture. Android's guide asks for `previewImage` too, for launchers that do not use the layout. Both widgets now have one (light, dark, English, Bangla, always with hidden amounts), drawn from the real layouts by `PreviewPicturesTest`, and the request hands over a picture of the widget as it would look now.
+- **Not found on the home screen:** cause not known. The launcher picks the page, and Android does not tell the app when placing fails. One thing on our side made it harder: the minimum heights counted as 3 rows instead of 2 (Today) and 2 instead of 1 (Quick add) on launchers that ignore target cells. They now count right, and the settings page says to look on other pages.
+
+Neither fix has been seen on the phone yet.
+
 ## Still to check on a phone (OnePlus 8T)
 
 - [ ] `npm run e2e:widgets`
+- [ ] The question in Settings › Widgets shows a picture of the widget
 - [ ] Add both widgets from Settings › Widgets and from the launcher; resize each
 - [ ] Today matches Home after adding, editing, deleting, undoing and restoring
 - [ ] The new day appears after midnight, after a restart and after a time zone change; OxygenOS battery saving does not stop it

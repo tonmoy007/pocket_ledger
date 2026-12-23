@@ -1,7 +1,6 @@
 package com.tonmoy007.pocketledger.widgets
 
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import expo.modules.kotlin.exception.Exceptions
@@ -32,14 +31,7 @@ class PocketWidgetsModule : Module() {
     }
 
     AsyncFunction("pin") { kind: String ->
-      val provider = when (kind) {
-        "quick_add" -> QuickAddWidget::class.java
-        "today" -> TodayWidget::class.java
-        else -> null
-      }
-      provider != null &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-        AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, provider), null, null)
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Widgets.pin(context, kind)
     }
   }
 }

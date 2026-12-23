@@ -70,6 +70,15 @@ internal object Renderer {
     )
   }
 
+  /** What Quick add looks like at the size it is first added, for the phone's "Add to home screen" question. */
+  fun quickAddPreview(context: Context, snapshot: Snapshot?): RemoteViews = quickAddViews(context, snapshot, wide = true, items = false)
+
+  /** The same for Today. It shows only what the widget itself would, so hidden amounts stay hidden. */
+  fun todayPreview(context: Context, snapshot: Snapshot?, date: String): RemoteViews {
+    val day = snapshot?.day(date) ?: return openViews(context, snapshot, R.layout.pocket_widget_open)
+    return todayViews(context, snapshot, day, wide = true, title = true, full = true)
+  }
+
   /** From Android 12 the launcher picks the size itself; before it, the reported size decides. */
   private fun responsive(options: Bundle, sizes: List<Size>): RemoteViews {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
