@@ -5,6 +5,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
@@ -28,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], qualifiers = "w411dp-h891dp-xhdpi")
@@ -128,6 +132,30 @@ class WidgetsTest {
     val hidden = today(snapshotJson(day, hidden = true), size(160, 170))
     assertTrue(hidden.shown(R.id.pocket_line))
     assertEquals("Month: 41% of income", hidden.text(R.id.pocket_share))
+  }
+
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  @Config(qualifiers = "xxxhdpi")
+  fun `the taka sign of a hidden amount is level with the dots`() {
+    for ((width, height) in listOf(350 to 160, 170 to 170, 130 to 125)) {
+      val density = context.resources.displayMetrics.density
+      val view = today(snapshotJson(day, hidden = true), size(width, height))
+      val exact = { dp: Int -> View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), View.MeasureSpec.EXACTLY) }
+      view.measure(exact(width), exact(height))
+      view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+      val amount = view.findViewById<TextView>(R.id.pocket_amount)
+      val drawn = Bitmap.createBitmap(amount.width, amount.height, Bitmap.Config.ARGB_8888)
+      amount.draw(Canvas(drawn))
+      val split = amount.layout.getPrimaryHorizontal(1).toInt()
+      val middle = { columns: IntRange ->
+        val rows = (0 until drawn.height).filter { y -> columns.any { x -> Color.alpha(drawn.getPixel(x, y)) > 128 } }
+        (rows.first() + rows.last()) / 2f / density
+      }
+      val symbol = middle(0 until split)
+      val dots = middle(split until drawn.width)
+      assertEquals("at $width x $height", dots, symbol, 0.5f)
+    }
   }
 
   @Test

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.text.style.SuperscriptSpan
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -27,6 +28,8 @@ internal object Renderer {
   private const val WIDE_FULL_DP = 140
   private const val SMALL_TITLE_DP = 142
   private const val SMALL_FULL_DP = 162
+  private const val SYMBOL_SIZE = 0.7f
+  private const val SYMBOL_RAISE = 0.2f
   private const val MIN_WIDTH_DP = 110
   private const val MIN_HEIGHT_DP = 40
 
@@ -106,7 +109,7 @@ internal object Renderer {
   private fun todayViews(context: Context, snapshot: Snapshot, day: DayText, wide: Boolean, title: Boolean, full: Boolean): RemoteViews {
     val views = RemoteViews(context.packageName, if (wide) R.layout.pocket_widget_today_wide else R.layout.pocket_widget_today)
     snapshot.label("spentToday")?.let { views.setTextViewText(R.id.pocket_title, it) }
-    views.setTextViewText(R.id.pocket_amount, amountText(day.amount))
+    views.setTextViewText(R.id.pocket_amount, amountText(day.amount, snapshot.hidden))
     views.setTextViewText(R.id.pocket_line, day.line)
     // The small size has room for the entry count, which stands in for a hidden amount, but not for the month.
     views.setViewVisibility(R.id.pocket_line, if (full && (wide || snapshot.hidden)) View.VISIBLE else View.GONE)
@@ -152,10 +155,22 @@ internal object Renderer {
     if (spoken != null) setContentDescription(button, spoken)
   }
 
-  /** A smaller ৳ before the number, as in the app (docs/ui-rules.md §6). */
-  private fun amountText(amount: String): CharSequence = SpannableString(amount).apply {
+  /**
+   * A smaller ৳ before the number, as in the app (docs/ui-rules.md §6). Digits share its baseline; the dots of a
+   * [hidden] amount float above it, so there the symbol is raised until its middle is level with theirs.
+   */
+  private fun amountText(amount: String, hidden: Boolean): CharSequence = SpannableString(amount).apply {
     val symbol = amount.indexOf('৳')
-    if (symbol >= 0) setSpan(RelativeSizeSpan(0.7f), symbol, symbol + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    if (symbol < 0) return@apply
+    val set = { span: Any -> setSpan(span, symbol, symbol + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    if (hidden) {
+      // SuperscriptSpan raises by half the text height at the size it finds, so the size is set for the raise first.
+      set(RelativeSizeSpan(SYMBOL_RAISE))
+      set(SuperscriptSpan())
+      set(RelativeSizeSpan(SYMBOL_SIZE / SYMBOL_RAISE))
+    } else {
+      set(RelativeSizeSpan(SYMBOL_SIZE))
+    }
   }
 
   /** A link that only this app can receive. It says what to open and never carries an amount. */

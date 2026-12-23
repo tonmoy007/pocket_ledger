@@ -27,7 +27,7 @@ Owner request: a widget for the app, started ahead of P3's close ("start now"), 
 |---|---|
 | Type check, ESLint | Passed |
 | Jest, with the host SQLCipher built | 110 suites passed; 2,447 tests passed, 1 skipped |
-| `./gradlew :pocket-widgets:testDebugUnitTest` | 15 passed: encryption round trip, wrong key, damaged file, a failed write clears the old text; the bar's four states; the bar uncut at every small size with 130% text; a day that was not prepared; links; the midnight alarm; month end and clock change |
+| `./gradlew :pocket-widgets:testDebugUnitTest` | 16 passed: the ৳ of a hidden amount level with its dots; encryption round trip, wrong key, damaged file, a failed write clears the old text; the bar's four states; the bar uncut at every small size with 130% text; a day that was not prepared; links; the midnight alarm; month end and clock change |
 | Drawn in 13 sizes and states, in light, dark, Bangla and 130% text | Looked at; found and fixed overlapping buttons on a short 4 × 2 and a bar squeezed out of the smallest 2 × 2 |
 | `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` | BUILD SUCCESSFUL. `aapt2`: no `INTERNET`; the widgets module declares no permission; all three of its receivers are `exported=false`; the shrinker kept the module and its constructor |
 
