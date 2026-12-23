@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- home-city, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M0 21V9.98L7.5 5.02L15 9.98V21H9.98V14.02H5.02V21ZM24 2.02V21H17.02V8.95L15.98 8.25V6H14.02V6.94L9.98 4.27V2.02ZM21 14.02H18.98V15.98H21ZM21 9.98H18.98V12H21ZM21 6H18.98V8.02H21Z" />
+</vector>

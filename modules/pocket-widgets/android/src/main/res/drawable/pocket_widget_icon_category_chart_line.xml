@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chart-line, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M15.98 11.77 20.25 4.45 21.98 5.44 16.73 14.48 10.22 10.73 5.44 18.98H21.98V21H2.02V3H3.98V17.53L9.52 8.02Z" />
+</vector>

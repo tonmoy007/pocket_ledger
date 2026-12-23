@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- hospital-box, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M18 14.02H14.02V18H9.98V14.02H6V9.98H9.98V6H14.02V9.98H18ZM18.98 3H5.02Q4.17 3 3.59 3.59Q3 4.17 3 5.02V18.98Q3 19.83 3.59 20.41Q4.17 21 5.02 21H18.98Q19.83 21 20.41 20.41Q21 19.83 21 18.98V5.02Q21 4.17 20.41 3.59Q19.83 3 18.98 3Z" />
+</vector>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pill, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M4.22 11.3 11.3 4.22Q12.47 3.05 13.99 2.65Q15.52 2.25 17.06 2.65Q18.61 3.05 19.78 4.22Q20.95 5.39 21.35 6.91Q21.75 8.44 21.35 9.98Q20.95 11.53 19.78 12.7L12.7 19.78Q11.53 20.95 9.98 21.35Q8.44 21.75 6.91 21.35Q5.39 20.95 4.22 19.78Q3.05 18.61 2.65 17.06Q2.25 15.52 2.65 13.99Q3.05 12.47 4.22 11.3ZM5.62 12.7Q4.88 13.5 4.59 14.53Q4.31 15.56 4.59 16.55L10.59 10.59L14.81 14.81L18.38 11.3Q19.55 10.12 19.55 8.46Q19.55 6.8 18.38 5.62Q17.2 4.45 15.54 4.45Q13.88 4.45 12.7 5.62Z" />
+</vector>

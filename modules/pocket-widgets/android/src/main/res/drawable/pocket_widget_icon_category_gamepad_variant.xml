@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- gamepad-variant, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M6.98 6H17.02Q18.61 6 19.99 6.8Q21.38 7.59 22.2 8.98Q23.02 10.36 23.02 12Q23.02 13.64 22.2 15.02Q21.38 16.41 19.99 17.2Q18.61 18 17.02 18Q15.7 18 14.53 17.46Q13.36 16.92 12.52 15.98H11.48Q10.64 16.92 9.47 17.46Q8.3 18 6.98 18Q5.39 18 4.01 17.2Q2.62 16.41 1.8 15.02Q0.98 13.64 0.98 12Q0.98 10.36 1.8 8.98Q2.62 7.59 4.01 6.8Q5.39 6 6.98 6ZM6 9V11.02H3.98V12.98H6V15H8.02V12.98H9.98V11.02H8.02V9ZM15.52 12Q14.86 12 14.44 12.45Q14.02 12.89 14.02 13.5Q14.02 14.11 14.44 14.55Q14.86 15 15.49 15Q16.12 15 16.57 14.55Q17.02 14.11 17.02 13.5Q17.02 12.89 16.57 12.45Q16.12 12 15.52 12ZM18.52 9Q17.86 9 17.44 9.45Q17.02 9.89 17.02 10.5Q17.02 11.11 17.44 11.55Q17.86 12 18.49 12Q19.12 12 19.57 11.55Q20.02 11.11 20.02 10.5Q20.02 9.89 19.57 9.45Q19.12 9 18.52 9Z" />
+</vector>

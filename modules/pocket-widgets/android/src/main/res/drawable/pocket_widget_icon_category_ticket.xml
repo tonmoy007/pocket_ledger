@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ticket, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M15.56 16.78 12 14.48 8.44 16.78 9.52 12.7 6.19 9.98 10.45 9.75 12 5.81 13.55 9.75 17.81 9.98 14.48 12.7ZM20.02 12Q20.02 11.16 20.6 10.57Q21.19 9.98 21.98 9.98V6Q21.98 5.16 21.4 4.57Q20.81 3.98 20.02 3.98H3.98Q3.19 3.98 2.6 4.57Q2.02 5.16 2.02 6V9.98Q2.81 9.98 3.4 10.57Q3.98 11.16 3.98 12Q3.98 12.84 3.4 13.43Q2.81 14.02 2.02 14.02V18Q2.02 18.84 2.6 19.43Q3.19 20.02 3.98 20.02H20.02Q20.81 20.02 21.4 19.43Q21.98 18.84 21.98 18V14.02Q21.19 14.02 20.6 13.43Q20.02 12.84 20.02 12Z" />
+</vector>

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.tonmoy007.pocketledger'
+version = '1.0.0'
+
+android {
+  namespace "com.tonmoy007.pocketledger.widgets"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

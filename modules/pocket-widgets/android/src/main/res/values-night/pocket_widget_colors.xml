@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same colours as src/theme/theme.ts; tests/unit/widget-native.test.ts compares them. -->
+<resources>
+  <color name="pocket_widget_surface">#1F1E22</color>
+  <color name="pocket_widget_on_surface">#E6E1E5</color>
+  <color name="pocket_widget_muted">#CAC4D0</color>
+  <color name="pocket_widget_outline">#49454F</color>
+  <color name="pocket_widget_primary">#5EDBC9</color>
+  <color name="pocket_widget_on_primary">#003731</color>
+  <color name="pocket_widget_tonal">#334B47</color>
+  <color name="pocket_widget_on_tonal">#CCE8E2</color>
+  <color name="pocket_widget_track">#49454F</color>
+  <color name="pocket_widget_success">#6EDDAE</color>
+  <color name="pocket_widget_warning">#F3C26B</color>
+  <color name="pocket_widget_danger">#FF9AA9</color>
+  <color name="pocket_widget_ripple">#33FFFFFF</color>
+</resources>

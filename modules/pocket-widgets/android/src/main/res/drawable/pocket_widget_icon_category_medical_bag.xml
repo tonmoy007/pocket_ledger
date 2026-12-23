@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- medical-bag, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M9.98 3 8.02 5.02V6.98H5.02Q4.17 6.98 3.63 7.59Q3.09 8.2 3 9L2.02 18.98Q1.92 19.83 2.44 20.41Q2.95 21 3.98 21H20.02Q21.05 21 21.56 20.41Q22.08 19.83 21.98 18.98L21 9Q20.91 8.2 20.34 7.59Q19.78 6.98 18.98 6.98H15.98V5.02L14.02 3ZM9.98 5.02H14.02V6.98H9.98ZM11.02 9.98H12.98V12.98H15.98V15H12.98V18H11.02V15H8.02V12.98H11.02Z" />
+</vector>

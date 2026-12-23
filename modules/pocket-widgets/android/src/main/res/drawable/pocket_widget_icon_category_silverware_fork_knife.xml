@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- silverware-fork-knife, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M11.02 9H9V2.02H6.98V9H5.02V2.02H3V9Q3 10.59 4.08 11.74Q5.16 12.89 6.75 12.98V21.98H9.23V12.98Q10.83 12.89 11.91 11.74Q12.98 10.59 12.98 9V2.02H11.02ZM15.98 6V14.02H18.52V21.98H21V2.02Q19.69 2.02 18.47 2.62Q17.39 3.23 16.69 4.17Q15.98 5.11 15.98 6Z" />
+</vector>

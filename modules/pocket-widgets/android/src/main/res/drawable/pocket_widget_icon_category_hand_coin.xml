@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- hand-coin, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M15.98 12Q17.34 12 18.49 11.32Q19.64 10.64 20.32 9.49Q21 8.34 21 6.98Q21 5.62 20.32 4.48Q19.64 3.33 18.49 2.67Q17.34 2.02 15.98 2.02Q14.62 2.02 13.48 2.67Q12.33 3.33 11.67 4.48Q11.02 5.62 11.02 6.98Q11.02 8.34 11.67 9.49Q12.33 10.64 13.48 11.32Q14.62 12 15.98 12ZM21.47 17.58Q20.86 17.02 20.02 17.02H12.98L10.92 16.27L11.25 15.33L12.98 15.98H15.8Q16.31 15.98 16.66 15.63Q17.02 15.28 17.02 14.81Q17.02 14.02 16.22 13.69L8.95 11.02H6.98V20.02L14.02 21.98L22.03 18.98Q22.03 18.19 21.47 17.58ZM5.02 11.02H0.98V21.98H5.02Z" />
+</vector>

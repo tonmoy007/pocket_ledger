@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- briefcase, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M9.98 2.02H14.02Q14.81 2.02 15.4 2.6Q15.98 3.19 15.98 3.98V6H20.02Q20.81 6 21.4 6.59Q21.98 7.17 21.98 8.02V18.98Q21.98 19.83 21.4 20.41Q20.81 21 20.02 21H3.98Q3.19 21 2.6 20.41Q2.02 19.83 2.02 18.98V8.02Q2.02 7.17 2.6 6.59Q3.19 6 3.98 6H8.02V3.98Q8.02 3.19 8.6 2.6Q9.19 2.02 9.98 2.02ZM14.02 6V3.98H9.98V6Z" />
+</vector>

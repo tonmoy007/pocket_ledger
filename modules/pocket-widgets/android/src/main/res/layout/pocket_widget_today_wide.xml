@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/pocket_widget_background"
+  android:orientation="horizontal"
+  android:padding="16dp">
+  <LinearLayout
+    android:id="@+id/pocket_figures"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_marginEnd="16dp"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+    <TextView
+      android:id="@+id/pocket_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:text="@string/pocket_widget_spent_today"
+      android:textColor="@color/pocket_widget_muted"
+      android:textSize="14sp" />
+    <TextView
+      android:id="@+id/pocket_amount"
+      android:layout_width="match_parent"
+      android:layout_height="40dp"
+      android:autoSizeMaxTextSize="34sp"
+      android:autoSizeMinTextSize="14sp"
+      android:autoSizeTextType="uniform"
+      android:fontFeatureSettings="tnum"
+      android:gravity="center_vertical|start"
+      android:maxLines="1"
+      android:text="৳••••"
+      android:textColor="@color/pocket_widget_on_surface"
+      android:textSize="34sp"
+      android:textStyle="bold" />
+    <TextView
+      android:id="@+id/pocket_line"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/pocket_widget_muted"
+      android:textSize="13sp" />
+    <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="8dp"
+      android:layout_marginTop="4dp"
+      android:importantForAccessibility="noHideDescendants">
+      <ProgressBar
+        android:id="@+id/pocket_bar_success"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:max="100"
+        android:minHeight="8dp"
+        android:progressDrawable="@drawable/pocket_widget_bar_success"
+        android:visibility="gone" />
+      <ProgressBar
+        android:id="@+id/pocket_bar_warning"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:max="100"
+        android:minHeight="8dp"
+        android:progressDrawable="@drawable/pocket_widget_bar_warning"
+        android:visibility="gone" />
+      <ProgressBar
+        android:id="@+id/pocket_bar_danger"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:max="100"
+        android:minHeight="8dp"
+        android:progressDrawable="@drawable/pocket_widget_bar_danger"
+        android:visibility="gone" />
+      <ProgressBar
+        android:id="@+id/pocket_bar_empty"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:max="100"
+        android:minHeight="8dp"
+        android:progressDrawable="@drawable/pocket_widget_bar_empty"
+        android:visibility="visible" />
+    </FrameLayout>
+    <TextView
+      android:id="@+id/pocket_share"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/pocket_widget_muted"
+      android:textSize="13sp"
+      android:layout_marginTop="2dp" />
+  </LinearLayout>
+  <RelativeLayout
+    android:layout_width="52dp"
+    android:layout_height="match_parent">
+    <ImageView
+      android:id="@+id/pocket_add"
+      android:layout_width="52dp"
+      android:layout_height="48dp"
+      android:background="@drawable/pocket_widget_button_primary"
+      android:contentDescription="@string/pocket_widget_add_expense"
+      android:scaleType="center"
+      android:src="@drawable/pocket_widget_icon_plus"
+      android:tint="@color/pocket_widget_on_primary"
+      android:layout_alignParentTop="true" />
+    <ImageView
+      android:id="@+id/pocket_scan"
+      android:layout_width="52dp"
+      android:layout_height="48dp"
+      android:background="@drawable/pocket_widget_button_tonal"
+      android:contentDescription="@string/pocket_widget_scan_receipt"
+      android:scaleType="center"
+      android:src="@drawable/pocket_widget_icon_scan"
+      android:tint="@color/pocket_widget_on_tonal"
+      android:layout_alignParentBottom="true" />
+  </RelativeLayout>
+</LinearLayout>

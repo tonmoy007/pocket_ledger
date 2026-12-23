@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- gas-station, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M18 9.98Q17.58 9.98 17.3 9.7Q17.02 9.42 17.02 9Q17.02 8.58 17.3 8.3Q17.58 8.02 18 8.02Q18.42 8.02 18.7 8.3Q18.98 8.58 18.98 9Q18.98 9.42 18.7 9.7Q18.42 9.98 18 9.98ZM12 9.98H6V5.02H12ZM19.78 7.22 16.08 3.52 15 4.55 17.11 6.66Q16.41 6.94 15.96 7.57Q15.52 8.2 15.52 9Q15.52 10.03 16.24 10.76Q16.97 11.48 18 11.48Q18.52 11.48 18.98 11.3V18.52Q18.98 18.94 18.7 19.22Q18.42 19.5 18 19.5Q17.58 19.5 17.3 19.22Q17.02 18.94 17.02 18.52V14.02Q17.02 13.17 16.43 12.59Q15.84 12 15 12H14.02V5.02Q14.02 4.17 13.43 3.59Q12.84 3 12 3H6Q5.16 3 4.57 3.59Q3.98 4.17 3.98 5.02V21H14.02V13.5H15.52V18.52Q15.52 19.55 16.24 20.27Q16.97 21 18 21Q19.03 21 19.76 20.27Q20.48 19.55 20.48 18.52V9Q20.48 7.97 19.78 7.22Z" />
+</vector>

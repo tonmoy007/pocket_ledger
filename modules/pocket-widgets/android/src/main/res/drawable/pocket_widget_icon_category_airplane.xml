@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- airplane, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M20.58 3.89Q21 4.36 21 4.97Q21 5.58 20.58 6.05L16.69 9.94L18.8 19.12L17.39 20.53L13.5 13.08L9.61 17.02L9.94 19.45L8.91 20.53L7.12 17.34L3.94 15.56L5.02 14.48L7.5 14.86L11.39 11.02L3.94 7.08L5.34 5.67L14.53 7.78L18.42 3.89Q18.84 3.47 19.5 3.47Q20.16 3.47 20.58 3.89Z" />
+</vector>
