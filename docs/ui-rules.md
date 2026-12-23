@@ -42,6 +42,7 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
 
 Notes that pin the rules to the installed versions and to earlier repo decisions (D-160 to D-165).
 
+- **Home screen widgets (D-198):** drawn by Android, not by React Native, so their colours live in `modules/pocket-widgets/android/src/main/res/values*/pocket_widget_colors.xml` as copies of `theme.ts`; `tests/unit/widget-native.test.ts` fails when they differ. The Today bar goes `income` → `pending` → `expense` as spending nears the month's income (owner, D-200); limits stay never red (D-117).
 - **Tokens:** `src/theme/theme.ts` extends both Paper themes with `income`, `expense` and `pending`, each with `on…`, `…Container` and `on…Container`. Read them with `useAppColors()` or `useTheme<AppTheme>()`. Hex codes live only in `theme.ts`.
 - **Motion tokens:** `src/theme/motion.ts` (`DURATION`, `PRESS_SCALE`, `GESTURE_SPRING`, `SUBTLE_RIPPLE`) and `src/theme/easing.ts` (`EASE_OUT`). Use them instead of typing numbers. `PressableScale` (`src/features/dashboard/motion.tsx`) gives the 100 ms, 0.96 press.
 - **Reduced motion:** views with `entering`, `exiting` or `layout` go through `MotionView`, which drops them when reduced motion is on (it also avoids a Reanimated 4.7 bug that left rows invisible). Timed animations check `useReducedMotion()`.

@@ -56,6 +56,8 @@ export interface AppSettings {
   readonly storyDay: number;
   /** Preset Quick Add items: only the amount changes at entry time (D-194). */
   readonly quickAddItems: QuickAddItem[];
+  /** Amounts on the home screen widget (D-199). Off by default and device-only: anyone near the phone can read it. */
+  readonly widgetAmounts: boolean;
   /** Currency code (BDT only for now) and the symbol amounts are shown with (D-204). */
   readonly currency: CurrencySetting;
 }
@@ -75,6 +77,7 @@ export const SETTING_SCHEMAS = {
   worthItCard: z.boolean(),
   storyDay: z.number().int().min(0).max(6),
   quickAddItems: quickAddItemsSchema,
+  widgetAmounts: z.boolean(),
   currency: currencySchema,
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
@@ -113,6 +116,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     worthItCard: pick(SETTING_SCHEMAS.worthItCard, stored.worthItCard, defaults.worthItCard),
     storyDay: pick(SETTING_SCHEMAS.storyDay, stored.storyDay, defaults.storyDay),
     quickAddItems: pick(SETTING_SCHEMAS.quickAddItems, stored.quickAddItems, defaults.quickAddItems),
+    widgetAmounts: pick(SETTING_SCHEMAS.widgetAmounts, stored.widgetAmounts, defaults.widgetAmounts),
     currency: pick(SETTING_SCHEMAS.currency, stored.currency, defaults.currency),
   };
 }
@@ -134,6 +138,7 @@ export function defaultSettings(language: Language): AppSettings {
     worthItCard: true,
     storyDay: 5,
     quickAddItems: [],
+    widgetAmounts: false,
     currency: DEFAULT_CURRENCY,
   };
 }

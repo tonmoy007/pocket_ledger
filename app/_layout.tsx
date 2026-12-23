@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DatabaseProvider } from '@/db/database-provider';
 import { DatabaseErrorView, DatabaseLoadingView, SettingsHydrator } from '@/features/startup/startup-views';
 import { WorkflowHost } from '@/features/startup/workflow-host';
+import { WidgetHost } from '@/features/widgets/widget-host';
 import { useTranslation } from '@/localization/i18n';
 import { useAppTheme } from '@/theme/theme';
 
@@ -29,6 +30,7 @@ export default function RootLayout() {
                   that saves can use it. Paper's own host sits above DatabaseProvider. */}
               <Portal.Host>
               <WorkflowHost />
+              <WidgetHost />
               <Stack>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
@@ -37,6 +39,7 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/limits" options={{ title: t('limits.title') }} />
                 <Stack.Screen name="settings/limit" options={{ title: t('limits.edit.title') }} />
                 <Stack.Screen name="settings/quick-add" options={{ title: t('quickAdd.title') }} />
+                <Stack.Screen name="settings/widgets" options={{ title: t('widget.settings.title') }} />
                 <Stack.Screen name="settings/learned" options={{ title: t('learned.title') }} />
                 <Stack.Screen name="settings/ai" options={{ title: t('ai.title') }} />
                 <Stack.Screen name="insight/working" options={{ title: t('working.title') }} />

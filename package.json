@@ -86,6 +86,7 @@
     "e2e:currency": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/currency-symbol.yaml",
     "e2e:quick-add-preset": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/quick-add-preset.yaml",
     "beta:apk": "sh scripts/build-beta-apk.sh",
+    "e2e:widgets": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/widgets.yaml",
     "e2e:attach": "sh scripts/push-test-receipts.sh && MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/receipt-attach.yaml",
     "e2e:habit": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/habit.yaml",
     "e2e:baki": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/baki.yaml",

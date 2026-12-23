@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tshirt-crew, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M15.98 21H8.02Q7.59 21 7.29 20.72Q6.98 20.44 6.98 20.02V12.05L5.72 13.08Q5.39 13.36 4.99 13.36Q4.59 13.36 4.31 13.08L1.45 10.31Q1.17 9.98 1.17 9.59Q1.17 9.19 1.45 8.86L7.36 3H9Q9 3.84 9.87 4.43Q10.73 5.02 12 5.02Q13.27 5.02 14.13 4.43Q15 3.84 15 3H16.64L22.55 8.86Q22.83 9.19 22.83 9.59Q22.83 9.98 22.55 10.31L19.69 13.12Q19.41 13.41 19.01 13.41Q18.61 13.41 18.28 13.12L17.02 12.14V20.02Q17.02 20.44 16.71 20.72Q16.41 21 15.98 21Z" />
+</vector>

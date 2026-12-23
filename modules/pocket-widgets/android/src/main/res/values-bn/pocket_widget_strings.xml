@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the phone's widget list and until the app has sent its own text. -->
+<resources>
+  <string name="pocket_widget_quick_add">দ্রুত যোগ</string>
+  <string name="pocket_widget_quick_add_about">খরচ বা আয় যোগ করুন, রসিদ স্ক্যান করুন, বা সেভ করা আইটেম ব্যবহার করুন।</string>
+  <string name="pocket_widget_today">আজ</string>
+  <string name="pocket_widget_today_about">আজকের খরচ, আর এই মাসের আয়ের কত ভাগ খরচ হয়েছে। চালু না করা পর্যন্ত টাকার অঙ্ক দেখা যায় না।</string>
+  <string name="pocket_widget_spent_today">আজ খরচ</string>
+  <string name="pocket_widget_expense">খরচ</string>
+  <string name="pocket_widget_scan">স্ক্যান</string>
+  <string name="pocket_widget_income">আয়</string>
+  <string name="pocket_widget_add_expense">খরচ যোগ করুন</string>
+  <string name="pocket_widget_scan_receipt">রসিদ স্ক্যান</string>
+  <string name="pocket_widget_add_income">আয় যোগ করুন</string>
+  <string name="pocket_widget_open_title">হালনাগাদ করতে PocketLedger খুলুন</string>
+  <string name="pocket_widget_open_body">খরচ এখনও যোগ করা যাবে।</string>
+</resources>

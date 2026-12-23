@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the phone's widget list and until the app has sent its own text. -->
+<resources>
+  <string name="pocket_widget_quick_add">Quick add</string>
+  <string name="pocket_widget_quick_add_about">Add an expense or income, scan a receipt, or use a saved item.</string>
+  <string name="pocket_widget_today">Today</string>
+  <string name="pocket_widget_today_about">Spent today, and how much of this month’s income is spent. Amounts stay hidden until you turn them on.</string>
+  <string name="pocket_widget_spent_today">Spent today</string>
+  <string name="pocket_widget_expense">Expense</string>
+  <string name="pocket_widget_scan">Scan</string>
+  <string name="pocket_widget_income">Income</string>
+  <string name="pocket_widget_add_expense">Add an expense</string>
+  <string name="pocket_widget_scan_receipt">Scan receipt</string>
+  <string name="pocket_widget_add_income">Add income</string>
+  <string name="pocket_widget_open_title">Open PocketLedger to update</string>
+  <string name="pocket_widget_open_body">You can still add an expense.</string>
+</resources>

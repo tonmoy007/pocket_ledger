@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- mosque, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M6.98 8.02H17.02Q17.16 8.02 17.48 8.06L17.81 8.11Q18 7.5 18 7.08Q18 6.09 17.55 5.25Q17.11 4.41 16.31 3.89L12 0.98L7.69 3.8Q6.94 4.41 6.47 5.27Q6 6.14 6 7.08Q6 7.5 6.19 8.11L6.52 8.06Q6.84 8.02 6.98 8.02ZM24 6.98Q24 6.33 23.02 5.11Q22.5 4.45 21.98 3.98L21.47 4.55Q20.91 5.16 20.53 5.72Q20.02 6.52 20.02 7.03Q20.02 7.55 20.27 8.02Q20.53 8.48 21 8.72V12.98H18.98V11.02Q18.98 10.17 18.4 9.59Q17.81 9 17.02 9H6.98Q6.19 9 5.6 9.59Q5.02 10.17 5.02 11.02V12.98H3V8.72Q3.47 8.48 3.73 8.02Q3.98 7.55 3.98 6.98Q3.98 6.33 3 5.11Q2.48 4.45 2.02 3.98L1.5 4.55Q0.89 5.16 0.52 5.72Q0 6.52 0 7.03Q0 7.55 0.28 8.02Q0.56 8.48 0.98 8.72V21H9.98V17.02Q9.98 16.17 10.57 15.59Q11.16 15 12 15Q12.84 15 13.43 15.59Q14.02 16.17 14.02 17.02V21H23.02V8.72Q23.44 8.48 23.72 8.02Q24 7.55 24 6.98Z" />
+</vector>

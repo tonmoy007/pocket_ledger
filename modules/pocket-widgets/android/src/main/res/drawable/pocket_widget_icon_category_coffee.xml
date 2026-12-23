@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- coffee, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M2.02 21H20.02V18.98H2.02ZM20.02 8.02H18V5.02H20.02ZM20.02 3H3.98V12.98Q3.98 14.67 5.16 15.84Q6.33 17.02 8.02 17.02H14.02Q15.66 17.02 16.83 15.84Q18 14.67 18 12.98V9.98H20.02Q20.81 9.98 21.4 9.4Q21.98 8.81 21.98 8.02V5.02Q21.98 4.17 21.4 3.59Q20.81 3 20.02 3Z" />
+</vector>

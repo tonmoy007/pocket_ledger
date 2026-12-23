@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.8  
-**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; see Appendix A)  
+**Version:** 1.9  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; version 1.9 adds the Android home screen widgets; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -67,6 +67,7 @@ The habit principle, added in version 1.4: **the app earns its place by changing
 | Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
 | Receipts and entries, line categories | A receipt can be attached to any expense and split by category; each receipt line gets a category on the phone; categories sit in parent groups (§8.8, §8.9, version 1.7) | P1 |
 | Local models | Settings → AI on this phone: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
+| Home screen widgets | Android: Quick add (opens the keypad, the scanner or a saved item) and Today (spent today, and a bar of this month's spending against income). Amounts hidden until turned on; a tap never saves (version 1.9, D-198 to D-203) | P1 |
 
 The Money Habit Loop (§23) is not part of the Phase 1 scope. It is built in phases H1 to H4 (milestones M5 to M8, §17); since version 1.5 its first phase may be built on Android before Phase 1 is released.
 
@@ -2358,10 +2359,14 @@ Added from the 2026-12-10 design (decisions D-124 to D-139, proposed unless mark
 
 # Appendix A — Revision history
 
-## Unreleased — 2026-12-23
+## 1.9 — 2026-12-23
+
+The owner asked for home screen widgets, ahead of the close of P3, and for a currency symbol setting. Decisions D-198 to D-204 in `docs/plan.md`.
 
 | Section | Change | Decided by |
 |---|---|---|
+| §2.1 | Home screen widgets added for Android | Owner |
+| §6.6, §23.2 | Unchanged: limits and the habit loop stay never red. The Today widget's income bar is the one exception, green to amber to red | Owner (D-200) |
 | §15 amount display | The currency symbol can be changed in Settings; the ledger stays in BDT (D-204) | Owner |
 
 ## 1.8 — 2026-12-13

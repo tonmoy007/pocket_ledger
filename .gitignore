@@ -41,6 +41,7 @@ example
 # generated native folders
 /ios
 /android
+/modules/*/android/build/
 .sqlcipher-test/
 
 # Model files for desktop evals (docs/models.md); fetched by scripts/fetch-eval-model.sh, never committed

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- laptop, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M3.98 6H20.02V15.98H3.98ZM20.02 18Q20.81 18 21.4 17.41Q21.98 16.83 21.98 15.98V6Q21.98 5.16 21.4 4.57Q20.81 3.98 20.02 3.98H3.98Q3.19 3.98 2.6 4.57Q2.02 5.16 2.02 6V15.98Q2.02 16.83 2.6 17.41Q3.19 18 3.98 18H0V20.02H24V18Z" />
+</vector>

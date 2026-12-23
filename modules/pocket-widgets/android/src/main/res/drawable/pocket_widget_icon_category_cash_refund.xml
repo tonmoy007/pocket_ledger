@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- cash-refund, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M12.28 8.95 9.89 6.52H15.52V9.98H17.02V5.02H9.89L12.28 2.58L11.25 1.5L6.98 5.77L11.25 9.98ZM12 14.02Q10.73 14.02 9.87 14.88Q9 15.75 9 16.99Q9 18.23 9.87 19.12Q10.73 20.02 12 20.02Q13.27 20.02 14.13 19.12Q15 18.23 15 16.99Q15 15.75 14.13 14.88Q13.27 14.02 12 14.02ZM3 11.02V23.02H21V11.02ZM18.98 18.98Q18.19 18.98 17.6 19.57Q17.02 20.16 17.02 21H6.98Q6.98 20.16 6.4 19.57Q5.81 18.98 5.02 18.98V15Q5.81 15 6.4 14.41Q6.98 13.83 6.98 12.98H17.02Q17.02 13.83 17.6 14.41Q18.19 15 18.98 15Z" />
+</vector>

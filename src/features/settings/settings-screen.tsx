@@ -14,6 +14,7 @@ import { languageSchema, themeModeSchema, weekStartSchema } from '@/domain/setti
 import { formatCount, formatWeekdayShort } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useSettingsService, useTransactionServices } from '@/services/use-services';
+import { widgetBridge } from '@/services/widget-bridge';
 import { useSettingsStore } from '@/stores/settings-store';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { systemClock, toUtcTimestamp } from '@/utils/clock';
@@ -73,6 +74,17 @@ export function SettingsScreen() {
         testID="settings-quick-add"
         onPress={() => router.push('/settings/quick-add')}
       />
+      {widgetBridge === null ? null : (
+        <List.Item
+          title={t('widget.settings.title')}
+          description={t('widget.settings.body')}
+          left={(props) => <List.Icon {...props} icon="widgets-outline" />}
+          right={(props) => <List.Icon {...props} icon="chevron-right" />}
+          style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+          testID="settings-widgets"
+          onPress={() => router.push('/settings/widgets')}
+        />
+      )}
       <List.Item
         title={t('settings.learned')}
         description={t('settings.learned.body')}

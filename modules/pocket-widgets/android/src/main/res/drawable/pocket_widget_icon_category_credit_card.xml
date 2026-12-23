@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- credit-card, from MaterialCommunityIcons (Apache-2.0). Made by scripts/build-widget-icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FF000000"
+    android:pathData="M20.02 3.98H3.98Q3.19 3.98 2.6 4.57Q2.02 5.16 2.02 6V18Q2.02 18.84 2.6 19.43Q3.19 20.02 3.98 20.02H20.02Q20.81 20.02 21.4 19.43Q21.98 18.84 21.98 18V6Q21.98 5.16 21.4 4.57Q20.81 3.98 20.02 3.98ZM20.02 11.02H3.98V8.02H20.02Z" />
+</vector>

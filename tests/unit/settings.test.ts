@@ -35,6 +35,7 @@ describe('resolveSettings', () => {
           notes: null,
         },
       ],
+      widgetAmounts: true,
       ai: { helpersOn: false, helpers: { shop_reader: { on: false, mode: 'rules_only' } }, workflows: { bills_check: false }, batteryCutoff: 30, showPhoneDetails: true },
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
@@ -57,7 +58,8 @@ describe('resolveSettings', () => {
     expect(resolveSettings({ businessMode: 'yes', lastSphere: 'office', worthItCard: 1, storyDay: 7 }, DEFAULTS)).toEqual(DEFAULTS);
     expect(resolveSettings({ quickAddItems: [{ id: 'quick_bad', name: 'Bad', type: 'expense', categoryId: 'cat_food', defaultAmountMinor: 0, description: null, notes: null }] }, DEFAULTS).quickAddItems).toEqual([]);
     expect(resolveSettings({ quickAddItems: 'lunch' }, DEFAULTS).quickAddItems).toEqual([]);
-    expect(DEFAULTS).toMatchObject({ businessMode: false, lastSphere: 'household', worthItCard: true, storyDay: 5, quickAddItems: [] });
+    expect(DEFAULTS).toMatchObject({ businessMode: false, lastSphere: 'household', worthItCard: true, storyDay: 5, quickAddItems: [], widgetAmounts: false });
+    expect(resolveSettings({ widgetAmounts: 'yes' }, DEFAULTS).widgetAmounts).toBe(false);
   });
 });
 

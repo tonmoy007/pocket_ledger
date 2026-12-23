@@ -5,7 +5,7 @@ import { FadeOut, ReduceMotion, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MotionView } from '@/components/motion-view';
-import { useToastStore, type Toast } from '@/stores/toast-store';
+import { toastTimeout, useToastStore, type Toast } from '@/stores/toast-store';
 import { EASE_OUT } from '@/theme/easing';
 import { DURATION } from '@/theme/motion';
 import { inverseAccents, type AppTheme } from '@/theme/theme';
@@ -23,8 +23,19 @@ export function Toaster({ bottomOffset = 0 }: { bottomOffset?: number }) {
   useEffect(() => {
     if (toast === null) return undefined;
     AccessibilityInfo.announceForAccessibility(toast.message);
-    const timer = setTimeout(() => hide(toast.id), toast.duration);
-    return () => clearTimeout(timer);
+    // Honour Android's "Time to take action" setting: a toast never closes sooner than the
+    // person asked for. Elsewhere the call returns the duration unchanged.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    void AccessibilityInfo.getRecommendedTimeoutMillis(toast.duration)
+      .catch(() => toast.duration)
+      .then((recommended) => {
+        if (!cancelled) timer = setTimeout(() => hide(toast.id), toastTimeout(toast.duration, recommended));
+      });
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, [toast, hide]);
 
   if (toast === null) return null;
