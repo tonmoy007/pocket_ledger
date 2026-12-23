@@ -33,7 +33,7 @@ const KIND_ICON: Readonly<Record<IouRecord['kind'], string>> = {
 export function PartyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const partyId = typeof id === 'string' ? id : '';
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const loop = useLoopService();
@@ -41,7 +41,7 @@ export function PartyScreen() {
   const { state, reload } = useLoaded(load);
   const [tone, setTone] = useState<ReminderTone>('warm');
   const [note, setNote] = useState<string | null>(null);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   useStateToast(note === null ? null : { key: note, message: note, tone: 'error' }, () => setNote(null));
 

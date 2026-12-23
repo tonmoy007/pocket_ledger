@@ -31,7 +31,7 @@ type Page = { readonly kind: 'fact'; readonly fact: ScoredFact; readonly index: 
  * At least one fact is positive or neutral when one exists; the facts carry no shame wording.
  */
 export function StoryScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const loop = useLoopService();
@@ -46,7 +46,7 @@ export function StoryScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const list = useRef<FlatList<Page>>(null);
   const logged = useRef(false);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   const story: StoryView | null = state.status === 'ready' ? state.value : null;
   useEffect(() => {

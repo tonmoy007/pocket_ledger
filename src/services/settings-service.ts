@@ -42,6 +42,8 @@ export interface SettingsService {
   setStoryDay(day: number): Promise<void>;
   /** Replaces the Quick Add presets (D-194); refuses values the schema does not allow. */
   setQuickAddItems(items: readonly QuickAddItem[]): Promise<void>;
+  /** Changes only how amounts look (D-204). Refuses text the schema does not allow. */
+  setCurrencySymbol(symbol: string): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -141,6 +143,11 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.quickAddItems.parse(items);
       await repository.write('quickAddItems', parsed);
       store.getState().apply({ quickAddItems: parsed });
+    },
+    async setCurrencySymbol(symbol) {
+      const parsed = SETTING_SCHEMAS.currency.parse({ ...store.getState().currency, symbol });
+      await repository.write('currency', parsed);
+      store.getState().apply({ currency: parsed });
     },
   };
 }

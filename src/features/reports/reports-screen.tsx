@@ -70,7 +70,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
  * over recent periods, every category, the largest expenses, and a CSV of the period.
  */
 export function ReportsScreen() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const reports = useReportService();
@@ -112,7 +112,7 @@ export function ReportsScreen() {
   // Reload when the tab is shown (entries may have changed) and whenever the period changes.
   useFocusEffect(load);
 
-  const money: Money = (minor) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
 
   const step = (snapshot: ReportSnapshot, by: number) => {
     setSelected(null);
@@ -480,7 +480,7 @@ function BucketsCard({
   onSelect: (key: string) => void;
   onOpen: (bucket: Bucket) => void;
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const [show, setShow] = useState<TransactionType>('expense');
   const value = (bucket: Bucket) => (show === 'expense' ? bucket.expenseMinor : bucket.incomeMinor);
@@ -512,7 +512,7 @@ function BucketsCard({
           colors={[show === 'expense' ? theme.colors.primary : theme.colors.secondary]}
           selected={selected}
           onSelect={onSelect}
-          topLabel={top > 0 ? formatCompactAmount(top, language) : undefined}
+          topLabel={top > 0 ? formatCompactAmount(top, moneyFormat) : undefined}
           testID="reports-chart"
         />
         {chosen !== null ? (
@@ -575,7 +575,7 @@ function trendLabel(range: DateRange, period: ReportPeriod, language: Language):
 
 /** Spent and received over the last few periods; tap one to open it. */
 function TrendCard({ snapshot, money, onOpenPeriod }: { snapshot: ReportSnapshot; money: Money; onOpenPeriod: (range: DateRange) => void }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const columns: ChartColumn[] = snapshot.trend.map((bucket) => ({
     key: bucket.range.from,
@@ -604,7 +604,7 @@ function TrendCard({ snapshot, money, onOpenPeriod }: { snapshot: ReportSnapshot
             if (bucket) onOpenPeriod(bucket.range);
           }}
           height={96}
-          topLabel={top > 0 ? formatCompactAmount(top, language) : undefined}
+          topLabel={top > 0 ? formatCompactAmount(top, moneyFormat) : undefined}
           testID="reports-trend-chart"
         />
         <View style={styles.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>

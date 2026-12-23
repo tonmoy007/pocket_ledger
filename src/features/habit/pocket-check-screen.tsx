@@ -64,7 +64,7 @@ const PLACE_ICON: Record<MoneyPlaceKind, string> = {
  * undone together.
  */
 export function PocketCheckScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useHabitService();
@@ -80,7 +80,7 @@ export function PocketCheckScreen() {
   const [recheck, setRecheck] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const money = useCallback((minor: number) => formatAmount(minor, language), [language]);
+  const money = useCallback((minor: number) => formatAmount(minor, moneyFormat), [moneyFormat]);
 
   const load = useCallback(() => {
     service.pocketCheckStart({ handSetIncomeDate, openingBalance }).then(
@@ -218,7 +218,7 @@ export function PocketCheckScreen() {
                   label={place.name}
                   value={amounts[place.id] ?? ''}
                   keyboardType="decimal-pad"
-                  left={<TextInput.Affix text="৳" />}
+                  left={<TextInput.Affix text={moneyFormat.symbol} />}
                   placeholder={start.lastCounts.has(place.id) ? formatAmountForInput(start.lastCounts.get(place.id) ?? 0) : undefined}
                   autoFocus={index === 0}
                   testID={`pocket-amount-${index}`}
@@ -460,7 +460,7 @@ function ResultCard({
 }
 
 function PartDialogView({ dialog, left, onDismiss, onAdd }: { dialog: Exclude<PartDialog, null>; left: number; onDismiss: () => void; onAdd: (part: GapPart) => void }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const [text, setText] = useState(formatAmountForInput(left));
   const [name, setName] = useState('');
   const amount = positiveAmount(parseAmountToMinor(text));
@@ -491,13 +491,13 @@ function PartDialogView({ dialog, left, onDismiss, onAdd }: { dialog: Exclude<Pa
           value={text}
           keyboardType="decimal-pad"
           autoFocus={dialog.kind !== 'lent'}
-          left={<TextInput.Affix text="৳" />}
+          left={<TextInput.Affix text={moneyFormat.symbol} />}
           testID="pocket-part-amount"
           onChangeText={setText}
           onSubmitEditing={add}
         />
         <HelperText type={tooMuch ? 'error' : 'info'} visible>
-          {tooMuch ? t('pocket.part.tooMuch', { amount: formatAmount(left, language) }) : t('pocket.part.hint', { amount: formatAmount(left, language) })}
+          {tooMuch ? t('pocket.part.tooMuch', { amount: formatAmount(left, moneyFormat) }) : t('pocket.part.hint', { amount: formatAmount(left, moneyFormat) })}
         </HelperText>
       </Dialog.Content>
       <Dialog.Actions>

@@ -18,6 +18,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { systemClock, toUtcTimestamp } from '@/utils/clock';
 
+import { CurrencySection } from './currency-section';
 import { OpeningBalanceSection } from './opening-balance-section';
 
 export function SettingsScreen() {
@@ -163,6 +164,8 @@ export function SettingsScreen() {
       </View>
 
       <OpeningBalanceSection />
+
+      <CurrencySection onPersist={persist} />
 
       <View style={styles.section}>
         <Text variant="titleMedium" accessibilityRole="header">

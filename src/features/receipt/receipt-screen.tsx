@@ -71,7 +71,7 @@ export function ReceiptScreen() {
 }
 
 function ReceiptBody({ view, categories }: { view: ReceiptView; categories: readonly Category[] }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const { width: screenWidth } = useWindowDimensions();
@@ -80,7 +80,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
   const [selected, setSelected] = useState<string | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
-  const money: Money = (minor) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
   const copyWidth = screenWidth - 32;
   const layout = useMemo(() => stitchLayout(receipt.photos, copyWidth), [receipt.photos, copyWidth]);

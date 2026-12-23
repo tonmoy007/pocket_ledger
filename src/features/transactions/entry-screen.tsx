@@ -129,7 +129,7 @@ interface TransactionEntryScreenProps {
  * Nothing is shown as saved before the database write succeeds.
  */
 export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps = {}) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -366,7 +366,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
     if (date !== null) set({ date });
   };
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   // Live limit meters (D-115). An edited entry on the same day and category is not counted twice.
   const sameAsSaved =
     editing !== undefined && editing.type === 'expense' && editing.categoryId === form.categoryId && editing.transactionDate === form.date;
@@ -695,7 +695,7 @@ interface AmountFieldProps {
 
 /** The amount comes first and largest. The sign and the type label, not only the colour, say which way it goes. */
 function AmountField({ type, value, amountMinor, error, locked, autoFocus, onChange }: AmountFieldProps) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof NativeTextInput>>(null);
   const [focused, setFocused] = useState(false);
@@ -723,7 +723,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
 
         <View style={styles.amountRow}>
           <Text style={[styles.amountSymbol, { color: accent }]} maxFontSizeMultiplier={1.4}>
-            {`৳`}
+            {moneyFormat.symbol}
           </Text>
           <NativeTextInput
             ref={input}
@@ -765,7 +765,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
           </Text>
         ) : amountMinor !== null ? (
           <Text variant="titleMedium" style={[styles.amountPreview, { color: accent }]} testID="entry-amount-preview">
-            {formatAmount(amountMinor, language, { alwaysShowFraction: true })}
+            {formatAmount(amountMinor, moneyFormat, { alwaysShowFraction: true })}
           </Text>
         ) : (
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -777,7 +777,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
       {locked ? null : (
         <View style={styles.chips}>
           {QUICK_AMOUNTS_MINOR.map((minor) => {
-            const label = formatAmount(minor, language);
+            const label = formatAmount(minor, moneyFormat);
             return (
               <Chip
                 key={minor}

@@ -38,7 +38,7 @@ const enter = (index: number) => FadeInDown.duration(240).delay(40 * index);
 
 /** One transaction, with edit and delete in reach of the thumb (SRS §6.3). */
 export function TransactionDetailScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -105,7 +105,7 @@ export function TransactionDetailScreen() {
   const transaction = state.transaction;
   const expense = transaction.type === 'expense';
   const accent = expense ? theme.colors.error : theme.colors.primary;
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const category = categoryLabel(
     { id: transaction.categoryId, name: transaction.categoryName, isDefault: transaction.categoryIsDefault },
     t,

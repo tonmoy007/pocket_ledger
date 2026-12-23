@@ -5,7 +5,7 @@ import { Button, Card, Divider, Icon, Text, TouchableRipple, useTheme } from 're
 
 import { StateView } from '@/components/state-view';
 import type { LocalDate } from '@/domain/date/local-date';
-import type { TodayNumber } from '@/domain/habit/today-number';
+import { ROUND_TO_MINOR, type TodayNumber } from '@/domain/habit/today-number';
 import { formatAmount } from '@/domain/money/money';
 import { shortDate } from '@/features/bills/bill-text';
 import { Reveal } from '@/features/dashboard/motion';
@@ -26,7 +26,7 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; ho
  * the assumed next income date, which the user can change. Every row opens its records.
  */
 export function TodayWorkingScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useHabitService();
@@ -36,7 +36,7 @@ export function TodayWorkingScreen() {
   const pocketCheckDay = useSettingsStore((state) => state.pocketCheckDay);
   const [state, setState] = useState<State>({ status: 'loading' });
   const request = useRef(0);
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: false });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: false });
 
   const load = useCallback(() => {
     const token = ++request.current;
@@ -134,7 +134,7 @@ export function TodayWorkingScreen() {
               </View>
               <Row icon="equal" label={t('today.working.allowance')} value={money(number.allowanceMinor)} testID="today-working-allowance" />
               <Text variant="bodySmall" style={[styles.indent, { color: theme.colors.onSurfaceVariant }]}>
-                {t('today.working.rounded')}
+                {t('today.working.rounded', { amount: money(ROUND_TO_MINOR) })}
               </Text>
               <Row
                 icon="cart-outline"

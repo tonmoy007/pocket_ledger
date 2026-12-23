@@ -60,7 +60,7 @@ type ListState =
     };
 
 export function TransactionsScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const ledger = useLedgerService();
@@ -172,7 +172,7 @@ export function TransactionsScreen() {
   const today = toLocalDate(systemClock());
   const feed = useMemo(() => toFeedRows(list.status === 'ready' ? groupByDay(list.items) : []), [list]);
   const pending = list.status === 'ready' && list.filter !== filter;
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
 
   let content;
   if (list.status === 'loading') {

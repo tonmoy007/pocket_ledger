@@ -51,7 +51,7 @@ function photosOf(run: WorkflowRun): string[] {
  * if any, sits below. Opening it changes no data.
  */
 export function CaptureSheet() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme<AppTheme>();
   const colors = theme.colors;
   const router = useRouter();
@@ -189,7 +189,7 @@ export function CaptureSheet() {
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
               {presets.map(({ item, category }) => {
-                const shown = formatAmount(item.defaultAmountMinor, language);
+                const shown = formatAmount(item.defaultAmountMinor, moneyFormat);
                 return (
                   <PressableScale
                     key={item.id}

@@ -57,7 +57,7 @@ export function ReceiptSplitScreen() {
 }
 
 function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; receipt: LinkedReceipt; categories: readonly Category[] }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -73,7 +73,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
 
   const parts = splitParts(draft, items);
   const issue = checkSplit(parts, total);
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
   const nameOf = (id: string) => {
     const category = categories.find((item) => item.id === id);

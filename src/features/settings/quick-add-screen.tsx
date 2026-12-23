@@ -30,7 +30,7 @@ type EditorState = { readonly mode: 'new' } | { readonly mode: 'edit'; readonly 
 
 /** Settings › Quick add items (D-194): presets whose amount alone changes at entry time. */
 export function QuickAddSettingsScreen() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const ledger = useLedgerService();
@@ -111,7 +111,7 @@ export function QuickAddSettingsScreen() {
                   right={() => (
                     <View style={styles.rowRight}>
                       <Text variant="titleSmall" style={styles.tabular}>
-                        {formatAmount(item.defaultAmountMinor, language)}
+                        {formatAmount(item.defaultAmountMinor, moneyFormat)}
                       </Text>
                       <IconButton
                         hitSlop={8}

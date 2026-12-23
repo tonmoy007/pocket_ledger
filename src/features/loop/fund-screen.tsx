@@ -32,7 +32,7 @@ import { useLoaded } from './use-loaded';
 export function FundScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const occasionId = typeof id === 'string' ? id : '';
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -44,7 +44,7 @@ export function FundScreen() {
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   const today = useMemo(() => toLocalDate(systemClock()), []);
 
   const start = state.status === 'ready' ? state.value : null;
@@ -134,7 +134,7 @@ export function FundScreen() {
           label={t('occasion.fund.target')}
           value={typed ?? (targetMinor === null || targetMinor === 0 ? '' : amountInputText(targetMinor))}
           keyboardType="decimal-pad"
-          left={<TextInput.Affix text="৳" />}
+          left={<TextInput.Affix text={moneyFormat.symbol} />}
           testID="fund-target"
           onChangeText={setTyped}
         />

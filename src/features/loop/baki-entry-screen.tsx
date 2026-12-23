@@ -37,7 +37,7 @@ function one(value: string | string[] | undefined): string {
  */
 export function BakiEntryScreen() {
   const params = useLocalSearchParams<{ kind?: string; amount?: string; partyId?: string }>();
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -146,7 +146,7 @@ export function BakiEntryScreen() {
             label={t('baki.entry.amount')}
             value={amount}
             keyboardType="decimal-pad"
-            left={<TextInput.Affix text="৳" />}
+            left={<TextInput.Affix text={moneyFormat.symbol} />}
             error={showErrors && !amountOk}
             testID="baki-entry-amount"
             onChangeText={setAmount}
@@ -154,7 +154,7 @@ export function BakiEntryScreen() {
           {open !== null && open > 0 ? (
             <View style={styles.chips}>
               <Chip icon="equal" testID="baki-entry-all" onPress={() => setAmount(amountInputText(open))}>
-                {t('baki.entry.all', { amount: formatAmount(open, language) })}
+                {t('baki.entry.all', { amount: formatAmount(open, moneyFormat) })}
               </Chip>
             </View>
           ) : null}

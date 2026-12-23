@@ -65,7 +65,7 @@ describe('PR 3b polish', () => {
       expect(read('transactions', 'detail-screen.tsx')).toContain('const amount = money(transaction.amountMinor);');
       const entry = read('transactions', 'entry-screen.tsx');
       expect(entry).not.toContain("const sign = type === 'expense'");
-      expect(entry).toContain('{`৳`}');
+      expect(entry).toContain('{moneyFormat.symbol}');
     });
 
     it('shows unsigned labels: summary tiles, day-header income, bills and reports received', () => {

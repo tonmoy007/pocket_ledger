@@ -1,5 +1,6 @@
 import type { LocalDate } from '@/domain/date/local-date';
-import { toBengaliDigits } from '@/domain/money/money';
+import { symbolPrefix } from '@/domain/money/currency';
+import { toBengaliDigits, type MoneyFormat } from '@/domain/money/money';
 import type { Language } from '@/domain/settings/settings';
 
 const MONTHS: Readonly<Record<Language, readonly string[]>> = {
@@ -81,7 +82,7 @@ export function formatWeekdayShort(weekday: number, language: Language): string 
  * A rounded amount for chart axes: "৳850", "৳12.5k", "৳1.2L" (lakh), "৳3.4Cr" (crore); Bangla uses
  * হাজার, লাখ and কোটি. Display only, from integer poisha with integer arithmetic; never used as money.
  */
-export function formatCompactAmount(minor: number, language: Language): string {
+export function formatCompactAmount(minor: number, { language, symbol }: MoneyFormat): string {
   const negative = minor < 0;
   const taka = Math.floor(Math.abs(minor) / 100);
   const units: readonly { size: number; en: string; bn: string }[] = [
@@ -101,7 +102,7 @@ export function formatCompactAmount(minor: number, language: Language): string {
     }
   }
   const localized = language === 'bn' ? toBengaliDigits(body) : body;
-  return `${negative ? '−' : ''}৳${localized}`;
+  return `${negative ? '−' : ''}${symbolPrefix(symbol)}${localized}`;
 }
 
 /** A non-money number with one decimal place ("1.4"), in the digits of the UI language. */

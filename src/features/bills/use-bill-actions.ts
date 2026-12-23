@@ -30,7 +30,7 @@ export interface BillActions {
  * changes, and offers an 8-second Undo. `onChanged` reloads the screen afterwards.
  */
 export function useBillActions(onChanged: () => void): BillActions {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const service = useRecurringService();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<BillNotice | null>(null);
@@ -71,7 +71,7 @@ export function useBillActions(onChanged: () => void): BillActions {
     paid: (due, amountMinor) =>
       run(due.occurrenceId, async () => {
         const result = await service.markPaid({ occurrenceId: due.occurrenceId, transactionId: due.payTransactionId, amountMinor });
-        const amount = formatAmount(amountMinor ?? due.usual.amountMinor, language, { alwaysShowFraction: false });
+        const amount = formatAmount(amountMinor ?? due.usual.amountMinor, moneyFormat, { alwaysShowFraction: false });
         return { message: t('bills.done.paid', { name: due.bill.name, amount }), undoGroupId: result.undoGroupId };
       }),
     link: (due) =>

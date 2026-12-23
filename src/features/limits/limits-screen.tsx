@@ -33,7 +33,7 @@ export const removedLimitUndo: { undoId: string | null } = { undoId: null };
 
 /** Settings › Limits (D-113): every limit with this period's spend; tap to change it. */
 export function LimitsScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -57,7 +57,7 @@ export function LimitsScreen() {
   }, [limits, ledger, groupsService, weekStartSetting]);
   useFocusEffect(load);
 
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   useStateToast(
     undoId === null

@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
+import type { MoneyFormat } from '@/domain/money/money';
 import type { Language } from '@/domain/settings/settings';
 import { useSettingsStore } from '@/stores/settings-store';
 
@@ -23,11 +24,15 @@ export function translate(language: Language, key: TranslationKey, params?: Tran
 export function useTranslation(): {
   language: Language;
   t: (key: TranslationKey, params?: TranslationParams) => string;
+  /** Pass to `formatAmount`; its `symbol` goes beside amount fields. */
+  moneyFormat: MoneyFormat;
 } {
   const language = useSettingsStore((state) => state.language);
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(language, key, params),
     [language],
   );
-  return { language, t };
+  const symbol = useSettingsStore((state) => state.currency.symbol);
+  const moneyFormat = useMemo(() => ({ language, symbol }), [language, symbol]);
+  return { language, t, moneyFormat };
 }

@@ -125,7 +125,7 @@ function EditorForm({
   prefill: ReturnType<typeof parsePrefill>;
   onReload: () => void;
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useRecurringService();
@@ -237,7 +237,7 @@ function EditorForm({
             label={t('bills.editor.amount')}
             value={form.amount}
             keyboardType="decimal-pad"
-            left={<TextInput.Affix text="৳" />}
+            left={<TextInput.Affix text={moneyFormat.symbol} />}
             error={showErrors && amountMinor === null}
             testID="bill-editor-amount"
             onChangeText={(amount) => set({ amount })}
@@ -375,10 +375,10 @@ function EditorForm({
 }
 
 function BillHistory({ detail, today, onEnd, onResume }: { detail: BillDetail; today: LocalDate; onEnd: () => void; onResume: () => void }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const { bill, usual } = detail.tracked;
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   return (
     <View style={styles.section} testID="bill-history">
       {usual.basedOn > 0 ? (

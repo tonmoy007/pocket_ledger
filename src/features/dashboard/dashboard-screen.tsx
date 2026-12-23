@@ -43,14 +43,12 @@ type LoadState =
 
 type Money = (minor: number) => string;
 
-const HIDDEN_AMOUNT = '৳ ••••';
-
 /**
  * Home (SRS §6.1, §14.2). Built for a quick glance on a busy day: the balance and today's
  * spending first, the three ways to add an entry within thumb reach, then the period detail.
  */
 export function DashboardScreen() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -130,7 +128,7 @@ export function DashboardScreen() {
   }, [load]);
   const billActions = useBillActions(afterBillAction);
 
-  const money: Money = (minor) => (hidden ? HIDDEN_AMOUNT : formatAmount(minor, language, { alwaysShowFraction: true }));
+  const money: Money = (minor) => (hidden ? `${moneyFormat.symbol} ••••` : formatAmount(minor, moneyFormat, { alwaysShowFraction: true }));
 
   let body;
   if (state.status === 'loading') {

@@ -37,7 +37,7 @@ const RULE_ICON: Readonly<Record<RuleType, string>> = {
  */
 export function RuleScreen() {
   const params = useLocalSearchParams<{ change?: string; categoryId?: string; cap?: string }>();
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const loop = useLoopService();
   const categoryService = useCategoryService();
@@ -45,7 +45,7 @@ export function RuleScreen() {
   const { state, reload } = useLoaded(load);
   const [editing, setEditing] = useState(params.change === '1' || typeof params.categoryId === 'string');
   const [categories, setCategories] = useState<readonly ManagedCategory[]>([]);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   useEffect(() => {
     categoryService.listManaged().then(
@@ -204,7 +204,7 @@ function RuleEditor({
   onSaved: () => void;
   onCancel: (() => void) | null;
 }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const loop = useLoopService();
   const [ruleType, setRuleType] = useState<RuleType>(initialType);
@@ -222,14 +222,14 @@ function RuleEditor({
     let cancelled = false;
     loop.ruleSuggestion(categoryId).then(
       (suggestion) => {
-        if (!cancelled && suggestion !== null) setHintFor({ categoryId, text: t('rule.editor.usual', { amount: formatAmount(suggestion.usualWeekMinor, language) }) });
+        if (!cancelled && suggestion !== null) setHintFor({ categoryId, text: t('rule.editor.usual', { amount: formatAmount(suggestion.usualWeekMinor, moneyFormat) }) });
       },
       () => undefined,
     );
     return () => {
       cancelled = true;
     };
-  }, [categoryId, target, loop, t, language]);
+  }, [categoryId, target, loop, t, moneyFormat]);
 
   const hint = target === 'category' && hintFor !== null && hintFor.categoryId === categoryId ? hintFor.text : null;
   const capMinor = parseAmountToMinor(cap);
@@ -309,7 +309,7 @@ function RuleEditor({
             label={t(`rule.editor.cap.${ruleType}`)}
             value={cap}
             keyboardType="decimal-pad"
-            left={<TextInput.Affix text="৳" />}
+            left={<TextInput.Affix text={moneyFormat.symbol} />}
             error={showErrors && !capOk}
             testID="rule-cap"
             onChangeText={setCap}

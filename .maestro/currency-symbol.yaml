@@ -1,0 +1,54 @@
+# Currency symbol (D-204): pick Tk, type one of your own, see it on Home, go back to ৳.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-currency-preview"
+    centerElement: true
+- assertVisible: ".*৳1,25,000\\.50"
+- tapOn:
+    id: "settings-currency-symbol-1"
+- extendedWaitUntil:
+    visible: ".*Tk.1,25,000\\.50"
+    timeout: 10000
+- tapOn:
+    id: "settings-currency-own"
+- tapOn:
+    id: "settings-currency-own-input"
+- inputText: "Rs"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "settings-currency-own-save"
+- tapOn:
+    id: "settings-currency-own-save"
+- extendedWaitUntil:
+    visible: ".*Rs.1,25,000\\.50"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: "Net, Rs.0\\.00"
+    timeout: 10000
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-currency-preview"
+    centerElement: true
+- tapOn:
+    id: "settings-currency-symbol-0"
+- extendedWaitUntil:
+    visible: ".*৳1,25,000\\.50"
+    timeout: 10000

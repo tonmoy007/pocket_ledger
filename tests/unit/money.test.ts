@@ -7,7 +7,11 @@ import {
   sumMinor,
   toAsciiDigits,
   toBengaliDigits,
+  type MoneyFormat,
 } from '@/domain/money/money';
+
+const EN: MoneyFormat = { language: 'en', symbol: '৳' };
+const BN: MoneyFormat = { language: 'bn', symbol: '৳' };
 
 describe('parseAmountToMinor', () => {
   it.each([
@@ -58,20 +62,20 @@ describe('formatAmount', () => {
     [99900, '৳999'],
     [-2500, '−৳25'],
   ])('formats %p as %p in English', (minor, expected) => {
-    expect(formatAmount(minor, 'en')).toBe(expected);
+    expect(formatAmount(minor, EN)).toBe(expected);
   });
 
   it('uses Bengali digits and the same grouping in Bangla', () => {
-    expect(formatAmount(10000050, 'bn')).toBe('৳১,০০,০০০.৫০');
-    expect(formatAmount(120000, 'bn')).toBe('৳১,২০০');
+    expect(formatAmount(10000050, BN)).toBe('৳১,০০,০০০.৫০');
+    expect(formatAmount(120000, BN)).toBe('৳১,২০০');
   });
 
   it('can omit the symbol and force the fraction', () => {
-    expect(formatAmount(120000, 'en', { symbol: false, alwaysShowFraction: true })).toBe('1,200.00');
+    expect(formatAmount(120000, EN, { symbol: false, alwaysShowFraction: true })).toBe('1,200.00');
   });
 
   it('rejects non-integer poisha', () => {
-    expect(() => formatAmount(12.5, 'en')).toThrow(RangeError);
+    expect(() => formatAmount(12.5, EN)).toThrow(RangeError);
   });
 
   it('round-trips through the input format', () => {
@@ -97,12 +101,12 @@ describe('digits and sums', () => {
 
 describe('splitAmount', () => {
   it('splits a formatted amount around the taka sign and joins back to the same text', () => {
-    for (const text of [formatAmount(-25_050, 'en'), `+${formatAmount(1_955_000, 'en', { alwaysShowFraction: true })}`, formatAmount(1_00_000_00, 'bn'), '৳ ••••']) {
-      const parts = splitAmount(text);
+    for (const text of [formatAmount(-25_050, EN), `+${formatAmount(1_955_000, EN, { alwaysShowFraction: true })}`, formatAmount(1_00_000_00, BN), '৳ ••••']) {
+      const parts = splitAmount(text, '৳');
       expect(parts.symbol).toBe('৳');
       expect(`${parts.sign}${parts.symbol}${parts.value}`).toBe(text);
     }
-    expect(splitAmount(formatAmount(-25_050, 'en'))).toEqual({ sign: '−', symbol: '৳', value: '250.50' });
-    expect(splitAmount('—')).toEqual({ sign: '', symbol: '', value: '—' });
+    expect(splitAmount(formatAmount(-25_050, EN), '৳')).toEqual({ sign: '−', symbol: '৳', value: '250.50' });
+    expect(splitAmount('—', '৳')).toEqual({ sign: '', symbol: '', value: '—' });
   });
 });

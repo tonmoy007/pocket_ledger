@@ -37,7 +37,7 @@ interface Loaded {
  * blocks saving an entry.
  */
 export function SetLimitScreen() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -101,7 +101,7 @@ export function SetLimitScreen() {
   }, [limits, scope, targetId, period, amountTouched, weekStartSetting]);
 
   const amountMinor = useMemo(() => parseAmountToMinor(amount), [amount]);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   const editing = loaded?.existing ?? null;
 
   if (failed) return <StateView tone="error" icon="alert-circle-outline" title={t('learned.error')} />;
@@ -222,21 +222,21 @@ export function SetLimitScreen() {
       />
 
       <View style={styles.amountRow}>
-        <IconButton hitSlop={8} icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down')} testID="set-limit-down" onPress={() => step(-1)} />
+        <IconButton hitSlop={8} icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down', { amount: money(LIMIT_STEP_MINOR) })} testID="set-limit-down" onPress={() => step(-1)} />
         <TextInput
           mode="outlined"
           style={styles.flex}
           label={t('limits.edit.amount')}
           value={amount}
           keyboardType="decimal-pad"
-          left={<TextInput.Affix text="৳" />}
+          left={<TextInput.Affix text={moneyFormat.symbol} />}
           testID="set-limit-amount"
           onChangeText={(value) => {
             setAmountTouched(true);
             setAmount(value);
           }}
         />
-        <IconButton hitSlop={8} icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up')} testID="set-limit-up" onPress={() => step(1)} />
+        <IconButton hitSlop={8} icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up', { amount: money(LIMIT_STEP_MINOR) })} testID="set-limit-up" onPress={() => step(1)} />
       </View>
       {usualText !== null ? (
         <HelperText type="info" testID="set-limit-usual">
