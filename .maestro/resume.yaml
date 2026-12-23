@@ -55,8 +55,9 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible: "Photo taken on.*"
     timeout: 15000
+- runFlow: subflows/open-test-album.yaml
 - tapOn:
-    text: "Photo taken on.*"
+    text: ".*Photo taken on.*"
     index: 0
 - tapOn: "Done"
 - extendedWaitUntil:

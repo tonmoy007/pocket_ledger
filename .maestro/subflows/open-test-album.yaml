@@ -1,0 +1,20 @@
+# Opens the pocketledger-test album in the system photo picker, so a flow selects only the
+# synthetic test receipts (scripts/push-test-receipts.sh). On a real phone the newest photos
+# are often the owner's own, and the picker sorts by the date the photo was taken.
+appId: com.tonmoy007.pocketledger
+---
+- tapOn:
+    text: "Collections"
+    optional: true
+- tapOn:
+    text: "From this device"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "pocketledger-test"
+    timeout: 15000
+- tapOn:
+    text: "pocketledger-test"
+- extendedWaitUntil:
+    visible: "Photo taken on.*"
+    timeout: 15000
