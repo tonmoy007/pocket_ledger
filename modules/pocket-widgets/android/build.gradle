@@ -13,3 +13,15 @@ android {
     versionName '1.0.0'
   }
 }
+
+android {
+  testOptions {
+    unitTests.includeAndroidResources = true
+  }
+}
+
+// Only fetched when the module's own tests run: `cd android && ./gradlew :pocket-widgets:testDebugUnitTest`.
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.18.1'
+}

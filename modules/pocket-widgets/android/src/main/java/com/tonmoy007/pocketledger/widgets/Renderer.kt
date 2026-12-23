@@ -24,7 +24,9 @@ internal object Renderer {
   /** Below this width a widget is two cells wide. */
   private const val WIDE_DP = 250
   private const val TWO_ROWS_DP = 120
-  private const val FULL_TODAY_DP = 140
+  private const val WIDE_FULL_DP = 140
+  private const val SMALL_TITLE_DP = 142
+  private const val SMALL_FULL_DP = 162
   private const val MIN_WIDTH_DP = 110
   private const val MIN_HEIGHT_DP = 40
 
@@ -53,10 +55,11 @@ internal object Renderer {
     return responsive(
       options,
       listOf(
-        Size(MIN_WIDTH_DP, MIN_HEIGHT_DP) { todayViews(context, snapshot, day, wide = false, full = false) },
-        Size(MIN_WIDTH_DP, FULL_TODAY_DP) { todayViews(context, snapshot, day, wide = false, full = true) },
-        Size(WIDE_DP, MIN_HEIGHT_DP) { todayViews(context, snapshot, day, wide = true, full = false) },
-        Size(WIDE_DP, FULL_TODAY_DP) { todayViews(context, snapshot, day, wide = true, full = true) },
+        Size(MIN_WIDTH_DP, MIN_HEIGHT_DP) { todayViews(context, snapshot, day, wide = false, title = false, full = false) },
+        Size(MIN_WIDTH_DP, SMALL_TITLE_DP) { todayViews(context, snapshot, day, wide = false, title = true, full = false) },
+        Size(MIN_WIDTH_DP, SMALL_FULL_DP) { todayViews(context, snapshot, day, wide = false, title = true, full = true) },
+        Size(WIDE_DP, MIN_HEIGHT_DP) { todayViews(context, snapshot, day, wide = true, title = true, full = false) },
+        Size(WIDE_DP, WIDE_FULL_DP) { todayViews(context, snapshot, day, wide = true, title = true, full = true) },
       ),
     )
   }
@@ -96,21 +99,31 @@ internal object Renderer {
     return views
   }
 
-  private fun todayViews(context: Context, snapshot: Snapshot, day: DayText, wide: Boolean, full: Boolean): RemoteViews {
+  /**
+   * The bar shows at every size (D-200). Without room for the [title] above the amount, it takes the place of the
+   * share in words, which the bar already draws. [full] adds the extra line and, when [wide], Scan.
+   */
+  private fun todayViews(context: Context, snapshot: Snapshot, day: DayText, wide: Boolean, title: Boolean, full: Boolean): RemoteViews {
     val views = RemoteViews(context.packageName, if (wide) R.layout.pocket_widget_today_wide else R.layout.pocket_widget_today)
     snapshot.label("spentToday")?.let { views.setTextViewText(R.id.pocket_title, it) }
     views.setTextViewText(R.id.pocket_amount, amountText(day.amount))
     views.setTextViewText(R.id.pocket_line, day.line)
     // The small size has room for the entry count, which stands in for a hidden amount, but not for the month.
     views.setViewVisibility(R.id.pocket_line, if (full && (wide || snapshot.hidden)) View.VISIBLE else View.GONE)
-    views.setTextViewText(R.id.pocket_share, if (wide) day.share else day.shareShort)
+    views.setViewVisibility(R.id.pocket_title, if (title) View.VISIBLE else View.GONE)
+    views.setTextViewText(
+      R.id.pocket_share,
+      if (wide) day.share else if (title) day.shareShort else snapshot.label("spentToday") ?: day.shareShort,
+    )
     for ((tone, bar) in BARS) {
       views.setViewVisibility(bar, if (tone == day.tone) View.VISIBLE else View.GONE)
       if (tone == day.tone) views.setProgressBar(bar, 100, day.fill, false)
     }
     views.setContentDescription(R.id.pocket_figures, day.spoken)
     views.setOnClickPendingIntent(android.R.id.background, openApp(context))
-    bindActions(context, views, snapshot, wide)
+    // A short widget has no room for two buttons of 48dp under each other.
+    if (wide) views.setViewVisibility(R.id.pocket_scan, if (full) View.VISIBLE else View.GONE)
+    bindActions(context, views, snapshot, scan = wide && full)
     return views
   }
 

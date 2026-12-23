@@ -5,7 +5,8 @@
   android:layout_height="match_parent"
   android:background="@drawable/pocket_widget_background"
   android:orientation="horizontal"
-  android:padding="16dp">
+  android:paddingHorizontal="16dp"
+  android:paddingVertical="12dp">
   <LinearLayout
     android:id="@+id/pocket_figures"
     android:layout_width="0dp"
