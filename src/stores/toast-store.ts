@@ -21,6 +21,14 @@ export const TOAST_DURATION_MS = 4_000;
 /** How long a toast with an action stays: the same 8 s as the other Undo snackbars. */
 export const TOAST_ACTION_DURATION_MS = 8_000;
 
+/**
+ * How long a toast stays: its own duration, or longer when the phone's accessibility timeout
+ * ("Time to take action" on Android) asks for more. Never shorter.
+ */
+export function toastTimeout(duration: number, recommended: number): number {
+  return Number.isFinite(recommended) && recommended > duration ? recommended : duration;
+}
+
 interface ToastState {
   readonly current: Toast | null;
   /** Shows a toast, replacing the one showing. Returns its id. */

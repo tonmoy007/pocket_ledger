@@ -156,6 +156,8 @@ Home and the reports read through `derived_cache` (`src/services/derived-cache.t
 
 Emulator note: if Maestro "types" but nothing appears, the keyboard's stylus handwriting screen may be swallowing the input. `adb shell settings put secure stylus_handwriting_enabled 0` turns it off.
 
+Slow devices: Maestro waits several seconds after each tap for the screen to settle, so an 8-second toast can close before the next step taps its Undo. Toasts honour Android's accessibility timeout ("Time to take action"), so before a run on a slow phone or a loaded emulator set it with `adb shell settings put secure accessibility_interactive_ui_timeout_ms 20000` and `adb shell settings put secure accessibility_non_interactive_ui_timeout_ms 20000`, and put it back afterwards (`settings delete secure ...`). Flows wait up to 30 s for a toast to close.
+
 ## Money Habit Loop (planned, SRS §23)
 
 Nothing is built. How it fits the layers above:

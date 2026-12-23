@@ -132,6 +132,6 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "undo-snackbar"
-    timeout: 15000
+    timeout: 30000
 - assertNotVisible:
     id: "transaction-manual"

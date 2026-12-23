@@ -93,7 +93,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "manage-snackbar"
-    timeout: 10000
+    timeout: 30000
 
 # Hide and undo.
 - tapOn:
@@ -124,7 +124,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     notVisible:
       id: "manage-snackbar"
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     text: "Gym"
 # Merge and Hide sit at the end of the editor, below the icons and colours.
