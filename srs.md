@@ -1351,6 +1351,7 @@ Keep the stored currency representation standardized as BDT.
 
 Amount display:
 
+- The symbol is ৳ unless the user picks another in Settings › Currency (D-204). It changes only how amounts look, never a saved amount or the BDT code.
 - Group digits the South Asian way: ৳1,00,000, not ৳100,000.
 - The English UI uses Latin digits (৳1,00,000.50). The Bangla UI uses Bengali digits (৳১,০০,০০০.৫০).
 - Show poisha only when the amount has any.
@@ -2360,12 +2361,13 @@ Added from the 2026-12-10 design (decisions D-124 to D-139, proposed unless mark
 
 ## 1.9 — 2026-12-23
 
-The owner asked for home screen widgets, ahead of the close of P3. Decisions D-198 to D-203 in `docs/plan.md`.
+The owner asked for home screen widgets, ahead of the close of P3, and for a currency symbol setting. Decisions D-198 to D-204 in `docs/plan.md`.
 
 | Section | Change | Decided by |
 |---|---|---|
 | §2.1 | Home screen widgets added for Android | Owner |
 | §6.6, §23.2 | Unchanged: limits and the habit loop stay never red. The Today widget's income bar is the one exception, green to amber to red | Owner (D-200) |
+| §15 amount display | The currency symbol can be changed in Settings; the ledger stays in BDT (D-204) | Owner |
 
 ## 1.8 — 2026-12-13
 

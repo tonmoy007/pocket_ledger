@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -137,25 +139,35 @@ class WidgetsTest {
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
   @Config(qualifiers = "xxxhdpi")
-  fun `the taka sign of a hidden amount is level with the dots`() {
-    for ((width, height) in listOf(350 to 160, 170 to 170, 130 to 125)) {
-      val density = context.resources.displayMetrics.density
-      val view = today(snapshotJson(day, hidden = true), size(width, height))
-      val exact = { dp: Int -> View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), View.MeasureSpec.EXACTLY) }
-      view.measure(exact(width), exact(height))
-      view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-      val amount = view.findViewById<TextView>(R.id.pocket_amount)
-      val drawn = Bitmap.createBitmap(amount.width, amount.height, Bitmap.Config.ARGB_8888)
-      amount.draw(Canvas(drawn))
-      val split = amount.layout.getPrimaryHorizontal(1).toInt()
-      val middle = { columns: IntRange ->
-        val rows = (0 until drawn.height).filter { y -> columns.any { x -> Color.alpha(drawn.getPixel(x, y)) > 128 } }
-        (rows.first() + rows.last()) / 2f / density
+  fun `the symbol of a hidden amount is level with the dots`() {
+    for (symbol in listOf(null, "৳", "Tk", "Tk.", "টাকা", "BDT", "$", "Rs", "mmmm")) {
+      for ((width, height) in listOf(350 to 160, 170 to 170, 130 to 125)) {
+        val density = context.resources.displayMetrics.density
+        val view = today(snapshotJson(day, hidden = true, symbol = symbol), size(width, height))
+        val exact = { dp: Int -> View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), View.MeasureSpec.EXACTLY) }
+        view.measure(exact(width), exact(height))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val amount = view.findViewById<TextView>(R.id.pocket_amount)
+        val drawn = Bitmap.createBitmap(amount.width, amount.height, Bitmap.Config.ARGB_8888)
+        amount.draw(Canvas(drawn))
+        val split = amount.layout.getPrimaryHorizontal(amount.text.indexOf('•')).toInt()
+        val middle = { columns: IntRange ->
+          val rows = (0 until drawn.height).filter { y -> columns.any { x -> Color.alpha(drawn.getPixel(x, y)) > 128 } }
+          (rows.first() + rows.last()) / 2f / density
+        }
+        val sign = middle(0 until split)
+        val dots = middle(split until drawn.width)
+        assertEquals("$symbol at $width x $height", dots, sign, 0.5f)
       }
-      val symbol = middle(0 until split)
-      val dots = middle(split until drawn.width)
-      assertEquals("at $width x $height", dots, symbol, 0.5f)
     }
+  }
+
+  @Test
+  fun `a chosen symbol of several letters is drawn smaller as a whole`() {
+    val text = today(snapshotJson(day, symbol = "Tk"), size(350, 160)).findViewById<TextView>(R.id.pocket_amount).text as Spanned
+    assertEquals("Tk\u00a01,240", text.toString())
+    val span = text.getSpans(0, text.length, RelativeSizeSpan::class.java).single()
+    assertEquals(0 to 2, text.getSpanStart(span) to text.getSpanEnd(span))
   }
 
   @Test

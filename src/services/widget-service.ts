@@ -12,7 +12,7 @@ import { systemClock, type Clock } from '@/utils/clock';
 import type { WidgetBridge } from './widget-bridge';
 import { buildWidgetSnapshot, WIDGET_DAYS, type WidgetDayFigures, type WidgetSnapshot } from './widget-snapshot';
 
-export type WidgetSettings = Pick<AppSettings, 'language' | 'quickAddItems' | 'widgetAmounts'>;
+export type WidgetSettings = Pick<AppSettings, 'language' | 'currency' | 'quickAddItems' | 'widgetAmounts'>;
 
 export interface WidgetService {
   /**
@@ -44,7 +44,7 @@ export async function computeWidgetSnapshot(db: SqlExecutor, settings: WidgetSet
     days,
     offers: offerableQuickAddItems(settings.quickAddItems, categories),
     showAmounts: settings.widgetAmounts,
-    language: settings.language,
+    moneyFormat: { language: settings.language, symbol: settings.currency.symbol },
     t: (key, params) => translate(settings.language, key, params),
   });
 }

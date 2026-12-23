@@ -23,7 +23,7 @@ import { useLoaded } from './use-loaded';
  * assumed from religion, family or job (SRS §23.2 rule 8).
  */
 export function OccasionsScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const loop = useLoopService();
@@ -31,7 +31,7 @@ export function OccasionsScreen() {
   const { state, reload } = useLoaded(load);
   const [editing, setEditing] = useState<OccasionView | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   if (state.status === 'loading') return <StateView loading title={t('occasion.title')} />;
   if (state.status === 'error') {

@@ -394,6 +394,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-201 | 2026-12-23 | A widget opens the app with a link: `pocketledger://quick-add?type=expense` or `income`, with `item` for a saved item, or the existing scanner route. The link carries no amount and saves nothing, so another app can only open the sheet, never fill it in. In a running app the sheet opens over the current screen and keeps a half-typed entry | Default (in the plan the owner said to start) |
 | D-202 | 2026-12-23 | The widgets add no permission and no network use, and both opt out of the lock screen (`not_keyguard`, Android 16) | Default (in the plan the owner said to start) |
 | D-203 | 2026-12-23 | A tap on a widget never saves. Quick add shows the first three saved items in their Settings order. Balance, bills and Baki stay off the home screen. iPhone widgets wait for the iOS build | Default (in the plan the owner said to start) |
+| D-204 | 2026-12-23 | The currency symbol is a setting: ৳ (default), Tk, টাকা, BDT or up to 4 letters or currency signs of the user's own, with a no-break space after a word. It only changes how amounts look. The ledger stays in BDT (D-13), CSV keeps the BDT code, and the steps and thresholds stay in taka. Stored as `currency` `{code, symbol}`, no migration. Changing the currency itself, with convert, keep the same numbers or start fresh, waits for the close of P3 | Owner (2026-12-23: symbol now, conversion after P3); details default |
 
 ## 4. M0-S report format
 

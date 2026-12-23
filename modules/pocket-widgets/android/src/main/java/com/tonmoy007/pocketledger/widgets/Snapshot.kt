@@ -21,6 +21,8 @@ internal data class ItemText(val id: String, val name: String, val icon: String,
 /** The finished text from the app (`WidgetSnapshot` in `src/services/widget-snapshot.ts`). */
 internal class Snapshot private constructor(
   val hidden: Boolean,
+  /** The currency symbol inside an amount. Text stored before it could be chosen has ৳. */
+  val symbol: String,
   private val labels: JSONObject,
   val items: List<ItemText>,
   private val days: Map<String, DayText>,
@@ -42,6 +44,7 @@ internal class Snapshot private constructor(
         val days = root.getJSONArray("days")
         Snapshot(
           hidden = root.getBoolean("hidden"),
+          symbol = root.optString("symbol").ifEmpty { "৳" },
           labels = root.getJSONObject("labels"),
           items = (0 until items.length()).map { index ->
             val item = items.getJSONObject(index)

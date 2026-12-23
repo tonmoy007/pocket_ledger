@@ -1,7 +1,7 @@
 import type { LocalDate } from '@/domain/date/local-date';
-import { formatAmount } from '@/domain/money/money';
+import { symbolPrefix } from '@/domain/money/currency';
+import { formatAmount, type MoneyFormat } from '@/domain/money/money';
 import type { QuickAddOffer } from '@/domain/quick-add/quick-add';
-import type { Language } from '@/domain/settings/settings';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { incomeBar, type BarTone } from '@/domain/widgets/income-bar';
 import { formatCount } from '@/localization/format';
@@ -16,7 +16,7 @@ import type { TranslationKey, TranslationParams } from '@/localization/i18n';
 export const WIDGET_DAYS = 7;
 /** Saved Quick add items on the largest Quick add widget. */
 export const WIDGET_ITEMS = 3;
-export const WIDGET_HIDDEN_AMOUNT = '৳••••';
+const HIDDEN_DIGITS = '••••';
 
 /** The figures of one calendar day, all from confirmed, live entries. */
 export interface WidgetDayFigures {
@@ -51,6 +51,8 @@ export interface WidgetItem {
 export interface WidgetSnapshot {
   readonly v: 1;
   readonly hidden: boolean;
+  /** The currency symbol inside `amount`, so the native side can draw it smaller (D-204). */
+  readonly symbol: string;
   readonly labels: {
     readonly spentToday: string;
     readonly expense: string;
@@ -68,16 +70,17 @@ export interface WidgetSnapshot {
 
 type Translate = (key: TranslationKey, params?: TranslationParams) => string;
 
-function entriesText(count: number, language: Language, t: Translate): string {
+function entriesText(count: number, language: MoneyFormat['language'], t: Translate): string {
   if (count === 0) return t('widget.entries.none');
   if (count === 1) return t('widget.entries.one');
   return t('widget.entries.many', { n: formatCount(count, language) });
 }
 
-function widgetDay(day: WidgetDayFigures, showAmounts: boolean, language: Language, t: Translate): WidgetDay {
+function widgetDay(day: WidgetDayFigures, showAmounts: boolean, moneyFormat: MoneyFormat, t: Translate): WidgetDay {
+  const { language, symbol } = moneyFormat;
   const bar = incomeBar(day.monthExpenseMinor, day.monthIncomeMinor);
-  const amount = showAmounts ? formatAmount(day.spentMinor, language) : WIDGET_HIDDEN_AMOUNT;
-  const line = showAmounts ? t('widget.month', { amount: formatAmount(day.monthExpenseMinor, language) }) : entriesText(day.count, language, t);
+  const amount = showAmounts ? formatAmount(day.spentMinor, moneyFormat) : `${symbolPrefix(symbol)}${HIDDEN_DIGITS}`;
+  const line = showAmounts ? t('widget.month', { amount: formatAmount(day.monthExpenseMinor, moneyFormat) }) : entriesText(day.count, language, t);
   const percent = bar.percent === null ? null : formatCount(bar.percent, language);
   const share = percent === null ? t('widget.share.none') : t('widget.share', { percent });
   return {
@@ -100,13 +103,14 @@ export function buildWidgetSnapshot(input: {
   readonly days: readonly WidgetDayFigures[];
   readonly offers: readonly QuickAddOffer[];
   readonly showAmounts: boolean;
-  readonly language: Language;
+  readonly moneyFormat: MoneyFormat;
   readonly t: Translate;
 }): WidgetSnapshot {
-  const { t, language, showAmounts } = input;
+  const { t, moneyFormat, showAmounts } = input;
   return {
     v: 1,
     hidden: !showAmounts,
+    symbol: moneyFormat.symbol,
     labels: {
       spentToday: t('widget.spentToday'),
       expense: t('widget.expense'),
@@ -119,6 +123,6 @@ export function buildWidgetSnapshot(input: {
       openBody: t('widget.open.body'),
     },
     items: input.offers.slice(0, WIDGET_ITEMS).map(({ item, category }) => ({ id: item.id, name: item.name, icon: category.icon, type: item.type })),
-    days: input.days.map((day) => widgetDay(day, showAmounts, language, t)),
+    days: input.days.map((day) => widgetDay(day, showAmounts, moneyFormat, t)),
   };
 }

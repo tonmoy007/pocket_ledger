@@ -21,7 +21,7 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
   - Section Headers: `variant="titleMedium"`
   - Transaction Title / Merchant: `variant="bodyLarge"`
   - Date / Category Subtitle: `variant="bodySmall"` using `theme.colors.onSurfaceVariant`
-- **Currency Formatting:** Render the currency symbol (`৳` / `$`) slightly smaller or muted relative to the primary integer so numbers scan effortlessly.
+- **Currency Formatting:** Render the currency symbol (`৳` / `$`) slightly smaller or muted relative to the primary integer so numbers scan effortlessly. The symbol is the user's setting (D-204): take it from `useTranslation().moneyFormat`, never write ৳ in a screen or a text.
 
 ## 4. Motion Physics & Timing Tokens
 - **Zero Bounce:** Never use bouncy or elastic springs. Use `Easing.out(Easing.cubic)` for timing, or `withSpring(val, { damping: 22, stiffness: 300, mass: 0.8 })` for gesture releases.
@@ -49,7 +49,7 @@ Notes that pin the rules to the installed versions and to earlier repo decisions
 - **Gestures:** react-native-gesture-handler is 3.3, where `Gesture.Pan()` and `Gesture.Tap()` are deprecated. Use the hook API (`usePanGesture`, `useTapGesture`) with `GestureDetector`. The app root is wrapped in `GestureHandlerRootView`.
 - **Bottom sheets:** `src/components/bottom-sheet.tsx` (Portal, translateY plus backdrop opacity, drag down to close, Android Back closes).
 - **Toasts:** `src/components/toaster.tsx` with `useToastStore`. One at a time, one action (usually Undo), 8 s with an action. sileo-native was considered and not adopted (D-164).
-- **Amounts:** `MoneyText` (`src/components/money-text.tsx`) draws tabular digits and a smaller, muted ৳, and keeps the amount one string for screen readers and tests.
+- **Amounts:** `MoneyText` (`src/components/money-text.tsx`) draws tabular digits and a smaller, muted currency symbol, and keeps the amount one string for screen readers and tests.
 - **Fonts:** system fonts only (AGENTS.md §6), for Bangla shaping.
 - **Lists:** the entries feed is a FlashList (`@shopify/flash-list` 2.x) of day headers and rows (`toFeedRows`), headers sticky.
 - **Colour is never the only signal:** a word says the direction (Spent, Received, Expense, Income, Bill, Borrowed); where no word does, a negative figure keeps its `−` (net, negative balance, day-header outflow, discount lines). Positive amounts never carry `+` (owner, 2026-12-18).

@@ -2,9 +2,10 @@ import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import { Text, useTheme, type TextProps } from 'react-native-paper';
 
 import { splitAmount } from '@/domain/money/money';
+import { useSettingsStore } from '@/stores/settings-store';
 
 /**
- * An amount with tabular digits and a smaller, muted "৳" (docs/ui-rules.md §3), so columns of
+ * An amount with tabular digits and a smaller, muted currency symbol (docs/ui-rules.md §3), so columns of
  * figures line up and the number reads first. The text stays one string for screen readers.
  */
 export function MoneyText({
@@ -20,7 +21,7 @@ export function MoneyText({
   symbolScale?: number;
 }) {
   const theme = useTheme();
-  const parts = splitAmount(value);
+  const parts = splitAmount(value, useSettingsStore((state) => state.currency.symbol));
   const variant = props.variant;
   const flat = StyleSheet.flatten(style);
   const size = flat?.fontSize ?? (variant === undefined ? undefined : theme.fonts[variant].fontSize);

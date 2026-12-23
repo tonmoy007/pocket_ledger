@@ -21,12 +21,12 @@ export function AmountSheet({
 }
 
 function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () => void; onSave: (due: DueBill, amountMinor: number) => void }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   // A variable bill starts empty: the usual amount is only a hint there.
   const [text, setText] = useState(() => (due.usual.isVariable ? '' : formatAmountForInput(due.usual.amountMinor)));
   const [touched, setTouched] = useState(false);
   const amountMinor = positiveAmount(parseAmountToMinor(text));
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   const hint =
     due.usual.isVariable && due.usual.basedOn > 1 && due.usual.minMinor !== due.usual.maxMinor
       ? t('bills.amount.range', { min: money(due.usual.minMinor), max: money(due.usual.maxMinor) })
@@ -43,7 +43,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
           value={text}
           autoFocus
           keyboardType="decimal-pad"
-          left={<TextInput.Affix text="৳" />}
+          left={<TextInput.Affix text={moneyFormat.symbol} />}
           testID="bills-amount-input"
           onChangeText={(value) => {
             setTouched(true);

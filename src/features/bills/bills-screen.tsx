@@ -245,7 +245,7 @@ export function BillsScreen() {
 }
 
 function IncomeCard({ cycle, today }: { cycle: IncomeCycle; today: LocalDate }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const settings = useSettingsService();
   const [picking, setPicking] = useState(false);
@@ -260,7 +260,7 @@ function IncomeCard({ cycle, today }: { cycle: IncomeCycle; today: LocalDate }) 
     basis = t('bills.income.basis', { n: formatCount(cycle.basedOn, language) });
   } else if (cycle.kind === 'irregular') {
     title = cycle.late ? t('bills.income.late', { date: date(cycle.nextDate) }) : t('bills.income.irregular', { date: date(cycle.nextDate) });
-    basis = t('bills.income.basisIrregular', { n: formatCount(cycle.basedOn, language), amount: formatAmount(cycle.usualAmountMinor, language) });
+    basis = t('bills.income.basisIrregular', { n: formatCount(cycle.basedOn, language), amount: formatAmount(cycle.usualAmountMinor, moneyFormat) });
   } else if (cycle.kind === 'hand_set') {
     title = t('bills.income.handSet', { date: date(cycle.nextDate) });
   } else {
@@ -331,9 +331,9 @@ function CandidateCard({
   onTrack: () => void;
   onDismiss: () => void;
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   const summary =
     candidate.frequency === 'weekly'
       ? t('bills.suggestion.summaryWeekly', { amount: money(candidate.typicalAmountMinor) })
@@ -397,10 +397,10 @@ function CandidateCard({
 }
 
 function TrackedRow({ item, category, today, onOpen }: { item: TrackedBill; category: Category | undefined; today: LocalDate; onOpen: () => void }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const { bill, usual } = item;
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
   const details = [
     frequencyLabel(bill.frequency, bill.intervalDays, t, language),
     t('bills.row.next', { date: shortDate(item.nextDueDate, language, today) }),

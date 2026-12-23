@@ -18,9 +18,9 @@ function offer(id: string, name: string): QuickAddOffer {
   };
 }
 
-const build = (overrides: Partial<Parameters<typeof buildWidgetSnapshot>[0]> = {}) => {
-  const language = overrides.language ?? 'en';
-  return buildWidgetSnapshot({ days: [DAY], offers: [], showAmounts: false, language, t: (key, params) => translate(language, key, params), ...overrides });
+const build = (overrides: Partial<Parameters<typeof buildWidgetSnapshot>[0]> & { language?: 'en' | 'bn'; symbol?: string } = {}) => {
+  const { language = 'en', symbol = '৳', ...rest } = overrides;
+  return buildWidgetSnapshot({ days: [DAY], offers: [], showAmounts: false, moneyFormat: { language, symbol }, t: (key, params) => translate(language, key, params), ...rest });
 };
 
 describe('income bar (D-200)', () => {
@@ -65,6 +65,11 @@ describe('widget text', () => {
     const [day] = build({ showAmounts: true, language: 'bn' }).days;
     expect(day).toMatchObject({ amount: '৳১,২৪০', share: 'এই মাসের আয়ের ৪১%' });
     expect(JSON.stringify(day)).not.toMatch(/"(?:amount|line|share|spoken)":"[^"]*[0-9]/);
+  });
+
+  it('uses the chosen currency symbol, also while amounts are hidden (D-204)', () => {
+    expect(build({ symbol: 'Tk' })).toMatchObject({ symbol: 'Tk', days: [{ amount: 'Tk\u00a0••••' }] });
+    expect(build({ symbol: 'Tk', showAmounts: true }).days[0]).toMatchObject({ amount: 'Tk\u00a01,240', line: 'This month Tk\u00a018,450' });
   });
 
   it('counts entries in words that fit', () => {

@@ -36,7 +36,7 @@ const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
  * subscriptions, the family pot suggestion) — then the quieter planning tools.
  */
 export function PlanScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useHabitService();
@@ -52,7 +52,7 @@ export function PlanScreen() {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   const load = useCallback(() => {
     const token = ++request.current;
@@ -452,7 +452,7 @@ function PotDialog({
 }
 
 function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][number]; onDismiss: () => void; onSave: (amountMinor: number) => void }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const [text, setText] = useState(formatAmountForInput(row.outstandingMinor));
   const amount = positiveAmount(parseAmountToMinor(text));
   const valid = amount !== null && amount <= row.outstandingMinor;
@@ -460,9 +460,9 @@ function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][num
     <Dialog visible onDismiss={onDismiss} testID="plan-repay-dialog">
       <Dialog.Title>{t('plan.lent.backTitle', { name: row.name })}</Dialog.Title>
       <Dialog.Content style={styles.card}>
-        <TextInput mode="outlined" label={t('entry.amount')} value={text} autoFocus keyboardType="decimal-pad" left={<TextInput.Affix text="৳" />} testID="plan-repay-amount" onChangeText={setText} />
+        <TextInput mode="outlined" label={t('entry.amount')} value={text} autoFocus keyboardType="decimal-pad" left={<TextInput.Affix text={moneyFormat.symbol} />} testID="plan-repay-amount" onChangeText={setText} />
         <HelperText type={valid ? 'info' : 'error'} visible>
-          {t('plan.lent.outstanding', { amount: formatAmount(row.outstandingMinor, language) })}
+          {t('plan.lent.outstanding', { amount: formatAmount(row.outstandingMinor, moneyFormat) })}
         </HelperText>
       </Dialog.Content>
       <Dialog.Actions>

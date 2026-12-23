@@ -67,7 +67,7 @@ export function QuickAddSheet() {
 }
 
 function QuickAddBody({ initialType, preset }: { initialType: TransactionType; preset?: QuickAddItem }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const colors = useAppColors();
   const router = useRouter();
   const ledger = useLedgerService();
@@ -182,7 +182,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
       }
       ledgerChanged();
       close();
-      const shown = formatAmount(minor, language);
+      const shown = formatAmount(minor, moneyFormat);
       useToastStore.getState().show({
         message: t(type === 'expense' ? 'quick.add.saved.expense' : 'quick.add.saved.income', { amount: shown, category: pickedName }),
         tone: type,
@@ -241,14 +241,14 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
         )}
       </View>
 
-      <View style={styles.amountBlock} accessible accessibilityLabel={minor === null ? t('quick.add.placeholder') : formatAmount(minor, language)} accessibilityLiveRegion="polite">
+      <View style={styles.amountBlock} accessible accessibilityLabel={minor === null ? t('quick.add.placeholder') : formatAmount(minor, moneyFormat)} accessibilityLiveRegion="polite">
         <Text variant="labelLarge" style={{ color: colors.onSurfaceVariant }}>
           {t(type === 'expense' ? 'quick.add.title.expense' : 'quick.add.title.income')}
           {pickedName.length > 0 ? ` · ${pickedName}` : ''}
         </Text>
         <View style={styles.amountRow} testID="quick-add-amount">
           <Text variant="headlineMedium" style={[styles.symbol, { color: tone }]}>
-            ৳
+            {moneyFormat.symbol}
           </Text>
           {display.split('').map((char, index) => (
             <MotionView key={`${index}-${char}`} entering={digitIn}>

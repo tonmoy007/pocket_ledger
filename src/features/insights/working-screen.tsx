@@ -19,7 +19,7 @@ type LoadState = { readonly status: 'loading' } | { readonly status: 'error' } |
  * their total. The parameter is checked with Zod again here; an invalid one shows a message.
  */
 export function WorkingScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insights = useInsightService();
@@ -50,7 +50,7 @@ export function WorkingScreen() {
   if (state.status === 'loading') return <StateView loading title={t('working.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('working.error')} testID="working-error" />;
 
-  const money = (minor: number) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const { result } = state;
   return (
     <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: theme.colors.background }} testID="working-screen">

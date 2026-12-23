@@ -36,10 +36,10 @@ interface DueBillCardProps {
  * on Yes. Overdue wording is plain: no red, no "missed".
  */
 export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPaidDifferent, onSkip, onLink, onOpen }: DueBillCardProps) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const [askMatch, setAskMatch] = useState(true);
-  const money = hiddenMoney ?? ((minor: number) => formatAmount(minor, language));
+  const money = hiddenMoney ?? ((minor: number) => formatAmount(minor, moneyFormat));
   const amount = money(due.usual.amountMinor);
   const when = dueText(due.daysFromToday, due.dueDate, t, language, today);
   const match = askMatch ? due.likelyPayment : null;

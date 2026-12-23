@@ -18,7 +18,7 @@ type Shown = { readonly kind: 'saved'; readonly entry: SavedReceipt } | { readon
  * itself be undone from the usual undo toast, so nothing is ever lost by a stray tap.
  */
 export function ReceiptSavedSnackbar({ onChanged }: { onChanged?: () => void }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const { transactions } = useTransactionServices();
   const offerUndo = useUndoStore((state) => state.offer);
   const router = useRouter();
@@ -64,7 +64,7 @@ export function ReceiptSavedSnackbar({ onChanged }: { onChanged?: () => void }) 
       : what.kind === 'saved'
         ? {
             key: shown.seq,
-            message: t('scan.saved', { amount: formatAmount(what.entry.totalMinor, language) }),
+            message: t('scan.saved', { amount: formatAmount(what.entry.totalMinor, moneyFormat) }),
             tone: 'expense',
             duration: DURATION_MS,
             testID: 'receipt-saved',

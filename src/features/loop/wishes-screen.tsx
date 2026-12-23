@@ -28,7 +28,7 @@ const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
  */
 export function WishesScreen() {
   const params = useLocalSearchParams<{ amount?: string; name?: string }>();
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const loop = useLoopService();
@@ -39,7 +39,7 @@ export function WishesScreen() {
   const [note, setNote] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   const amountMinor = parseAmountToMinor(amount);
   const valid = name.trim().length > 0 && amountMinor !== null && amountMinor > 0;
@@ -103,7 +103,7 @@ export function WishesScreen() {
               label={t('wish.add.amount')}
               value={amount}
               keyboardType="decimal-pad"
-              left={<TextInput.Affix text="৳" />}
+              left={<TextInput.Affix text={moneyFormat.symbol} />}
               error={showErrors && (amountMinor === null || amountMinor <= 0)}
               testID="wish-amount"
               onChangeText={setAmount}

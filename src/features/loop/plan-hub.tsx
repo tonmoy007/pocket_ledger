@@ -54,7 +54,7 @@ export function PlanHub({ only }: { only?: readonly string[] } = {}) {
  * calculates; it never decides what counts as zakatable wealth and saves nothing.
  */
 export function ZakatHelper() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const [text, setText] = useState('');
   const wealth = parseAmountToMinor(text);
@@ -70,10 +70,10 @@ export function ZakatHelper() {
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('zakat.body')}
         </Text>
-        <TextInput mode="outlined" dense label={t('zakat.wealth')} value={text} keyboardType="decimal-pad" left={<TextInput.Affix text="৳" />} testID="plan-zakat-wealth" onChangeText={setText} />
+        <TextInput mode="outlined" dense label={t('zakat.wealth')} value={text} keyboardType="decimal-pad" left={<TextInput.Affix text={moneyFormat.symbol} />} testID="plan-zakat-wealth" onChangeText={setText} />
         {wealth !== null && wealth > 0 ? (
           <Text variant="titleMedium" testID="plan-zakat-result">
-            {t('zakat.result', { amount: formatAmount(zakatOf(wealth), language) })}
+            {t('zakat.result', { amount: formatAmount(zakatOf(wealth), moneyFormat) })}
           </Text>
         ) : null}
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

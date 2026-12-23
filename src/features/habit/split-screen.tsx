@@ -46,7 +46,7 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'not_found'
  * Pots are labels: the copy never says money was moved or saved.
  */
 export function SplitScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useHabitService();
@@ -61,7 +61,7 @@ export function SplitScreen() {
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   const load = useCallback(() => {
     if (incomeId === null) return;
@@ -278,7 +278,7 @@ export function SplitScreen() {
 }
 
 function AmountEditor({ initial, max, onDone }: { initial: number; max: number; onDone: (value: number | null) => void }) {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const [text, setText] = useState(formatAmountForInput(initial));
   const parsed = text.trim() === '' ? 0 : parseAmountToMinor(text);
   const valid = parsed !== null && parsed >= 0 && parsed <= max;
@@ -291,7 +291,7 @@ function AmountEditor({ initial, max, onDone }: { initial: number; max: number; 
         value={text}
         autoFocus
         keyboardType="decimal-pad"
-        left={<TextInput.Affix text="৳" />}
+        left={<TextInput.Affix text={moneyFormat.symbol} />}
         error={!valid}
         testID="split-amount-input"
         onChangeText={setText}
@@ -300,7 +300,7 @@ function AmountEditor({ initial, max, onDone }: { initial: number; max: number; 
       <Button mode="contained-tonal" disabled={!valid} testID="split-amount-done" onPress={() => onDone(valid ? parsed : null)}>
         {t('common.done')}
       </Button>
-      {!valid ? <HelperText type="error">{t('split.tooMuch', { amount: formatAmount(max, language) })}</HelperText> : null}
+      {!valid ? <HelperText type="error">{t('split.tooMuch', { amount: formatAmount(max, moneyFormat) })}</HelperText> : null}
     </View>
   );
 }

@@ -16,6 +16,7 @@ import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { DashboardSnapshot } from '@/services/dashboard-service';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 import { tideColors, useAppColors, type AppTheme, type TideColors } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
@@ -264,12 +265,12 @@ export function HeroCard({
 }
 
 /**
- * The card's one big figure (UX-01a): sign and "৳" small, muted and set on the baseline with the
+ * The card's one big figure (UX-01a): sign and currency symbol small, muted and set on the baseline with the
  * digits, the whole amount bold, the paisa smaller and muted, so the taka figure reads first. The
  * screen reader hears one string.
  */
 function HeroAmount({ value, spoken, color }: { value: string; spoken: string; color: string }) {
-  const parts = splitAmount(value);
+  const parts = splitAmount(value, useSettingsStore((state) => state.currency.symbol));
   const amount = parts.value.trim();
   const dot = amount.lastIndexOf('.');
   const whole = dot < 0 ? amount : amount.slice(0, dot);

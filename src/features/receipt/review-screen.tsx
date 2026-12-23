@@ -143,7 +143,7 @@ interface UndoOffer {
 }
 
 function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -224,7 +224,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const dateWasRead = parsed.receiptDate !== null && form.date === parsed.receiptDate;
   const readiness = readyToSave(form, evaluation, { dateWasRead: parsed.receiptDate !== null });
   const fixes = useMemo(() => suggestFixes(evaluation), [evaluation]);
-  const money: Money = (minor) => formatAmount(minor, language, { alwaysShowFraction: true });
+  const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const count = (value: number) => formatCount(value, language);
   const amountsInvalid = (['subtotal', 'tax', 'discount', 'rounding'] as const).some((field) => evaluation.errors.has(field));
 
@@ -1288,7 +1288,7 @@ function AmountInput({
   signed?: boolean;
   prominent?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const invalid = evaluation.errors.has(field);
   return (
     <View>
@@ -1300,7 +1300,7 @@ function AmountInput({
         maxLength={16}
         keyboardType={signed ? 'numbers-and-punctuation' : 'decimal-pad'}
         error={invalid}
-        left={<TextInput.Affix text="৳" />}
+        left={<TextInput.Affix text={moneyFormat.symbol} />}
         style={prominent ? styles.total : undefined}
         testID={`review-${field}`}
         onChangeText={onChange}
@@ -1339,7 +1339,7 @@ function ItemSheet({
   onNext: (draft: ItemDraft) => void;
   onRemove: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(initial);
@@ -1406,7 +1406,7 @@ function ItemSheet({
         value={draft.total}
         maxLength={16}
         keyboardType="numbers-and-punctuation"
-        left={<TextInput.Affix text="৳" />}
+        left={<TextInput.Affix text={moneyFormat.symbol} />}
         testID="item-total"
         onChangeText={(total) => setDraft({ ...draft, total })}
       />

@@ -44,6 +44,8 @@ export interface SettingsService {
   setQuickAddItems(items: readonly QuickAddItem[]): Promise<void>;
   /** Shows or hides amounts on the home screen widget (D-199). */
   setWidgetAmounts(enabled: boolean): Promise<void>;
+  /** Changes only how amounts look (D-204). Refuses text the schema does not allow. */
+  setCurrencySymbol(symbol: string): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -148,6 +150,11 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.widgetAmounts.parse(enabled);
       await repository.write('widgetAmounts', parsed);
       store.getState().apply({ widgetAmounts: parsed });
+    },
+    async setCurrencySymbol(symbol) {
+      const parsed = SETTING_SCHEMAS.currency.parse({ ...store.getState().currency, symbol });
+      await repository.write('currency', parsed);
+      store.getState().apply({ currency: parsed });
     },
   };
 }

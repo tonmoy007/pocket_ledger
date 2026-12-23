@@ -11,6 +11,7 @@ import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-ex
 const clock = () => new Date(2026, 11, 29, 12, 0, 0);
 const SETTINGS: WidgetSettings = {
   language: 'en',
+  currency: { code: 'BDT', symbol: '৳' },
   widgetAmounts: true,
   quickAddItems: [
     { id: 'q1', name: 'Rickshaw', type: 'expense', categoryId: 'cat_transportation', defaultAmountMinor: 6_000, description: null, notes: null },

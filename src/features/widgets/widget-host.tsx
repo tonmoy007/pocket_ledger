@@ -15,6 +15,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 export function WidgetHost() {
   const { executor } = useDatabase();
   const language = useSettingsStore((state) => state.language);
+  const symbol = useSettingsStore((state) => state.currency.symbol);
   const quickAddItems = useSettingsStore((state) => state.quickAddItems);
   const widgetAmounts = useSettingsStore((state) => state.widgetAmounts);
   const ledgerVersion = useCaptureStore((state) => state.ledgerVersion);
@@ -27,7 +28,7 @@ export function WidgetHost() {
     // After the first frame, so Home is never held up.
     const task = setTimeout(() => void service?.refresh(), 0);
     return () => clearTimeout(task);
-  }, [service, language, quickAddItems, widgetAmounts, ledgerVersion]);
+  }, [service, language, symbol, quickAddItems, widgetAmounts, ledgerVersion]);
 
   useEffect(() => {
     if (service === null) return;

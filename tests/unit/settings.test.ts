@@ -15,6 +15,7 @@ describe('resolveSettings', () => {
       themeMode: 'dark',
       deleteReceiptImagesAfterSave: true,
       openingBalance: { amountMinor: -25_050, date: '2026-12-01' },
+      currency: { code: 'BDT', symbol: 'Tk' },
       weekStart: 'saturday',
       nextIncomeDate: '2027-01-01',
       pocketCheckDay: 6,

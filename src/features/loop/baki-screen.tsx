@@ -19,14 +19,14 @@ import { useLoaded } from './use-loaded';
  * is never income or spending; it is listed here and moves money on hand only.
  */
 export function BakiScreen() {
-  const { t, language } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const loop = useLoopService();
   const load = useCallback(() => loop.baki(), [loop]);
   const { state, reload } = useLoaded(load);
-  const money = (minor: number) => formatAmount(minor, language);
+  const money = (minor: number) => formatAmount(minor, moneyFormat);
 
   if (state.status === 'loading') return <StateView loading title={t('baki.title')} />;
   if (state.status === 'error') {

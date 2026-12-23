@@ -18,7 +18,7 @@ import { systemClock } from '@/utils/clock';
 
 /** Set, change or remove the opening balance (SRS §6.1). Saved first, shown after. */
 export function OpeningBalanceSection() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const settingsService = useSettingsService();
   const openingBalance = useSettingsStore((state) => state.openingBalance);
@@ -62,7 +62,7 @@ export function OpeningBalanceSection() {
             {openingBalance === null
               ? t('settings.openingBalance.notSet')
               : t('settings.openingBalance.current', {
-                  amount: formatAmount(openingBalance.amountMinor, language, { alwaysShowFraction: true }),
+                  amount: formatAmount(openingBalance.amountMinor, moneyFormat, { alwaysShowFraction: true }),
                   date: formatDate(openingBalance.date, language),
                 })}
           </Text>
@@ -97,7 +97,7 @@ export function OpeningBalanceSection() {
             label={t('settings.openingBalance.amount')}
             value={form.amount}
             keyboardType="numbers-and-punctuation"
-            left={<TextInput.Affix text="৳" />}
+            left={<TextInput.Affix text={moneyFormat.symbol} />}
             error={problems.has('amount_invalid')}
             testID="settings-opening-balance-amount"
             onChangeText={(amount) => setForm({ ...form, amount })}

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { aiSettingsSchema, DEFAULT_AI_SETTINGS, type AiSettings } from '@/domain/ai/ai-settings';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { currencySchema, DEFAULT_CURRENCY, type CurrencySetting } from '@/domain/money/currency';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import { quickAddItemsSchema, type QuickAddItem } from '@/domain/quick-add/quick-add';
 
@@ -57,6 +58,8 @@ export interface AppSettings {
   readonly quickAddItems: QuickAddItem[];
   /** Amounts on the home screen widget (D-199). Off by default and device-only: anyone near the phone can read it. */
   readonly widgetAmounts: boolean;
+  /** Currency code (BDT only for now) and the symbol amounts are shown with (D-204). */
+  readonly currency: CurrencySetting;
 }
 
 export const SETTING_SCHEMAS = {
@@ -75,6 +78,7 @@ export const SETTING_SCHEMAS = {
   storyDay: z.number().int().min(0).max(6),
   quickAddItems: quickAddItemsSchema,
   widgetAmounts: z.boolean(),
+  currency: currencySchema,
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -113,6 +117,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     storyDay: pick(SETTING_SCHEMAS.storyDay, stored.storyDay, defaults.storyDay),
     quickAddItems: pick(SETTING_SCHEMAS.quickAddItems, stored.quickAddItems, defaults.quickAddItems),
     widgetAmounts: pick(SETTING_SCHEMAS.widgetAmounts, stored.widgetAmounts, defaults.widgetAmounts),
+    currency: pick(SETTING_SCHEMAS.currency, stored.currency, defaults.currency),
   };
 }
 
@@ -134,5 +139,6 @@ export function defaultSettings(language: Language): AppSettings {
     storyDay: 5,
     quickAddItems: [],
     widgetAmounts: false,
+    currency: DEFAULT_CURRENCY,
   };
 }

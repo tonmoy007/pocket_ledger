@@ -28,13 +28,13 @@ describe('report formatting', () => {
   });
 
   it('rounds chart amounts to thousands, lakhs and crores', () => {
-    expect(formatCompactAmount(85_000, 'en')).toBe('৳850');
-    expect(formatCompactAmount(1_250_000, 'en')).toBe('৳12.5k');
-    expect(formatCompactAmount(1_200_000, 'en')).toBe('৳12k');
-    expect(formatCompactAmount(15_000_000, 'en')).toBe('৳1.5L');
-    expect(formatCompactAmount(3_449_999_999, 'en')).toBe('৳3.4Cr');
-    expect(formatCompactAmount(99_999_900, 'en')).toBe('৳10L');
-    expect(formatCompactAmount(1_250_000, 'bn')).toBe('৳১২.৫ হাজার');
-    expect(formatCompactAmount(-15_000_000, 'bn')).toBe('−৳১.৫ লাখ');
+    expect(formatCompactAmount(85_000, { language: 'en', symbol: '৳' })).toBe('৳850');
+    expect(formatCompactAmount(1_250_000, { language: 'en', symbol: '৳' })).toBe('৳12.5k');
+    expect(formatCompactAmount(1_200_000, { language: 'en', symbol: '৳' })).toBe('৳12k');
+    expect(formatCompactAmount(15_000_000, { language: 'en', symbol: '৳' })).toBe('৳1.5L');
+    expect(formatCompactAmount(3_449_999_999, { language: 'en', symbol: '৳' })).toBe('৳3.4Cr');
+    expect(formatCompactAmount(99_999_900, { language: 'en', symbol: '৳' })).toBe('৳10L');
+    expect(formatCompactAmount(1_250_000, { language: 'bn', symbol: '৳' })).toBe('৳১২.৫ হাজার');
+    expect(formatCompactAmount(-15_000_000, { language: 'bn', symbol: '৳' })).toBe('−৳১.৫ লাখ');
   });
 });
