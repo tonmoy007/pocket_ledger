@@ -1,7 +1,7 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {
   Button,
   Chip,
@@ -52,6 +52,7 @@ import {
 import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
 import { suggestionText } from '@/features/categories/suggestion-text';
 import { LimitMeters } from '@/features/limits/limit-meter';
+import { AMOUNT_MAX_FONT_SCALE, amountFontSize } from '@/features/transactions/amount-size';
 import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 import { categoryLabel } from '@/features/receipt/category-label';
@@ -699,6 +700,8 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
   const theme = useTheme();
   const input = useRef<ComponentRef<typeof NativeTextInput>>(null);
   const [focused, setFocused] = useState(false);
+  const { fontScale } = useWindowDimensions();
+  const [fieldWidth, setFieldWidth] = useState<number | null>(null);
   const accent = type === 'expense' ? theme.colors.error : theme.colors.primary;
   const onAccent = type === 'expense' ? theme.colors.onError : theme.colors.onPrimary;
   const borderColor = error ? theme.colors.error : focused ? theme.colors.primary : theme.colors.outlineVariant;
@@ -736,9 +739,10 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
             editable={!locked}
             selectionColor={accent}
             cursorColor={accent}
-            maxFontSizeMultiplier={1.4}
+            maxFontSizeMultiplier={AMOUNT_MAX_FONT_SCALE}
             accessibilityLabel={t('entry.amount')}
-            style={[styles.amountInput, { color: theme.colors.onSurface }]}
+            style={[styles.amountInput, { color: theme.colors.onSurface, fontSize: amountFontSize(value, fieldWidth, fontScale) }]}
+            onLayout={(event) => setFieldWidth(event.nativeEvent.layout.width)}
             testID="entry-amount"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -845,7 +849,6 @@ const styles = StyleSheet.create({
   },
   amountInput: {
     flex: 1,
-    fontSize: 44,
     lineHeight: 56,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
