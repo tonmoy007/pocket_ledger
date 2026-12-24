@@ -492,10 +492,38 @@ describe('parseReceipt: a crumpled receipt read badly', () => {
     expect(repairLabel('Sub Tota 56.70')).toBe('Sub total 56.70');
     expect(repairLabel('Het Anounti 57 00')).toBe('Het amount 57 00');
     expect(repairLabel('Change Ansounti 43.00')).toBe('Change amount 43.00');
+    expect(repairLabel('Discoun!:: 50.00')).toBe('discount 50.00');
+    expect(repairLabel('Net Arnount: 57.00')).toBe('Net amount 57.00');
+    expect(repairLabel('Sub To tal: 56.70')).toBe('subtotal 56.70');
     expect(repairLabel('Orange Juice 1L')).toBe('Orange Juice 1L');
     expect(repairLabel('Tomato')).toBe('Tomato');
     expect(repairLabel('Coconut')).toBe('Coconut');
     expect(repairLabel('Potato')).toBe('Potato');
+  });
+
+  it.each(['Discount:', 'Discoun:', 'Discoun!::', 'Discounl;:'])('reads the discount when its label is printed as "%s"', (label) => {
+    for (const subtotalLabel of ['Sub-Total:', 'Sub T tal:']) {
+      const parsed = parse([
+        'SAMPLE FAMILY MART',
+        'Sl Description Qty MRP Dis Amt Amount',
+        '1 30001 1.1500 55.00 0.00 63.25',
+        'Onion Big',
+        '2 30002 1.0000 790.00 50.00 790.00',
+        'Milk Powder 1kg',
+        `${subtotalLabel} 853.25`,
+        `${label} 50.00`,
+        'VAT: 0.00',
+        'Net Amount: 803.00',
+        'Paid Amount: 0.00',
+        'Change Amount: 0.00',
+        'CITY BANK 803.00',
+      ]);
+      expect(parsed.items.map((item) => [item.name, item.totalMinor])).toEqual([
+        ['Onion Big', 6325],
+        ['Milk Powder 1kg', 79000],
+      ]);
+      expect([parsed.subtotalMinor, parsed.discountMinor, parsed.totalMinor]).toEqual([85325, 5000, 80300]);
+    }
   });
 
   it('reads amounts with another currency beside the digits', () => {

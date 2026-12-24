@@ -369,6 +369,9 @@ function editDistance(a: string, b: string): number {
 /** Label words of the totals block, used to join a word the text reader split ("Sub To tal"). */
 const LABEL_WORDS: ReadonlySet<string> = new Set(['subtotal', 'total', 'amount', 'discount', 'payable', 'grand', 'net', 'change', 'paid']);
 
+/** Marks after a label word: its colon, and what a badly printed last letter leaves ("Discoun!::"). */
+const LABEL_END = /[:;.,!|'’]+$/;
+
 const FUZZY_LABEL_WORDS: readonly string[] = ['subtotal', 'total', 'amount', 'discount', 'payable'];
 
 /**
@@ -379,7 +382,7 @@ const FUZZY_LABEL_WORDS: readonly string[] = ['subtotal', 'total', 'amount', 'di
 export function repairLabel(text: string): string {
   const words = text.split(/\s+/).filter((word) => word.length > 0);
   const fix = (word: string): string => {
-    const lower = word.toLowerCase();
+    const lower = word.toLowerCase().replace(LABEL_END, '');
     if (!/^[a-z]+$/.test(lower) || LABEL_WORDS.has(lower)) return word;
     const repaired = lower.replace(/rn|ns(?=ou)/g, 'm');
     if (LABEL_WORDS.has(repaired)) return repaired;
@@ -397,6 +400,7 @@ export function repairLabel(text: string): string {
     let joined = false;
     for (const span of [3, 2]) {
       const parts = words.slice(index, index + span);
+      parts.push((parts.pop() ?? '').replace(LABEL_END, ''));
       if (parts.length < span || !parts.every((part) => /^[A-Za-z-]+$/.test(part))) continue;
       const candidate = parts.join('').replace(/-/g, '').toLowerCase();
       if (LABEL_WORDS.has(candidate)) {

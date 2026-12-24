@@ -39,7 +39,7 @@ type Loaded =
 
 /** Display only: quantity is never multiplied into money (SRS §5.4). */
 function formatQuantity(quantity: number, language: 'en' | 'bn'): string {
-  const text = String(Number(quantity.toFixed(3)));
+  const text = String(Number(quantity.toFixed(4)));
   return language === 'bn' ? toBengaliDigits(text) : text;
 }
 
