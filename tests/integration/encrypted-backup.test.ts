@@ -227,6 +227,20 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(await attachedSchemas(main.executor)).toEqual(['main']);
   });
 
+  it('brings item photos back on a fresh install (D-219)', async () => {
+    await main.executor.run("INSERT INTO items (id, name, created_at, updated_at) VALUES ('i1', 'Tea', ?, ?)", [NOW, NOW]);
+    await main.executor.run("INSERT INTO item_images (item_id, jpeg_base64, updated_at) VALUES ('i1', '/9j/4AAQSkZJRg==', ?)", [NOW]);
+    await write();
+    const other = await openKeyed(join(dir, 'photo.db'), 'd4'.repeat(32));
+    try {
+      await initializeSchema(other.executor, () => new Date(NOW));
+      await restoreBackup(other.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+      expect(await other.executor.getAll('SELECT item_id, jpeg_base64 FROM item_images')).toEqual([{ item_id: 'i1', jpeg_base64: '/9j/4AAQSkZJRg==' }]);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('restores into a fresh install with a different device key', async () => {
     const before = await fingerprint(main.executor);
     await write();

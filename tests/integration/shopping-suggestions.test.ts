@@ -95,6 +95,12 @@ describe('shopping suggestions (P5 step 3)', () => {
     on(23);
     expect(await due()).toEqual([oil]);
     expect(await service.item(oil)).toMatchObject({ item: { buyEveryDays: 30, suggest: true }, rhythm: { everyDays: 30, own: true } });
+    // Days the user set do not run out (D-240).
+    on(90);
+    expect(await due()).toEqual([oil]);
+    expect((await service.item(oil))?.quiet).toBeNull();
+    await service.notNow(oil);
+    expect((await service.item(oil))?.quiet).toMatchObject({ why: 'hidden' });
     await service.setSuggesting(oil, { suggest: false, buyEveryDays: 30 });
     expect(await due()).toEqual([]);
     for (const buyEveryDays of [0, 366, 1.5]) await expect(service.setSuggesting(oil, { suggest: true, buyEveryDays })).rejects.toMatchObject({ code: 'INVALID_INPUT' });

@@ -1,5 +1,5 @@
 import type { ItemUnit } from '@/domain/shopping/amount';
-import { guessItem, lineAmount, lineNames, shopCode } from '@/domain/shopping/receipt-line';
+import { guessItem, isClearGuess, lineAmount, lineNames, shopCode } from '@/domain/shopping/receipt-line';
 
 describe('receipt lines as items', () => {
   it('finds a shop code, but never takes a thing for one', () => {
@@ -42,5 +42,22 @@ describe('receipt lines as items', () => {
     expect(guessItem(['rice', 'bran', 'oil'], null, candidates)).toBe('oil');
     expect(guessItem(['oil', 'rice'], 'oil_ghee', candidates)).toBe('oil');
     expect(guessItem(['kitkat', 'finger'], null, candidates)).toBeNull();
+  });
+
+  it.each([
+    ['egg', ['quality', 'brown', 'jumbo', 'eggs'], true],
+    ['egg', ['egg', 'noodles'], false],
+    ['egg', ['egg', 'tray'], false],
+    ['onion', ['onion', 'big'], true],
+    ['onion', ['onion', 'crackers'], false],
+    ['orange', ['orange', 'juice'], false],
+    // Another kind of thing in front counts as well.
+    ['egg', ['noodles', 'egg'], false],
+    ['mustard oil', ['pusti', 'mustard', 'oil'], true],
+    ['mustard oil', ['mustard'], false],
+  ])('"Yes to all" takes %s for "%s": %s (D-239)', (name, words, clear) => {
+    const kinds: Readonly<Record<string, string>> = { noodles: 'snacks', juice: 'drinks', egg: 'eggs_dairy', eggs: 'eggs_dairy' };
+    const own = name === 'egg' ? 'eggs_dairy' : 'other';
+    expect(isClearGuess(words, { kind: own, names: [name] }, (word) => kinds[word] ?? null)).toBe(clear);
   });
 });

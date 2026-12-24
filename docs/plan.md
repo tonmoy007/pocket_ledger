@@ -429,6 +429,8 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-236 | 2026-12-24 | The shopping list says what it may cost, always as "about" and always with how many of its items have a price. A row takes its receipt price if it has one, then the price the user expects, then the latest price paid in the last year, scaled to the amount on the list | Default (in the plan the owner said to start) |
 | D-237 | 2026-12-24 | Nothing is guessed across kinds of unit: 3 packs get no price from a price per kilo. The estimate is never stored and never counted as spending | Default (in the plan the owner said to start) |
 | D-238 | 2026-12-24 | An optional budget for one shopping trip, kept as a setting. It says how much is left or how far above the estimate is, and never which item to drop. A currency change converts it; Start fresh clears it | Default (in the plan the owner said to start) |
+| D-239 | 2026-12-24 | Narrows D-224: "Yes to all" on the match screen takes only clear guesses, where nothing but describing words (size, colour, origin, quality) follows the item's name and no word names another kind of product. "Egg Noodles" is still asked, with its own tick | Default (found on the emulator in beta 0.5.0) |
+| D-240 | 2026-12-24 | Changes D-229: the stop after twice the gap applies only to a rhythm the app worked out. "Buy every … days" set by the user keeps suggesting. The item page says why an item with a rhythm is not suggested: stopped, or hidden by "Not now" and until when | Default (found on the emulator in beta 0.5.0) |
 
 ## 4. M0-S report format
 
