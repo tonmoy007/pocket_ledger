@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Chip, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
 import { ActionButton } from '@/components/action-button';
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { useDatabase } from '@/db/database-provider';
 import { insertBulkTransactions } from '@/db/dev-bulk-insert';
 import { timeHomeAndReports, type Timing } from '@/dev/home-timing';
@@ -43,7 +44,7 @@ export function SettingsScreen() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScrollView
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic">
@@ -295,7 +296,7 @@ export function SettingsScreen() {
       </View>
 
       {__DEV__ ? <DeveloperTools /> : null}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 
