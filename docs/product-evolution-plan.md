@@ -739,15 +739,15 @@ Built 2026-12-24, not yet run on a phone (D-224 to D-227, [`milestones/p5.3-rece
 
 ## P5.4 — Bazaar Memory
 
-- [ ] Build item purchase history.
-- [ ] Store confirmed merchant and price observations.
-- [ ] Track quantity and unit.
+- [x] Build item purchase history.
+- [x] Store confirmed merchant and price observations.
+- [x] Track quantity and unit.
 - [ ] Normalise comparable unit prices.
-- [ ] Track last purchase date.
-- [ ] Calculate median purchase intervals.
+- [x] Track last purchase date.
+- [x] Calculate median purchase intervals.
 - [ ] Calculate typical purchase quantities.
 - [ ] Track merchant preference.
-- [ ] Provide item purchase history.
+- [x] Provide item purchase history.
 - [ ] Detect price changes only with sufficient comparable observations.
 
 Reuse the existing repository's requirement of at least three comparable observations before presenting a price trend as meaningful.
@@ -755,6 +755,8 @@ Reuse the existing repository's requirement of at least three comparable observa
 **Visible outcome:** Users can open an item and see when they last purchased it, how much they bought and what it cost.
 
 ## P5.5 — Grocery recommendations
+
+Built 2026-12-24, not yet run on a phone (D-228 to D-231, [`milestones/p5.5-shopping-suggestions.md`](./milestones/p5.5-shopping-suggestions.md)). Price comparisons belong to the item report, the next step.
 
 Build recommendations from deterministic history.
 
@@ -766,14 +768,14 @@ Examples:
 - "Your last comparable unit price was higher than the recent median."
 
 Tasks:
-- [ ] Build purchase interval calculator.
-- [ ] Build recommendation eligibility rules.
-- [ ] Add minimum observation requirements.
-- [ ] Avoid recommendations based on insufficient history.
-- [ ] Avoid claiming pantry stock or remaining quantities.
-- [ ] Provide explanations for every suggestion.
-- [ ] Allow dismissing recommendations.
-- [ ] Allow adding recommendations to the list.
+- [x] Build purchase interval calculator.
+- [x] Build recommendation eligibility rules.
+- [x] Add minimum observation requirements.
+- [x] Avoid recommendations based on insufficient history.
+- [x] Avoid claiming pantry stock or remaining quantities.
+- [x] Provide explanations for every suggestion.
+- [x] Allow dismissing recommendations.
+- [x] Allow adding recommendations to the list.
 
 **Visible outcome:** A Suggestions section with explainable restocking recommendations.
 

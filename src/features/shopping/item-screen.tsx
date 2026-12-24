@@ -1,19 +1,20 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Dialog, HelperText, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Dialog, HelperText, Portal, Switch, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { StateView } from '@/components/state-view';
-import { formatAmount } from '@/domain/money/money';
+import { formatAmount, toAsciiDigits } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
+import type { Rhythm } from '@/domain/shopping/rhythm';
 import { shortDate } from '@/features/bills/bill-text';
 import { PressableScale } from '@/features/dashboard/motion';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
-import { ShoppingError, type ItemView } from '@/services/shopping-service';
+import { MAX_EVERY_DAYS, ShoppingError, type ItemView } from '@/services/shopping-service';
 import { useShoppingService } from '@/services/use-services';
 import { useReloadOnShoppingChange, useShoppingStore } from '@/stores/shopping-store';
 import { useToastStore } from '@/stores/toast-store';
@@ -39,12 +40,12 @@ export function ItemScreen() {
   const load = useCallback(() => service.item(id), [service, id]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
-  const [sheet, setSheet] = useState<'icon' | 'rename' | 'merge' | null>(null);
+  const [sheet, setSheet] = useState<'icon' | 'rename' | 'merge' | 'every' | null>(null);
   const close = useCallback(() => setSheet(null), []);
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
-  const { item, image, otherNames, purchases, today } = state.value;
+  const { item, image, otherNames, purchases, rhythm, today } = state.value;
   const name = itemDisplayName(item, language);
   const nameKey = itemNameKey(name);
   const also = otherNames.filter((other) => itemNameKey(other) !== nameKey).slice(0, NAMES_SHOWN);
@@ -147,6 +148,8 @@ export function ItemScreen() {
         })}
       </View>
 
+      <SuggestSection item={item} rhythm={rhythm} onSet={() => setSheet('every')} onToggle={(suggest) => void service.setSuggesting(item.id, { suggest, buyEveryDays: item.buyEveryDays }).then(reload, failed)} />
+
       <View style={styles.manage}>
         <Button icon="pencil-outline" testID="shopping-item-rename" onPress={() => setSheet('rename')}>
           {t('shopping.item.rename')}
@@ -181,8 +184,92 @@ export function ItemScreen() {
             }}
           />
         ) : null}
+        {sheet === 'every' ? (
+          <EveryDialog
+            item={item}
+            suggested={rhythm?.everyDays ?? null}
+            onClose={close}
+            onSaved={() => {
+              close();
+              reload();
+            }}
+          />
+        ) : null}
       </Portal>
     </ScrollView>
+  );
+}
+
+/** Whether and when the item is suggested, and the user's own days. */
+function SuggestSection({ item, rhythm, onSet, onToggle }: { item: ItemView; rhythm: Rhythm | null; onSet: () => void; onToggle: (suggest: boolean) => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const days = item.buyEveryDays ?? rhythm?.everyDays ?? null;
+  return (
+    <View>
+      <Text variant="titleMedium" accessibilityRole="header">
+        {t('shopping.suggest.item.title')}
+      </Text>
+      <Text variant="bodyMedium" style={[styles.tabular, styles.emptyHistory, { color: theme.colors.onSurfaceVariant }]} testID="shopping-item-rhythm">
+        {days === null ? t('shopping.suggest.item.none') : t(item.buyEveryDays !== null ? 'shopping.suggest.item.own' : 'shopping.suggest.item.found', { n: formatCount(days, language) })}
+      </Text>
+      <View style={styles.switchRow}>
+        <Text variant="bodyLarge" style={styles.flex}>
+          {t('shopping.suggest.item.switch')}
+        </Text>
+        <Switch value={item.suggest} accessibilityLabel={t('shopping.suggest.item.switch')} testID="shopping-item-suggest" onValueChange={onToggle} />
+      </View>
+      {item.suggest ? (
+        <Button icon="calendar-refresh-outline" style={styles.start} testID="shopping-item-every" onPress={onSet}>
+          {t(item.buyEveryDays === null ? 'shopping.suggest.item.set' : 'shopping.suggest.item.change')}
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+function EveryDialog({ item, suggested, onClose, onSaved }: { item: ItemView; suggested: number | null; onClose: () => void; onSaved: () => void }) {
+  const { t, language } = useTranslation();
+  const service = useShoppingService();
+  const [text, setText] = useState(suggested === null ? '' : String(suggested));
+  const [failed, setFailed] = useState(false);
+  const digits = toAsciiDigits(text).trim();
+  const days = /^\d{1,3}$/.test(digits) ? Number(digits) : 0;
+  const valid = days >= 1 && days <= MAX_EVERY_DAYS;
+  const save = (buyEveryDays: number | null) => {
+    service.setSuggesting(item.id, { suggest: true, buyEveryDays }).then(onSaved, () => setFailed(true));
+  };
+  return (
+    <Dialog visible onDismiss={onClose} testID="shopping-every-dialog">
+      <Dialog.Title>{t('shopping.suggest.item.set')}</Dialog.Title>
+      <Dialog.Content>
+        <TextInput
+          mode="outlined"
+          label={t('shopping.suggest.every.label')}
+          value={text}
+          autoFocus
+          keyboardType="number-pad"
+          maxLength={3}
+          testID="shopping-every-input"
+          onChangeText={(value) => {
+            setText(value);
+            setFailed(false);
+          }}
+        />
+        <HelperText type={failed ? 'error' : 'info'}>{failed ? t('shopping.error.save') : t('shopping.suggest.every.help', { max: formatCount(MAX_EVERY_DAYS, language) })}</HelperText>
+        {item.buyEveryDays !== null ? (
+          <Button style={styles.start} testID="shopping-every-detect" onPress={() => save(null)}>
+            {t('shopping.suggest.every.detect')}
+          </Button>
+        ) : null}
+      </Dialog.Content>
+      <Dialog.Actions>
+        <Button onPress={onClose}>{t('common.cancel')}</Button>
+        <Button mode="contained" disabled={!valid} testID="shopping-every-save" onPress={() => save(days)}>
+          {t('common.save')}
+        </Button>
+      </Dialog.Actions>
+    </Dialog>
   );
 }
 
@@ -277,6 +364,8 @@ const styles = StyleSheet.create({
   purchase: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 56, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   figures: { alignItems: 'flex-end' },
   tabular: { fontVariant: ['tabular-nums'] },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  start: { alignSelf: 'flex-start' },
   manage: { alignItems: 'flex-start' },
   choices: { marginTop: 12, minHeight: 120, maxHeight: 380, flexGrow: 0 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: StyleSheet.hairlineWidth },

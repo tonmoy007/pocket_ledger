@@ -18,6 +18,7 @@ import { HomeMemorySlot } from '@/features/insights/home-memory-slot';
 import { HomeResumeCard, useResumeRun } from '@/features/insights/home-resume-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
+import { HomeShoppingCard, useDueItems } from '@/features/shopping/home-shopping-card';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
@@ -90,6 +91,7 @@ export function DashboardScreen() {
   // UX-021: one contextual action on Home. The receipt scan, due bill and habit card all report
   // here; pickContextualAction keeps at most one of them on screen.
   const { run: resumeRun, clear: clearResume } = useResumeRun(limitVersion);
+  const dueItems = useDueItems(limitVersion);
   const load = useCallback(() => {
     loadHabit();
     setLimitVersion((value) => value + 1);
@@ -154,6 +156,7 @@ export function DashboardScreen() {
       bill: billCardShowing,
       salarySplit: habit?.card?.kind === 'split',
       pocketCheck: habit?.card != null,
+      shopping: dueItems.length > 0,
     });
     body = (
       <>
@@ -198,6 +201,7 @@ export function DashboardScreen() {
           />
         ) : null}
         {action === 'receipt' && resumeRun !== null ? <HomeResumeCard run={resumeRun} onDone={clearResume} /> : null}
+        {action === 'shopping' ? <HomeShoppingCard items={dueItems} /> : null}
         <HomeMemorySlot version={limitVersion} money={money} />
         {snapshot.hasTransactions ? (
           <>

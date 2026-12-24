@@ -1,7 +1,7 @@
 /**
  * Home's one contextual next action (docs/ux-audit-implementation-spec.md UX-021):
- * the app proposes at most one thing to do next, in a fixed priority order. Savings and
- * shopping have no inputs yet (P6 and P5); the slot takes them when those exist.
+ * the app proposes at most one thing to do next, in a fixed priority order. Savings has
+ * no input yet (P6); the slot takes it when it exists.
  */
 export type ContextualAction = 'receipt' | 'bill' | 'salary-split' | 'pocket-check' | 'savings' | 'shopping';
 
@@ -16,7 +16,7 @@ export interface ContextualInputs {
   readonly pocketCheck: boolean;
   /** A savings goal is active (P6, not built yet). */
   readonly savings?: boolean;
-  /** A shopping recommendation is ready (P5, not built yet). */
+  /** Something is probably due on the shopping list (D-231). */
   readonly shopping?: boolean;
 }
 

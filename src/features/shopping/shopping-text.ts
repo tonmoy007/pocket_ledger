@@ -1,5 +1,8 @@
+import { daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { amountDigits, amountNumber, type ItemAmount } from '@/domain/shopping/amount';
+import type { Rhythm } from '@/domain/shopping/rhythm';
 import type { Language } from '@/domain/settings/settings';
+import { formatCount } from '@/localization/format';
 import type { TranslationKey, TranslationParams } from '@/localization/i18n';
 
 type T = (key: TranslationKey, params?: TranslationParams) => string;
@@ -8,4 +11,12 @@ type T = (key: TranslationKey, params?: TranslationParams) => string;
 export function amountText(amount: ItemAmount, t: T, language: Language): string {
   const one = amountNumber(amount) === '1';
   return t(one ? `shopping.amount.one.${amount.unit}` : `shopping.amount.${amount.unit}`, { n: amountDigits(amount, language) });
+}
+
+/** "About every 29 days. Last bought 26 days ago." Only what was bought, never what is left. */
+export function reasonText(rhythm: Rhythm, today: LocalDate, t: T, language: Language): string {
+  const ago = daysBetween(rhythm.lastOn, today);
+  const base = rhythm.own ? 'shopping.suggest.own' : 'shopping.suggest.reason';
+  const key = ago === 0 ? (`${base}.today` as const) : ago === 1 ? (`${base}.one` as const) : base;
+  return t(key, { every: formatCount(rhythm.everyDays, language), ago: formatCount(ago, language) });
 }

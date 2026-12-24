@@ -15,7 +15,7 @@ import { ITEM_NAME_MAX } from '@/domain/shopping/item-name';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import type { AddResult, ItemOffer, RowView } from '@/services/shopping-service';
+import type { AddResult, ItemOffer, ItemView, RowView } from '@/services/shopping-service';
 import { useLedgerService, useShoppingService, useTransactionServices } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
@@ -27,6 +27,7 @@ import { FinishSheet } from './finish-sheet';
 import { ItemPicture } from './item-picture';
 import { RowSheet } from './row-sheet';
 import { amountText } from './shopping-text';
+import { Suggestions } from './suggestions';
 
 const LAYOUT = LinearTransition.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const ENTER = FadeIn.duration(DURATION.list).reduceMotion(ReduceMotion.System);
@@ -49,8 +50,8 @@ export function ShoppingListScreen() {
   const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
   const changed = useShoppingStore((state) => state.changed);
   const load = useCallback(async () => {
-    const [list, images] = [await service.list(), await service.images()];
-    return { list, images };
+    const [list, images, suggestions] = [await service.list(), await service.images(), await service.suggestions()];
+    return { list, images, suggestions };
   }, [service]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
@@ -113,6 +114,18 @@ export function ShoppingListScreen() {
     }, failed);
   };
 
+  const notNow = (item: ItemView) => {
+    service.notNow(item.id).then(({ before, untilBought }) => {
+      reload();
+      useToastStore.getState().show({
+        message: t(untilBought ? 'shopping.suggest.hiddenUntilBought' : 'shopping.suggest.hidden', { name: itemDisplayName(item, language) }),
+        tone: 'neutral',
+        testID: 'shopping-toast',
+        action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void service.undoNotNow(item.id, before).then(changed, failed) },
+      });
+    }, failed);
+  };
+
   if (state.status === 'loading') return <StateView loading skeleton="list" title={t('shopping.title')} />;
   if (state.status === 'error') {
     return (
@@ -128,7 +141,7 @@ export function ShoppingListScreen() {
       />
     );
   }
-  const { list, images } = state.value;
+  const { list, images, suggestions } = state.value;
   const { open, ticked } = list;
   const count = (value: number) => formatCount(value, language);
 
@@ -284,6 +297,16 @@ export function ShoppingListScreen() {
         ) : null}
         {open.map(row)}
         {ticked.map(row)}
+        <Suggestions
+          view={suggestions}
+          images={images}
+          onAdd={(item) => {
+            tapped();
+            void save(service.addOffer({ itemId: item.id, builtinKey: null }, ''));
+          }}
+          onNotNow={notNow}
+          onOpen={(item) => router.push({ pathname: '/shopping/item/[id]', params: { id: item.id } })}
+        />
       </ScrollView>
 
       {ticked.length > 0 ? (
