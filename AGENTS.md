@@ -55,6 +55,7 @@ npm run e2e:currency                                        # Maestro: currency 
 npm run e2e:currency-change                                 # Maestro: change currency: warning, convert, go back, start fresh (clears the app's data)
 npm run e2e:widgets                                         # Maestro: Settings › Widgets and the links the widgets open
 (cd android && ./gradlew :pocket-widgets:testDebugUnitTest) # home screen widgets: Kotlin tests, no device needed
+(cd android && ./gradlew :pocket-files:testDebugUnitTest)   # "Save to phone" for backups: Kotlin tests, no device needed
 npm run e2e:baseline                                        # P0 screen review: seed, then 27 screens in English, Bangla and Bangla at 130% into dist/baseline-screens/
 npm run perf:home                                           # 20,000 generated entries: query plans and per-query timings for Home, reports, list
 npm run test:sqlcipher                                      # builds the vendored SQLCipher for the host; backup tests then run in npm test

@@ -28,6 +28,8 @@ export type BackupErrorCode =
   | 'TARGET_EXISTS'
   | 'PASSPHRASE_INVALID'
   | 'EXPORT_FAILED'
+  /** The backup was made but could not be written to the place the user chose. */
+  | 'SAVE_FAILED'
   | 'FILE_MISSING'
   /** The passphrase is wrong or the first page is damaged. SQLCipher cannot tell these apart. */
   | 'CANNOT_OPEN'

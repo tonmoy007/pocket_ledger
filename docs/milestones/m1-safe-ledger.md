@@ -19,7 +19,7 @@ Session 1 of the batched order (D-62): migration 005, encrypted backup and resto
 
 ### The screen
 
-- **Back up:** passphrase and "Enter it again" with show/hide, a hint that turns into the problem (too short, not the same), and a plain warning that a forgotten passphrase cannot be recovered. "Create backup" encrypts and opens the share sheet; the fields are cleared once the file exists; a success line gives the number of entries. Receipt photos are not included, and the card says so.
+- **Back up:** passphrase and "Enter it again" with show/hide, a hint that turns into the problem (too short, not the same), and a plain warning that a forgotten passphrase cannot be recovered. "Save to phone" (Android, added 2026-12-24, D-241) encrypts and asks where to keep the file; "Share backup" ("Create backup" on iOS) encrypts and opens the share sheet; the fields are cleared once the file exists; a success line gives the number of entries. Receipt photos are not included, and the card says so.
 - **Restore:** "Choose backup file" opens the system picker; then the passphrase and "Open file". Nothing changes until the file has passed every check and the user has compared two columns, "In the backup" (entries, date range, receipts, date made) and "In this app now". When the app has entries, "Back up this app first" scrolls to the backup card and outlines it. "Replace my ledger" asks once more in a dialog with both counts. Every error says what happened in plain words and that the ledger did not change.
 - **Export to CSV:** a dialog warns that the file is not encrypted before anything is written.
 - Motion: the cards slide in staggered, results fade in, the restore card's steps animate their height; all follow the system reduce-motion setting. A success or warning haptic marks the end of each action.
@@ -47,6 +47,7 @@ Carried over from the feasibility report, plus the new pieces:
 1. `ATTACH ... KEY ?` with bound parameters through expo-sqlite works; a wrong passphrase gives the "wrong passphrase" message, not a hang.
 2. The backup file's first 16 bytes are not `SQLite format 3`; it restores on the same phone after reinstalling the app (new device key).
 3. `File.pickFileAsync` can copy a backup from Files, Downloads and Google Drive into the private cache (content URIs on Android).
+   - Save to phone (D-241): "Save to phone" opens Android's "save as" screen on Downloads or the last folder; the saved file is listed there and restores; saving twice under one name gives a second file or a full replacement; cancel says nothing was saved.
 4. The share sheet can save the backup to Files and Drive and send it by Bluetooth; the outbox is emptied next time the backup screen opens (D-71).
 5. KDF and export time on the 4 GB phone with about 5,000 entries. If opening takes more than about 2 s, attach once for both the check and the restore.
 6. Kill the app during a restore: on the next start the ledger is the old one or the new one, never a mix, and the app opens.

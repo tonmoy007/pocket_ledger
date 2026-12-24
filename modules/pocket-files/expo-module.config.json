@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["com.tonmoy007.pocketledger.files.PocketFilesModule"]
+  }
+}
