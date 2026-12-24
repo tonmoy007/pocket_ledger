@@ -5,6 +5,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Dialog, HelperText, Icon, IconButton, Portal, RadioButton, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { FormDialog } from '@/components/form-dialog';
+import { SelectChip } from '@/components/select-chip';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
@@ -472,7 +474,7 @@ function PartDialogView({ dialog, left, onDismiss, onAdd }: { dialog: Exclude<Pa
     onAdd(dialog.kind === 'lent' ? { kind: 'lent', partyName: name.trim(), amountMinor: amount } : { kind: 'category', categoryId: dialog.category.id, amountMinor: amount });
   };
   return (
-    <Dialog visible onDismiss={onDismiss} testID="pocket-part-dialog">
+    <FormDialog visible onDismiss={onDismiss} testID="pocket-part-dialog">
       <Dialog.Title>{dialog.kind === 'lent' ? t('pocket.chip.lent') : categoryLabel(dialog.category, t, dialog.category.name)}</Dialog.Title>
       <Dialog.Content style={styles.card}>
         {dialog.kind === 'lent' ? (
@@ -507,7 +509,7 @@ function PartDialogView({ dialog, left, onDismiss, onAdd }: { dialog: Exclude<Pa
           {t('pocket.part.add')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -529,16 +531,16 @@ function PlaceDialogView({
   const [kind, setKind] = useState<MoneyPlaceKind>(place?.kind ?? 'other');
   const clean = name.trim();
   return (
-    <Dialog visible onDismiss={onDismiss} testID="pocket-place-dialog">
+    <FormDialog visible onDismiss={onDismiss} testID="pocket-place-dialog">
       <Dialog.Title>{t(place === null ? 'pocket.place.add' : 'pocket.place.editTitle')}</Dialog.Title>
       <Dialog.Content style={styles.card}>
         <TextInput mode="outlined" label={t('pocket.place.name')} value={name} maxLength={MONEY_PLACE_NAME_MAX} autoFocus testID="pocket-place-name" onChangeText={setName} />
         {place === null ? (
           <View style={styles.chips}>
             {MONEY_PLACE_KINDS.map((option) => (
-              <Chip key={option} selected={kind === option} icon={PLACE_ICON[option]} onPress={() => setKind(option)}>
+              <SelectChip key={option} selected={kind === option} icon={PLACE_ICON[option]} onPress={() => setKind(option)}>
                 {t(`pocket.kind.${option}`)}
-              </Chip>
+              </SelectChip>
             ))}
           </View>
         ) : null}
@@ -558,7 +560,7 @@ function PlaceDialogView({
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 

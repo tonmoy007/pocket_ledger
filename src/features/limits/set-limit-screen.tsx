@@ -1,9 +1,10 @@
+import { SelectChip } from '@/components/select-chip';
 import { scaleStep } from '@/domain/money/currency';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, IconButton, List, SegmentedButtons, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, HelperText, IconButton, List, SegmentedButtons, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/action-button';
@@ -193,7 +194,7 @@ export function SetLimitScreen() {
         {targets.map((target) => {
           const selected = target.id === targetId;
           return (
-            <Chip
+            <SelectChip
               key={target.id}
               icon={selected ? 'check' : target.icon}
               selected={selected}
@@ -206,7 +207,7 @@ export function SetLimitScreen() {
                 setUsual(null);
               }}>
               {target.label}
-            </Chip>
+            </SelectChip>
           );
         })}
       </View>

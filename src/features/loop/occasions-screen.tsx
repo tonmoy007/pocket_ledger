@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Dialog, HelperText, Icon, Portal, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 
+import { FormDialog } from '@/components/form-dialog';
 import { StateView } from '@/components/state-view';
 import { isValidLocalDate } from '@/domain/date/local-date';
 import { isHijri, OCCASION_NAME_MAX } from '@/domain/habit/occasions';
@@ -173,7 +174,7 @@ function OccasionDialog({
   const isNew = item === null;
   const valid = isValidLocalDate(date) && (!isNew || name.trim().length > 0);
   return (
-    <Dialog visible onDismiss={onClose}>
+    <FormDialog visible onDismiss={onClose}>
       <Dialog.Title>{t(isNew ? 'occasion.add' : 'occasion.changeDate')}</Dialog.Title>
       <Dialog.Content style={styles.dialog}>
         {isNew ? <TextInput mode="outlined" dense label={t('occasion.name')} value={name} maxLength={OCCASION_NAME_MAX} testID="occasion-name" onChangeText={setName} /> : null}
@@ -187,7 +188,7 @@ function OccasionDialog({
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 

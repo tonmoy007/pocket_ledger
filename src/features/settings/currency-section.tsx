@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
+import { SelectChip } from '@/components/select-chip';
 import { CURRENCIES, currencySymbolSchema, SYMBOL_MAX_LENGTH } from '@/domain/money/currency';
 import { formatAmount } from '@/domain/money/money';
 import { currencyNameKey } from '@/features/currency/currency-labels';
@@ -57,24 +58,22 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
         {presets.map((symbol, index) => {
           const selected = !ownOpen && symbol === current;
           return (
-            <Chip
+            <SelectChip
               key={symbol}
               mode="outlined"
               showSelectedCheck={false}
               selected={selected}
-              style={selected ? { backgroundColor: theme.colors.secondaryContainer } : undefined}
               accessibilityState={{ selected }}
               testID={`settings-currency-symbol-${index}`}
               onPress={() => use(symbol)}>
               {symbol}
-            </Chip>
+            </SelectChip>
           );
         })}
-        <Chip
+        <SelectChip
           mode="outlined"
           showSelectedCheck={false}
           selected={ownOpen || !isPreset}
-          style={ownOpen || !isPreset ? { backgroundColor: theme.colors.secondaryContainer } : undefined}
           accessibilityState={{ selected: ownOpen || !isPreset, expanded: ownOpen }}
           testID="settings-currency-own"
           onPress={() => {
@@ -82,7 +81,7 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
             setDraft(ownOpen ? null : isPreset ? '' : current);
           }}>
           {isPreset ? t('settings.currency.own') : `${t('settings.currency.own')}: ${current}`}
-        </Chip>
+        </SelectChip>
       </View>
       {draft !== null ? (
         <>

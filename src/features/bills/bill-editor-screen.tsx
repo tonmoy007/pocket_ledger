@@ -3,9 +3,10 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
@@ -271,7 +272,7 @@ function EditorForm({
           <Text variant="titleSmall">{t('bills.editor.frequency')}</Text>
           <View style={styles.chips}>
             {FREQUENCIES.map((frequency) => (
-              <Chip
+              <SelectChip
                 key={frequency}
                 selected={form.frequency === frequency}
                 showSelectedCheck
@@ -279,7 +280,7 @@ function EditorForm({
                 testID={`bill-editor-frequency-${frequency}`}
                 onPress={() => set({ frequency })}>
                 {frequency === 'custom' ? t('bills.editor.interval') : frequencyLabel(frequency, null, t, language)}
-              </Chip>
+              </SelectChip>
             ))}
           </View>
           {form.frequency === 'custom' ? (

@@ -3,9 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, HelperText, Icon, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Card, HelperText, Icon, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { ManagedCategory } from '@/domain/category/category';
@@ -268,9 +269,9 @@ function RuleEditor({
         <Text variant="titleSmall">{t('rule.editor.type')}</Text>
         <View style={styles.chips}>
           {RULE_TYPES.map((type) => (
-            <Chip key={type} icon={RULE_ICON[type]} selected={ruleType === type} showSelectedOverlay testID={`rule-type-${type}`} onPress={() => setRuleType(type)}>
+            <SelectChip key={type} icon={RULE_ICON[type]} selected={ruleType === type} testID={`rule-type-${type}`} onPress={() => setRuleType(type)}>
               {t(`rule.type.${type}`)}
-            </Chip>
+            </SelectChip>
           ))}
         </View>
       </View>
@@ -288,9 +289,9 @@ function RuleEditor({
         {target === 'category' ? (
           <View style={styles.chips}>
             {categories.map((category) => (
-              <Chip key={category.id} icon={category.icon} selected={categoryId === category.id} showSelectedOverlay testID={`rule-category-${category.id}`} onPress={() => setCategoryId(category.id)}>
+              <SelectChip key={category.id} icon={category.icon} selected={categoryId === category.id} testID={`rule-category-${category.id}`} onPress={() => setCategoryId(category.id)}>
                 {categoryLabel(category, t, category.name)}
-              </Chip>
+              </SelectChip>
             ))}
           </View>
         ) : (

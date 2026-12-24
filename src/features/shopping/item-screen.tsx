@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Icon, Portal, Switch, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 
+import { FormDialog } from '@/components/form-dialog';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { StateView } from '@/components/state-view';
 import { daysBetween, type LocalDate } from '@/domain/date/local-date';
@@ -239,7 +240,7 @@ function EveryDialog({ item, suggested, onClose, onSaved }: { item: ItemView; su
     service.setSuggesting(item.id, { suggest: true, buyEveryDays }).then(onSaved, () => setFailed(true));
   };
   return (
-    <Dialog visible onDismiss={onClose} testID="shopping-every-dialog">
+    <FormDialog visible onDismiss={onClose} testID="shopping-every-dialog">
       <Dialog.Title>{t('shopping.suggest.item.set')}</Dialog.Title>
       <Dialog.Content>
         <TextInput
@@ -268,7 +269,7 @@ function EveryDialog({ item, suggested, onClose, onSaved }: { item: ItemView; su
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -283,7 +284,7 @@ function RenameDialog({ item, name, onClose, onSaved }: { item: ItemView; name: 
     service.rename(item.id, text).then(onSaved, (error: unknown) => setProblem(error instanceof ShoppingError && error.code === 'NAME_TAKEN' ? 'shopping.item.rename.taken' : 'shopping.error.save'));
   };
   return (
-    <Dialog visible onDismiss={onClose} testID="shopping-rename-dialog">
+    <FormDialog visible onDismiss={onClose} testID="shopping-rename-dialog">
       <Dialog.Title>{t('shopping.item.rename')}</Dialog.Title>
       <Dialog.Content>
         <TextInput
@@ -307,7 +308,7 @@ function RenameDialog({ item, name, onClose, onSaved }: { item: ItemView; name: 
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 

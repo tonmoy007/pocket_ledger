@@ -1,3 +1,4 @@
+import { SelectChip } from '@/components/select-chip';
 import { scaleStep } from '@/domain/money/currency';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
@@ -537,18 +538,17 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             ].map((option) => {
               const selected = form.date === option.date;
               return (
-                <Chip
+                <SelectChip
                   key={option.testID}
                   disabled={locked.has('date')}
                   icon={selected ? 'check' : 'calendar'}
                   mode={selected ? 'flat' : 'outlined'}
                   selected={selected}
-                  showSelectedOverlay
                   accessibilityState={{ selected }}
                   testID={option.testID}
                   onPress={() => set({ date: option.date })}>
                   {option.label}
-                </Chip>
+                </SelectChip>
               );
             })}
           </View>

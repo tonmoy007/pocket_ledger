@@ -4,6 +4,7 @@ import { ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Divider, Icon, Text, useTheme } from 'react-native-paper';
 import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { useStateToast } from '@/components/use-state-toast';
@@ -159,9 +160,9 @@ export function PartyScreen() {
             </Text>
             <View style={styles.chips}>
               {REMINDER_TONES.map((item) => (
-                <Chip key={item} selected={tone === item} showSelectedOverlay testID={`party-tone-${item}`} onPress={() => setTone(item)}>
+                <SelectChip key={item} selected={tone === item} testID={`party-tone-${item}`} onPress={() => setTone(item)}>
                   {t(`baki.tone.${item}`)}
-                </Chip>
+                </SelectChip>
               ))}
             </View>
             <MotionView key={tone} entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}>

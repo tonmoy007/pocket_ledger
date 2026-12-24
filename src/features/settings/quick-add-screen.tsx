@@ -2,9 +2,11 @@ import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, FAB, HelperText, Icon, IconButton, List, Portal, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Dialog, FAB, HelperText, Icon, IconButton, List, Portal, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormDialog, FormDialogScroll } from '@/components/form-dialog';
+import { SelectChip } from '@/components/select-chip';
 import { StateView } from '@/components/state-view';
 import { fitsType, type Category } from '@/domain/category/category';
 import { MAX_AMOUNT_MINOR, formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
@@ -272,10 +274,10 @@ function QuickAddEditor({
   };
 
   return (
-    <Dialog visible onDismiss={saving ? undefined : onCancel} dismissable={!saving} testID="quick-add-editor">
+    <FormDialog visible onDismiss={saving ? undefined : onCancel} dismissable={!saving} testID="quick-add-editor">
       <Dialog.Title>{t(editing === null ? 'quickAdd.add' : 'quickAdd.edit')}</Dialog.Title>
       <Dialog.ScrollArea style={styles.editorArea}>
-        <View style={styles.editor}>
+        <FormDialogScroll contentContainerStyle={styles.editor}>
           <TextInput
             mode="outlined"
             label={t('quickAdd.editor.name')}
@@ -301,12 +303,11 @@ function QuickAddEditor({
           <Text variant="labelLarge">{t('quickAdd.editor.category')}</Text>
           <View style={styles.chips}>
             {fitting.map((category) => (
-              <Chip
+              <SelectChip
                 key={category.id}
                 mode="outlined"
                 icon={category.icon}
                 selected={category.id === categoryId}
-                showSelectedOverlay
                 compact
                 testID={`quick-add-editor-category-${category.id}`}
                 onPress={() => {
@@ -314,7 +315,7 @@ function QuickAddEditor({
                   setError(null);
                 }}>
                 {categoryLabel(category, t, category.name)}
-              </Chip>
+              </SelectChip>
             ))}
           </View>
           <TextInput
@@ -366,7 +367,7 @@ function QuickAddEditor({
               {t(error)}
             </HelperText>
           ) : null}
-        </View>
+        </FormDialogScroll>
       </Dialog.ScrollArea>
       <Dialog.Actions>
         <Button onPress={onCancel} disabled={saving} testID="quick-add-editor-cancel">
@@ -376,7 +377,7 @@ function QuickAddEditor({
           {t('quickAdd.editor.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -388,6 +389,6 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   fab: { position: 'absolute', right: 16 },
   editorArea: { paddingHorizontal: 0 },
-  editor: { gap: 10, paddingHorizontal: 4 },
+  editor: { gap: 10, paddingHorizontal: 24, paddingVertical: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

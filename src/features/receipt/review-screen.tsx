@@ -1,3 +1,5 @@
+import { useKeyboardOverlap } from '@/components/use-keyboard-overlap';
+import { SelectChip } from '@/components/select-chip';
 import { foreignCurrencyMark } from '@/domain/receipt/currency-mark';
 import { receiptTolerance } from '@/domain/receipt/reconcile';
 import { currencyNameKey } from '@/features/currency/currency-labels';
@@ -762,17 +764,16 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                 {dateOptions(parsed.receiptDate, today).map((option) => {
                   const selected = form.date === option.date;
                   return (
-                    <Chip
+                    <SelectChip
                       key={option.kind}
                       icon={selected ? 'check' : option.kind === 'receipt' ? 'receipt-text-outline' : 'calendar'}
                       selected={selected}
-                      showSelectedOverlay
                       mode={selected ? 'flat' : 'outlined'}
                       accessibilityState={{ selected }}
                       testID={`review-date-${option.kind}`}
                       onPress={() => set({ date: option.date })}>
                       {option.kind === 'receipt' ? formatDate(option.date, language) : t(`review.date.${option.kind}`)}
-                    </Chip>
+                    </SelectChip>
                   );
                 })}
                 <Chip icon="calendar-search" mode="outlined" testID="review-date-pick" onPress={() => setPickingDate(true)}>
@@ -805,13 +806,12 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                 {orderedCategories.map((category) => {
                   const selected = receiptCategoryId === category.id;
                   return (
-                    <Chip
+                    <SelectChip
                       key={category.id}
                       // The check mark, not the colour, is what marks the chosen category.
                       icon={selected ? 'check' : category.icon}
                       mode={selected ? 'flat' : 'outlined'}
                       selected={selected}
-                      showSelectedOverlay
                       accessibilityState={{ selected }}
                       testID={`review-category-${category.id}`}
                       onPress={() => {
@@ -819,7 +819,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                         set({ categoryId: category.id });
                       }}>
                       {categoryLabel(category, t, category.name)}
-                    </Chip>
+                    </SelectChip>
                   );
                 })}
               </ScrollView>
@@ -1362,6 +1362,7 @@ function ItemSheet({
   const { t, moneyFormat } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardOverlap();
   const [draft, setDraft] = useState(initial);
   const [showError, setShowError] = useState(false);
   const valid = readItemDraft(draft) !== null;
@@ -1371,8 +1372,8 @@ function ItemSheet({
     <Modal
       visible
       onDismiss={onCancel}
-      style={styles.sheetHost}
-      contentContainerStyle={[styles.sheet, { backgroundColor: theme.colors.surface, paddingBottom: insets.bottom + 12 }]}>
+      style={[styles.sheetHost, keyboard > 0 ? { marginBottom: keyboard } : null]}
+      contentContainerStyle={[styles.sheet, { backgroundColor: theme.colors.surface, paddingBottom: (keyboard > 0 ? 0 : insets.bottom) + 12 }]}>
       <View style={styles.sheetHeader}>
         <Text variant="titleMedium" accessibilityRole="header">
           {t(isNew ? 'review.item.new' : 'review.item.edit')}
