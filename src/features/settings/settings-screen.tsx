@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Chip, HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { HelperText, Icon, List, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 
+import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { useDatabase } from '@/db/database-provider';
@@ -253,18 +254,17 @@ export function SettingsScreen() {
         <Text variant="bodyLarge">{t('settings.loop.storyDay')}</Text>
         <View style={styles.days}>
           {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-            <Chip
+            <SelectChip
               key={day}
               compact
               selected={storyDay === day}
-              showSelectedOverlay
               showSelectedCheck={false}
               style={styles.day}
               textStyle={styles.dayText}
               testID={`settings-story-day-${day}`}
               onPress={() => persist(settingsService.setStoryDay(day))}>
               {formatWeekdayShort(day, language)}
-            </Chip>
+            </SelectChip>
           ))}
         </View>
       </View>

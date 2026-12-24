@@ -2,9 +2,11 @@ import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, Dialog, HelperText, Icon, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Card, Dialog, HelperText, Icon, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { FormDialog, FormDialogScroll } from '@/components/form-dialog';
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { POT_KINDS, POT_NAME_MAX, type PotKind } from '@/domain/habit/pots';
@@ -174,18 +176,17 @@ export function PlanScreen() {
               <Text variant="labelLarge">{t('plan.pocket.day')}</Text>
               <View style={styles.days}>
                 {WEEKDAYS.map((day) => (
-                  <Chip
+                  <SelectChip
                     key={day}
                     compact
                     selected={pocketCheckDay === day}
-                    showSelectedOverlay
                     showSelectedCheck={false}
                     style={styles.day}
                     textStyle={styles.dayText}
                     testID={`plan-pocket-day-${day}`}
                     onPress={() => settings.setPocketCheckDay(day).catch(() => undefined)}>
                     {formatWeekdayShort(day, language)}
-                  </Chip>
+                  </SelectChip>
                 ))}
               </View>
               <Button mode="contained" icon="calculator-variant-outline" style={styles.start} testID="plan-pocket-now" onPress={() => router.push('/pocket-check')}>
@@ -377,17 +378,17 @@ function PotDialog({
   const run = (task: Promise<unknown>) => task.then(onChanged, onError);
 
   return (
-    <Dialog visible onDismiss={onDismiss} testID="plan-pot-dialog">
+    <FormDialog visible onDismiss={onDismiss} testID="plan-pot-dialog">
       <Dialog.Title>{t(item === null ? 'plan.pots.add' : 'plan.pot.edit')}</Dialog.Title>
       <Dialog.ScrollArea style={styles.dialogArea}>
-        <ScrollView contentContainerStyle={styles.card}>
+        <FormDialogScroll contentContainerStyle={styles.card}>
           <TextInput mode="outlined" label={t('split.potName')} value={name} maxLength={POT_NAME_MAX} testID="plan-pot-name" onChangeText={setName} />
           {item === null ? (
             <View style={styles.chips}>
               {kinds.map((option) => (
-                <Chip key={option} icon={POT_ICON[option]} selected={kind === option} onPress={() => setKind(option)}>
+                <SelectChip key={option} icon={POT_ICON[option]} selected={kind === option} onPress={() => setKind(option)}>
                   {t(`plan.kind.${option}`)}
-                </Chip>
+                </SelectChip>
               ))}
             </View>
           ) : item.pot.kind !== 'personal' ? (
@@ -399,36 +400,34 @@ function PotDialog({
                   const link = plan.links.find((candidate) => candidate.categoryId === category.id);
                   const here = linkedHere.has(category.id);
                   return (
-                    <Chip
+                    <SelectChip
                       key={category.id}
                       icon={category.icon}
                       selected={here}
-                      showSelectedOverlay
                       onPress={() =>
                         run(here && link !== undefined ? service.unlink(link.id) : service.linkToPot(item.pot.id, { categoryId: category.id }))
                       }>
                       {categoryLabel(category, t, category.name)}
-                    </Chip>
+                    </SelectChip>
                   );
                 })}
                 {plan.bills.map((bill) => {
                   const link = plan.links.find((candidate) => candidate.recurringId === bill.id);
                   const here = linkedHere.has(bill.id);
                   return (
-                    <Chip
+                    <SelectChip
                       key={bill.id}
                       icon="calendar-check-outline"
                       selected={here}
-                      showSelectedOverlay
                       onPress={() => run(here && link !== undefined ? service.unlink(link.id) : service.linkToPot(item.pot.id, { recurringId: bill.id }))}>
                       {bill.name}
-                    </Chip>
+                    </SelectChip>
                   );
                 })}
               </View>
             </>
           ) : null}
-        </ScrollView>
+        </FormDialogScroll>
       </Dialog.ScrollArea>
       <Dialog.Actions>
         {item !== null ? (
@@ -447,7 +446,7 @@ function PotDialog({
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 
@@ -457,7 +456,7 @@ function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][num
   const amount = positiveAmount(parseAmountToMinor(text));
   const valid = amount !== null && amount <= row.outstandingMinor;
   return (
-    <Dialog visible onDismiss={onDismiss} testID="plan-repay-dialog">
+    <FormDialog visible onDismiss={onDismiss} testID="plan-repay-dialog">
       <Dialog.Title>{t('plan.lent.backTitle', { name: row.name })}</Dialog.Title>
       <Dialog.Content style={styles.card}>
         <TextInput mode="outlined" label={t('entry.amount')} value={text} autoFocus keyboardType="decimal-pad" left={<TextInput.Affix text={moneyFormat.symbol} />} testID="plan-repay-amount" onChangeText={setText} />
@@ -471,7 +470,7 @@ function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][num
           {t('common.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 

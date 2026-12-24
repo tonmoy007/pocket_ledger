@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, IconButton, SegmentedButtons, Text } from 'react-native-paper';
+import { Button, HelperText, IconButton, SegmentedButtons, Text } from 'react-native-paper';
 import { withTiming, type EntryExitAnimationFunction } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { MotionView } from '@/components/motion-view';
@@ -279,12 +280,11 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
             <HelperText type="error">{t('quick.add.categoriesError')}</HelperText>
           ) : (
             chips.map((category) => (
-              <Chip
+              <SelectChip
                 key={category.id}
                 mode="outlined"
                 icon={category.icon}
                 selected={category.id === categoryId}
-                showSelectedOverlay
                 compact
                 testID={`quick-add-category-${category.id}`}
                 onPress={() => {
@@ -292,7 +292,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
                   setDuplicateSeen(false);
                 }}>
                 {categoryLabel(category, t, category.name)}
-              </Chip>
+              </SelectChip>
             ))
           )}
         </View>

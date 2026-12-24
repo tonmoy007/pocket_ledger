@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { keyboardOverlap } from '@/components/keyboard-screen';
+import { keyboardOverlap, keyboardPadding } from '@/components/keyboard-screen';
 
 jest.mock('react-native', () => ({ Keyboard: { addListener: jest.fn() }, Platform: { OS: 'android' }, View: 'View' }));
 
@@ -38,5 +38,16 @@ describe('screens with a footer', () => {
       return hasFooter && hasInput && !source.includes('<KeyboardScreen');
     });
     expect(missing).toEqual([]);
+  });
+});
+
+describe('keyboardPadding', () => {
+  it('does not count the safe area under a footer twice', () => {
+    expect(keyboardPadding(336, 34)).toBe(302);
+  });
+
+  it('is the whole overlap without a footer, and never negative', () => {
+    expect(keyboardPadding(336, 0)).toBe(336);
+    expect(keyboardPadding(0, 34)).toBe(0);
   });
 });

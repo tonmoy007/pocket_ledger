@@ -1,7 +1,7 @@
 # PocketLedger
 ## Product Requirements & Technical Implementation Specification
-**Version:** 1.9  
-**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; version 1.9 adds the Android home screen widgets; see Appendix A)  
+**Version:** 1.10  
+**Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; version 1.9 adds the Android home screen widgets; version 1.10 chooses the iOS receipt engine; see Appendix A)  
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
@@ -121,7 +121,7 @@ Use established libraries wherever possible. Avoid building custom native infras
 | Validation | Zod | Runtime schema validation |
 | Audio capture | expo-audio | Microphone recording |
 | Speech recognition | whisper.rn | Offline multilingual STT |
-| Receipt OCR | @react-native-ml-kit/text-recognition (Android); iOS engine chosen in the native spike | Native OCR |
+| Receipt OCR | @react-native-ml-kit/text-recognition (Android); Apple Vision through our own module (iOS) | Native OCR |
 | Camera | expo-camera | Receipt capture |
 | Gallery | expo-image-picker | Image selection |
 | Image processing | expo-image-manipulator | Resize, crop, compression |
@@ -142,7 +142,7 @@ Use established libraries wherever possible. Avoid building custom native infras
 8. Phase 1 ships on one fixed Expo SDK. The native spike (M0-S) decides between SDK 58 and the SDK 57 fallback before any voice or OCR feature work.
 9. Android release builds must not declare the `INTERNET` permission. Debug builds keep it for the development server only and must never be used for privacy verification.
 10. Speech models are bundled with the app. The optional local LLM is never bundled: the user imports a GGUF file already on the phone (version 1.8), after the checks in `docs/models.md`: a header check of the file, a device check of memory and storage with the expected resource use shown, the user's confirmation, a second header check of the copy and a 10-second check. The app never downloads a model itself.
-11. ML Kit Text Recognition sends usage analytics to Google (device model, app ID, per-install ID, timings, image size; not receipt content), per Google's data-disclosure pages. That conflicts with §16.1. On Android the missing network permission is the control. On iOS, evaluate Apple's on-device text recognition in M0-S; ML Kit may ship on iOS only if the product owner accepts and discloses the analytics.
+11. ML Kit Text Recognition sends usage analytics to Google (device model, app ID, per-install ID, timings, image size; not receipt content), per Google's data-disclosure pages. That conflicts with §16.1. On Android the missing network permission is the control. On iOS the app reads receipts with Apple's on-device text recognition (Vision), and ML Kit is not linked at all; it may ship there only if the product owner accepts and discloses the analytics.
 
 ### Non-functional targets
 
@@ -858,7 +858,7 @@ Until Bengali OCR exists, a line whose name looks like Bengali script misread as
 - Settings offers "Delete receipt image after saving". The default keeps the image.
 - Images must be excluded from device and cloud backups on both platforms. Verify this in M3.
 - OCR must work in the Android release build, which has no network permission (§3).
-- The iOS OCR engine is chosen in M0-S (§3, constraint 11). Until then the iOS app lets the user photograph a receipt and type its details.
+- iOS reads receipts with Apple Vision (§3, constraint 11), which is part of iOS: no model in the app, no download, no Apple Intelligence needed.
 - The photos as taken are deleted once they have been prepared for reading. The prepared copies are deleted when the receipt is saved, discarded, or saved with "Delete receipt image after saving" on.
 
 ## 8.7 Long receipts
@@ -1445,7 +1445,7 @@ The database key is stored on the device only, and operating-system cloud backup
 
 ### Reset
 
-- Settings → Reset all data deletes everything the app stores on the phone, for good. Language and theme stay, and so do files the user saved outside the app (D-243, 2026-12-24).
+- Settings → Reset all data deletes everything the app stores on the phone, for good. Language and theme stay, and so do files the user saved outside the app (D-244, 2026-12-24).
 - It offers a backup first, then needs a typed word and a last confirmation. The database is emptied in one transaction; if that fails, nothing is deleted.
 
 ### Required tests
@@ -2364,6 +2364,14 @@ Added from the 2026-12-10 design (decisions D-124 to D-139, proposed unless mark
 
 # Appendix A — Revision history
 
+## 1.10 — 2026-12-25
+
+The owner asked for receipt reading on the iPhone. Decision D-243 in `docs/plan.md`.
+
+| Section | Change | Decided by |
+|---|---|---|
+| §3 constraint 11, §8.6 | iOS reads receipts with Apple Vision; ML Kit stays out of the iOS app | Owner |
+
 ## 1.9 — 2026-12-23
 
 The owner asked for home screen widgets, ahead of the close of P3, and for a currency symbol setting. Decisions D-198 to D-204 in `docs/plan.md`.
@@ -2372,7 +2380,7 @@ The owner asked for home screen widgets, ahead of the close of P3, and for a cur
 |---|---|---|
 | §2.1 | Home screen widgets added for Android | Owner |
 | §6.6, §23.2 | Unchanged: limits and the habit loop stay never red. The Today widget's income bar is the one exception, green to amber to red | Owner (D-200) |
-| §16.4 | Reset all data added to Settings (D-243, 2026-12-24) | Owner |
+| §16.4 | Reset all data added to Settings (D-244, 2026-12-24) | Owner |
 | §15 amount display | The currency symbol can be changed in Settings; the ledger's currency can be changed separately, with a warning (D-206 to D-209) | Owner |
 
 ## 1.8 — 2026-12-13

@@ -35,7 +35,7 @@ export interface ResetResult {
 export interface ResetService {
   currentLedger(): Promise<LedgerSummary>;
   /**
-   * Deletes all data in the app (D-243). The database goes first, in one transaction, then the files:
+   * Deletes all data in the app (D-244). The database goes first, in one transaction, then the files:
    * a photo without its receipt can be deleted by resetting again, a receipt without its photo is damage.
    */
   resetAll(): Promise<ResetResult>;

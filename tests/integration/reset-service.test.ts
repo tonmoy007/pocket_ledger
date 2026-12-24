@@ -34,7 +34,7 @@ async function everything(db: SqlExecutor): Promise<Record<string, unknown[]>> {
   return dump;
 }
 
-describe('reset all data (D-243)', () => {
+describe('reset all data (D-244)', () => {
   let db: TestDatabase;
 
   beforeEach(async () => {

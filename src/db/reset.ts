@@ -13,7 +13,7 @@ const COUNTER_TABLE = 'ledger_state';
 /**
  * Deletes every row the user or the app wrote and puts the default categories and groups back, in
  * one transaction: on any failure nothing has changed. It empties every table it finds, so a table
- * added by a later migration is included without being listed here (D-243).
+ * added by a later migration is included without being listed here (D-244).
  */
 export async function eraseAllData(db: SqlExecutor, clock: Clock = systemClock): Promise<void> {
   await db.transaction(async (tx) => {

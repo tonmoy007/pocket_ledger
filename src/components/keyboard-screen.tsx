@@ -10,6 +10,21 @@ export function keyboardOverlap(viewBottom: number, keyboardTop: number): number
 }
 
 /**
+ * The padding that puts a footer just above the keyboard. A footer already keeps `footerInset`
+ * free for the home indicator; the keyboard covers that strip, so it is not added twice.
+ */
+export function keyboardPadding(overlap: number, footerInset: number): number {
+  return Math.max(0, overlap - footerInset);
+}
+
+interface KeyboardScreenProps extends ComponentProps<typeof View> {
+  /** Bottom safe area the screen's footer already adds to its own padding. Used on iOS. */
+  readonly footerInset?: number;
+  /** Leaves Android as it is, for screens without a footer. */
+  readonly iosOnly?: boolean;
+}
+
+/**
  * Root view for a screen with a footer (Save, Done) below a scroll view.
  *
  * Android 15+ draws apps edge to edge, so the window no longer shrinks when the keyboard
@@ -17,11 +32,12 @@ export function keyboardOverlap(viewBottom: number, keyboardTop: number): number
  * first tap on Save only closes the keyboard. The view is padded by exactly the part the
  * keyboard covers, so the footer sits just above it.
  */
-export function KeyboardScreen({ style, ...rest }: ComponentProps<typeof View>) {
+export function KeyboardScreen({ style, footerInset = 0, iosOnly = false, ...rest }: KeyboardScreenProps) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const [padding, setPadding] = useState(0);
 
   useEffect(() => {
+    if (iosOnly && Platform.OS !== 'ios') return undefined;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const shown = Keyboard.addListener(showEvent, (event) => {
@@ -36,7 +52,8 @@ export function KeyboardScreen({ style, ...rest }: ComponentProps<typeof View>) 
       shown.remove();
       hidden.remove();
     };
-  }, []);
+  }, [iosOnly]);
 
-  return <View ref={ref} style={[style, padding > 0 ? { paddingBottom: padding } : null]} {...rest} />;
+  const bottom = keyboardPadding(padding, Platform.OS === 'ios' ? footerInset : 0);
+  return <View ref={ref} style={[style, bottom > 0 ? { paddingBottom: bottom } : null]} {...rest} />;
 }

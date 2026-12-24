@@ -1,4 +1,4 @@
-# Settings > Reset all data (D-243): the button waits for the typed word, Cancel keeps everything,
+# Settings > Reset all data (D-244): the button waits for the typed word, Cancel keeps everything,
 # and after the last dialog the app is empty again.
 #
 # Needs: an emulator or device with a release build installed. The app's data is cleared first.

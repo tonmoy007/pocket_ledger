@@ -89,7 +89,7 @@ export function FundScreen() {
   };
 
   return (
-    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="fund-screen">
         <Text variant="headlineSmall">{t('occasion.fund.heading', { name, weeks: count(start.weeks, language) })}</Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>

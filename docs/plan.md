@@ -30,7 +30,7 @@ The older [`execution-plan.md`](./execution-plan.md) keeps the existing M3b/M4b/
 
 | Milestone | State | Blocking item |
 |---|---|---|
-| M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
+| M0 foundation | Android accepted (debug and release builds, emulator). iOS: release build runs on an iPhone (2026-12-25), screens not reviewed | Review the screens on iOS |
 | M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
 | M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included; scanner polish session built (D-63 to D-68). Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
@@ -79,7 +79,7 @@ Later on 2026-12-10 the owner asked for fewer, larger working sessions. The orde
 | Day | Contains | When |
 |---|---|---|
 | Phone day | M0-S-A (Android spike), M3 acceptance with 30 real receipts, the backup check and Home speed on the 4 GB reference phone. Followed by a voice session: **M2 on Android**, which slots in before session 5 | When the 4 GB phone and the receipts arrive (open items 1 and 2); any time after session 1 |
-| Mac and iPhone day | The iOS track: M0 iOS, M0-S-i, the iOS OCR engine, parity | Gates the iOS release only |
+| Mac and iPhone day | The iOS track: M0 iOS, M0-S-i, parity | Gates the iOS release only |
 
 ## 2. Milestones
 
@@ -89,7 +89,9 @@ Tasks and acceptance criteria are in SRS §17. This table adds what the SRS does
 
 Done on Android: see [`milestones/m0.md`](./milestones/m0.md).
 
-Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --device`, then check the database file header the same way as on Android.
+iOS, 2026-12-25: a signed release build of 0.5.2 was built on the Mac (Xcode 27.3) and installed on an iPhone 15 Pro Max (iOS 27.2.1). It opened and stayed running, and the first bytes of its database file are not the plain SQLite header. The screens have not been reviewed on the phone.
+
+How to build it: `npm ci && npx expo prebuild -p ios`, then `npx expo run:ios --device --configuration Release`. CocoaPods must not be 1.15.0: it fails on `hermes-engine` with `Errno::EEXIST`; 1.16.2 works. With a free Apple ID (Personal Team) the app stops opening after 7 days and must be installed again.
 
 ### M0-S — native spike, split into M0-S-A (Android) and M0-S-i (iOS) (D-43)
 
@@ -97,7 +99,7 @@ Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --devi
 2. Speech: `whisper.rn` on a bundled 16 kHz WAV, then on a live recording from the expo-audio `AudioStream` API. Record the real sample rate the phone delivers.
 3. Models: tiny, base and small, each quantized. Measure per language on each phone.
 4. OCR on Android: ML Kit on a Latin-script receipt **in the release build** (no network permission). Confirm it neither crashes nor hangs when it cannot reach Google.
-5. OCR on iOS: try Apple's on-device text recognition; capture network traffic while ML Kit runs.
+5. OCR on iOS: Apple Vision is built in (D-243). Read real receipts with it on the iPhone, and capture network traffic while it runs.
 6. iOS: confirm the database file is encrypted.
 7. Bengali receipts: the Android APK contains an ML Kit model named `Beng_ctc`, although ML Kit does not list Bengali as supported. Run the Devanagari recognizer on one Bengali receipt and record what comes back. No product claim follows from this until it is measured.
 
@@ -149,7 +151,7 @@ Left before acceptance:
 1. Real English supershop receipts, short and long, photographed on a physical phone. Measure against SRS §18.4 and fix what the parser gets wrong; real layouts will differ from the generated ones.
 2. The camera on a physical phone: focus, lighting, the overlap guide, eight photos in a row, memory on a low-end phone.
 3. ML Kit telemetry on a phone with Google Play services (M0-S). On the emulator the upload attempt is blocked by the missing network permission.
-4. iOS: build, and the OCR engine decision.
+4. iOS: real receipts with Apple Vision (D-243).
 5. ~~Receipt photos on the detail screen.~~ Built in session 2: a strip of the kept photos, tap for full size. Edit and delete with undo arrived with M1's transaction detail.
 6. The scanner polish session (D-63 to D-68) on the phone day: time from opening the camera to the review, photos per receipt, how often a scan has to go back up, the APK size saved by dropping three ML Kit scripts, and a short test with about five people (open the scanner, scan, save) watching for where they hesitate.
 
@@ -228,7 +230,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-28 | 2026-12-08 | Long receipts: several overlapping photos, read separately and joined on the printed rows they share (text, not images). Up to 8 photos. At least two matching text rows are needed to trust a join | Owner asked for the feature; design delegated |
 | D-29 | 2026-12-08 | A receipt whose numbers do not add up can still be saved; a receipt without a total cannot. The saved amount is always the total as read or typed | Default |
 | D-30 | 2026-12-08 | The duplicate warning covers any earlier expense with the same date and amount, not only ones from another source. Proposed amendment D-94: the warning becomes the "Already logged this?" card, which offers to attach the receipt | Default |
-| D-31 | 2026-12-08 | Until the iOS OCR engine is decided, iOS lets the user photograph a receipt and type it in | Default |
+| D-31 | 2026-12-08 | Until the iOS OCR engine is decided, iOS lets the user photograph a receipt and type it in. **Closed by D-243** | Default |
 | D-32 | 2026-12-09 | Categories are hidden (soft-deleted), never removed: their entries keep them and still count in totals. Defaults can be renamed, recoloured, hidden and merged; their ids never change | Owner (delegated) |
 | D-33 | 2026-12-09 | A renamed default shows the user's name in both languages; one name per custom category, as typed | Owner (delegated) |
 | D-34 | 2026-12-09 | Category suggestions run on the phone from the user's own entries (payee and keyword memory, then a small learned classifier). No bundled LLM for now | Owner (delegated) |
@@ -433,7 +435,8 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-240 | 2026-12-24 | Changes D-229: the stop after twice the gap applies only to a rhythm the app worked out. "Buy every … days" set by the user keeps suggesting. The item page says why an item with a rhythm is not suggested: stopped, or hidden by "Not now" and until when | Default (found on the emulator in beta 0.5.0) |
 | D-241 | 2026-12-24 | Backup gets **Save to phone** (Android) as its main button, with **Share backup** beside it. It opens Android's own "save as" screen, so the user picks the folder and no storage permission is needed. `expo-file-system` only offers a folder picker, and Android 11+ refuses the Download folder there, so this is a small module of our own (`modules/pocket-files`). Cancelling keeps no backup and keeps the typed passphrase; a failed save removes the empty file it made, never a file that was there before. The private copy is deleted right after. On iOS the share sheet already has "Save to Files", so there the one button stays | Owner (asked for the option); design default |
 | D-242 | 2026-12-24 | CSV export gets Save to phone too, in Settings and in Reports. The choice (Share or Save to phone) sits in the "not encrypted" warning, so the warning always comes first and the cards keep one button. The private copy is deleted right after a save | Owner |
-| D-243 | 2026-12-24 | Settings gets **Reset all data**, at the bottom. It deletes everything in the app: every table, receipt photos, the copy made before a change of currency and its keys, temporary photos and backup files, and an imported model. Only the language and theme stay; files saved outside the app are not touched. It asks twice: the user types RESET (the same word in both languages), then a last dialog names the number of entries. A backup is offered first, and there is no undo. The database is emptied in one transaction before any file, so a failure there deletes nothing. Every table is emptied without a list, so new tables are included; a test compares the result with a new install | Owner (asked for the setting and a danger confirmation); details default |
+| D-243 | 2026-12-25 | iOS reads receipts with Apple's on-device text recognition (Vision), through our own module `modules/receipt-text`. It is part of iOS, so it adds no model, no download and no analytics, and does not need Apple Intelligence. Closes D-31. Language correction is off, so numbers are kept as printed; a quantity Vision does not see stays empty | Owner (engine); default (settings) |
+| D-244 | 2026-12-24 | Settings gets **Reset all data**, at the bottom. It deletes everything in the app: every table, receipt photos, the copy made before a change of currency and its keys, temporary photos and backup files, and an imported model. Only the language and theme stay; files saved outside the app are not touched. It asks twice: the user types RESET (the same word in both languages), then a last dialog names the number of entries. A backup is offered first, and there is no undo. The database is emptied in one transaction before any file, so a failure there deletes nothing. Every table is emptied without a list, so new tables are included; a test compares the result with a new install | Owner (asked for the setting and a danger confirmation); details default |
 
 ## 4. M0-S report format
 
@@ -472,7 +475,7 @@ Go / no-go:
 
 - **SDK:** stay on 58 if speech and OCR both run on both platforms. Otherwise repeat the spike on 57 before any M2 or M3 work.
 - **Model:** the smallest model that meets the SRS §18.4 voice targets inside the SRS §3 latency, memory and size targets. If none does, the nearest one ships with the failing languages labelled beta, and the owner decides.
-- **iOS OCR:** an engine that makes no network connections. ML Kit on iOS only with the owner's written acceptance.
+- **iOS OCR:** Apple Vision (D-243). ML Kit on iOS only with the owner's written acceptance.
 
 ## 5. Risks
 

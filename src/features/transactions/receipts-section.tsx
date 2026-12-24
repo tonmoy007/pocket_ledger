@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, Divider, HelperText, Icon, IconButton, Menu, Portal, ProgressBar, RadioButton, Surface, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { FormDialog } from '@/components/form-dialog';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
@@ -370,7 +371,7 @@ function LinkDialog({
 
   return (
     <Portal>
-      <Dialog visible onDismiss={onDismiss} testID="link-dialog">
+      <FormDialog visible onDismiss={onDismiss} testID="link-dialog">
         <Dialog.Title>{t('receipts.link.title')}</Dialog.Title>
         <Dialog.Content style={styles.dialog}>
           <Text variant="bodyMedium">{t('receipts.link.body', { total: money(total) })}</Text>
@@ -445,7 +446,7 @@ function LinkDialog({
             onPress={() => void save()}
           />
         </Dialog.Actions>
-      </Dialog>
+      </FormDialog>
     </Portal>
   );
 }

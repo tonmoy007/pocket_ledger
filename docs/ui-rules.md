@@ -33,6 +33,8 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
 - **GPU-Safe Properties:** Only animate `transform` (`translateX`, `translateY`, `scale`) and `opacity`. Never animate `height`, `width`, or `padding` directly unless handled by Reanimated Layout Animations.
 
 ## 5. Component-Specific Patterns
+- **Chips that can be chosen:** use `SelectChip` (`src/components/select-chip.tsx`), never a Paper `Chip` with `selected`: Paper's tint is too faint in the dark theme.
+- **Dialogs with a text field:** use `FormDialog` (and `FormDialogScroll` when the content is long), so the buttons stay above the keyboard on iOS.
 - **Filters & Time Ranges:** Use Paper's `<SegmentedButtons>` for *Daily / Weekly / Monthly* toggles and horizontal `<Chip mode="outlined">` pills for category filtering.
 - **Quick-Add Expense Sheet:** Render inside a `<Portal>` with a custom Reanimated bottom sheet (`translateY` + backdrop `opacity`), paired with a custom numeric keypad and `expo-haptics` (`ImpactFeedbackStyle.Light`). Animate digit entry with a subtle vertical slide (`translateY: 6 -> 0`, `opacity: 0 -> 1`, `120ms`).
 - **Receipt Scanner Review:** Present extracted merchant, total, and line items in a clean `<Card mode="outlined">` using `<TextInput mode="outlined" dense />` for quick inline edits, staggered in with `FadeInDown.duration(180)`.

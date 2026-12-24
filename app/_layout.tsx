@@ -12,6 +12,13 @@ import { WidgetHost } from '@/features/widgets/widget-host';
 import { useTranslation } from '@/localization/i18n';
 import { useAppTheme } from '@/theme/theme';
 
+/**
+ * iOS 26+ draws the header see-through and lets the screen start behind it, which hid the top of
+ * every form. `headerTransparent: false` keeps it solid, with the screen below it, as on Android.
+ * The back button is the arrow alone, so it never shows a route name (iOS only option).
+ */
+const HEADER_OPTIONS = { headerTransparent: false, headerBackButtonDisplayMode: 'minimal' } as const;
+
 export default function RootLayout() {
   const { paperTheme, navigationTheme, isDark } = useAppTheme();
   const { t } = useTranslation();
@@ -31,8 +38,9 @@ export default function RootLayout() {
               <Portal.Host>
               <WorkflowHost />
               <WidgetHost />
-              <Stack>
-                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack screenOptions={HEADER_OPTIONS}>
+                {/* The title is never shown. iOS names the back button after it for VoiceOver. */}
+                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('common.back') }} />
                 <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
                 <Stack.Screen name="settings/categories" options={{ title: t('manage.title') }} />
                 <Stack.Screen name="settings/backup" options={{ title: t('backup.title') }} />

@@ -28,7 +28,7 @@ const ERROR_KEYS: Readonly<Record<ResetErrorCode, TranslationKey>> = {
 };
 
 /**
- * Settings › Reset all data (D-243). Says what goes and what stays, offers a backup, then asks twice:
+ * Settings › Reset all data (D-244). Says what goes and what stays, offers a backup, then asks twice:
  * the user types a word, and a last dialog names how many entries are lost. There is no undo.
  */
 export function ResetScreen() {

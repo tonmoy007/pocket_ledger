@@ -10,7 +10,7 @@ describe('root layout portal host', () => {
   it('mounts a Portal.Host inside DatabaseProvider, around the navigation stack', () => {
     const database = layout.indexOf('<DatabaseProvider');
     const host = layout.indexOf('<Portal.Host>');
-    const stack = layout.indexOf('<Stack>');
+    const stack = layout.indexOf('<Stack ');
     const hostEnd = layout.indexOf('</Portal.Host>');
     const databaseEnd = layout.indexOf('</DatabaseProvider>');
     expect(database).toBeGreaterThan(-1);

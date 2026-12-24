@@ -3,8 +3,9 @@ import { Platform } from 'react-native';
 import type { OcrProvider } from '@/services/receipt-scanner';
 
 import { mlKitOcrProvider } from './mlkit-ocr-provider';
+import { visionOcrProvider } from './vision-ocr-provider';
 
-/** Used where no engine has been approved yet. The user can still type the receipt in. */
+/** Used when the app was built without an engine. The user can still type the receipt in. */
 const unavailableOcrProvider: OcrProvider = {
   id: 'none',
   available: false,
@@ -12,9 +13,9 @@ const unavailableOcrProvider: OcrProvider = {
 };
 
 /**
- * Android reads with ML Kit. iOS has no approved engine yet: ML Kit sends usage analytics
- * and iOS has no permission that blocks it (SRS §3, constraint 11).
+ * Android reads with ML Kit, iOS with Apple Vision. ML Kit is not used on iOS: it sends usage
+ * analytics and iOS has no permission that blocks it (SRS §3, constraint 11).
  */
 export function getOcrProvider(): OcrProvider {
-  return Platform.OS === 'android' ? mlKitOcrProvider : unavailableOcrProvider;
+  return Platform.OS === 'android' ? mlKitOcrProvider : (visionOcrProvider ?? unavailableOcrProvider);
 }

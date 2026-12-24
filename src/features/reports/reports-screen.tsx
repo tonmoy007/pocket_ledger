@@ -15,6 +15,7 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { StateView } from '@/components/state-view';
@@ -540,17 +541,16 @@ function TypeToggle({ value, onChange, testID }: { value: TransactionType; onCha
   return (
     <View style={styles.toggle}>
       {(['expense', 'income'] as const).map((type) => (
-        <Chip
+        <SelectChip
           key={type}
           compact
           mode={value === type ? 'flat' : 'outlined'}
           selected={value === type}
-          showSelectedOverlay
           accessibilityState={{ selected: value === type }}
           testID={`${testID}-${type}`}
           onPress={() => onChange(type)}>
           {t(type === 'expense' ? 'reports.spent' : 'reports.received')}
-        </Chip>
+        </SelectChip>
       ))}
     </View>
   );
