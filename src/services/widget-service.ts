@@ -44,7 +44,7 @@ export async function computeWidgetSnapshot(db: SqlExecutor, settings: WidgetSet
     days,
     offers: offerableQuickAddItems(settings.quickAddItems, categories),
     showAmounts: settings.widgetAmounts,
-    moneyFormat: { language: settings.language, symbol: settings.currency.symbol },
+    moneyFormat: { language: settings.language, symbol: settings.currency.symbol, currency: settings.currency.code },
     t: (key, params) => translate(settings.language, key, params),
   });
 }

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { currencySymbolSchema, DEFAULT_CURRENCY, SYMBOL_PRESETS, symbolPrefix } from '@/domain/money/currency';
+import { CURRENCIES, CURRENCY_CODES, currencySymbolSchema, DEFAULT_CURRENCY, scaleStep, smallestUnitMinor, symbolPrefix } from '@/domain/money/currency';
 import { formatAmount, splitAmount } from '@/domain/money/money';
 import { defaultSettings, resolveSettings } from '@/domain/settings/settings';
 import { bn } from '@/localization/bn';
@@ -14,7 +14,7 @@ const NBSP = '\u00a0';
 
 describe('currency symbol rules', () => {
   it('accepts every preset and short words or signs, trimmed', () => {
-    for (const symbol of [...SYMBOL_PRESETS, 'Tk.', '$', 'Rs', 'US$']) expect(currencySymbolSchema.parse(symbol)).toBe(symbol);
+    for (const symbol of [...CURRENCY_CODES.flatMap((code) => CURRENCIES[code].symbols), 'Tk.', '$', 'Rs', 'US$']) expect(currencySymbolSchema.parse(symbol)).toBe(symbol);
     expect(currencySymbolSchema.parse('  Tk ')).toBe('Tk');
   });
 
@@ -33,14 +33,14 @@ describe('currency symbol rules', () => {
 
 describe('amounts with a chosen symbol', () => {
   it('formats full and compact amounts in both languages', () => {
-    expect(formatAmount(-12_500_050, { language: 'en', symbol: 'Tk' })).toBe(`−Tk${NBSP}1,25,000.50`);
-    expect(formatAmount(12_500_050, { language: 'bn', symbol: 'টাকা' })).toBe(`টাকা${NBSP}১,২৫,০০০.৫০`);
-    expect(formatCompactAmount(1_250_000, { language: 'en', symbol: 'Tk' })).toBe(`Tk${NBSP}12.5k`);
+    expect(formatAmount(-12_500_050, { language: 'en', symbol: 'Tk', currency: 'BDT' })).toBe(`−Tk${NBSP}1,25,000.50`);
+    expect(formatAmount(12_500_050, { language: 'bn', symbol: 'টাকা', currency: 'BDT' })).toBe(`টাকা${NBSP}১,২৫,০০০.৫০`);
+    expect(formatCompactAmount(1_250_000, { language: 'en', symbol: 'Tk', currency: 'BDT' })).toBe(`Tk${NBSP}12.5k`);
   });
 
   it('splits every preset back into sign, symbol and digits', () => {
-    for (const symbol of SYMBOL_PRESETS) {
-      const text = formatAmount(-25_050, { language: 'en', symbol });
+    for (const symbol of CURRENCIES.BDT.symbols) {
+      const text = formatAmount(-25_050, { language: 'en', symbol, currency: 'BDT' });
       const parts = splitAmount(text, symbol);
       expect(parts).toMatchObject({ sign: '−', symbol });
       expect(parts.value.trim()).toBe('250.50');
@@ -49,12 +49,29 @@ describe('amounts with a chosen symbol', () => {
   });
 });
 
+describe('amounts in another currency', () => {
+  it('groups in lakh for taka and rupees, in thousands elsewhere, and leaves cents out of yen', () => {
+    const show = (code: (typeof CURRENCY_CODES)[number]) => formatAmount(123_456_700, { language: 'en', symbol: CURRENCIES[code].symbols[0], currency: code }, { alwaysShowFraction: true });
+    expect(show('BDT')).toBe('৳12,34,567.00');
+    expect(show('INR')).toBe('₹12,34,567.00');
+    expect(show('USD')).toBe('$1,234,567.00');
+    expect(show('JPY')).toBe('¥1,234,567');
+    expect(formatCompactAmount(123_456_700, { language: 'en', symbol: '$', currency: 'USD' })).toBe('$1.2M');
+  });
+
+  it('sizes steps to the currency and never to nothing', () => {
+    expect([scaleStep(50_000, 'BDT'), scaleStep(50_000, 'USD'), scaleStep(50_000, 'SAR')]).toEqual([50_000, 500, 2_500]);
+    expect(scaleStep(10, 'USD')).toBe(1);
+    expect([smallestUnitMinor('JPY'), smallestUnitMinor('USD')]).toEqual([100, 1]);
+  });
+});
+
 describe('currency setting', () => {
   beforeEach(() => useSettingsStore.setState({ ...defaultSettings('en'), hydrated: true }));
 
-  it('falls back to taka for a damaged value or another currency code', () => {
+  it('falls back to taka for a damaged value or a currency it does not know', () => {
     const defaults = defaultSettings('en');
-    for (const currency of ['Tk', { code: 'USD', symbol: '$' }, { code: 'BDT', symbol: '12' }, { code: 'BDT' }]) {
+    for (const currency of ['Tk', { code: 'KWD', symbol: 'KD' }, { code: 'BDT', symbol: '12' }, { code: 'BDT' }]) {
       expect(resolveSettings({ currency }, defaults).currency).toEqual(DEFAULT_CURRENCY);
     }
   });

@@ -11,8 +11,6 @@ export type TransactionSource = 'manual' | 'voice' | 'receipt' | 'recurring' | '
 export type Sphere = 'household' | 'business';
 export const SPHERES = ['household', 'business'] as const satisfies readonly Sphere[];
 
-/** Phase 1 keeps one currency so totals never mix currencies. */
-export const LEDGER_CURRENCY = 'BDT';
 
 export interface NewTransaction {
   readonly id: string;
@@ -100,6 +98,8 @@ export interface ReceiptDetail {
   readonly items: readonly ReceiptLine[];
   /** Kept photos in capture order; empty when the user chose not to keep them. */
   readonly photos: readonly ReceiptPhoto[];
+  /** When it was saved, UTC. */
+  readonly createdAt: string;
   /** Set when the receipt was soft-deleted with its last entry. */
   readonly deletedAt: string | null;
 }

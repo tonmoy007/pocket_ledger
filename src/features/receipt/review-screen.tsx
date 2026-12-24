@@ -1,3 +1,6 @@
+import { foreignCurrencyMark } from '@/domain/receipt/currency-mark';
+import { receiptTolerance } from '@/domain/receipt/reconcile';
+import { currencyNameKey } from '@/features/currency/currency-labels';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -144,6 +147,7 @@ interface UndoOffer {
 
 function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const { t, language, moneyFormat } = useTranslation();
+  const tolerance = receiptTolerance(moneyFormat.currency);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -219,11 +223,12 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   /** "Split into N" was tapped: save, then open the split screen (D-109). */
   const splitRequested = useRef(false);
 
-  const evaluation = useMemo(() => evaluateForm(form, today), [form, today]);
+  const evaluation = useMemo(() => evaluateForm(form, today, tolerance), [form, today, tolerance]);
   const attention = useMemo(() => itemsNeedingAttention(form, evaluation), [form, evaluation]);
+  const otherMark = useMemo(() => foreignCurrencyMark(outcome.candidate.rawText, moneyFormat.currency), [outcome.candidate.rawText, moneyFormat.currency]);
   const dateWasRead = parsed.receiptDate !== null && form.date === parsed.receiptDate;
   const readiness = readyToSave(form, evaluation, { dateWasRead: parsed.receiptDate !== null });
-  const fixes = useMemo(() => suggestFixes(evaluation), [evaluation]);
+  const fixes = useMemo(() => suggestFixes(evaluation, tolerance), [evaluation, tolerance]);
   const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const count = (value: number) => formatCount(value, language);
   const amountsInvalid = (['subtotal', 'tax', 'discount', 'rounding'] as const).some((field) => evaluation.errors.has(field));
@@ -289,7 +294,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     return merged;
   }, [detected, picks]);
   const shares = useMemo(() => categoryShares(detectLines, placed), [detectLines, placed]);
-  const splitParts = useMemo(() => splitOffer(shares), [shares]);
+  const splitParts = useMemo(() => splitOffer(shares, moneyFormat.currency), [shares, moneyFormat.currency]);
 
   // Category from how this shop was filed before (and the words in its name), as on the entry form.
   useEffect(() => {
@@ -605,7 +610,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   /** Saves the line being edited, then opens the next one that needs a look, if any. */
   const nextFlagged = (draft: ItemDraft) => {
     const next = commitItem(draft, false);
-    const remaining = itemsNeedingAttention(next, evaluateForm(next, today)).filter((item) => item.id !== draft.id);
+    const remaining = itemsNeedingAttention(next, evaluateForm(next, today, tolerance)).filter((item) => item.id !== draft.id);
     const after = remaining.find((item) => next.items.indexOf(item) > next.items.findIndex((entry) => entry.id === draft.id)) ?? remaining[0];
     setEditing(after ? { draft: after, isNew: false } : null);
   };
@@ -856,6 +861,15 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               })}
             />
           ))}
+
+        {otherMark !== null ? (
+          <Notice
+            icon="cash-remove"
+            tone="info"
+            testID="review-other-currency"
+            title={t('currency.receipt.mark', { mark: otherMark, currency: t(currencyNameKey(moneyFormat.currency)) })}
+          />
+        ) : null}
 
         {parsed.otherScriptRows > 0 ? (
           <Notice icon="translate" tone="info" testID="review-other-script" title={t('review.otherScript', { n: count(parsed.otherScriptRows) })} />

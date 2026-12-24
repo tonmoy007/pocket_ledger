@@ -11,6 +11,7 @@ import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { draftOf, readPastedMessage, type PasteDraft } from '@/domain/habit/paste-message';
 import type { Sphere } from '@/domain/transaction/transaction';
+import { currencyNameKey } from '@/features/currency/currency-labels';
 import { formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 
@@ -37,7 +38,7 @@ interface PasteButtonProps {
  * The text stays in this function: it is parsed, the reference is hashed, and the text is dropped.
  */
 export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
-  const { t } = useTranslation();
+  const { t, moneyFormat } = useTranslation();
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -48,6 +49,11 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
       const result = readPastedMessage(await Clipboard.getStringAsync());
       if (result.status !== 'read') {
         setProblem(result.status === 'empty' ? 'paste.empty' : result.status === 'too_long' ? 'paste.tooLong' : 'paste.unknown');
+        return;
+      }
+      // Every template reads taka (bKash, Nagad, Rocket, local banks); an amount is never converted.
+      if (moneyFormat.currency !== 'BDT') {
+        setProblem('paste.otherCurrency');
         return;
       }
       const draft = draftOf(result.message, today);
@@ -68,7 +74,7 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
       {problem !== null ? (
         <MotionView entering={SHOW} exiting={HIDE}>
           <HelperText type="info" testID="entry-paste-problem">
-            {t(problem)}
+            {t(problem, { currency: t(currencyNameKey(moneyFormat.currency)) })}
           </HelperText>
         </MotionView>
       ) : null}

@@ -55,7 +55,10 @@ const ARTICLE_COLUMN = /\b(article|code|sku|barcode)\b/i;
 const UNIT_COLUMN = /\b(um|uom)\b/i;
 const GLUED_UNIT = /^(.*\d)EA$/;
 /** A currency word printed after an amount as its own word: "310.00 Tk." */
-const CURRENCY_TOKEN = /^(tk\.?|taka|bdt|৳|\/-)$/i;
+const CURRENCY_TOKEN = /^(tk\.?|taka|৳|rs\.?|[$€£₹¥]|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|rm|sgd|cad|aud|jpy|\/-)$/i;
+/** The same, written against the digits: "৳310.00", "$4.50", "310.00tk". */
+const MARK_BEFORE = /^((?:us|s|c|a)?\$|[৳€£₹¥]|(?:tk|rs)\.?|rm|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|sgd|cad|aud|jpy)/i;
+const MARK_AFTER = /(tk\.?|[৳€£₹¥]|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|sgd|cad|aud|jpy|\/[-=])$/i;
 
 const META_ROW =
   /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
@@ -98,8 +101,8 @@ function joinSplitNumbers(text: string): string {
 function readNumber(token: string): NumberToken | null {
   const repaired = DECIMAL_WITH_LETTERS.test(token) ? token.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1') : token;
   let text = toAsciiDigits(repaired)
-    .replace(/^(৳|tk\.?|bdt)/i, '')
-    .replace(/(tk\.?|bdt|\/[-=])$/i, '');
+    .replace(MARK_BEFORE, '')
+    .replace(MARK_AFTER, '');
   let negative = false;
   if (/^\(.+\)$/.test(text)) {
     negative = true;

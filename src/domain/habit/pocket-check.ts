@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { z } from 'zod';
 
 import { addDays, dayOfWeek, isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -51,9 +52,9 @@ export function compareCount(countedMinor: number, expectedMinor: number | null)
  * A gap above half the week's logged spending, or above ৳500 when little was logged, asks the user
  * to count again before saving (SRS §23.5.2).
  */
-export function needsRecheck(differenceMinor: number, weekSpendMinor: number): boolean {
+export function needsRecheck(differenceMinor: number, weekSpendMinor: number, currency: CurrencyCode): boolean {
   const difference = Math.abs(differenceMinor);
-  if (weekSpendMinor < LOW_WEEK_SPEND_MINOR) return difference > LOW_WEEK_RECHECK_MINOR;
+  if (weekSpendMinor < scaleStep(LOW_WEEK_SPEND_MINOR, currency)) return difference > scaleStep(LOW_WEEK_RECHECK_MINOR, currency);
   return difference * 2 > weekSpendMinor;
 }
 

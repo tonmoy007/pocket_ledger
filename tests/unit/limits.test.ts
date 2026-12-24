@@ -65,17 +65,17 @@ describe('limits (D-113 to D-118)', () => {
   });
 
   it('suggests the usual: median of past periods rounded up to ৳500', () => {
-    expect(roundUpToStep(0)).toBe(LIMIT_STEP_MINOR);
-    expect(roundUpToStep(50_001)).toBe(100_000);
+    expect(roundUpToStep(0, 'BDT')).toBe(LIMIT_STEP_MINOR);
+    expect(roundUpToStep(50_001, 'BDT')).toBe(100_000);
     expect(medianMinor([30, 10, 20, 40])).toBe(20);
-    expect(usualLimit([120_000, 410_000, 300_000], '2026-09-30', '2026-08-15')).toEqual({ status: 'ready', usualMinor: 300_000, suggestedMinor: 300_000 });
-    expect(usualLimit([120_000, 410_050, 300_010], '2026-09-30', '2026-08-15')).toMatchObject({ suggestedMinor: 350_000 });
+    expect(usualLimit([120_000, 410_000, 300_000], '2026-09-30', '2026-08-15', 'BDT')).toEqual({ status: 'ready', usualMinor: 300_000, suggestedMinor: 300_000 });
+    expect(usualLimit([120_000, 410_050, 300_010], '2026-09-30', '2026-08-15', 'BDT')).toMatchObject({ suggestedMinor: 350_000 });
   });
 
   it('says "not enough data yet" without three months of history or any spend', () => {
-    expect(usualLimit([0, 0, 50_000], '2026-09-30', '2026-10-02')).toEqual({ status: 'not_enough_data' });
-    expect(usualLimit([0, 0, 0], '2026-09-30', '2026-01-01')).toEqual({ status: 'not_enough_data' });
-    expect(usualLimit([1, 2, 3], '2026-09-30', null)).toEqual({ status: 'not_enough_data' });
+    expect(usualLimit([0, 0, 50_000], '2026-09-30', '2026-10-02', 'BDT')).toEqual({ status: 'not_enough_data' });
+    expect(usualLimit([0, 0, 0], '2026-09-30', '2026-01-01', 'BDT')).toEqual({ status: 'not_enough_data' });
+    expect(usualLimit([1, 2, 3], '2026-09-30', null, 'BDT')).toEqual({ status: 'not_enough_data' });
   });
 
   it('lists past full periods oldest first', () => {

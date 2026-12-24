@@ -1,0 +1,114 @@
+# Change the currency (D-206 to D-208): the warning, convert at a typed rate, go back, start fresh.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# An opening balance is enough to have something to convert.
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-edit"
+    centerElement: true
+- tapOn:
+    id: "settings-opening-balance-edit"
+- tapOn:
+    id: "settings-opening-balance-amount"
+- inputText: "12250"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-save"
+- tapOn:
+    id: "settings-opening-balance-save"
+- extendedWaitUntil:
+    visible:
+      id: "settings-opening-balance-value"
+    timeout: 10000
+
+# Convert at 1 USD = 122.50 BDT.
+- scrollUntilVisible:
+    element:
+      id: "settings-currency-change"
+    centerElement: true
+- tapOn:
+    id: "settings-currency-change"
+- extendedWaitUntil:
+    visible:
+      id: "currency-pick-USD"
+    timeout: 10000
+- tapOn:
+    id: "currency-pick-USD"
+- assertVisible:
+    id: "currency-warning"
+- tapOn:
+    id: "currency-choose-convert"
+- tapOn:
+    id: "currency-rate"
+- inputText: "122.50"
+- hideKeyboard
+- assertVisible:
+    id: "currency-example-after"
+- scrollUntilVisible:
+    element:
+      id: "currency-apply"
+- tapOn:
+    id: "currency-apply"
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: ".*\\$100\\.00"
+    timeout: 60000
+
+# Go back to taka.
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "currency-go-back"
+    centerElement: true
+- tapOn:
+    id: "currency-go-back"
+- tapOn:
+    id: "currency-go-back-yes"
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: ".*৳12,250\\.00"
+    timeout: 60000
+
+# Start fresh needs the tick first.
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-currency-change"
+    centerElement: true
+- tapOn:
+    id: "settings-currency-change"
+- tapOn:
+    id: "currency-pick-USD"
+- tapOn:
+    id: "currency-choose-erase"
+- scrollUntilVisible:
+    element:
+      id: "currency-erase-agree"
+- tapOn:
+    id: "currency-erase-agree"
+- scrollUntilVisible:
+    element:
+      id: "currency-apply"
+- tapOn:
+    id: "currency-apply"
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: "Net, \\$0\\.00"
+    timeout: 60000

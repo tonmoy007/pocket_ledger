@@ -4,9 +4,10 @@ import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import type { Bill, MatchCandidate, NewBill, Occurrence, OccurrenceState } from '@/domain/recurring/bill';
 import type { HistoryEntry } from '@/domain/recurring/detection';
 import type { Frequency } from '@/domain/recurring/schedule';
-import { LEDGER_CURRENCY } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
+
+import { LEDGER_CURRENCY_SQL } from './ledger-currency';
 
 interface BillRow {
   id: string;
@@ -146,12 +147,11 @@ export function createRecurringRepository(db: SqlExecutor): RecurringRepository 
         `INSERT OR IGNORE INTO recurring_expenses
            (id, name, type, amount_minor, currency, category_id, merchant, merchant_key, frequency, interval_days,
             start_date, next_due_date, origin, is_variable, remind_days_before, created_at, updated_at)
-         VALUES (?, ?, 'expense', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, 'expense', ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           bill.id,
           bill.name,
           bill.amountMinor,
-          LEDGER_CURRENCY,
           bill.categoryId,
           bill.merchant,
           toMerchantKey(bill.merchant),

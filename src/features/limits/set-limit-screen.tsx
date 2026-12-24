@@ -1,3 +1,4 @@
+import { scaleStep } from '@/domain/money/currency';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -38,6 +39,7 @@ interface Loaded {
  */
 export function SetLimitScreen() {
   const { t, moneyFormat } = useTranslation();
+  const limitStep = scaleStep(LIMIT_STEP_MINOR, moneyFormat.currency);
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -109,7 +111,7 @@ export function SetLimitScreen() {
 
   const step = (by: 1 | -1) => {
     const base = amountMinor ?? 0;
-    const next = Math.max(LIMIT_STEP_MINOR, Math.round(base / LIMIT_STEP_MINOR) * LIMIT_STEP_MINOR + by * LIMIT_STEP_MINOR);
+    const next = Math.max(limitStep, Math.round(base / limitStep) * limitStep + by * limitStep);
     setAmountTouched(true);
     setAmount(formatAmountForInput(next));
   };
@@ -222,7 +224,7 @@ export function SetLimitScreen() {
       />
 
       <View style={styles.amountRow}>
-        <IconButton hitSlop={8} icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down', { amount: money(LIMIT_STEP_MINOR) })} testID="set-limit-down" onPress={() => step(-1)} />
+        <IconButton hitSlop={8} icon="minus" mode="contained-tonal" accessibilityLabel={t('limits.step.down', { amount: money(limitStep) })} testID="set-limit-down" onPress={() => step(-1)} />
         <TextInput
           mode="outlined"
           style={styles.flex}
@@ -236,7 +238,7 @@ export function SetLimitScreen() {
             setAmount(value);
           }}
         />
-        <IconButton hitSlop={8} icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up', { amount: money(LIMIT_STEP_MINOR) })} testID="set-limit-up" onPress={() => step(1)} />
+        <IconButton hitSlop={8} icon="plus" mode="contained-tonal" accessibilityLabel={t('limits.step.up', { amount: money(limitStep) })} testID="set-limit-up" onPress={() => step(1)} />
       </View>
       {usualText !== null ? (
         <HelperText type="info" testID="set-limit-usual">

@@ -4,6 +4,9 @@ import type { Language } from '@/domain/settings/settings';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
 
+/** Always there: named from the entries when nothing valid is stored (D-206). */
+const TAKA = { currency: { code: 'BDT', symbol: '৳' } };
+
 describe('settings repository', () => {
   let db: TestDatabase;
   let repository: SettingsRepository;
@@ -22,7 +25,7 @@ describe('settings repository', () => {
     await repository.write('themeMode', 'dark');
     await repository.write('language', 'en');
 
-    expect(await repository.readAll()).toEqual({ language: 'en', themeMode: 'dark' });
+    expect(await repository.readAll()).toEqual({ ...TAKA, language: 'en', themeMode: 'dark' });
     const count = await db.executor.getFirst<{ n: number }>('SELECT count(*) AS n FROM settings');
     expect(count?.n).toBe(2);
   });
@@ -40,12 +43,12 @@ describe('settings repository', () => {
       },
     ];
     await repository.write('quickAddItems', items);
-    expect(await repository.readAll()).toEqual({ quickAddItems: items });
+    expect(await repository.readAll()).toEqual({ ...TAKA, quickAddItems: items });
   });
 
   it('rejects values outside the allowlist before writing', async () => {
     await expect(repository.write('language', 'fr' as Language)).rejects.toThrow();
-    expect(await repository.readAll()).toEqual({});
+    expect(await repository.readAll()).toEqual(TAKA);
   });
 
   it('skips malformed JSON and unknown keys', async () => {
@@ -54,6 +57,6 @@ describe('settings repository', () => {
     await db.executor.run("INSERT INTO settings (key, value, updated_at) VALUES ('unknown', '\"x\"', ?)", [now]);
     await db.executor.run("INSERT INTO settings (key, value, updated_at) VALUES ('themeMode', '\"light\"', ?)", [now]);
 
-    expect(await repository.readAll()).toEqual({ themeMode: 'light' });
+    expect(await repository.readAll()).toEqual({ ...TAKA, themeMode: 'light' });
   });
 });

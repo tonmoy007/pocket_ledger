@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { z } from 'zod';
 
 import { addDays, daysBetween, type LocalDate } from '@/domain/date/local-date';
@@ -154,10 +155,11 @@ export function meterPreview(limitMinor: number, spentMinor: number, addMinor: n
   };
 }
 
-/** Rounds up to the next ৳500 step; at least one step. */
-export function roundUpToStep(amountMinor: number): number {
-  if (amountMinor <= 0) return LIMIT_STEP_MINOR;
-  return Math.ceil(amountMinor / LIMIT_STEP_MINOR) * LIMIT_STEP_MINOR;
+/** Rounds up to the next ৳500 step (scaled to the currency); at least one step. */
+export function roundUpToStep(amountMinor: number, currency: CurrencyCode): number {
+  const step = scaleStep(LIMIT_STEP_MINOR, currency);
+  if (amountMinor <= 0) return step;
+  return Math.ceil(amountMinor / step) * step;
 }
 
 /** Integer median: the lower middle for an even count, so it never invents half poisha. */
@@ -177,11 +179,11 @@ export type UsualResult =
  * "Not enough data yet" when the user's first entry is after the first of them (a ledger started
  * during that first period still counts), or nothing was spent in any of them.
  */
-export function usualLimit(pastTotals: readonly number[], firstPeriodTo: LocalDate, historyFrom: LocalDate | null): UsualResult {
+export function usualLimit(pastTotals: readonly number[], firstPeriodTo: LocalDate, historyFrom: LocalDate | null, currency: CurrencyCode): UsualResult {
   if (historyFrom === null || historyFrom > firstPeriodTo || pastTotals.length === 0) return { status: 'not_enough_data' };
   if (pastTotals.every((total) => total <= 0)) return { status: 'not_enough_data' };
   const usualMinor = medianMinor(pastTotals);
-  return { status: 'ready', usualMinor, suggestedMinor: roundUpToStep(usualMinor) };
+  return { status: 'ready', usualMinor, suggestedMinor: roundUpToStep(usualMinor, currency) };
 }
 
 /** The `count` full periods before `range`, oldest first. */
