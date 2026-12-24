@@ -5,10 +5,8 @@ import {
   Button,
   Card,
   Chip,
-  Dialog,
   Icon,
   IconButton,
-  Portal,
   ProgressBar,
   SegmentedButtons,
   Surface,
@@ -27,7 +25,7 @@ import { REPORT_PERIODS, shiftRange, type Bucket, type GroupTotal, type ReportPe
 import type { Limit } from '@/domain/limits/limits';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
-import { csvLabels } from '@/features/backup/csv-labels';
+import { CsvWarningDialog, useCsvExport } from '@/features/backup/csv-export';
 import { groupName } from '@/features/insights/insight-copy';
 import { AskBox } from '@/features/insights/ask-box';
 import { InsightsSection, useOpenWorking } from '@/features/insights/insights-section';
@@ -815,27 +813,12 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const backup = useBackupService();
-  const [warningOpen, setWarningOpen] = useState(false);
-  const [status, setStatus] = useState<{ kind: 'idle' } | { kind: 'working' } | { kind: 'done'; count: number } | { kind: 'failed' }>({
-    kind: 'idle',
-  });
+  const csv = useCsvExport(backup, range);
   const [shownFor, setShownFor] = useState(range.from);
   if (shownFor !== range.from) {
     setShownFor(range.from);
-    setStatus({ kind: 'idle' });
+    csv.reset();
   }
-
-  const exportCsv = async () => {
-    setWarningOpen(false);
-    setStatus({ kind: 'working' });
-    try {
-      const written = await backup.exportCsv(csvLabels(t), (category) => categoryLabel(category, t, t('backup.csv.noCategory')), range);
-      // The button plays the haptic for the result (D-188).
-      setStatus({ kind: 'done', count: written });
-    } catch {
-      setStatus({ kind: 'failed' });
-    }
-  };
 
   return (
     <Card mode="outlined" testID="reports-export">
@@ -857,39 +840,29 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
           busyLabel={t('action.exporting')}
           doneLabel={t('action.exported')}
           failedLabel={t('action.exportFailed')}
-          status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+          status={csv.buttonStatus}
           disabled={count === 0}
           testID="reports-export-csv"
-          onPress={() => setWarningOpen(true)}
+          onPress={csv.ask}
         />
-        {status.kind === 'done' ? (
+        {csv.doneText !== null ? (
           <Text variant="bodySmall" style={{ color: theme.colors.primary }} testID="reports-export-done">
-            {t('backup.csv.done', { count: formatCount(status.count, language) })}
+            {csv.doneText}
           </Text>
         ) : null}
-        {status.kind === 'failed' ? (
+        {csv.errorText !== null ? (
           <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="reports-export-error">
-            {t('backup.csv.failed')}
+            {csv.errorText}
           </Text>
         ) : null}
       </Card.Content>
-      <Portal>
-        <Dialog visible={warningOpen} onDismiss={() => setWarningOpen(false)} testID="reports-export-dialog">
-          <Dialog.Icon icon="lock-open-alert-outline" />
-          <Dialog.Title>{t('backup.csv.warning.title')}</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">{t('backup.csv.warning.body')}</Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setWarningOpen(false)} testID="reports-export-cancel">
-              {t('common.cancel')}
-            </Button>
-            <Button onPress={() => void exportCsv()} testID="reports-export-confirm">
-              {t('backup.csv.warning.confirm')}
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      <CsvWarningDialog
+        csv={csv}
+        testID="reports-export-dialog"
+        cancelTestID="reports-export-cancel"
+        saveTestID="reports-export-save"
+        confirmTestID="reports-export-confirm"
+      />
     </Card>
   );
 }

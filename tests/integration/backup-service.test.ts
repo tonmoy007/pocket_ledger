@@ -47,7 +47,7 @@ describeSqlcipher('backup service', () => {
   let main: SqlcipherTestDatabase;
   let shared: { path: string; kind: string; bytes: Buffer }[];
   let shareFails: boolean;
-  let saved: { path: string; name: string; bytes: Buffer }[];
+  let saved: { path: string; name: string; kind: string; bytes: Buffer }[];
   let save: 'ok' | 'cancel' | 'fail';
   let afterRestore: jest.Mock;
   let service: BackupService;
@@ -70,10 +70,10 @@ describeSqlcipher('backup service', () => {
       if (shareFails) throw new Error('no share target');
       shared.push({ path, kind, bytes: readFileSync(path) });
     },
-    saveToPhone: async (path, name) => {
+    saveToPhone: async (path, name, kind) => {
       if (save === 'fail') throw new Error('disk full');
       if (save === 'cancel') return null;
-      saved.push({ path, name, bytes: readFileSync(path) });
+      saved.push({ path, name, kind, bytes: readFileSync(path) });
       return `${name} (1)`;
     },
     pickBackupFile: async () => {
@@ -212,8 +212,8 @@ describeSqlcipher('backup service', () => {
   });
 
   it('exports live transactions to a formula-safe CSV', async () => {
-    const count = await service.exportCsv(LABELS, (category) => category.name ?? 'None');
-    expect(count).toBe(2);
+    const result = await service.exportCsv(LABELS, (category) => category.name ?? 'None', 'share');
+    expect(result).toEqual({ status: 'shared', count: 2 });
     const csv = shared[0]?.bytes.toString('utf8') ?? '';
     expect(shared[0]?.kind).toBe('csv');
     expect(shared[0]?.path.endsWith('pocketledger-transactions-2026-12-10.csv')).toBe(true);
@@ -225,9 +225,28 @@ describeSqlcipher('backup service', () => {
     ]);
   });
 
+  it('saves a CSV of a period on the phone, and tells cancel and failure apart', async () => {
+    const range = { from: '2026-12-05', to: '2026-12-31' };
+    const run = () => service.exportCsv(LABELS, (category) => category.name ?? 'None', 'phone', range);
+    const name = 'pocketledger-transactions-2026-12-05-to-2026-12-31.csv';
+    expect(await run()).toEqual({ status: 'saved', count: 1, fileName: `${name} (1)` });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ name, kind: 'csv' });
+    expect(saved[0]?.bytes.toString('utf8')).toContain(',t1');
+    expect(shared).toEqual([]);
+    // The file is not encrypted: no private copy may stay behind.
+    expect(existsSync(outbox)).toBe(false);
+
+    save = 'cancel';
+    expect(await run()).toEqual({ status: 'cancelled' });
+    save = 'fail';
+    await expect(run()).rejects.toMatchObject({ code: 'SAVE_FAILED' });
+    expect(existsSync(outbox)).toBe(false);
+  });
+
   it('exports only the entries of a report period, named after it', async () => {
-    const count = await service.exportCsv(LABELS, (category) => category.name ?? 'None', { from: '2026-12-05', to: '2026-12-31' });
-    expect(count).toBe(1);
+    const result = await service.exportCsv(LABELS, (category) => category.name ?? 'None', 'share', { from: '2026-12-05', to: '2026-12-31' });
+    expect(result).toEqual({ status: 'shared', count: 1 });
     expect(shared[0]?.path.endsWith('pocketledger-transactions-2026-12-05-to-2026-12-31.csv')).toBe(true);
     expect(shared[0]?.bytes.toString('utf8')).toContain(',t1');
     expect(shared[0]?.bytes.toString('utf8')).not.toContain(',t2');

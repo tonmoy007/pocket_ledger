@@ -33,11 +33,11 @@ export interface BackupPlatform {
   /** Opens the system share sheet. Resolves when it closes. */
   share(path: string, kind: 'backup' | 'csv'): Promise<void>;
   /**
-   * Lets the user choose a place on the phone and copies the backup there. Resolves with the file's final
+   * Lets the user choose a place on the phone and copies the file there. Resolves with the file's final
    * name, or null when the user cancelled. Null where the system has no such screen (iOS: the share sheet
    * offers "Save to Files").
    */
-  readonly saveToPhone: ((path: string, name: string) => Promise<string | null>) | null;
+  readonly saveToPhone: ((path: string, name: string, kind: 'backup' | 'csv') => Promise<string | null>) | null;
   /** The system file picker; the chosen file is copied into private storage. Null when cancelled. */
   pickBackupFile(): Promise<PickedFile | null>;
   readonly scratchOpener: ScratchDatabaseOpener;
@@ -60,8 +60,13 @@ export type BackupResult =
   | { readonly status: 'cancelled' }
   | { readonly status: 'invalid_passphrase'; readonly problem: PassphraseProblem };
 
-/** Where a new backup goes: a place on this phone, or another app through the share sheet. */
-export type BackupTarget = 'phone' | 'share';
+/** Where a new backup or CSV goes: a place on this phone, or another app through the share sheet. */
+export type ExportTarget = 'phone' | 'share';
+
+export type CsvResult =
+  | { readonly status: 'shared'; readonly count: number }
+  | { readonly status: 'saved'; readonly count: number; readonly fileName: string }
+  | { readonly status: 'cancelled' };
 
 export interface InspectResult {
   readonly backup: BackupSummary;
@@ -72,7 +77,7 @@ export interface BackupService {
   /** False where only the share sheet is available. */
   readonly canSaveToPhone: boolean;
   /** Writes an encrypted backup, then saves it on the phone or opens the share sheet. Throws `BackupError` on failure. */
-  createBackup(passphrase: string, confirmation: string, target: BackupTarget): Promise<BackupResult>;
+  createBackup(passphrase: string, confirmation: string, target: ExportTarget): Promise<BackupResult>;
   pickBackupFile(): Promise<PickedFile | null>;
   /** Opens and checks a picked file without changing anything. Throws `BackupError`. */
   inspect(file: PickedFile, passphrase: string): Promise<InspectResult>;
@@ -84,10 +89,10 @@ export interface BackupService {
   /** Deletes a picked copy the user decided not to restore. */
   discard(file: PickedFile): Promise<void>;
   /**
-   * Writes the transactions CSV and opens the share sheet. Returns the number of rows. With a range
-   * (a report's period), only entries dated inside it are written.
+   * Writes the transactions CSV, then saves it on the phone or opens the share sheet. `count` is the
+   * number of rows. With a range (a report's period), only entries dated inside it are written.
    */
-  exportCsv(labels: CsvLabels, categoryLabel: CategoryLabeler, range?: DateRange): Promise<number>;
+  exportCsv(labels: CsvLabels, categoryLabel: CategoryLabeler, target: ExportTarget, range?: DateRange): Promise<CsvResult>;
   currentLedger(): Promise<LedgerSummary>;
   /** Removes files a previous backup or export left in the outbox. Best effort. */
   sweep(): Promise<void>;
@@ -122,6 +127,18 @@ export function createBackupService({ db, platform, afterRestore, clock = system
     }
   };
 
+  const saveToPhone = async (path: string, name: string, kind: 'backup' | 'csv') => {
+    try {
+      if (platform.saveToPhone === null) throw new Error('Saving to the phone is not available');
+      return await platform.saveToPhone(path, name, kind);
+    } catch (cause) {
+      throw new BackupError('SAVE_FAILED', 'The file could not be saved on the phone', { cause });
+    } finally {
+      // Unlike a shared file, nothing reads the private copy after this.
+      await sweep();
+    }
+  };
+
   return {
     canSaveToPhone: platform.saveToPhone !== null,
 
@@ -139,16 +156,7 @@ export function createBackupService({ db, platform, afterRestore, clock = system
         writtenAt: toUtcTimestamp(now),
       });
       if (target === 'phone') {
-        let fileName: string | null;
-        try {
-          if (platform.saveToPhone === null) throw new Error('Saving to the phone is not available');
-          fileName = await platform.saveToPhone(path, name);
-        } catch (cause) {
-          throw new BackupError('SAVE_FAILED', 'The backup could not be saved on the phone', { cause });
-        } finally {
-          // Unlike a shared file, nothing reads the private copy after this.
-          await sweep();
-        }
+        const fileName = await saveToPhone(path, name, 'backup');
         return fileName === null ? { status: 'cancelled' } : { status: 'saved', summary, fileName };
       }
       try {
@@ -191,17 +199,22 @@ export function createBackupService({ db, platform, afterRestore, clock = system
       await platform.files.remove(file.path).catch(() => undefined);
     },
 
-    async exportCsv(labels, categoryLabel, range) {
+    async exportCsv(labels, categoryLabel, target, range) {
       await sweep();
       const rows = await createExportRepository(db).listTransactions(range);
       const csv = buildTransactionsCsv(
         rows.map((row) => ({ ...row, categoryLabel: categoryLabel(row.category) })),
         labels,
       );
-      const path = platform.outboxPath(csvFileName(toLocalDate(clock()), range));
+      const name = csvFileName(toLocalDate(clock()), range);
+      const path = platform.outboxPath(name);
       await platform.writeText(path, csv);
+      if (target === 'phone') {
+        const fileName = await saveToPhone(path, name, 'csv');
+        return fileName === null ? { status: 'cancelled' } : { status: 'saved', count: rows.length, fileName };
+      }
       await platform.share(path, 'csv');
-      return rows.length;
+      return { status: 'shared', count: rows.length };
     },
 
     currentLedger: () => summarizeLedger(db),
