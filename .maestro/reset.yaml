@@ -1,0 +1,77 @@
+# Settings > Reset all data (D-243): the button waits for the typed word, Cancel keeps everything,
+# and after the last dialog the app is empty again.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+
+# An opening balance is enough to have something to delete.
+- tapOn:
+    id: "home-open-settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-edit"
+    centerElement: true
+- tapOn:
+    id: "settings-opening-balance-edit"
+- tapOn:
+    id: "settings-opening-balance-amount"
+- inputText: "12250"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "settings-opening-balance-save"
+- tapOn:
+    id: "settings-opening-balance-save"
+- extendedWaitUntil:
+    visible:
+      id: "settings-opening-balance-value"
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: "settings-reset"
+- tapOn:
+    id: "settings-reset"
+- extendedWaitUntil:
+    visible:
+      id: "reset-warning"
+    timeout: 10000
+
+# Without the word nothing opens.
+- scrollUntilVisible:
+    element:
+      id: "reset-start"
+- tapOn:
+    id: "reset-start"
+- assertNotVisible:
+    id: "reset-dialog-yes"
+
+- tapOn:
+    id: "reset-word"
+- inputText: "RESET"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "reset-start"
+- tapOn:
+    id: "reset-start"
+- tapOn:
+    id: "reset-dialog-cancel"
+- assertVisible:
+    id: "reset-start"
+- tapOn:
+    id: "reset-start"
+- tapOn:
+    id: "reset-dialog-yes"
+- extendedWaitUntil:
+    visible:
+      id: "home-balance-value"
+      text: "Net, ৳0\\.00"
+    timeout: 60000

@@ -1,4 +1,5 @@
 import { DEFAULT_CATEGORIES } from '@/domain/category/default-categories';
+import { DEFAULT_GROUPS } from '@/domain/category/groups';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import type { SqlExecutor } from './sql-executor';
@@ -23,4 +24,22 @@ export async function seedDefaultCategories(db: SqlExecutor, clock: Clock = syst
     }
     return inserted;
   });
+}
+
+/**
+ * Puts the default groups back after every row was deleted, as migration 010 wrote them. Only for a
+ * reset: on a normal start the groups are the user's to rename and are never touched.
+ */
+export async function insertDefaultGroups(db: SqlExecutor, clock: Clock = systemClock): Promise<void> {
+  const now = toUtcTimestamp(clock());
+  for (const [index, group] of DEFAULT_GROUPS.entries()) {
+    await db.run('INSERT INTO category_groups (id, name, icon, is_default, sort_order, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)', [
+      group.id,
+      group.name,
+      group.icon,
+      index + 1,
+      now,
+      now,
+    ]);
+  }
 }

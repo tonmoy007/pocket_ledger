@@ -295,6 +295,22 @@ export function SettingsScreen() {
         </Text>
       </View>
 
+      <View style={styles.section}>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t('settings.reset.section')}
+        </Text>
+        <List.Item
+          title={t('reset.title')}
+          description={t('settings.reset.body')}
+          titleStyle={{ color: theme.colors.error }}
+          left={(props) => <List.Icon {...props} color={theme.colors.error} icon="delete-forever-outline" />}
+          right={(props) => <List.Icon {...props} icon="chevron-right" />}
+          style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+          testID="settings-reset"
+          onPress={() => router.push('/settings/reset')}
+        />
+      </View>
+
       {__DEV__ ? <DeveloperTools /> : null}
     </KeyboardScrollView>
   );

@@ -53,6 +53,7 @@ npm run eval:build && npm run eval:helpers                  # helper accuracy wi
 npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
 npm run e2e:currency                                        # Maestro: currency symbol picker, preview and Home
 npm run e2e:currency-change                                 # Maestro: change currency: warning, convert, go back, start fresh (clears the app's data)
+npm run e2e:reset                                           # Maestro: reset all data: typed word, last dialog, empty app (clears the app's data)
 npm run e2e:widgets                                         # Maestro: Settings › Widgets and the links the widgets open
 (cd android && ./gradlew :pocket-widgets:testDebugUnitTest) # home screen widgets: Kotlin tests, no device needed
 (cd android && ./gradlew :pocket-files:testDebugUnitTest)   # "Save to phone" for backups: Kotlin tests, no device needed
