@@ -1,6 +1,9 @@
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createReceiptRepository } from '@/db/repositories/receipt-repository';
+import { parseReceipt } from '@/domain/receipt/parse-receipt';
 import type { SaveReceiptInput } from '@/domain/receipt/receipt-input';
+import { evaluateForm, formFromParsed } from '@/domain/receipt/review-form';
 import { createReceiptService, ReceiptSaveError, type ReceiptImageStore, type ReceiptService } from '@/services/receipt-service';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
@@ -143,6 +146,69 @@ describe('receipt service', () => {
     );
     expect(log).toEqual({ entity_id: 't-1', action_type: 'create', previous_data: null });
     expect(images.discarded).toEqual(['file:///cache/a.jpg', 'file:///cache/b.jpg']);
+  });
+
+  it('stores a receipt as it was read: weights, a line discount and a total rounded up', async () => {
+    const rows = [
+      'SAMPLE FAMILY MART',
+      'INVOICE DATE : 05-Dec-2026 21:40:56',
+      'Sl Description Qty MRP Dis Amt Amount',
+      '1 30001 0.3813 170.00 0.00 64.82',
+      'Onion Big',
+      '2 30002 1.0000 790.00 50.00 790.00',
+      'Milk Powder 1kg',
+      '3 30003 12.0000 11.00 0.00 132.00',
+      'Brown Egg Pc',
+      'Sub-Total: 986.82',
+      'Discount: 50.00',
+      'VAT: 0.00',
+      'Net Amount: 937.00',
+      'Paid Amount: 0.00',
+      'Change Amount: 0.00',
+      'CITY BANK 937.00',
+    ];
+    const parsed = parseReceipt(rows.map((text) => ({ text, cells: [text] })), { today: '2026-12-08' });
+    let line = 0;
+    const form = formFromParsed(parsed, { today: '2026-12-08', categoryId: 'cat_groceries', newId: () => `line-${++line}` });
+    const checked = evaluateForm(form, '2026-12-08');
+    expect(checked.canSave).toBe(true);
+    expect(checked.reconcile.status).toBe('matched');
+
+    await service.save(
+      input({
+        merchant: form.merchant,
+        receiptDate: form.date,
+        items: [...checked.items],
+        subtotalMinor: checked.subtotalMinor,
+        taxMinor: checked.taxMinor,
+        discountMinor: checked.discountMinor,
+        roundingMinor: checked.roundingMinor,
+        totalMinor: checked.totalMinor ?? 0,
+        rawOcrText: rows.join('\n'),
+      }),
+    );
+
+    const stored = await createReceiptRepository(db.executor).findDetail('r-1');
+    expect(stored).toMatchObject({
+      merchant: 'SAMPLE FAMILY MART',
+      receiptDate: '2026-12-05',
+      subtotalMinor: 98682,
+      taxMinor: 0,
+      discountMinor: 5000,
+      roundingMinor: null,
+      totalMinor: 93700,
+    });
+    expect(stored?.items.map((item) => [item.name, item.quantity, item.unitPriceMinor, item.totalMinor])).toEqual([
+      ['Onion Big', 0.3813, 17000, 6482],
+      ['Milk Powder 1kg', 1, 79000, 79000],
+      ['Brown Egg Pc', 12, 1100, 13200],
+    ]);
+    expect(await count('transactions')).toBe(1);
+    expect(await db.executor.getFirst('SELECT amount_minor, transaction_date, merchant FROM transactions')).toEqual({
+      amount_minor: 93700,
+      transaction_date: '2026-12-05',
+      merchant: 'SAMPLE FAMILY MART',
+    });
   });
 
   it('uses the total exactly as given, even when the lines do not add up to it', async () => {
