@@ -32,6 +32,12 @@ export interface BackupPlatform {
   writeText(path: string, text: string): Promise<void>;
   /** Opens the system share sheet. Resolves when it closes. */
   share(path: string, kind: 'backup' | 'csv'): Promise<void>;
+  /**
+   * Lets the user choose a place on the phone and copies the backup there. Resolves with the file's final
+   * name, or null when the user cancelled. Null where the system has no such screen (iOS: the share sheet
+   * offers "Save to Files").
+   */
+  readonly saveToPhone: ((path: string, name: string) => Promise<string | null>) | null;
   /** The system file picker; the chosen file is copied into private storage. Null when cancelled. */
   pickBackupFile(): Promise<PickedFile | null>;
   readonly scratchOpener: ScratchDatabaseOpener;
@@ -49,7 +55,13 @@ export interface PickedFile {
 
 export type BackupResult =
   | { readonly status: 'shared'; readonly summary: BackupSummary }
+  | { readonly status: 'saved'; readonly summary: BackupSummary; readonly fileName: string }
+  /** The user left the "save as" screen: no backup was kept anywhere. */
+  | { readonly status: 'cancelled' }
   | { readonly status: 'invalid_passphrase'; readonly problem: PassphraseProblem };
+
+/** Where a new backup goes: a place on this phone, or another app through the share sheet. */
+export type BackupTarget = 'phone' | 'share';
 
 export interface InspectResult {
   readonly backup: BackupSummary;
@@ -57,8 +69,10 @@ export interface InspectResult {
 }
 
 export interface BackupService {
-  /** Writes an encrypted backup and opens the share sheet. Throws `BackupError` on failure. */
-  createBackup(passphrase: string, confirmation: string): Promise<BackupResult>;
+  /** False where only the share sheet is available. */
+  readonly canSaveToPhone: boolean;
+  /** Writes an encrypted backup, then saves it on the phone or opens the share sheet. Throws `BackupError` on failure. */
+  createBackup(passphrase: string, confirmation: string, target: BackupTarget): Promise<BackupResult>;
   pickBackupFile(): Promise<PickedFile | null>;
   /** Opens and checks a picked file without changing anything. Throws `BackupError`. */
   inspect(file: PickedFile, passphrase: string): Promise<InspectResult>;
@@ -109,18 +123,34 @@ export function createBackupService({ db, platform, afterRestore, clock = system
   };
 
   return {
-    async createBackup(passphrase, confirmation) {
+    canSaveToPhone: platform.saveToPhone !== null,
+
+    async createBackup(passphrase, confirmation, target) {
       const problem = checkNewPassphrase(passphrase, confirmation);
       if (problem !== null) return { status: 'invalid_passphrase', problem };
       await sweep();
       const now = clock();
-      const path = platform.outboxPath(backupFileName(now));
+      const name = backupFileName(now);
+      const path = platform.outboxPath(name);
       const summary = await writeEncryptedBackup(db, platform.files, {
         path,
         passphrase,
         appVersion: platform.appVersion,
         writtenAt: toUtcTimestamp(now),
       });
+      if (target === 'phone') {
+        let fileName: string | null;
+        try {
+          if (platform.saveToPhone === null) throw new Error('Saving to the phone is not available');
+          fileName = await platform.saveToPhone(path, name);
+        } catch (cause) {
+          throw new BackupError('SAVE_FAILED', 'The backup could not be saved on the phone', { cause });
+        } finally {
+          // Unlike a shared file, nothing reads the private copy after this.
+          await sweep();
+        }
+        return fileName === null ? { status: 'cancelled' } : { status: 'saved', summary, fileName };
+      }
       try {
         await platform.share(path, 'backup');
       } catch (cause) {

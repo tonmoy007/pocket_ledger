@@ -55,6 +55,30 @@ appId: com.tonmoy007.pocketledger
       id: "backup-create-done"
     timeout: 20000
 
+# Save to phone: leaving the system's "save as" screen keeps no backup and says nothing was saved.
+- scrollUntilVisible:
+    element:
+      id: "backup-passphrase"
+    direction: UP
+- tapOn:
+    id: "backup-passphrase"
+- inputText: "correct horse battery"
+- tapOn:
+    id: "backup-passphrase-confirm"
+- inputText: "correct horse battery"
+- hideKeyboard
+- tapOn:
+    id: "backup-save"
+- waitForAnimationToEnd:
+    timeout: 5000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "backup-save"
+    timeout: 20000
+- assertNotVisible:
+    id: "backup-create-done"
+
 # CSV: the warning comes first.
 - scrollUntilVisible:
     element:

@@ -16,7 +16,7 @@ import { categoryLabel } from '@/features/receipt/category-label';
 import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import type { BackupService } from '@/services/backup-service';
+import type { BackupService, BackupTarget } from '@/services/backup-service';
 import type { CleanupCounts } from '@/db/repositories/cleanup-repository';
 import { useBackupService, useCleanupService } from '@/services/use-services';
 
@@ -33,7 +33,7 @@ const LEAVE = FadeOut.duration(120).reduceMotion(ReduceMotion.System);
 
 /**
  * Backup, restore and CSV export (SRS §16.4). Three cards on one screen, each a short path:
- * type a passphrase twice and share; pick a file, check it, compare, confirm; export after a warning.
+ * type a passphrase twice and save or share; pick a file, check it, compare, confirm; export after a warning.
  * Every failure says plainly whether the ledger changed (it never does on failure).
  */
 export function BackupScreen() {
@@ -239,9 +239,9 @@ function PassphraseInput({ label, value, onChange, testID, error }: {
 
 type BackupStatus =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'working' }
-  | { readonly kind: 'done'; readonly count: number }
-  | { readonly kind: 'failed'; readonly code: BackupErrorCode | 'generic' };
+  | { readonly kind: 'working'; readonly target: BackupTarget }
+  | { readonly kind: 'done'; readonly target: BackupTarget; readonly count: number; readonly fileName: string | null }
+  | { readonly kind: 'failed'; readonly target: BackupTarget; readonly code: BackupErrorCode | 'generic' };
 
 function BackupCard({ service, highlight }: { service: BackupService; highlight: boolean }) {
   const { t, language } = useTranslation();
@@ -253,13 +253,20 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
 
   const problem = touched ? checkNewPassphrase(passphrase, confirmation) : null;
 
-  const create = async () => {
+  // Each button shows only its own result; both wait while either works.
+  const statusOf = (target: BackupTarget) =>
+    status.kind === 'idle' || status.target !== target ? 'idle' : status.kind === 'working' ? 'busy' : status.kind;
+  const working = status.kind === 'working';
+
+  const create = async (target: BackupTarget) => {
+    if (working) return;
     setTouched(true);
     if (checkNewPassphrase(passphrase, confirmation) !== null) return;
-    setStatus({ kind: 'working' });
+    setStatus({ kind: 'working', target });
     try {
-      const result = await service.createBackup(passphrase, confirmation);
-      if (result.status === 'invalid_passphrase') {
+      const result = await service.createBackup(passphrase, confirmation, target);
+      // Cancelled: the passphrase stays, so the user can try again or share instead.
+      if (result.status === 'invalid_passphrase' || result.status === 'cancelled') {
         setStatus({ kind: 'idle' });
         return;
       }
@@ -268,9 +275,14 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
       setConfirmation('');
       setTouched(false);
       // The button plays the haptic for the result (D-188).
-      setStatus({ kind: 'done', count: result.summary.transactionCount });
+      setStatus({
+        kind: 'done',
+        target,
+        count: result.summary.transactionCount,
+        fileName: result.status === 'saved' ? result.fileName : null,
+      });
     } catch (error) {
-      setStatus({ kind: 'failed', code: backupErrorCode(error) });
+      setStatus({ kind: 'failed', target, code: backupErrorCode(error) });
     }
   };
 
@@ -308,22 +320,42 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
           {t('backup.passphrase.warning')}
         </Text>
       </View>
+      {service.canSaveToPhone ? (
+        <ActionButton
+          kind="job"
+          mode="contained"
+          icon="content-save-outline"
+          label={t('backup.save.action')}
+          busyLabel={t('backup.create.working')}
+          failedLabel={t('action.saveFailed')}
+          status={statusOf('phone')}
+          disabled={working && status.target !== 'phone'}
+          doneLabel={t('action.saved')}
+          testID="backup-save"
+          onPress={() => void create('phone')}
+        />
+      ) : null}
       <ActionButton
         kind="job"
-        mode="contained"
-        icon="lock"
-        label={t('backup.create.action')}
+        mode={service.canSaveToPhone ? 'outlined' : 'contained'}
+        icon={service.canSaveToPhone ? 'share-variant-outline' : 'lock'}
+        label={t(service.canSaveToPhone ? 'backup.share.action' : 'backup.create.action')}
         busyLabel={t('backup.create.working')}
         failedLabel={t('action.backupFailed')}
-        status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+        status={statusOf('share')}
+        disabled={working && status.target !== 'share'}
         doneLabel={t('action.backupDone')}
         testID="backup-create"
-        onPress={() => void create()}
+        onPress={() => void create('share')}
       />
       {status.kind === 'done' ? (
         <Notice
           tone="ok"
-          text={t('backup.create.done', { count: formatCount(status.count, language) })}
+          text={
+            status.fileName === null
+              ? t('backup.create.done', { count: formatCount(status.count, language) })
+              : t('backup.save.done', { name: status.fileName, count: formatCount(status.count, language) })
+          }
           testID="backup-create-done"
         />
       ) : null}

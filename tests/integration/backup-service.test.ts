@@ -47,6 +47,8 @@ describeSqlcipher('backup service', () => {
   let main: SqlcipherTestDatabase;
   let shared: { path: string; kind: string; bytes: Buffer }[];
   let shareFails: boolean;
+  let saved: { path: string; name: string; bytes: Buffer }[];
+  let save: 'ok' | 'cancel' | 'fail';
   let afterRestore: jest.Mock;
   let service: BackupService;
 
@@ -67,6 +69,12 @@ describeSqlcipher('backup service', () => {
     share: async (path, kind) => {
       if (shareFails) throw new Error('no share target');
       shared.push({ path, kind, bytes: readFileSync(path) });
+    },
+    saveToPhone: async (path, name) => {
+      if (save === 'fail') throw new Error('disk full');
+      if (save === 'cancel') return null;
+      saved.push({ path, name, bytes: readFileSync(path) });
+      return `${name} (1)`;
     },
     pickBackupFile: async () => {
       const last = shared.at(-1);
@@ -97,6 +105,8 @@ describeSqlcipher('backup service', () => {
     await main.executor.run("UPDATE transactions SET deleted_at = ? WHERE id = 't3'", [NOW.toISOString()]);
     shared = [];
     shareFails = false;
+    saved = [];
+    save = 'ok';
     afterRestore = jest.fn(async () => undefined);
     service = createBackupService({ db: main.executor, platform: platform(), afterRestore, clock: () => NOW });
   });
@@ -107,8 +117,8 @@ describeSqlcipher('backup service', () => {
   });
 
   it('checks the passphrase before touching anything', async () => {
-    expect(await service.createBackup('short', 'short')).toEqual({ status: 'invalid_passphrase', problem: 'TOO_SHORT' });
-    expect(await service.createBackup(PASSPHRASE, `${PASSPHRASE}!`)).toEqual({
+    expect(await service.createBackup('short', 'short', 'share')).toEqual({ status: 'invalid_passphrase', problem: 'TOO_SHORT' });
+    expect(await service.createBackup(PASSPHRASE, `${PASSPHRASE}!`, 'share')).toEqual({
       status: 'invalid_passphrase',
       problem: 'MISMATCH',
     });
@@ -116,7 +126,7 @@ describeSqlcipher('backup service', () => {
   });
 
   it('backs up, shares an encrypted file, and restores it after a change', async () => {
-    const result = await service.createBackup(PASSPHRASE, PASSPHRASE.normalize('NFD'));
+    const result = await service.createBackup(PASSPHRASE, PASSPHRASE.normalize('NFD'), 'share');
     expect(result).toMatchObject({ status: 'shared', summary: { transactionCount: 2 } });
     expect(shared).toHaveLength(1);
     expect(shared[0]?.kind).toBe('backup');
@@ -141,7 +151,7 @@ describeSqlcipher('backup service', () => {
   });
 
   it('reports success when only the reload after a restore fails', async () => {
-    await service.createBackup(PASSPHRASE, PASSPHRASE);
+    await service.createBackup(PASSPHRASE, PASSPHRASE, 'share');
     afterRestore.mockRejectedValueOnce(new Error('store'));
     const file = await service.pickBackupFile();
     if (file === null) throw new Error('no file');
@@ -149,7 +159,7 @@ describeSqlcipher('backup service', () => {
   });
 
   it('keeps the ledger and deletes the picked copy when the restore fails', async () => {
-    await service.createBackup(PASSPHRASE, PASSPHRASE);
+    await service.createBackup(PASSPHRASE, PASSPHRASE, 'share');
     const file = await service.pickBackupFile();
     if (file === null) throw new Error('no file');
     await expect(service.restore(file, 'wrong passphrase')).rejects.toMatchObject({ code: 'CANNOT_OPEN' });
@@ -160,10 +170,45 @@ describeSqlcipher('backup service', () => {
 
   it('reports a share failure as a typed error and sweeps the outbox next time', async () => {
     shareFails = true;
-    await expect(service.createBackup(PASSPHRASE, PASSPHRASE)).rejects.toBeInstanceOf(BackupError);
+    await expect(service.createBackup(PASSPHRASE, PASSPHRASE, 'share')).rejects.toBeInstanceOf(BackupError);
     expect(readdirSync(outbox)).toEqual([backupFileName(NOW)]);
     await service.sweep();
     expect(existsSync(outbox)).toBe(false);
+  });
+
+  it('saves an encrypted backup on the phone, reports its final name and leaves no private copy', async () => {
+    const result = await service.createBackup(PASSPHRASE, PASSPHRASE, 'phone');
+    expect(result).toMatchObject({ status: 'saved', summary: { transactionCount: 2 }, fileName: `${backupFileName(NOW)} (1)` });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.name).toBe(backupFileName(NOW));
+    expect(saved[0]?.bytes.subarray(0, 15).toString('latin1')).not.toBe('SQLite format 3');
+    expect(shared).toEqual([]);
+    expect(existsSync(outbox)).toBe(false);
+
+    // The saved file restores.
+    const copy = join(inbox, 'picked.plbackup');
+    writeFileSync(copy, saved[0]?.bytes ?? '');
+    await main.executor.run("DELETE FROM transactions WHERE id = 't2'");
+    await expect(service.restore({ path: copy, name: 'x' }, PASSPHRASE)).resolves.toMatchObject({ transactionCount: 2 });
+  });
+
+  it('keeps nothing when the user cancels the save, and never calls it a backup', async () => {
+    save = 'cancel';
+    expect(await service.createBackup(PASSPHRASE, PASSPHRASE, 'phone')).toEqual({ status: 'cancelled' });
+    expect(existsSync(outbox)).toBe(false);
+  });
+
+  it('reports a failed save as a typed error and leaves no private copy', async () => {
+    save = 'fail';
+    await expect(service.createBackup(PASSPHRASE, PASSPHRASE, 'phone')).rejects.toMatchObject({ code: 'SAVE_FAILED' });
+    expect(existsSync(outbox)).toBe(false);
+  });
+
+  it('offers only sharing where the phone has no save screen', async () => {
+    const only = createBackupService({ db: main.executor, platform: { ...platform(), saveToPhone: null }, afterRestore, clock: () => NOW });
+    expect(service.canSaveToPhone).toBe(true);
+    expect(only.canSaveToPhone).toBe(false);
+    await expect(only.createBackup(PASSPHRASE, PASSPHRASE, 'phone')).rejects.toMatchObject({ code: 'SAVE_FAILED' });
   });
 
   it('exports live transactions to a formula-safe CSV', async () => {
