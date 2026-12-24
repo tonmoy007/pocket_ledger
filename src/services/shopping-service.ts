@@ -8,6 +8,7 @@ import {
   type ItemUse,
   type ListRow,
   type ShownPurchase,
+  type SkipState,
   type ShoppingRepository,
 } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
@@ -18,6 +19,7 @@ import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
+import { hideUntil, isOften, MAX_SKIPS, overdueDays, rhythmOf, suggestState, tripLead, type BoughtOn, type Rhythm } from '@/domain/shopping/rhythm';
 import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
 import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
@@ -30,7 +32,7 @@ import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 export { ShoppingError } from '@/services/shopping-items';
 
 /** An item as the screens show it. Name and icon are resolved with the app language there. */
-export type ItemView = Pick<ItemRecord, 'id' | 'builtinKey' | 'name' | 'icon' | 'usualUnit'>;
+export type ItemView = Pick<ItemRecord, 'id' | 'builtinKey' | 'name' | 'icon' | 'usualUnit' | 'suggest' | 'buyEveryDays'>;
 
 export interface RowView extends ListRow {
   readonly item: ItemView;
@@ -74,11 +76,35 @@ export interface ItemDetail {
   readonly otherNames: readonly string[];
   readonly image: string | null;
   readonly times: number;
+  /** Null while there is too little history or no steady gap. */
+  readonly rhythm: Rhythm | null;
   /** Newest first. `gapDays` is the time since the purchase before it, null for the first day. */
   readonly purchases: readonly (ShownPurchase & { readonly gapDays: number | null })[];
 }
 
+export interface Suggestion {
+  readonly item: ItemView;
+  readonly rhythm: Rhythm;
+  /** What "Add" puts on the list: the amount bought last. */
+  readonly amount: ItemAmount | null;
+}
+
+export interface SuggestionsView {
+  readonly today: LocalDate;
+  /** Probably due, most overdue first. */
+  readonly due: readonly Suggestion[];
+  /** Bought about every day: quick buttons, with nothing said about timing. */
+  readonly often: readonly ItemView[];
+}
+
 export interface ShoppingService {
+  /** Items to buy soon that are not on the list (D-228 to D-231). */
+  suggestions(): Promise<SuggestionsView>;
+  /** Hides a suggestion for a while; the second time in a row, until it is bought again. */
+  notNow(itemId: string): Promise<{ readonly before: SkipState; readonly untilBought: boolean }>;
+  undoNotNow(itemId: string, before: SkipState): Promise<void>;
+  /** Turns suggestions for an item on or off, and sets the user's own "every … days". */
+  setSuggesting(itemId: string, input: unknown): Promise<void>;
   list(): Promise<ListView>;
   offers(text: string): Promise<ItemOffer[]>;
   add(text: string): Promise<AddResult>;
@@ -119,6 +145,9 @@ const MAX_OFFERS = 5;
 export const MAX_IMAGE_BASE64 = 55_000;
 
 const amountSchema = z.object({ base: z.number().int().min(1).max(MAX_AMOUNT_BASE), unit: z.enum(ITEM_UNITS) });
+/** Up to a year, like the column. */
+export const MAX_EVERY_DAYS = 365;
+const suggestingSchema = z.object({ suggest: z.boolean(), buyEveryDays: z.number().int().min(1).max(MAX_EVERY_DAYS).nullable() });
 const rowInputSchema = z.object({
   amount: amountSchema.nullable(),
   brand: z
@@ -205,6 +234,63 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
   }
 
   return {
+    async suggestions() {
+      const repo = createShoppingRepository(deps.db);
+      const [items, days, skipped, rows] = [await repo.listItems(), await repo.purchaseDays(), await repo.skipStates(), await repo.listRows()];
+      const onList = new Set(rows.map((row) => row.itemId));
+      const byItem = new Map<string, BoughtOn[]>();
+      for (const day of days) {
+        const own = byItem.get(day.itemId);
+        if (own === undefined) byItem.set(day.itemId, [day]);
+        else own.push(day);
+      }
+      const leadDays = tripLead(days.map((day) => day.boughtOn));
+      const now = today();
+      const due: Suggestion[] = [];
+      const often: { readonly item: ItemView; readonly times: number }[] = [];
+      for (const item of items) {
+        const purchases = byItem.get(item.id) ?? [];
+        if (!item.suggest || onList.has(item.id)) continue;
+        const rhythm = rhythmOf(purchases, item.buyEveryDays);
+        if (rhythm === null) continue;
+        const { hiddenUntil, skips } = skipped.get(item.id) ?? { hiddenUntil: null, skips: 0 };
+        const state = suggestState({ rhythm, today: now, leadDays, hiddenUntil, skips });
+        if (state === 'due') due.push({ item, rhythm, amount: purchases.findLast((purchase) => purchase.amount !== null)?.amount ?? null });
+        else if (state === 'often') often.push({ item, times: purchases.length });
+      }
+      return {
+        today: now,
+        due: due.sort((a, b) => overdueDays(b.rhythm, now) - overdueDays(a.rhythm, now)),
+        often: often
+          .sort((a, b) => b.times - a.times)
+          .slice(0, MAX_OFFERS)
+          .map((entry) => entry.item),
+      };
+    },
+
+    notNow(itemId) {
+      return write(async (repo, now) => {
+        const item = await itemOrThrow(repo, itemId);
+        const rhythm = rhythmOf(await repo.purchases(itemId), item.buyEveryDays);
+        if (rhythm === null || isOften(rhythm)) throw new ShoppingError('NOT_FOUND');
+        const before = (await repo.skipStates()).get(itemId) ?? { hiddenUntil: null, skips: 0 };
+        const skips = before.skips + 1;
+        await repo.setSkipState(itemId, { hiddenUntil: hideUntil(rhythm, today()), skips }, now);
+        return { before, untilBought: skips >= MAX_SKIPS };
+      });
+    },
+
+    undoNotNow: (itemId, before) => write((repo, now) => repo.setSkipState(itemId, before, now)),
+
+    setSuggesting(itemId, input) {
+      return write(async (repo, now) => {
+        const parsed = suggestingSchema.safeParse(input);
+        if (!parsed.success) throw new ShoppingError('INVALID_INPUT');
+        await itemOrThrow(repo, itemId);
+        await repo.setSuggesting(itemId, parsed.data.suggest, parsed.data.buyEveryDays, now);
+      });
+    },
+
     async list() {
       const repo = createShoppingRepository(deps.db);
       const items = new Map((await repo.listItems()).map((item) => [item.id, item]));
@@ -381,6 +467,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         otherNames: names.map((name) => name.label),
         image,
         times: days.length,
+        rhythm: rhythmOf(purchases, item.buyEveryDays),
         purchases: purchases.map((purchase) => {
           const previous = before.get(purchase.boughtOn);
           return { ...purchase, gapDays: previous === undefined ? null : daysBetween(previous, purchase.boughtOn) };

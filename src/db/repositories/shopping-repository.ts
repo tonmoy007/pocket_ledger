@@ -11,6 +11,16 @@ export interface ItemRecord {
   readonly name: string | null;
   readonly icon: string | null;
   readonly usualUnit: ItemAmount['unit'] | null;
+  /** Suggestions for this item are on. */
+  readonly suggest: boolean;
+  /** The user's own rhythm, over the detected one. */
+  readonly buyEveryDays: number | null;
+}
+
+/** What "Not now" left behind. Cleared by the next purchase. */
+export interface SkipState {
+  readonly hiddenUntil: string | null;
+  readonly skips: number;
 }
 
 export interface NewItem {
@@ -103,6 +113,8 @@ interface ItemRow {
   name: string | null;
   icon: string | null;
   usual_unit: string | null;
+  suggest: number;
+  buy_every_days: number | null;
 }
 interface ShoppingRow extends AmountColumns {
   id: string;
@@ -134,7 +146,7 @@ function toAmount(row: AmountColumns): ItemAmount | null {
 }
 
 function toItem(row: ItemRow): ItemRecord {
-  return { id: row.id, builtinKey: row.builtin_key, name: row.name, icon: row.icon, usualUnit: row.usual_unit !== null && isItemUnit(row.usual_unit) ? row.usual_unit : null };
+  return { id: row.id, builtinKey: row.builtin_key, name: row.name, icon: row.icon, usualUnit: row.usual_unit !== null && isItemUnit(row.usual_unit) ? row.usual_unit : null, suggest: row.suggest === 1, buyEveryDays: row.buy_every_days };
 }
 
 function toListRow(row: ShoppingRow): ListRow {
@@ -181,6 +193,10 @@ export interface ShoppingRepository {
   insertItem(item: NewItem, now: string): Promise<void>;
   setItemName(id: string, name: string, now: string): Promise<void>;
   setItemIcon(id: string, icon: string | null, now: string): Promise<void>;
+  /** Also forgets earlier "Not now" answers. */
+  setSuggesting(id: string, suggest: boolean, buyEveryDays: number | null, now: string): Promise<void>;
+  skipStates(): Promise<ReadonlyMap<string, SkipState>>;
+  setSkipState(id: string, state: SkipState, now: string): Promise<void>;
   setItemDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
 
   listNames(itemId?: string): Promise<ItemNameRecord[]>;
@@ -220,6 +236,8 @@ export interface ShoppingRepository {
   allPurchaseIds(itemId: string): Promise<string[]>;
   movePurchase(id: string, itemId: string, now: string): Promise<void>;
   uses(): Promise<ItemUse[]>;
+  /** The day and amount of every purchase that counts, for finding rhythms. */
+  purchaseDays(): Promise<{ readonly itemId: string; readonly boughtOn: string; readonly amount: ItemAmount | null }[]>;
   lastAmount(itemId: string): Promise<ItemAmount | null>;
 
   /** Lines of one receipt, or of every live receipt, newest receipt first. */
@@ -244,9 +262,18 @@ export interface ShoppingRepository {
   deleteReceiptName(nameKey: string): Promise<void>;
 }
 
-const ITEM_COLUMNS = 'id, builtin_key, name, icon, usual_unit';
+const ITEM_COLUMNS = 'id, builtin_key, name, icon, usual_unit, suggest, buy_every_days';
 const LINE_PURCHASE = 'p.id, p.item_id AS itemId, p.bought_on AS boughtOn, p.source, p.shopping_item_id AS shoppingItemId';
 const ROW_COLUMNS = 'id, item_id, amount_base, unit, brand, expected_minor, state';
+
+/** Buying an item again ends its "Not now". An older purchase added later does not. */
+async function forgetSkips(db: SqlExecutor, itemId: string, boughtOn: string): Promise<void> {
+  await db.run(
+    `UPDATE items SET hidden_until = NULL, skips = 0
+      WHERE id = ? AND (skips > 0 OR hidden_until IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM ${SHOWN_PURCHASES} WHERE item_id = items.id AND bought_on > ?)`,
+    [itemId, boughtOn],
+  );
+}
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
   return {
@@ -278,6 +305,16 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async setItemIcon(id, icon, now) {
       await db.run('UPDATE items SET icon = ?, updated_at = ? WHERE id = ?', [icon, now, id]);
+    },
+    async setSuggesting(id, suggest, buyEveryDays, now) {
+      await db.run('UPDATE items SET suggest = ?, buy_every_days = ?, hidden_until = NULL, skips = 0, updated_at = ? WHERE id = ?', [suggest ? 1 : 0, buyEveryDays, now, id]);
+    },
+    async skipStates() {
+      const rows = await db.getAll<SkipState & { id: string }>('SELECT id, hidden_until AS hiddenUntil, skips FROM items WHERE deleted_at IS NULL AND (skips > 0 OR hidden_until IS NOT NULL)');
+      return new Map(rows.map(({ id, hiddenUntil, skips }) => [id, { hiddenUntil, skips }]));
+    },
+    async setSkipState(id, { hiddenUntil, skips }, now) {
+      await db.run('UPDATE items SET hidden_until = ?, skips = ?, updated_at = ? WHERE id = ?', [hiddenUntil, skips, now, id]);
     },
     async setItemDeleted(id, deletedAt, now) {
       await db.run('UPDATE items SET deleted_at = ?, updated_at = ? WHERE id = ?', [deletedAt, now, id]);
@@ -392,6 +429,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         'INSERT INTO item_purchases (id, item_id, bought_on, amount_base, unit, source, shopping_item_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [purchase.id, purchase.itemId, purchase.boughtOn, purchase.amount?.base ?? null, purchase.amount?.unit ?? null, purchase.source, purchase.shoppingItemId, now, now],
       );
+      await forgetSkips(db, purchase.itemId, purchase.boughtOn);
     },
     async deleteTick(shoppingItemId) {
       await db.run(`DELETE FROM item_purchases WHERE id IN (SELECT p.id FROM item_purchases p WHERE p.shopping_item_id = ? AND p.source = 'tick' AND ${UNJOINED})`, [shoppingItemId]);
@@ -418,6 +456,10 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async movePurchase(id, itemId, now) {
       await db.run('UPDATE item_purchases SET item_id = ?, updated_at = ? WHERE id = ?', [itemId, now, id]);
+    },
+    async purchaseDays() {
+      const rows = await db.getAll<AmountColumns & { item_id: string; bought_on: string }>(`SELECT item_id, bought_on, amount_base, unit FROM ${SHOWN_PURCHASES} ORDER BY bought_on, seq`);
+      return rows.map((row) => ({ itemId: row.item_id, boughtOn: row.bought_on, amount: toAmount(row) }));
     },
     async uses() {
       return db.getAll<ItemUse>(`SELECT item_id AS itemId, COUNT(DISTINCT bought_on) AS times, MAX(bought_on) AS lastOn FROM ${SHOWN_PURCHASES} GROUP BY item_id`);
@@ -473,6 +515,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'receipt', ?, ?, ?)`,
         [purchase.id, purchase.itemId, purchase.boughtOn, line.amount?.base ?? null, line.amount?.unit ?? null, line.paidMinor, line.merchant, merchantKeyOf(line.merchant), line.lineId, now, now],
       );
+      await forgetSkips(db, purchase.itemId, purchase.boughtOn);
     },
     async leaveLine(purchaseId, now) {
       await db.run(
