@@ -5,6 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, HelperText, IconButton, Portal, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { FormDialog } from '@/components/form-dialog';
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { ManagedCategory } from '@/domain/category/category';
@@ -161,7 +163,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
       </Button>
 
       <Portal>
-        <Dialog visible={naming !== null} onDismiss={() => setNaming(null)} testID="group-name-dialog">
+        <FormDialog visible={naming !== null} onDismiss={() => setNaming(null)} testID="group-name-dialog">
           <Dialog.Title>{t(naming?.mode === 'add' ? 'groups.add' : 'groups.rename')}</Dialog.Title>
           <Dialog.Content>
             <TextInput
@@ -184,7 +186,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
               {t('common.save')}
             </Button>
           </Dialog.Actions>
-        </Dialog>
+        </FormDialog>
 
         <Dialog visible={moving !== null} onDismiss={() => setMoving(null)} testID="group-move-dialog">
           <Dialog.Title>{moving ? categoryLabel(moving, t, moving.name) : ''}</Dialog.Title>
@@ -192,7 +194,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
             {groups.map(({ group, categories }) => {
               const selected = moving !== null && categories.some((category) => category.id === moving.id);
               return (
-                <Chip
+                <SelectChip
                   key={group.id}
                   icon={selected ? 'check' : group.icon}
                   selected={selected}
@@ -206,7 +208,7 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
                     void run(() => service.moveCategory({ categoryId: category.id, groupId: group.id })).then(setError);
                   }}>
                   {groupLabel(group, t)}
-                </Chip>
+                </SelectChip>
               );
             })}
           </Dialog.Content>

@@ -167,7 +167,7 @@ export function TransactionDetailScreen() {
   };
 
   return (
-    <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="detail-screen">
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="detail-screen">
       <ScrollView contentContainerStyle={styles.content}>
         <MotionView entering={enter(0)}>
           <Surface

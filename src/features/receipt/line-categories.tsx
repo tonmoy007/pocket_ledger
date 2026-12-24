@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, Divider, Icon, Portal, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
@@ -175,7 +176,7 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
                       {inGroup.map((category) => {
                         const selected = pickingLine != null && props.placed.get(pickingLine.id)?.categoryId === category.id;
                         return (
-                          <Chip
+                          <SelectChip
                             key={category.id}
                             icon={selected ? 'check' : category.icon}
                             selected={selected}
@@ -187,7 +188,7 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
                               setPicking(null);
                             }}>
                             {categoryLabel(category, t, category.name)}
-                          </Chip>
+                          </SelectChip>
                         );
                       })}
                     </View>
@@ -214,9 +215,9 @@ export function ShopChips({ chips, current, onPick }: { chips: readonly string[]
       <Icon source="storefront-outline" size={18} />
       <Text variant="bodySmall">{t('lines.shop.which')}</Text>
       {chips.map((chip, index) => (
-        <Chip key={chip} compact selected={current.trim() === chip} testID={`review-shop-chip-${index}`} onPress={() => onPick(chip)}>
+        <SelectChip key={chip} compact selected={current.trim() === chip} testID={`review-shop-chip-${index}`} onPress={() => onPick(chip)}>
           {chip}
-        </Chip>
+        </SelectChip>
       ))}
     </View>
   );

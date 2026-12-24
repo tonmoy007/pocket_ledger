@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { HAND_IOU_KINDS, IOU_NOTE_MAX, PARTY_NAME_MAX, type HandIouKind } from '@/domain/habit/baki';
@@ -95,7 +96,7 @@ export function BakiEntryScreen() {
       ];
 
   return (
-    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="baki-entry-screen">
         <SegmentedButtons
           value={kind}
@@ -166,9 +167,9 @@ export function BakiEntryScreen() {
             { value: today, label: t('entry.date.today'), testID: 'baki-entry-today' },
             { value: addDays(today, -1), label: t('entry.date.yesterday'), testID: 'baki-entry-yesterday' },
           ].map((option) => (
-            <Chip key={option.testID} selected={date === option.value} showSelectedOverlay icon={date === option.value ? 'check' : 'calendar'} testID={option.testID} onPress={() => setDate(option.value)}>
+            <SelectChip key={option.testID} selected={date === option.value} icon={date === option.value ? 'check' : 'calendar'} testID={option.testID} onPress={() => setDate(option.value)}>
               {option.label}
-            </Chip>
+            </SelectChip>
           ))}
           <Text variant="bodySmall" style={[styles.date, { color: theme.colors.onSurfaceVariant }]}>
             {formatDate(date, language)}

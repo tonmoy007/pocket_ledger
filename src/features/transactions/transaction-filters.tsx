@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, Menu, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
 
+import { FormDialog } from '@/components/form-dialog';
+import { SelectChip } from '@/components/select-chip';
 import type { Category } from '@/domain/category/category';
 import { addDays, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { categoriesFor } from '@/domain/transaction/manual-entry';
@@ -55,7 +57,6 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
   const chip = (selected: boolean) => ({
     mode: selected ? ('flat' as const) : ('outlined' as const),
     selected,
-    showSelectedOverlay: true,
     accessibilityState: { selected },
   });
 
@@ -72,29 +73,30 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
         onChangeText={onSearchText}
       />
       <View style={styles.chips}>
-        <Chip
+        <SelectChip
           {...chip(filter.type === 'expense')}
           icon={filter.type === 'expense' ? 'check' : 'arrow-top-right'}
           testID="transactions-filter-expense"
           onPress={() => toggleType('expense')}>
           {t('transactions.filter.expense')}
-        </Chip>
-        <Chip
+        </SelectChip>
+        <SelectChip
           {...chip(filter.type === 'income')}
           icon={filter.type === 'income' ? 'check' : 'arrow-bottom-left'}
           testID="transactions-filter-income"
           onPress={() => toggleType('income')}>
           {t('transactions.filter.income')}
-        </Chip>
+        </SelectChip>
 
         <Menu
           visible={menu === 'period'}
           onDismiss={() => setMenu(null)}
           anchorPosition="bottom"
           anchor={
-            <Chip
+            <SelectChip
               {...chip(filter.period !== 'all')}
               icon="calendar-range"
+              keepIcon
               closeIcon="menu-down"
               onClose={() => setMenu('period')}
               testID="transactions-filter-period"
@@ -102,7 +104,7 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
               {filter.period === 'custom' && filter.customRange !== null
                 ? formatDateRange(filter.customRange, language)
                 : t(`transactions.period.${filter.period === 'custom' ? 'all' : filter.period}`)}
-            </Chip>
+            </SelectChip>
           }>
           {PERIOD_PRESETS.map((period) => (
             <Menu.Item
@@ -132,15 +134,16 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
           onDismiss={() => setMenu(null)}
           anchorPosition="bottom"
           anchor={
-            <Chip
+            <SelectChip
               {...chip(filter.source !== null)}
               icon={filter.source === null ? 'source-branch' : SOURCE_ICON[filter.source]}
+              keepIcon
               closeIcon="menu-down"
               onClose={() => setMenu('source')}
               testID="transactions-filter-source"
               onPress={() => setMenu('source')}>
               {filter.source === null ? t('transactions.filter.source') : t(`transactions.source.${filter.source}`)}
-            </Chip>
+            </SelectChip>
           }>
           <Menu.Item
             leadingIcon={filter.source === null ? 'check' : undefined}
@@ -171,15 +174,16 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
             onDismiss={() => setMenu(null)}
             anchorPosition="bottom"
             anchor={
-              <Chip
+              <SelectChip
                 {...chip(sphere !== null)}
                 icon={sphere === 'business' ? 'storefront-outline' : 'home-outline'}
+                keepIcon
                 closeIcon="menu-down"
                 onClose={() => setMenu('sphere')}
                 testID="transactions-filter-sphere"
                 onPress={() => setMenu('sphere')}>
                 {sphere === null ? t('transactions.filter.sphere') : t(`sphere.${sphere}`)}
-              </Chip>
+              </SelectChip>
             }>
             <Menu.Item
               leadingIcon={sphere === null ? 'check' : undefined}
@@ -210,15 +214,16 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
           onDismiss={() => setMenu(null)}
           anchorPosition="bottom"
           anchor={
-            <Chip
+            <SelectChip
               {...chip(selectedCategory !== null)}
               icon={selectedCategory?.icon ?? 'shape-outline'}
+              keepIcon
               closeIcon="menu-down"
               onClose={() => setMenu('category')}
               testID="transactions-filter-category"
               onPress={() => setMenu('category')}>
               {selectedCategory ? categoryLabel(selectedCategory, t, selectedCategory.name) : t('transactions.filter.category')}
-            </Chip>
+            </SelectChip>
           }>
           <Menu.Item
             leadingIcon={filter.categoryId === null ? 'check' : undefined}
@@ -299,7 +304,7 @@ function CustomRangeDialog({
 
   return (
     <Portal>
-      <Dialog visible={visible} onDismiss={onDismiss} testID="transactions-range-dialog">
+      <FormDialog visible={visible} onDismiss={onDismiss} testID="transactions-range-dialog">
         <Dialog.Title>{t('transactions.range.title')}</Dialog.Title>
         <Dialog.Content style={styles.rangeContent}>
           <Button mode="outlined" icon="calendar-start" contentStyle={styles.rangeButton} testID="transactions-range-from" onPress={() => setPicking('from')}>
@@ -320,7 +325,7 @@ function CustomRangeDialog({
             {t('transactions.range.apply')}
           </Button>
         </Dialog.Actions>
-      </Dialog>
+      </FormDialog>
       {picking !== null ? (
         <DateTimePicker value={new Date(`${draft[picking]}T12:00:00`)} mode="date" onChange={onPick} />
       ) : null}

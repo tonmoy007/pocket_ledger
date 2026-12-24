@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, Modal, Portal, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 
+import { useKeyboardOverlap } from '@/components/use-keyboard-overlap';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { CATEGORY_NAME_MAX, SPEND_CLASSES, type ManagedCategory } from '@/domain/category/category';
@@ -44,11 +45,13 @@ function withCurrent(options: readonly string[], current: string | undefined): r
 export function CategoryEditor(props: CategoryEditorProps) {
   const theme = useTheme();
   const { visible, busy, onDismiss, category } = props;
+  const keyboard = useKeyboardOverlap();
   return (
     <Portal>
       <Modal
         visible={visible}
         onDismiss={busy ? undefined : onDismiss}
+        style={keyboard > 0 ? { marginBottom: keyboard } : undefined}
         contentContainerStyle={[styles.sheet, { backgroundColor: theme.colors.elevation.level3 }]}>
         {/* Keyed so each opening starts from the category's stored values. */}
         {visible ? <EditorBody key={category?.id ?? 'new'} {...props} /> : null}

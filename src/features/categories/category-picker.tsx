@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Icon, Modal, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { useKeyboardOverlap } from '@/components/use-keyboard-overlap';
 import { MotionView } from '@/components/motion-view';
 import { categoryNameKey, usesDefaultLabel, type Category } from '@/domain/category/category';
 import { matchesSearch } from '@/domain/category/category-ranking';
@@ -51,6 +52,7 @@ export function CategoryPicker({ categories, selectedId, onSelect, onCreate, onM
   const { t, language } = useTranslation();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  const keyboard = useKeyboardOverlap();
   const label = (category: Category) => categoryLabel(category, t, category.name);
 
   const row = useMemo(() => {
@@ -105,6 +107,7 @@ export function CategoryPicker({ categories, selectedId, onSelect, onCreate, onM
         <Modal
           visible={open}
           onDismiss={() => setOpen(false)}
+          style={keyboard > 0 ? { marginBottom: keyboard } : undefined}
           contentContainerStyle={[styles.sheet, { backgroundColor: theme.colors.elevation.level3 }]}>
           {open ? (
             <PickerSheet

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, HelperText, Text, TextInput } from 'react-native-paper';
+import { Button, HelperText, Text, TextInput } from 'react-native-paper';
 
+import { SelectChip } from '@/components/select-chip';
 import { ActionButton, type ActionStatus } from '@/components/action-button';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { KeyboardScreen } from '@/components/keyboard-screen';
@@ -54,9 +55,9 @@ function RowForm({ row, onSaved, onRemove, onOpenItem }: { row: RowView; onSaved
       {amountBad ? <HelperText type="error">{t('shopping.row.amountBad')}</HelperText> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.units}>
         {ITEM_UNITS.map((option) => (
-          <Chip key={option} mode={option === unit ? 'flat' : 'outlined'} selected={option === unit} showSelectedCheck={false} style={option === unit ? undefined : styles.unpicked} accessibilityState={{ selected: option === unit }} testID={`shopping-unit-${option}`} onPress={() => setUnit(option)}>
+          <SelectChip key={option} mode={option === unit ? 'flat' : 'outlined'} selected={option === unit} showSelectedCheck={false} style={option === unit ? undefined : styles.unpicked} accessibilityState={{ selected: option === unit }} testID={`shopping-unit-${option}`} onPress={() => setUnit(option)}>
             {t(`shopping.unit.${option}`)}
-          </Chip>
+          </SelectChip>
         ))}
       </ScrollView>
       {more ? (

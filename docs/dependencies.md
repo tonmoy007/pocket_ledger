@@ -113,7 +113,7 @@ Checked on 2026-12-08 against Google's own pages ([Android](https://developers.g
 Consequences (SRS §3, constraints 9 and 11):
 
 - **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Observed on an emulator on 2026-12-08 with the release build: recognition works; ML Kit queues `FIREBASE_ML_SDK` events in the app's storage and schedules an upload to `https://firebaselogging.googleapis.com/v0cc/log/batch`; the upload fails with `SecurityException: Permission denied (missing INTERNET permission?)`. Still to check on a physical phone with Google Play services (M0-S).
-- **iOS:** there is no such permission. The engine is undecided until M0-S.
+- **iOS:** there is no such permission. The engine is undecided until M0-S. Until then `react-native.config.js` keeps ML Kit out of the iOS app altogether, so it is not linked and cannot send anything.
 - The wrapper linked the Chinese, Devanagari, Japanese and Korean recognizers, about 16 MB per ABI in all. Since 2026-12-09 a patch removes Chinese, Japanese and Korean (D-63); the size saved is still to be measured on a native build.
 
 ## Security advisories

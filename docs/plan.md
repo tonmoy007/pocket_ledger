@@ -30,7 +30,7 @@ The older [`execution-plan.md`](./execution-plan.md) keeps the existing M3b/M4b/
 
 | Milestone | State | Blocking item |
 |---|---|---|
-| M0 foundation | Android accepted (debug and release builds, emulator). iOS open | iOS build on the Mac |
+| M0 foundation | Android accepted (debug and release builds, emulator). iOS: release build runs on an iPhone (2026-12-25), screens not reviewed | Review the screens on iOS |
 | M0-S-A native spike, Android | Not started | One physical 4 GB Android phone (the reference phone, D-43), voice recordings |
 | M0-S-i native spike, iOS | Not started | Mac, one iPhone, voice recordings |
 | M3 receipt scanner | **Built on Android for English receipts, long receipts included; scanner polish session built (D-63 to D-68). Not accepted** | Real receipts and a physical phone (see [`milestones/m3.md`](./milestones/m3.md)) |
@@ -89,7 +89,9 @@ Tasks and acceptance criteria are in SRS §17. This table adds what the SRS does
 
 Done on Android: see [`milestones/m0.md`](./milestones/m0.md).
 
-Left: on the Mac, `npm ci && npx expo prebuild -p ios && npx expo run:ios --device`, then check the database file header the same way as on Android.
+iOS, 2026-12-25: a signed release build of 0.5.2 was built on the Mac (Xcode 27.3) and installed on an iPhone 15 Pro Max (iOS 27.2.1). It opened and stayed running, and the first bytes of its database file are not the plain SQLite header. The screens have not been reviewed on the phone.
+
+How to build it: `npm ci && npx expo prebuild -p ios`, then `npx expo run:ios --device --configuration Release`. CocoaPods must not be 1.15.0: it fails on `hermes-engine` with `Errno::EEXIST`; 1.16.2 works. With a free Apple ID (Personal Team) the app stops opening after 7 days and must be installed again.
 
 ### M0-S — native spike, split into M0-S-A (Android) and M0-S-i (iOS) (D-43)
 

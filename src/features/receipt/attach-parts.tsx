@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, Icon, RadioButton, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Dialog, Icon, RadioButton, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
 import { compareAttach, DEFAULT_ATTACH_CHOICE, type AttachChoice } from '@/domain/receipt-link/compare';
@@ -208,15 +209,14 @@ export function WhichIsRightDialog({
             <Text variant="bodyMedium" style={styles.flex}>
               {t('attach.which.merchant', { name: request.receiptMerchant })}
             </Text>
-            <Chip
+            <SelectChip
               selected={useMerchant}
-              showSelectedOverlay
               icon={useMerchant ? 'check' : 'swap-horizontal'}
               accessibilityState={{ selected: useMerchant }}
               testID="attach-which-merchant"
               onPress={() => setUseMerchant((value) => !value)}>
               {t('attach.which.useIt')}
-            </Chip>
+            </SelectChip>
           </View>
         ) : null}
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

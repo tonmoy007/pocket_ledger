@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Portal, Text, TextInput } from 'react-native-paper';
 
+import { FormDialog } from '@/components/form-dialog';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 import { useTranslation } from '@/localization/i18n';
 import { positiveAmount } from '@/domain/recurring/bill';
@@ -33,7 +34,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
       : t('bills.amount.usual', { amount: money(due.usual.amountMinor) });
 
   return (
-    <Dialog visible onDismiss={onDismiss} testID="bills-amount-dialog">
+    <FormDialog visible onDismiss={onDismiss} testID="bills-amount-dialog">
       <Dialog.Title>{t('bills.amount.title')}</Dialog.Title>
       <Dialog.Content style={styles.content}>
         <Text variant="bodyMedium">{due.bill.name}</Text>
@@ -73,7 +74,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
           {t('bills.amount.save')}
         </Button>
       </Dialog.Actions>
-    </Dialog>
+    </FormDialog>
   );
 }
 
