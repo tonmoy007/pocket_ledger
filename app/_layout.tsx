@@ -49,6 +49,7 @@ export default function RootLayout() {
                 <Stack.Screen name="settings/quick-add" options={{ title: t('quickAdd.title') }} />
                 <Stack.Screen name="settings/widgets" options={{ title: t('widget.settings.title') }} />
                 <Stack.Screen name="settings/currency" options={{ title: t('currency.title') }} />
+                <Stack.Screen name="settings/reset" options={{ title: t('reset.title') }} />
                 <Stack.Screen name="settings/learned" options={{ title: t('learned.title') }} />
                 <Stack.Screen name="settings/ai" options={{ title: t('ai.title') }} />
                 <Stack.Screen name="insight/working" options={{ title: t('working.title') }} />
