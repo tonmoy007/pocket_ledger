@@ -30,6 +30,16 @@ describe('app.json native configuration', () => {
     expect(plugin).toContain("value: 'false'");
   });
 
+  it('leaves ML Kit out of the iOS app, where nothing can block its analytics', () => {
+    const config = readFileSync(join(__dirname, '../../react-native.config.js'), 'utf8');
+    expect(config).toContain("'@react-native-ml-kit/text-recognition': { platforms: { ios: null } }");
+  });
+
+  it('builds llama.rn from source on iOS, so its log patch applies there too', () => {
+    const plugin = readFileSync(join(__dirname, '../../plugins/with-llama-rn.js'), 'utf8');
+    expect(plugin).toContain("ENV['RNLLAMA_BUILD_FROM_SOURCE'] = '1'");
+  });
+
   it('bundles only the ML Kit scripts the app uses (patched in patches/)', () => {
     const root = join(__dirname, '../../node_modules/@react-native-ml-kit/text-recognition');
     const gradle = readFileSync(join(root, 'android/build.gradle'), 'utf8');
