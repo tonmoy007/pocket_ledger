@@ -69,7 +69,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "PocketLedger uses the camera only when you scan a receipt. Photos are read on this device and never uploaded.",
+          "cameraPermission": "PocketLedger uses the camera only when you scan a receipt or take a photo of a shopping item. Photos are read on this device and never uploaded.",
           "microphonePermission": "PocketLedger uses the microphone only when you tap the mic to record an expense. Audio is processed on this device and never uploaded.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
@@ -78,8 +78,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "PocketLedger opens your photo library only when you choose receipt photos to scan. Photos are read on this device and never uploaded.",
-          "cameraPermission": "PocketLedger uses the camera only when you scan a receipt. Photos are read on this device and never uploaded.",
+          "photosPermission": "PocketLedger opens your photo library only when you choose receipt photos to scan or a photo for a shopping item. Photos are read on this device and never uploaded.",
+          "cameraPermission": "PocketLedger uses the camera only when you scan a receipt or take a photo of a shopping item. Photos are read on this device and never uploaded.",
           "microphonePermission": "PocketLedger uses the microphone only when you tap the mic to record an expense. Audio is processed on this device and never uploaded."
         }
       ],

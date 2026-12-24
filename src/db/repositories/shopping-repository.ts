@@ -1,0 +1,337 @@
+import { isItemUnit, type ItemAmount } from '@/domain/shopping/amount';
+
+import type { SqlExecutor } from '../sql-executor';
+
+/** The shopping list, its items and their purchases (migration 013). Only reviewed, parameterised SQL. */
+
+export interface ItemRecord {
+  readonly id: string;
+  readonly builtinKey: string | null;
+  readonly name: string | null;
+  readonly icon: string | null;
+  readonly usualUnit: ItemAmount['unit'] | null;
+}
+
+export interface NewItem {
+  readonly id: string;
+  readonly builtinKey: string | null;
+  readonly name: string | null;
+  readonly categoryId: string | null;
+  readonly itemKind: string | null;
+  readonly usualUnit: ItemAmount['unit'] | null;
+}
+
+export type NameSource = 'builtin' | 'typed' | 'receipt';
+
+export interface ItemNameRecord {
+  readonly nameKey: string;
+  readonly itemId: string;
+  readonly label: string;
+  readonly source: NameSource;
+}
+
+export type RowState = 'open' | 'ticked' | 'cleared' | 'removed';
+
+export interface ListRow {
+  readonly id: string;
+  readonly itemId: string;
+  readonly amount: ItemAmount | null;
+  readonly brand: string | null;
+  readonly expectedMinor: number | null;
+  readonly state: RowState;
+}
+
+export interface ItemUse {
+  readonly itemId: string;
+  /** Days it was bought on; two purchases on one day count once. */
+  readonly times: number;
+  readonly lastOn: string;
+}
+
+export interface Purchase {
+  readonly id: string;
+  readonly itemId: string;
+  readonly boughtOn: string;
+  readonly amount: ItemAmount | null;
+  readonly source: 'tick' | 'receipt' | 'typed';
+}
+
+interface AmountColumns {
+  amount_base: number | null;
+  unit: string | null;
+}
+interface ItemRow {
+  id: string;
+  builtin_key: string | null;
+  name: string | null;
+  icon: string | null;
+  usual_unit: string | null;
+}
+interface ShoppingRow extends AmountColumns {
+  id: string;
+  item_id: string;
+  brand: string | null;
+  expected_minor: number | null;
+  state: RowState;
+}
+interface NameRow {
+  name_key: string;
+  item_id: string;
+  label: string;
+  source: NameSource;
+}
+interface PurchaseRow extends AmountColumns {
+  id: string;
+  item_id: string;
+  bought_on: string;
+  source: Purchase['source'];
+}
+
+function toAmount(row: AmountColumns): ItemAmount | null {
+  return row.amount_base !== null && row.unit !== null && isItemUnit(row.unit) ? { base: row.amount_base, unit: row.unit } : null;
+}
+
+function toItem(row: ItemRow): ItemRecord {
+  return { id: row.id, builtinKey: row.builtin_key, name: row.name, icon: row.icon, usualUnit: row.usual_unit !== null && isItemUnit(row.usual_unit) ? row.usual_unit : null };
+}
+
+function toListRow(row: ShoppingRow): ListRow {
+  return { id: row.id, itemId: row.item_id, amount: toAmount(row), brand: row.brand, expectedMinor: row.expected_minor, state: row.state };
+}
+
+function toName(row: NameRow): ItemNameRecord {
+  return { nameKey: row.name_key, itemId: row.item_id, label: row.label, source: row.source };
+}
+
+function toPurchase(row: PurchaseRow): Purchase {
+  return { id: row.id, itemId: row.item_id, boughtOn: row.bought_on, amount: toAmount(row), source: row.source };
+}
+
+export interface ShoppingRepository {
+  listItems(): Promise<ItemRecord[]>;
+  findItem(id: string): Promise<ItemRecord | null>;
+  findItemByBuiltin(builtinKey: string): Promise<ItemRecord | null>;
+  insertItem(item: NewItem, now: string): Promise<void>;
+  setItemName(id: string, name: string, now: string): Promise<void>;
+  setItemIcon(id: string, icon: string | null, now: string): Promise<void>;
+  setItemDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
+
+  listNames(itemId?: string): Promise<ItemNameRecord[]>;
+  findName(nameKey: string): Promise<ItemNameRecord | null>;
+  /** Adds a name unless another item has it already. Returns whether it was added. */
+  addName(name: ItemNameRecord, now: string): Promise<boolean>;
+  deleteNames(itemId: string): Promise<void>;
+  moveName(nameKey: string, itemId: string): Promise<void>;
+
+  images(): Promise<Map<string, string>>;
+  image(itemId: string): Promise<string | null>;
+  saveImage(itemId: string, jpegBase64: string, now: string): Promise<void>;
+  deleteImage(itemId: string): Promise<void>;
+
+  keptApart(): Promise<{ readonly a: string; readonly b: string }[]>;
+  keepApart(a: string, b: string, now: string): Promise<void>;
+
+  /** Open and ticked rows, oldest first. */
+  listRows(): Promise<ListRow[]>;
+  findRow(id: string): Promise<ListRow | null>;
+  findOpenRow(itemId: string): Promise<ListRow | null>;
+  insertRow(row: { readonly id: string; readonly itemId: string; readonly amount: ItemAmount | null }, now: string): Promise<void>;
+  updateRow(id: string, values: { readonly amount: ItemAmount | null; readonly brand: string | null; readonly expectedMinor: number | null }, now: string): Promise<void>;
+  setRowState(id: string, state: RowState, now: string): Promise<void>;
+  moveRow(id: string, itemId: string, now: string): Promise<void>;
+  /** Open and ticked rows of one item. */
+  rowsOf(itemId: string): Promise<ListRow[]>;
+  /** Every row of an item, whatever its state. */
+  allRowIds(itemId: string): Promise<string[]>;
+
+  insertPurchase(purchase: Purchase & { readonly shoppingItemId: string | null }, now: string): Promise<void>;
+  /** Removes what a tick wrote. A purchase that a receipt line has joined stays. */
+  deleteTick(shoppingItemId: string): Promise<void>;
+  setTickAmount(shoppingItemId: string, amount: ItemAmount | null, now: string): Promise<void>;
+  purchases(itemId: string): Promise<Purchase[]>;
+  movePurchase(id: string, itemId: string, now: string): Promise<void>;
+  uses(): Promise<ItemUse[]>;
+  lastAmount(itemId: string): Promise<ItemAmount | null>;
+}
+
+const ITEM_COLUMNS = 'id, builtin_key, name, icon, usual_unit';
+const ROW_COLUMNS = 'id, item_id, amount_base, unit, brand, expected_minor, state';
+
+export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
+  return {
+    async listItems() {
+      return (await db.getAll<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM items WHERE deleted_at IS NULL ORDER BY created_at, rowid`)).map(toItem);
+    },
+    async findItem(id) {
+      const row = await db.getFirst<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ? AND deleted_at IS NULL`, [id]);
+      return row === null ? null : toItem(row);
+    },
+    async findItemByBuiltin(builtinKey) {
+      const row = await db.getFirst<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM items WHERE builtin_key = ? AND deleted_at IS NULL`, [builtinKey]);
+      return row === null ? null : toItem(row);
+    },
+    async insertItem(item, now) {
+      await db.run('INSERT INTO items (id, builtin_key, name, category_id, item_kind, usual_unit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+        item.id,
+        item.builtinKey,
+        item.name,
+        item.categoryId,
+        item.itemKind,
+        item.usualUnit,
+        now,
+        now,
+      ]);
+    },
+    async setItemName(id, name, now) {
+      await db.run('UPDATE items SET name = ?, updated_at = ? WHERE id = ?', [name, now, id]);
+    },
+    async setItemIcon(id, icon, now) {
+      await db.run('UPDATE items SET icon = ?, updated_at = ? WHERE id = ?', [icon, now, id]);
+    },
+    async setItemDeleted(id, deletedAt, now) {
+      await db.run('UPDATE items SET deleted_at = ?, updated_at = ? WHERE id = ?', [deletedAt, now, id]);
+    },
+
+    async listNames(itemId) {
+      const rows =
+        itemId === undefined
+          ? await db.getAll<NameRow>('SELECT name_key, item_id, label, source FROM item_names ORDER BY rowid')
+          : await db.getAll<NameRow>('SELECT name_key, item_id, label, source FROM item_names WHERE item_id = ? ORDER BY rowid', [itemId]);
+      return rows.map(toName);
+    },
+    async findName(nameKey) {
+      const row = await db.getFirst<NameRow>('SELECT name_key, item_id, label, source FROM item_names WHERE name_key = ?', [nameKey]);
+      return row === null ? null : toName(row);
+    },
+    async addName(name, now) {
+      const result = await db.run('INSERT INTO item_names (name_key, item_id, label, source, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (name_key) DO NOTHING', [
+        name.nameKey,
+        name.itemId,
+        name.label,
+        name.source,
+        now,
+      ]);
+      return result.changes === 1;
+    },
+    async deleteNames(itemId) {
+      await db.run('DELETE FROM item_names WHERE item_id = ?', [itemId]);
+    },
+    async moveName(nameKey, itemId) {
+      await db.run('UPDATE item_names SET item_id = ? WHERE name_key = ?', [itemId, nameKey]);
+    },
+
+    async images() {
+      const rows = await db.getAll<{ item_id: string; jpeg_base64: string }>(
+        'SELECT m.item_id, m.jpeg_base64 FROM item_images m JOIN items i ON i.id = m.item_id WHERE i.deleted_at IS NULL',
+      );
+      return new Map(rows.map((row) => [row.item_id, row.jpeg_base64]));
+    },
+    async image(itemId) {
+      return (await db.getFirst<{ jpeg_base64: string }>('SELECT jpeg_base64 FROM item_images WHERE item_id = ?', [itemId]))?.jpeg_base64 ?? null;
+    },
+    async saveImage(itemId, jpegBase64, now) {
+      await db.run(
+        `INSERT INTO item_images (item_id, jpeg_base64, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (item_id) DO UPDATE SET jpeg_base64 = excluded.jpeg_base64, updated_at = excluded.updated_at`,
+        [itemId, jpegBase64, now],
+      );
+    },
+    async deleteImage(itemId) {
+      await db.run('DELETE FROM item_images WHERE item_id = ?', [itemId]);
+    },
+
+    async keptApart() {
+      return (await db.getAll<{ item_a: string; item_b: string }>('SELECT item_a, item_b FROM items_kept_apart')).map((row) => ({ a: row.item_a, b: row.item_b }));
+    },
+    async keepApart(a, b, now) {
+      const [first, second] = a < b ? [a, b] : [b, a];
+      await db.run('INSERT INTO items_kept_apart (item_a, item_b, created_at) VALUES (?, ?, ?) ON CONFLICT (item_a, item_b) DO NOTHING', [first, second, now]);
+    },
+
+    async listRows() {
+      return (await db.getAll<ShoppingRow>(`SELECT ${ROW_COLUMNS} FROM shopping_items WHERE state IN ('open', 'ticked') ORDER BY created_at, rowid`)).map(toListRow);
+    },
+    async findRow(id) {
+      const row = await db.getFirst<ShoppingRow>(`SELECT ${ROW_COLUMNS} FROM shopping_items WHERE id = ?`, [id]);
+      return row === null ? null : toListRow(row);
+    },
+    async findOpenRow(itemId) {
+      const row = await db.getFirst<ShoppingRow>(`SELECT ${ROW_COLUMNS} FROM shopping_items WHERE item_id = ? AND state = 'open'`, [itemId]);
+      return row === null ? null : toListRow(row);
+    },
+    async insertRow(row, now) {
+      await db.run("INSERT INTO shopping_items (id, item_id, amount_base, unit, state, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', ?, ?)", [
+        row.id,
+        row.itemId,
+        row.amount?.base ?? null,
+        row.amount?.unit ?? null,
+        now,
+        now,
+      ]);
+    },
+    async updateRow(id, values, now) {
+      await db.run('UPDATE shopping_items SET amount_base = ?, unit = ?, brand = ?, expected_minor = ?, updated_at = ? WHERE id = ?', [
+        values.amount?.base ?? null,
+        values.amount?.unit ?? null,
+        values.brand,
+        values.expectedMinor,
+        now,
+        id,
+      ]);
+    },
+    async setRowState(id, state, now) {
+      // `ticked_at` is kept when the row is cleared, and goes when it is opened again.
+      await db.run(
+        "UPDATE shopping_items SET state = ?, ticked_at = CASE ? WHEN 'ticked' THEN COALESCE(ticked_at, ?) WHEN 'open' THEN NULL ELSE ticked_at END, updated_at = ? WHERE id = ?",
+        [state, state, now, now, id],
+      );
+    },
+    async moveRow(id, itemId, now) {
+      await db.run('UPDATE shopping_items SET item_id = ?, updated_at = ? WHERE id = ?', [itemId, now, id]);
+    },
+    async rowsOf(itemId) {
+      return (await db.getAll<ShoppingRow>(`SELECT ${ROW_COLUMNS} FROM shopping_items WHERE item_id = ? AND state IN ('open', 'ticked') ORDER BY created_at, rowid`, [itemId])).map(toListRow);
+    },
+    async allRowIds(itemId) {
+      return (await db.getAll<{ id: string }>('SELECT id FROM shopping_items WHERE item_id = ? ORDER BY rowid', [itemId])).map((row) => row.id);
+    },
+
+    async insertPurchase(purchase, now) {
+      await db.run(
+        'INSERT INTO item_purchases (id, item_id, bought_on, amount_base, unit, source, shopping_item_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [purchase.id, purchase.itemId, purchase.boughtOn, purchase.amount?.base ?? null, purchase.amount?.unit ?? null, purchase.source, purchase.shoppingItemId, now, now],
+      );
+    },
+    async deleteTick(shoppingItemId) {
+      await db.run("DELETE FROM item_purchases WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL", [shoppingItemId]);
+    },
+    async setTickAmount(shoppingItemId, amount, now) {
+      await db.run("UPDATE item_purchases SET amount_base = ?, unit = ?, updated_at = ? WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL", [
+        amount?.base ?? null,
+        amount?.unit ?? null,
+        now,
+        shoppingItemId,
+      ]);
+    },
+    async purchases(itemId) {
+      const rows = await db.getAll<PurchaseRow>(
+        'SELECT id, item_id, bought_on, amount_base, unit, source FROM item_purchases WHERE item_id = ? ORDER BY bought_on DESC, created_at DESC, rowid DESC',
+        [itemId],
+      );
+      return rows.map(toPurchase);
+    },
+    async movePurchase(id, itemId, now) {
+      await db.run('UPDATE item_purchases SET item_id = ?, updated_at = ? WHERE id = ?', [itemId, now, id]);
+    },
+    async uses() {
+      return db.getAll<ItemUse>('SELECT item_id AS itemId, COUNT(DISTINCT bought_on) AS times, MAX(bought_on) AS lastOn FROM item_purchases GROUP BY item_id');
+    },
+    async lastAmount(itemId) {
+      const row = await db.getFirst<AmountColumns>(
+        'SELECT amount_base, unit FROM item_purchases WHERE item_id = ? AND amount_base IS NOT NULL ORDER BY bought_on DESC, created_at DESC, rowid DESC LIMIT 1',
+        [itemId],
+      );
+      return row === null ? null : toAmount(row);
+    },
+  };
+}

@@ -34,6 +34,7 @@ import { createReceiptLinkService, type ReceiptLinkService } from './receipt-lin
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
 import { createSettingsService, type SettingsService } from './settings-service';
+import { createShoppingService, type ShoppingService } from './shopping-service';
 import { createTransactionService, type TransactionService } from './transaction-service';
 
 export function useSettingsService(): SettingsService {
@@ -87,6 +88,11 @@ export function useHabitService(): HabitService {
 export function useLoopService(): LoopService {
   const { executor } = useDatabase();
   return useMemo(() => createLoopService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useShoppingService(): ShoppingService {
+  const { executor } = useDatabase();
+  return useMemo(() => createShoppingService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useReceiptLinkService(): ReceiptLinkService {

@@ -1,0 +1,251 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Dialog, HelperText, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+
+import { BottomSheet } from '@/components/bottom-sheet';
+import { StateView } from '@/components/state-view';
+import { itemDisplayName } from '@/domain/shopping/item-list';
+import { ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
+import { shortDate } from '@/features/bills/bill-text';
+import { PressableScale } from '@/features/dashboard/motion';
+import { useLoaded } from '@/features/loop/use-loaded';
+import { formatCount } from '@/localization/format';
+import { useTranslation, type TranslationKey } from '@/localization/i18n';
+import { ShoppingError, type ItemView } from '@/services/shopping-service';
+import { useShoppingService } from '@/services/use-services';
+import { useReloadOnShoppingChange, useShoppingStore } from '@/stores/shopping-store';
+import { useToastStore } from '@/stores/toast-store';
+import { SUBTLE_RIPPLE } from '@/theme/motion';
+
+import { IconSheet } from './icon-sheet';
+import { ItemPicture } from './item-picture';
+import { amountText } from './shopping-text';
+import { useMergeItems } from './use-merge-items';
+
+const NAMES_SHOWN = 3;
+
+/** One item: its picture, its names and the days it was bought. */
+export function ItemScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = typeof params.id === 'string' ? params.id : '';
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const service = useShoppingService();
+  const merge = useMergeItems();
+  const changed = useShoppingStore((state) => state.changed);
+  const load = useCallback(() => service.item(id), [service, id]);
+  const { state, reload } = useLoaded(load);
+  useReloadOnShoppingChange(reload);
+  const [sheet, setSheet] = useState<'icon' | 'rename' | 'merge' | null>(null);
+  const close = useCallback(() => setSheet(null), []);
+
+  if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
+  if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
+  const { item, image, otherNames, purchases, today } = state.value;
+  const name = itemDisplayName(item, language);
+  const nameKey = itemNameKey(name);
+  const also = otherNames.filter((other) => itemNameKey(other) !== nameKey).slice(0, NAMES_SHOWN);
+  const failed = () => useToastStore.getState().show({ message: t('shopping.error.save'), tone: 'error' });
+
+  const addToList = () => {
+    service.addOffer({ itemId: item.id, builtinKey: null }, '').then((result) => {
+      changed();
+      useToastStore.getState().show({ message: t(result.status === 'added' ? 'shopping.item.added' : 'shopping.onList', { name }), tone: 'neutral', testID: 'shopping-toast' });
+    }, failed);
+  };
+  const remove = () => {
+    service.removeItem(item.id).then(({ undoGroupId }) => {
+      router.back();
+      changed();
+      useToastStore.getState().show({
+        message: t('shopping.item.removed', { name }),
+        tone: 'neutral',
+        testID: 'shopping-toast',
+        action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void service.undo(undoGroupId).then(changed, failed) },
+      });
+    }, failed);
+  };
+
+  return (
+    <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content} testID="shopping-item-screen">
+      <View style={styles.header}>
+        <View style={styles.picture}>
+          <PressableScale accessibilityRole="button" accessibilityLabel={t('shopping.icon.change')} testID="shopping-item-picture" onPress={() => setSheet('icon')}>
+            <ItemPicture item={item} image={image} size={56} />
+          </PressableScale>
+        </View>
+        <View style={styles.flex}>
+          <Text variant="headlineSmall" accessibilityRole="header" testID="shopping-item-name">
+            {name}
+          </Text>
+          {also.length > 0 ? (
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('shopping.item.also', { names: also.join(', ') })}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <Button mode="contained" icon="cart-plus" testID="shopping-item-add" onPress={addToList}>
+        {t('shopping.item.add')}
+      </Button>
+
+      <View>
+        <Text variant="titleMedium" accessibilityRole="header">
+          {t('shopping.item.history')}
+        </Text>
+        {purchases.length === 0 ? (
+          <Text variant="bodyMedium" style={[styles.emptyHistory, { color: theme.colors.onSurfaceVariant }]}>
+            {t('shopping.item.history.empty')}
+          </Text>
+        ) : null}
+        {purchases.map((purchase) => (
+          <View key={purchase.id} style={[styles.purchase, { borderColor: theme.colors.outlineVariant }]}>
+            <Text variant="bodyLarge" style={styles.tabular}>
+              {shortDate(purchase.boughtOn, language, today)}
+            </Text>
+            <Text variant="bodySmall" style={[styles.flex, styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+              {purchase.gapDays === null ? '' : t(purchase.gapDays === 1 ? 'shopping.item.gap.one' : 'shopping.item.gap', { n: formatCount(purchase.gapDays, language) })}
+            </Text>
+            <Text variant="bodyMedium" style={styles.tabular}>
+              {purchase.amount === null ? '' : amountText(purchase.amount, t, language)}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.manage}>
+        <Button icon="pencil-outline" testID="shopping-item-rename" onPress={() => setSheet('rename')}>
+          {t('shopping.item.rename')}
+        </Button>
+        <Button icon="call-merge" testID="shopping-item-merge" onPress={() => setSheet('merge')}>
+          {t('shopping.item.merge')}
+        </Button>
+        <Button icon="delete-outline" textColor={theme.colors.error} testID="shopping-item-remove" onPress={remove}>
+          {t('shopping.item.remove')}
+        </Button>
+      </View>
+
+      <IconSheet item={item} image={image} visible={sheet === 'icon'} onClose={close} onChanged={reload} />
+      <MergeSheet
+        item={item}
+        visible={sheet === 'merge'}
+        onClose={close}
+        onPick={(other) => {
+          close();
+          merge(item, other);
+        }}
+      />
+      <Portal>
+        {sheet === 'rename' ? (
+          <RenameDialog
+            item={item}
+            name={name}
+            onClose={close}
+            onSaved={() => {
+              close();
+              reload();
+            }}
+          />
+        ) : null}
+      </Portal>
+    </ScrollView>
+  );
+}
+
+function RenameDialog({ item, name, onClose, onSaved }: { item: ItemView; name: string; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const service = useShoppingService();
+  const [text, setText] = useState(name);
+  const [problem, setProblem] = useState<TranslationKey | null>(null);
+  const valid = itemNameKey(text) !== null;
+  const save = () => {
+    if (!valid) return;
+    service.rename(item.id, text).then(onSaved, (error: unknown) => setProblem(error instanceof ShoppingError && error.code === 'NAME_TAKEN' ? 'shopping.item.rename.taken' : 'shopping.error.save'));
+  };
+  return (
+    <Dialog visible onDismiss={onClose} testID="shopping-rename-dialog">
+      <Dialog.Title>{t('shopping.item.rename')}</Dialog.Title>
+      <Dialog.Content>
+        <TextInput
+          mode="outlined"
+          label={t('shopping.item.rename.label')}
+          value={text}
+          autoFocus
+          maxLength={ITEM_NAME_MAX}
+          testID="shopping-rename-input"
+          onChangeText={(value) => {
+            setText(value);
+            setProblem(null);
+          }}
+          onSubmitEditing={save}
+        />
+        <HelperText type={problem === null ? 'info' : 'error'}>{t(problem ?? 'shopping.item.rename.help')}</HelperText>
+      </Dialog.Content>
+      <Dialog.Actions>
+        <Button onPress={onClose}>{t('common.cancel')}</Button>
+        <Button mode="contained" disabled={!valid} testID="shopping-rename-save" onPress={save}>
+          {t('common.save')}
+        </Button>
+      </Dialog.Actions>
+    </Dialog>
+  );
+}
+
+/** Picks the item that is really this one. Its names and purchases move here. */
+function MergeSheet({ item, visible, onClose, onPick }: { item: ItemView; visible: boolean; onClose: () => void; onPick: (other: ItemView) => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  return (
+    <BottomSheet visible={visible} onDismiss={onClose} testID="shopping-merge-sheet" accessibilityLabel={t('common.close')}>
+      <Text variant="titleLarge" accessibilityRole="header">
+        {t('shopping.merge.title', { name: itemDisplayName(item, language) })}
+      </Text>
+      <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+        {t('shopping.merge.body')}
+      </Text>
+      <MergeChoices itemId={item.id} onPick={onPick} />
+    </BottomSheet>
+  );
+}
+
+function MergeChoices({ itemId, onPick }: { itemId: string; onPick: (other: ItemView) => void }) {
+  const { t, language } = useTranslation();
+  const theme = useTheme();
+  const service = useShoppingService();
+  const load = useCallback(() => service.items(), [service]);
+  const { state } = useLoaded(load);
+  if (state.status !== 'ready') return <View style={styles.choices} />;
+  const others = state.value.items.filter((entry) => entry.item.id !== itemId);
+  return (
+    <ScrollView style={styles.choices}>
+      {others.length === 0 ? <Text variant="bodyMedium">{t('shopping.merge.none')}</Text> : null}
+      {others.map(({ item }) => (
+        <TouchableRipple key={item.id} rippleColor={SUBTLE_RIPPLE} accessibilityRole="button" testID={`shopping-merge-${item.id}`} onPress={() => onPick(item)}>
+          <View style={[styles.choice, { borderColor: theme.colors.outlineVariant }]}>
+            <ItemPicture item={item} />
+            <Text variant="bodyLarge" style={styles.flex}>
+              {itemDisplayName(item, language)}
+            </Text>
+          </View>
+        </TouchableRipple>
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  content: { padding: 16, gap: 24 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  /** `PressableScale` fills its parent, so this gives it its size. */
+  picture: { width: 56, height: 56 },
+  emptyHistory: { marginTop: 8 },
+  purchase: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  tabular: { fontVariant: ['tabular-nums'] },
+  manage: { alignItems: 'flex-start' },
+  choices: { marginTop: 12, minHeight: 120, maxHeight: 380, flexGrow: 0 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: StyleSheet.hairlineWidth },
+});

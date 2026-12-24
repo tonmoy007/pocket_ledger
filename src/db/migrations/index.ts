@@ -10,8 +10,9 @@ import { receiptLinks } from './009-receipt-links';
 import { lineCategories } from './010-line-categories';
 import { helpersWorkflows } from './011-helpers-workflows';
 import { habitLoopH3H2 } from './012-habit-loop-h3-h2';
+import { shoppingList } from './013-shopping-list';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
 
-export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks, lineCategories, helpersWorkflows, habitLoopH3H2];
+export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks, lineCategories, helpersWorkflows, habitLoopH3H2, shoppingList];
