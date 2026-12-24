@@ -164,7 +164,7 @@ export function PocketCheckScreen() {
   const save = async (confirmedRecheck: boolean) => {
     if (result === null) return;
     const difference = result.kind === 'untracked' ? result.gapMinor : result.kind === 'extra' ? result.extraMinor : 0;
-    if (!confirmedRecheck && difference > 0 && needsRecheck(difference, start.weekSpendMinor)) {
+    if (!confirmedRecheck && difference > 0 && needsRecheck(difference, start.weekSpendMinor, moneyFormat.currency)) {
       setRecheck(difference);
       return;
     }

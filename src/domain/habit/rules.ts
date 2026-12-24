@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { z } from 'zod';
 
 import { addDays, daysBetween, isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -109,8 +110,8 @@ export function ruleProgress(rule: HabitRule, spends: readonly RuleSpend[], toda
  * A rule suggested from a weekly-cap idea or a story fact: the cap is the user's own usual week in
  * that category, rounded down to ৳50, so the suggestion is never stricter than what they chose.
  */
-export function suggestedWeeklyCap(usualWeekMinor: number): number | null {
-  const step = 5_000;
+export function suggestedWeeklyCap(usualWeekMinor: number, currency: CurrencyCode): number | null {
+  const step = scaleStep(5_000, currency);
   const cap = Math.floor(usualWeekMinor / step) * step;
   return cap > 0 ? cap : null;
 }

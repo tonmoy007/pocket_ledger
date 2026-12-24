@@ -1,3 +1,4 @@
+import { readLedgerCurrency } from '@/db/repositories/ledger-currency';
 import { createActionLogRepository, type ActionEntityType } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createHabitRepository } from '@/db/repositories/habit-repository';
@@ -278,7 +279,7 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
     if ((await categories.findActiveById(categoryId)) === null || (await categories.spendClassOf(categoryId)) === 'essential') return null;
     const total = await repo.categoryTotal(categoryId, addDays(day, -7 * RULE_USUAL_WEEKS), addDays(day, -1));
     const usualWeekMinor = Math.floor(total / RULE_USUAL_WEEKS);
-    const capMinor = suggestedWeeklyCap(usualWeekMinor);
+    const capMinor = suggestedWeeklyCap(usualWeekMinor, await readLedgerCurrency(deps.db));
     return capMinor === null ? null : { categoryId, capMinor, usualWeekMinor };
   }
 
@@ -438,6 +439,7 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
       const repo = createLoopRepository(deps.db);
       const stored = await repo.listOccasions();
       const targets = await repo.potTargets();
+      const currency = await readLedgerCurrency(deps.db);
       const list: OccasionView[] = [];
       for (const key of BUNDLED_OCCASIONS) {
         const row = stored.find((occasion) => occasion.bundledKey === key);
@@ -456,7 +458,7 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
                 potId: occasion.potId,
                 targetMinor: target.targetMinor,
                 date: target.targetDate,
-                weeklyMinor: target.targetMinor !== null && target.targetDate !== null && target.targetDate >= day ? weeklyAmount(target.targetMinor, day, target.targetDate) : null,
+                weeklyMinor: target.targetMinor !== null && target.targetDate !== null && target.targetDate >= day ? weeklyAmount(target.targetMinor, day, target.targetDate, currency) : null,
               };
         return { occasion, next, fund };
       }

@@ -155,6 +155,7 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
       firstDate: '2026-01-03',
       lastDate: '2026-12-15',
       receiptCount: 1,
+      currency: 'BDT',
     });
 
     const bytes = readFileSync(backupPath);

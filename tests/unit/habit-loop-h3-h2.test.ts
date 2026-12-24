@@ -254,8 +254,8 @@ describe('Nijer Niyom (SRS §23.5.6)', () => {
   });
 
   it('suggests a cap from the usual week, rounded down to ৳50, never above it', () => {
-    expect(suggestedWeeklyCap(123_456)).toBe(120_000);
-    expect(suggestedWeeklyCap(4_999)).toBeNull();
+    expect(suggestedWeeklyCap(123_456, 'BDT')).toBe(120_000);
+    expect(suggestedWeeklyCap(4_999, 'BDT')).toBeNull();
   });
 
   it('needs one target and a cap except for a no-spend rule', () => {
@@ -286,8 +286,8 @@ describe('Occasions and Eid Tohobil (SRS §23.5.4)', () => {
   });
 
   it('rounds the weekly amount up to ৳50', () => {
-    expect(weeklyAmount(1_000_000, TODAY, '2027-03-10')).toBe(80_000);
-    expect(weeklyAmount(10_000, TODAY, '2026-12-11')).toBe(10_000);
+    expect(weeklyAmount(1_000_000, TODAY, '2027-03-10', 'BDT')).toBe(80_000);
+    expect(weeklyAmount(10_000, TODAY, '2026-12-11', 'BDT')).toBe(10_000);
   });
 
   it('shows the card from 12 weeks before, not once a fund covers the date', () => {

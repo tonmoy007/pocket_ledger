@@ -6,6 +6,8 @@ import { getOcrProvider } from '@/ai/receipt/ocr-provider';
 import { useDatabase } from '@/db/database-provider';
 import { createSettingsRepository } from '@/db/repositories/settings-repository';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useCaptureStore } from '@/stores/capture-store';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
@@ -18,7 +20,9 @@ import { createAskService, type AskService } from './ask-service';
 import { createBackupService, type BackupService } from './backup-service';
 import { createCategoryService, type CategoryService } from './category-service';
 import { createCleanupService, type CleanupService } from './cleanup-service';
+import { createCurrencyService, type CurrencyService } from './currency-service';
 import { expoBackupPlatform } from './expo-backup-platform';
+import { expoSafetyVault } from './expo-safety-vault';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
@@ -191,6 +195,25 @@ export function useBackupService(): BackupService {
           // Screens reload their lists on focus; settings and pending undo offers live in stores.
           useUndoStore.getState().reset();
           await createSettingsService(createSettingsRepository(executor)).load();
+        },
+      }),
+    [executor],
+  );
+}
+
+export function useCurrencyService(): CurrencyService {
+  const { executor } = useDatabase();
+  return useMemo(
+    () =>
+      createCurrencyService({
+        db: executor,
+        vault: expoSafetyVault,
+        scanOpen: () => useReceiptScanStore.getState().phase !== 'idle',
+        removePhotos: (receiptId) => expoReceiptImageStore.remove(receiptId),
+        reload: async () => {
+          useUndoStore.getState().reset();
+          await createSettingsService(createSettingsRepository(executor)).load();
+          useCaptureStore.getState().ledgerChanged();
         },
       }),
     [executor],

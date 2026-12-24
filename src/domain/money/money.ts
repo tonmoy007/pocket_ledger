@@ -1,6 +1,6 @@
 import type { Language } from '@/domain/settings/settings';
 
-import { symbolPrefix } from './currency';
+import { CURRENCIES, symbolPrefix, type CurrencyCode } from './currency';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
 
@@ -15,14 +15,17 @@ export function toBengaliDigits(text: string): string {
   return text.replace(/[0-9]/g, (digit) => BENGALI_DIGITS[Number(digit)] ?? digit);
 }
 
+/** Currency signs and words a user or a message may put beside an amount. */
+const CURRENCY_MARK = /(?:US|S|C|A)?\$|[৳₹€£¥]|(?:bdt|taka|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|sgd|cad|aud|jpy)|(?:tk|rs)\.?/gi;
+
 /**
- * Parses a decimal taka amount ("1,200.50", "৳ ১২০০", "-0.25") to signed integer poisha.
+ * Parses a decimal amount ("1,200.50", "৳ ১২০০", "-0.25") to signed integer hundredths.
  * String operations only: no floating-point money arithmetic.
  * Returns null for anything that is not a plain amount with at most two decimals.
  */
 export function parseAmountToMinor(input: string): number | null {
   const cleaned = toAsciiDigits(input)
-    .replace(/৳|bdt|taka|tk\.?/gi, '')
+    .replace(CURRENCY_MARK, '')
     .replace(/[\s,]/g, '');
   const match = /^([+-]?)(\d{1,12})(?:\.(\d{1,2}))?$/.exec(cleaned);
   if (!match) return null;
@@ -42,6 +45,10 @@ export function groupSouthAsian(whole: string): string {
   return `${groups.join(',')},${whole.slice(-3)}`;
 }
 
+export function groupThousands(whole: string): string {
+  return whole.replace(/\B(?=(\d{3})+$)/g, ',');
+}
+
 function splitMinor(minor: number): { negative: boolean; whole: string; fraction: string } {
   if (!Number.isSafeInteger(minor)) {
     throw new RangeError('Amount must be a safe integer number of poisha');
@@ -55,6 +62,8 @@ export interface MoneyFormat {
   readonly language: Language;
   /** Currency symbol from Settings (D-204). */
   readonly symbol: string;
+  /** The ledger's currency: decides the grouping and the decimals (D-206). */
+  readonly currency: CurrencyCode;
 }
 
 export interface FormatAmountOptions {
@@ -64,11 +73,13 @@ export interface FormatAmountOptions {
   readonly alwaysShowFraction?: boolean;
 }
 
-/** Display format: South Asian grouping, Latin digits in English, Bengali digits in Bangla. */
+/** Display format: grouping and decimals of the currency, Latin digits in English, Bengali digits in Bangla. */
 export function formatAmount(minor: number, format: MoneyFormat, options: FormatAmountOptions = {}): string {
   const { negative, whole, fraction } = splitMinor(minor);
-  const showFraction = options.alwaysShowFraction === true || fraction !== '00';
-  const body = `${groupSouthAsian(whole)}${showFraction ? `.${fraction}` : ''}`;
+  const { grouping, decimals } = CURRENCIES[format.currency];
+  // Yen show no decimals. A fraction kept from another currency ("Keep the same numbers") is still shown, never hidden.
+  const showFraction = (options.alwaysShowFraction === true && decimals > 0) || fraction !== '00';
+  const body = `${grouping === 'lakh' ? groupSouthAsian(whole) : groupThousands(whole)}${showFraction ? `.${fraction}` : ''}`;
   const localized = format.language === 'bn' ? toBengaliDigits(body) : body;
   return `${negative ? '−' : ''}${options.symbol === false ? '' : symbolPrefix(format.symbol)}${localized}`;
 }

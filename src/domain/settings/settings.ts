@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { aiSettingsSchema, DEFAULT_AI_SETTINGS, type AiSettings } from '@/domain/ai/ai-settings';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { currencySchema, DEFAULT_CURRENCY, type CurrencySetting } from '@/domain/money/currency';
+import { currencyHistorySchema, safetyCopySchema, type CurrencyConversion, type SafetyCopy } from '@/domain/money/currency-change';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import { quickAddItemsSchema, type QuickAddItem } from '@/domain/quick-add/quick-add';
 
@@ -58,8 +59,12 @@ export interface AppSettings {
   readonly quickAddItems: QuickAddItem[];
   /** Amounts on the home screen widget (D-199). Off by default and device-only: anyone near the phone can read it. */
   readonly widgetAmounts: boolean;
-  /** Currency code (BDT only for now) and the symbol amounts are shown with (D-204). */
+  /** The ledger's one currency (D-206) and the symbol amounts are shown with (D-204). */
   readonly currency: CurrencySetting;
+  /** Past conversions, for the note on older receipts (D-207). */
+  readonly currencyHistory: CurrencyConversion[];
+  /** The copy "Go back" uses for seven days after a change of currency (D-208). Device-only. */
+  readonly currencySafetyCopy: SafetyCopy | null;
 }
 
 export const SETTING_SCHEMAS = {
@@ -79,6 +84,8 @@ export const SETTING_SCHEMAS = {
   quickAddItems: quickAddItemsSchema,
   widgetAmounts: z.boolean(),
   currency: currencySchema,
+  currencyHistory: currencyHistorySchema,
+  currencySafetyCopy: safetyCopySchema.nullable(),
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -118,6 +125,8 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     quickAddItems: pick(SETTING_SCHEMAS.quickAddItems, stored.quickAddItems, defaults.quickAddItems),
     widgetAmounts: pick(SETTING_SCHEMAS.widgetAmounts, stored.widgetAmounts, defaults.widgetAmounts),
     currency: pick(SETTING_SCHEMAS.currency, stored.currency, defaults.currency),
+    currencyHistory: pick(SETTING_SCHEMAS.currencyHistory, stored.currencyHistory, defaults.currencyHistory),
+    currencySafetyCopy: pick(SETTING_SCHEMAS.currencySafetyCopy, stored.currencySafetyCopy, defaults.currencySafetyCopy),
   };
 }
 
@@ -140,5 +149,7 @@ export function defaultSettings(language: Language): AppSettings {
     quickAddItems: [],
     widgetAmounts: false,
     currency: DEFAULT_CURRENCY,
+    currencyHistory: [],
+    currencySafetyCopy: null,
   };
 }

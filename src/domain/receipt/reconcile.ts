@@ -1,7 +1,13 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { sumMinor } from '@/domain/money/money';
 
 /** Default allowance for printed rounding: ৳1.00. */
 export const DEFAULT_TOLERANCE_MINOR = 100;
+
+/** The rounding allowance in the ledger's currency: ৳1.00, but at least five cents where prices have cents. */
+export function receiptTolerance(currency: CurrencyCode): number {
+  return Math.max(5, scaleStep(DEFAULT_TOLERANCE_MINOR, currency));
+}
 
 export type CheckStatus = 'matched' | 'mismatch' | 'not_checked';
 /** `tax_added`: subtotal + tax − discount. `tax_included`: prices already contain the tax. */

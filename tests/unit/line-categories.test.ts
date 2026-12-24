@@ -160,11 +160,11 @@ describe('shares, split offer and invoice category (D-107, D-109, D-120)', () =>
   });
 
   it('offers a split only when two parts each pass ৳100 and 15%', () => {
-    expect(splitOffer(categoryShares(lines, placed)).map((share) => share.categoryId)).toEqual(['cat_groceries', 'cat_personal_care']);
+    expect(splitOffer(categoryShares(lines, placed), 'BDT').map((share) => share.categoryId)).toEqual(['cat_groceries', 'cat_personal_care']);
     const small = [line('a', 'rice', 60_000), line('b', 'shampoo', 9_000)];
-    expect(splitOffer(categoryShares(small, placed))).toEqual([]);
+    expect(splitOffer(categoryShares(small, placed), 'BDT')).toEqual([]);
     const oneCategory = new Map([['a', { categoryId: 'cat_groceries', band: 'sure' as const }]]);
-    expect(splitOffer(categoryShares([lines[0] as DetectLine], oneCategory))).toEqual([]);
+    expect(splitOffer(categoryShares([lines[0] as DetectLine], oneCategory), 'BDT')).toEqual([]);
   });
 
   it('chooses the invoice category: items, then usual, then shop type, then nothing', () => {

@@ -32,7 +32,7 @@ function row(date: string, amountMinor: number, categoryId: string | null = 'cat
 
 function input(expenses: ExpenseRow[], overrides: Partial<MemoryInput> = {}): MemoryInput {
   const first = expenses.reduce<LocalDate | null>((min, e) => (min === null || e.date < min ? e.date : min), null);
-  return { today: TODAY, weekStart: 0, expenses, firstExpenseDate: first, categories, ...overrides };
+  return { currency: 'BDT', today: TODAY, weekStart: 0, expenses, firstExpenseDate: first, categories, ...overrides };
 }
 
 /** The same weekday-of-week pattern for `weeks` earlier weeks: one ৳100 food entry each Monday. */

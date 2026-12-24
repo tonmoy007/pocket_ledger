@@ -51,6 +51,7 @@ sh scripts/fetch-eval-model.sh                              # Qwen3.5 0.8B GGUF 
 npm run eval:build && npm run eval:helpers                  # helper accuracy with a GGUF model on this computer, against the +10 point gate (D-174; needs cmake)
 npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
 npm run e2e:currency                                        # Maestro: currency symbol picker, preview and Home
+npm run e2e:currency-change                                 # Maestro: change currency: warning, convert, go back, start fresh (clears the app's data)
 npm run e2e:widgets                                         # Maestro: Settings › Widgets and the links the widgets open
 (cd android && ./gradlew :pocket-widgets:testDebugUnitTest) # home screen widgets: Kotlin tests, no device needed
 npm run e2e:baseline                                        # P0 screen review: seed, then 27 screens in English, Bangla and Bangla at 130% into dist/baseline-screens/
@@ -102,7 +103,8 @@ Android native builds need SDK CMake **3.22.1**. CMake 4 rejects `expo-sqlite`. 
 - **Services persist first, then update the Zustand store.** The UI must never show unsaved data as saved.
 - **Localization:** add keys to `src/localization/en.ts` first. `bn.ts` is typed as `Dictionary`, so a missing key fails `tsc`. Tests also check that `{placeholders}` match.
 - **Merchants:** store what the user typed in `merchant` and set `merchant_key = toMerchantKey(merchant)` in the same write. Match and group on `merchant_key`.
-- **Money display:** `formatAmount(minor, moneyFormat)` with `moneyFormat` from `useTranslation()`; the symbol is a setting (D-204), so never write ৳ in a screen or a text; South Asian grouping (৳1,00,000); Latin digits in `en`, Bengali digits in `bn`; formatted from integer poisha with string operations.
+- **Money display:** `formatAmount(minor, moneyFormat)` with `moneyFormat` from `useTranslation()`; the symbol is a setting (D-204), so never write ৳ in a screen or a text; grouping of the ledger's currency (৳1,00,000 or $100,000, D-206); Latin digits in `en`, Bengali digits in `bn`; formatted from integer poisha with string operations.
+- **Currency:** one per ledger (D-206). Never write a code literal or a taka step into a service or screen: use `readLedgerCurrency`, `LEDGER_CURRENCY_SQL` and `scaleStep`. A new `*_minor` column goes into `src/db/amount-columns.ts`, and into `ERASE` in `currency-change-repository.ts` (D-207).
 - **Balance:** opening balance + income − expenses from the opening date to today. Label it "Net" until an opening balance is set (SRS §6.1).
 - **Receipts:**
   - Pipeline: `src/domain/receipt` (pure: `rows` → `stitch` → `parse-receipt` → `reconcile`, plus `review-form`), `src/services/receipt-scanner.ts` and `receipt-service.ts`, adapters in `src/ai/receipt`. See `docs/architecture.md`.

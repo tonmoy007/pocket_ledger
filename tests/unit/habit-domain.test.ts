@@ -2,7 +2,7 @@ import { buildBetaReport, untrackedShare } from '@/domain/beta/report';
 import { isAfterCount, moneyOnHand, type CountAnchor, type MoneyMove } from '@/domain/habit/money-on-hand';
 import { backdatedOffers, compareCount, needsRecheck, planSave, pocketCheckDue } from '@/domain/habit/pocket-check';
 import { checkSplit, prefillSplit, sameAsLast, scaleDown, setPotAmount, splitPrompt, type Pot } from '@/domain/habit/pots';
-import { reserve, roundDownTo10Taka, todayNumber, type TodayInput } from '@/domain/habit/today-number';
+import { reserve, roundDownToStep, todayNumber, type TodayInput } from '@/domain/habit/today-number';
 
 const anchor: CountAnchor = { checkId: 'c1', asOfDate: '2026-12-05', countedAt: '2026-12-05T12:00:00.000Z', totalMinor: 100_000 };
 const move = (patch: Partial<MoneyMove>): MoneyMove => ({
@@ -65,10 +65,10 @@ describe('Pocket Check rules (SRS §23.5.2)', () => {
   });
 
   it('asks to recount above half the week, or above ৳500 when little was logged', () => {
-    expect(needsRecheck(50_001, 0)).toBe(true);
-    expect(needsRecheck(50_000, 0)).toBe(false);
-    expect(needsRecheck(150_001, 300_000)).toBe(true);
-    expect(needsRecheck(150_000, 300_000)).toBe(false);
+    expect(needsRecheck(50_001, 0, 'BDT')).toBe(true);
+    expect(needsRecheck(50_000, 0, 'BDT')).toBe(false);
+    expect(needsRecheck(150_001, 300_000, 'BDT')).toBe(true);
+    expect(needsRecheck(150_000, 300_000, 'BDT')).toBe(false);
   });
 
   it('fills the rest of the gap with "Don\'t know" and refuses parts above the gap', () => {
@@ -160,6 +160,7 @@ describe('pots and Beton Din 60 (SRS §23.5.3)', () => {
 
 describe('Aaj Koto? (SRS §23.5.1, D-50)', () => {
   const input: TodayInput = {
+    currency: 'BDT',
     today: '2026-12-11',
     onHand: { kind: 'counted', amountMinor: 1_000_000, anchor, terms: { incomeMinor: 0, expenseMinor: 0, borrowedMinor: 0, repaidToMeMinor: 0, lentMinor: 0, repaidByMeMinor: 0, shopCreditMinor: 0 }, after: [] },
     firstEntryDate: '2026-09-01',
@@ -190,8 +191,8 @@ describe('Aaj Koto? (SRS §23.5.1, D-50)', () => {
   });
 
   it('rounds down to ৳10 and never divides by less than one day', () => {
-    expect(roundDownTo10Taka(26_190)).toBe(26_000);
-    expect(roundDownTo10Taka(-1)).toBe(-1_000);
+    expect(roundDownToStep(26_190, 'BDT')).toBe(26_000);
+    expect(roundDownToStep(-1, 'BDT')).toBe(-1_000);
     const today = todayNumber({ ...input, income: { kind: 'hand_set', nextDate: '2026-12-11', late: false } });
     expect(today).toMatchObject({ kind: 'ready', days: 1, allowanceMinor: 1_000_000 });
   });

@@ -1,22 +1,28 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
-import { currencySymbolSchema, SYMBOL_MAX_LENGTH, SYMBOL_PRESETS } from '@/domain/money/currency';
+import { CURRENCIES, currencySymbolSchema, SYMBOL_MAX_LENGTH } from '@/domain/money/currency';
 import { formatAmount } from '@/domain/money/money';
+import { currencyNameKey } from '@/features/currency/currency-labels';
+import { GoBackCard } from '@/features/currency/go-back-card';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useSettingsService } from '@/services/use-services';
 
 const PREVIEW_MINOR = 12_500_050;
 
-/** The symbol amounts are shown with (D-204). Changing it never touches a saved amount. */
+/** The ledger's currency and the symbol amounts are shown with (D-204). Only "Change currency" can touch saved amounts. */
 export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>) => void }) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const settingsService = useSettingsService();
+  const router = useRouter();
+  const presets = CURRENCIES[moneyFormat.currency].symbols;
+  const currency = t(currencyNameKey(moneyFormat.currency));
   const current = moneyFormat.symbol;
-  const isPreset = (SYMBOL_PRESETS as readonly string[]).includes(current);
+  const isPreset = presets.includes(current);
   /** Text of the "Your own" field; null while it is closed. */
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -35,9 +41,17 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
       <Text variant="titleMedium" accessibilityRole="header">
         {t('settings.currency')}
       </Text>
-      <Text variant="bodyLarge">{t('settings.currency.name')}</Text>
+      <GoBackCard />
+      <View style={styles.row}>
+        <Text variant="bodyLarge" style={styles.flex} testID="settings-currency-name">
+          {`${currency} (${moneyFormat.currency})`}
+        </Text>
+        <Button mode="outlined" icon="swap-horizontal" testID="settings-currency-change" onPress={() => router.push('/settings/currency')}>
+          {t('settings.currency.change')}
+        </Button>
+      </View>
       <View style={styles.chips}>
-        {SYMBOL_PRESETS.map((symbol, index) => {
+        {presets.map((symbol, index) => {
           const selected = !ownOpen && symbol === current;
           return (
             <Chip
@@ -92,10 +106,10 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
         </>
       ) : null}
       <Text variant="bodyLarge" style={styles.tabular} testID="settings-currency-preview">
-        {t('settings.currency.preview', { amount: formatAmount(PREVIEW_MINOR, { language, symbol: shown }) })}
+        {t('settings.currency.preview', { amount: formatAmount(PREVIEW_MINOR, { ...moneyFormat, symbol: shown }) })}
       </Text>
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-        {t('settings.currency.body')}
+        {t('settings.currency.body', { currency })}
       </Text>
     </View>
   );
@@ -103,6 +117,8 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  flex: { flexGrow: 1, flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { alignSelf: 'flex-start' },
   tabular: { fontVariant: ['tabular-nums'] },

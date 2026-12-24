@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { addDays, daysBetween, dayOfWeek, type LocalDate } from '@/domain/date/local-date';
 import { percentChange, type Weekday } from '@/domain/dashboard/dashboard';
 import type { SpendClass } from '@/domain/category/default-categories';
@@ -108,6 +109,8 @@ export interface Patterns {
 }
 
 export interface MemoryInput {
+  /** The ledger's currency; the ৳ thresholds above are scaled to it (D-206). */
+  readonly currency: CurrencyCode;
   readonly today: LocalDate;
   readonly weekStart: Weekday;
   /** Expenses dated within `MEMORY_LOOKBACK_DAYS` up to today. */
@@ -252,7 +255,7 @@ export function weeklySpending(input: MemoryInput): Insight | null {
   const changePercent = percentChange(currentMinor, baselineMinor);
   const difference = currentMinor - baselineMinor;
   let direction: 'up' | 'down' | 'steady' = 'steady';
-  if (changePercent !== null && Math.abs(difference) >= WEEKLY_CHANGE_MIN_MINOR) {
+  if (changePercent !== null && Math.abs(difference) >= scaleStep(WEEKLY_CHANGE_MIN_MINOR, input.currency)) {
     if (changePercent >= WEEKLY_CHANGE_PERCENT) direction = 'up';
     else if (changePercent <= -WEEKLY_CHANGE_PERCENT) direction = 'down';
   }
@@ -279,8 +282,8 @@ export function categoryChanges(input: MemoryInput): Insight[] {
     const currentMinor = totalIn(input.expenses, windows.current, inCategory);
     const baselineMinor = Math.floor(sum(windows.earlier.map((range) => totalIn(input.expenses, range, inCategory))) / windows.earlier.length);
     const changePercent = percentChange(currentMinor, baselineMinor);
-    if (baselineMinor < CATEGORY_BASELINE_MIN_MINOR || changePercent === null) continue;
-    if (changePercent < CATEGORY_CHANGE_PERCENT || currentMinor - baselineMinor < CATEGORY_CHANGE_MIN_MINOR) continue;
+    if (baselineMinor < scaleStep(CATEGORY_BASELINE_MIN_MINOR, input.currency) || changePercent === null) continue;
+    if (changePercent < CATEGORY_CHANGE_PERCENT || currentMinor - baselineMinor < scaleStep(CATEGORY_CHANGE_MIN_MINOR, input.currency)) continue;
     const rows = input.expenses.filter(inCategory);
     found.push({ type: 'category_up', categoryId, currentMinor, baselineMinor, changePercent, week: windows.current, evidence: evidenceFor(rows, windows) });
   }
@@ -319,7 +322,7 @@ export function unusualExpenses(input: MemoryInput): Insight[] {
     if (history === undefined || history.length < ANOMALY_MIN_ENTRIES) continue;
     const median = medianInt(history);
     const spread = Math.max(madInt(history), Math.floor(median / 10));
-    if (row.amountMinor < ANOMALY_MIN_MINOR || row.amountMinor < 2 * median || row.amountMinor <= median + 3 * spread) continue;
+    if (row.amountMinor < scaleStep(ANOMALY_MIN_MINOR, input.currency) || row.amountMinor < 2 * median || row.amountMinor <= median + 3 * spread) continue;
     found.push({
       type: 'unusual_expense',
       transactionId: row.id,

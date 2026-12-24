@@ -10,8 +10,8 @@ import {
   type MoneyFormat,
 } from '@/domain/money/money';
 
-const EN: MoneyFormat = { language: 'en', symbol: '৳' };
-const BN: MoneyFormat = { language: 'bn', symbol: '৳' };
+const EN: MoneyFormat = { language: 'en', symbol: '৳', currency: 'BDT' };
+const BN: MoneyFormat = { language: 'bn', symbol: '৳', currency: 'BDT' };
 
 describe('parseAmountToMinor', () => {
   it.each([

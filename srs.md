@@ -5,7 +5,7 @@
 **Platform:** Android and iOS  
 **Architecture:** Offline-first, local-only, AI-assisted personal expense tracker  
 **Primary languages:** Bangla, English, Banglish  
-**Currency:** BDT (৳) only in Phase 1. The `currency` field is kept so other currencies can be added later
+**Currency:** one currency per ledger, BDT (৳) by default. The user can change it (D-206 to D-209)
 
 ---
 
@@ -293,7 +293,7 @@ Use SQLite as the primary source of truth.
 
 Store monetary amounts as integer minor units (poisha), never floating-point values.
 
-Phase 1 is single-currency. Services reject any currency other than BDT, so totals never mix currencies.
+A ledger has one currency, so totals never mix currencies. It is BDT until the user changes it in Settings › Currency (D-206). With amounts saved, the change first warns and asks what happens to them: convert at a typed rate, keep the same numbers, or start fresh (D-207). It can be undone for 7 days (D-208).
 
 ## 5.1 Transactions
 
@@ -302,7 +302,7 @@ Phase 1 is single-currency. Services reject any currency other than BDT, so tota
 | id | TEXT | UUID |
 | type | TEXT | income / expense |
 | amount_minor | INTEGER | Amount in poisha |
-| currency | TEXT | BDT |
+| currency | TEXT | The ledger's currency, BDT by default |
 | category_id | TEXT | Category reference |
 | merchant | TEXT | Merchant or recipient |
 | merchant_key | TEXT | Normalized merchant, for matching only |
@@ -1347,11 +1347,11 @@ Examples of currency recognition:
 - 1200 tk
 - 1.2k taka
 
-Keep the stored currency representation standardized as BDT.
+Keep the stored currency representation standardized as the ledger's 3-letter code (BDT by default, D-206).
 
 Amount display:
 
-- The symbol is ৳ unless the user picks another in Settings › Currency (D-204). It changes only how amounts look, never a saved amount or the BDT code.
+- The symbol is ৳ unless the user picks another in Settings › Currency (D-204). It changes only how amounts look, never a saved amount or the currency code. Grouping and decimals follow the ledger's currency (D-206).
 - Group digits the South Asian way: ৳1,00,000, not ৳100,000.
 - The English UI uses Latin digits (৳1,00,000.50). The Bangla UI uses Bengali digits (৳১,০০,০০০.৫০).
 - Show poisha only when the amount has any.
@@ -1520,7 +1520,7 @@ Tasks:
 - Implement undo.
 - Implement the opening balance and the balance rules of §6.1.
 - Implement amount formatting (§15) and the week-start setting (§6.4).
-- Enforce the single currency (BDT) in the transaction service.
+- Write every entry in the ledger's one currency (D-206).
 - Write `merchant_key` on every transaction write.
 - Implement encrypted backup, restore and CSV export (§16.4). Version 1.5: backup comes before reports, and no real ledger data goes on a device before backup and restore pass the tests of §16.4.
 - Version 1.5: migration 005 widens the schema once for every later phase: `transactions.source` accepts `manual`, `voice`, `receipt`, `reconcile`, `recurring`, `paste`; `action_logs` gains `group_id` and drops its entity-type CHECK; `categories.spend_class` (essential, discretionary, neutral) and `transactions.sphere` are added.
@@ -2367,7 +2367,7 @@ The owner asked for home screen widgets, ahead of the close of P3, and for a cur
 |---|---|---|
 | §2.1 | Home screen widgets added for Android | Owner |
 | §6.6, §23.2 | Unchanged: limits and the habit loop stay never red. The Today widget's income bar is the one exception, green to amber to red | Owner (D-200) |
-| §15 amount display | The currency symbol can be changed in Settings; the ledger stays in BDT (D-204) | Owner |
+| §15 amount display | The currency symbol can be changed in Settings; the ledger's currency can be changed separately, with a warning (D-206 to D-209) | Owner |
 
 ## 1.8 — 2026-12-13
 
@@ -2476,7 +2476,7 @@ Changes from the review of version 1.0. "Owner" means the product owner chose it
 
 | Section | Change | Decided by |
 |---|---|---|
-| Header, §5 | Phase 1 is BDT only; services reject other currencies | Default |
+| Header, §5 | One currency per ledger, BDT by default; the user can change it (D-206, 2026-12-24) | Owner |
 | §2.1 | Banglish defined; rows for budgets, recurring entries, backup and network permission updated | Owner (budgets, backup, network); default (rest) |
 | §2.2 | Excluded: multi-currency, cash-flow forecast, CSV import, network requests by the app | Owner (forecast, network); default (rest) |
 | §3 | OCR engine per platform; constraints 8 to 11; non-functional targets | Owner (network block); default (targets) |
