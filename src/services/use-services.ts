@@ -38,6 +38,7 @@ import { createReceiptLinkService, type ReceiptLinkService } from './receipt-lin
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
 import { createSettingsService, type SettingsService } from './settings-service';
+import { createReceiptMatchService, type ReceiptMatchService } from './receipt-match-service';
 import { createShoppingService, type ShoppingService } from './shopping-service';
 import { createTransactionService, type TransactionService } from './transaction-service';
 
@@ -224,4 +225,9 @@ export function useCurrencyService(): CurrencyService {
       }),
     [executor],
   );
+}
+
+export function useReceiptMatchService(): ReceiptMatchService {
+  const { executor } = useDatabase();
+  return useMemo(() => createReceiptMatchService({ db: executor, newId: randomUUID }), [executor]);
 }

@@ -725,13 +725,15 @@ Avoid creating duplicate item tables where existing data can be extended safely.
 
 ## P5.3 — Purchase matching
 
-- [ ] Match scanned invoice items to shopping items.
-- [ ] Suggest likely matches.
-- [ ] Handle aliases and spelling variations.
-- [ ] Handle pack-size and unit differences.
-- [ ] Allow the user to confirm matches.
-- [ ] Remove purchased quantities from the outstanding list only after confirmation.
-- [ ] Preserve unmatched products for later review.
+Built 2026-12-24, not yet run on a phone (D-224 to D-227, [`milestones/p5.3-receipt-matching.md`](./milestones/p5.3-receipt-matching.md)). A bought row leaves the list as a whole; a part of its amount cannot stay on it yet.
+
+- [x] Match scanned invoice items to shopping items.
+- [x] Suggest likely matches.
+- [x] Handle aliases and spelling variations.
+- [x] Handle pack-size and unit differences.
+- [x] Allow the user to confirm matches.
+- [x] Remove purchased quantities from the outstanding list only after confirmation.
+- [x] Preserve unmatched products for later review.
 
 **Visible outcome:** After scanning an invoice, users can confirm which shopping-list items they purchased.
 

@@ -1,3 +1,4 @@
+import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import { isItemUnit, type ItemAmount } from '@/domain/shopping/amount';
 
 import type { SqlExecutor } from '../sql-executor';
@@ -56,6 +57,42 @@ export interface Purchase {
   readonly source: 'tick' | 'receipt' | 'typed';
 }
 
+/** A purchase as the screens show it: what a deleted receipt added is left out. */
+export interface ShownPurchase extends Purchase {
+  readonly paidMinor: number | null;
+  readonly merchant: string | null;
+  readonly receiptId: string | null;
+}
+
+/** A line of a live receipt that cost something, with the item it counts for. */
+export interface ReceiptLineRecord {
+  readonly lineId: string;
+  readonly receiptId: string;
+  readonly boughtOn: string;
+  readonly merchant: string | null;
+  readonly name: string;
+  readonly quantity: number | null;
+  readonly totalMinor: number;
+  readonly itemKind: string | null;
+  /** Null while unmatched, and when its item was removed. */
+  readonly itemId: string | null;
+}
+
+export interface LinePurchase {
+  readonly id: string;
+  readonly itemId: string;
+  readonly boughtOn: string;
+  readonly source: Purchase['source'];
+  readonly shoppingItemId: string | null;
+}
+
+export interface LineFacts {
+  readonly lineId: string;
+  readonly amount: ItemAmount | null;
+  readonly paidMinor: number;
+  readonly merchant: string | null;
+}
+
 interface AmountColumns {
   amount_base: number | null;
   unit: string | null;
@@ -86,6 +123,11 @@ interface PurchaseRow extends AmountColumns {
   bought_on: string;
   source: Purchase['source'];
 }
+interface ShownPurchaseRow extends PurchaseRow {
+  paid_minor: number | null;
+  merchant: string | null;
+  receipt_id: string | null;
+}
 
 function toAmount(row: AmountColumns): ItemAmount | null {
   return row.amount_base !== null && row.unit !== null && isItemUnit(row.unit) ? { base: row.amount_base, unit: row.unit } : null;
@@ -103,9 +145,34 @@ function toName(row: NameRow): ItemNameRecord {
   return { nameKey: row.name_key, itemId: row.item_id, label: row.label, source: row.source };
 }
 
+function merchantKeyOf(merchant: string | null): string | null {
+  return merchant === null ? null : toMerchantKey(merchant);
+}
+
 function toPurchase(row: PurchaseRow): Purchase {
   return { id: row.id, itemId: row.item_id, boughtOn: row.bought_on, amount: toAmount(row), source: row.source };
 }
+
+/**
+ * Purchases as they count now. A deleted receipt can come back with Undo, so nothing is erased with
+ * it: what it added is left out here, and a tick it had joined shows its own amount again (D-225).
+ */
+const SHOWN_PURCHASES = `(
+  SELECT p.id, p.item_id, p.bought_on, p.source, p.created_at, p.rowid AS seq,
+         CASE WHEN r.deleted_at IS NULL THEN p.amount_base ELSE s.amount_base END AS amount_base,
+         CASE WHEN r.deleted_at IS NULL THEN p.unit ELSE s.unit END AS unit,
+         CASE WHEN r.deleted_at IS NULL THEN p.paid_minor END AS paid_minor,
+         CASE WHEN r.deleted_at IS NULL THEN p.merchant END AS merchant,
+         CASE WHEN r.deleted_at IS NULL THEN r.id END AS receipt_id
+    FROM item_purchases p
+    LEFT JOIN receipt_items l ON l.id = p.receipt_item_id
+    LEFT JOIN receipts r ON r.id = l.receipt_id
+    LEFT JOIN shopping_items s ON s.id = p.shopping_item_id
+   WHERE p.source <> 'receipt' OR r.deleted_at IS NULL
+)`;
+/** A purchase no live receipt line has joined yet. */
+const UNJOINED = `(p.receipt_item_id IS NULL OR p.receipt_item_id IN
+  (SELECT l.id FROM receipt_items l JOIN receipts r ON r.id = l.receipt_id WHERE r.deleted_at IS NOT NULL))`;
 
 export interface ShoppingRepository {
   listItems(): Promise<ItemRecord[]>;
@@ -145,16 +212,40 @@ export interface ShoppingRepository {
   allRowIds(itemId: string): Promise<string[]>;
 
   insertPurchase(purchase: Purchase & { readonly shoppingItemId: string | null }, now: string): Promise<void>;
-  /** Removes what a tick wrote. A purchase that a receipt line has joined stays. */
+  /** Removes what a tick wrote. A purchase that a receipt line has joined stays, as the receipt's. */
   deleteTick(shoppingItemId: string): Promise<void>;
   setTickAmount(shoppingItemId: string, amount: ItemAmount | null, now: string): Promise<void>;
-  purchases(itemId: string): Promise<Purchase[]>;
+  purchases(itemId: string): Promise<ShownPurchase[]>;
+  /** Every purchase of an item, also those of deleted receipts. */
+  allPurchaseIds(itemId: string): Promise<string[]>;
   movePurchase(id: string, itemId: string, now: string): Promise<void>;
   uses(): Promise<ItemUse[]>;
   lastAmount(itemId: string): Promise<ItemAmount | null>;
+
+  /** Lines of one receipt, or of every live receipt, newest receipt first. */
+  receiptLines(receiptId?: string): Promise<ReceiptLineRecord[]>;
+  linePurchase(lineId: string): Promise<LinePurchase | null>;
+  /** The item's purchases that lines of this receipt wrote or joined. */
+  purchasesOnReceipt(receiptId: string, itemId: string): Promise<LinePurchase[]>;
+  /** The user's own purchase of this item closest to a day, at most one day away, not on a receipt yet. */
+  tickNear(itemId: string, day: string): Promise<LinePurchase | null>;
+  joinLine(purchaseId: string, line: LineFacts, now: string): Promise<void>;
+  insertLinePurchase(purchase: { readonly id: string; readonly itemId: string; readonly boughtOn: string }, line: LineFacts, now: string): Promise<void>;
+  /** Makes a joined tick the user's own again, with the amount on its row. */
+  leaveLine(purchaseId: string, now: string): Promise<void>;
+  deletePurchase(id: string): Promise<void>;
+  /** A receipt's purchase that a row just ticked can be: bought today or yesterday, no row yet. */
+  receiptPurchaseNear(itemId: string, day: string): Promise<LinePurchase | null>;
+  setPurchaseRow(purchaseId: string, rowId: string, source: Purchase['source'], now: string): Promise<void>;
+  rowCreatedAt(rowId: string): Promise<string | null>;
+
+  receiptNames(): Promise<Map<string, string | null>>;
+  setReceiptName(nameKey: string, itemId: string | null, now: string): Promise<void>;
+  deleteReceiptName(nameKey: string): Promise<void>;
 }
 
 const ITEM_COLUMNS = 'id, builtin_key, name, icon, usual_unit';
+const LINE_PURCHASE = 'p.id, p.item_id AS itemId, p.bought_on AS boughtOn, p.source, p.shopping_item_id AS shoppingItemId';
 const ROW_COLUMNS = 'id, item_id, amount_base, unit, brand, expected_minor, state';
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
@@ -303,7 +394,8 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
       );
     },
     async deleteTick(shoppingItemId) {
-      await db.run("DELETE FROM item_purchases WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL", [shoppingItemId]);
+      await db.run(`DELETE FROM item_purchases WHERE id IN (SELECT p.id FROM item_purchases p WHERE p.shopping_item_id = ? AND p.source = 'tick' AND ${UNJOINED})`, [shoppingItemId]);
+      await db.run("UPDATE item_purchases SET source = 'receipt', shopping_item_id = NULL WHERE shopping_item_id = ?", [shoppingItemId]);
     },
     async setTickAmount(shoppingItemId, amount, now) {
       await db.run("UPDATE item_purchases SET amount_base = ?, unit = ?, updated_at = ? WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL", [
@@ -314,24 +406,114 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
       ]);
     },
     async purchases(itemId) {
-      const rows = await db.getAll<PurchaseRow>(
-        'SELECT id, item_id, bought_on, amount_base, unit, source FROM item_purchases WHERE item_id = ? ORDER BY bought_on DESC, created_at DESC, rowid DESC',
+      const rows = await db.getAll<ShownPurchaseRow>(
+        `SELECT id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, receipt_id
+           FROM ${SHOWN_PURCHASES} WHERE item_id = ? ORDER BY bought_on DESC, created_at DESC, seq DESC`,
         [itemId],
       );
-      return rows.map(toPurchase);
+      return rows.map((row) => ({ ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, receiptId: row.receipt_id }));
+    },
+    async allPurchaseIds(itemId) {
+      return (await db.getAll<{ id: string }>('SELECT id FROM item_purchases WHERE item_id = ? ORDER BY rowid', [itemId])).map((row) => row.id);
     },
     async movePurchase(id, itemId, now) {
       await db.run('UPDATE item_purchases SET item_id = ?, updated_at = ? WHERE id = ?', [itemId, now, id]);
     },
     async uses() {
-      return db.getAll<ItemUse>('SELECT item_id AS itemId, COUNT(DISTINCT bought_on) AS times, MAX(bought_on) AS lastOn FROM item_purchases GROUP BY item_id');
+      return db.getAll<ItemUse>(`SELECT item_id AS itemId, COUNT(DISTINCT bought_on) AS times, MAX(bought_on) AS lastOn FROM ${SHOWN_PURCHASES} GROUP BY item_id`);
     },
     async lastAmount(itemId) {
       const row = await db.getFirst<AmountColumns>(
-        'SELECT amount_base, unit FROM item_purchases WHERE item_id = ? AND amount_base IS NOT NULL ORDER BY bought_on DESC, created_at DESC, rowid DESC LIMIT 1',
+        `SELECT amount_base, unit FROM ${SHOWN_PURCHASES} WHERE item_id = ? AND amount_base IS NOT NULL ORDER BY bought_on DESC, created_at DESC, seq DESC LIMIT 1`,
         [itemId],
       );
       return row === null ? null : toAmount(row);
+    },
+
+    async receiptLines(receiptId) {
+      return db.getAll<ReceiptLineRecord>(
+        `SELECT l.id AS lineId, l.receipt_id AS receiptId, COALESCE(r.receipt_date, substr(r.created_at, 1, 10)) AS boughtOn, r.merchant,
+                l.name, l.quantity, l.total_minor AS totalMinor, l.item_kind AS itemKind, i.id AS itemId
+           FROM receipt_items l
+           JOIN receipts r ON r.id = l.receipt_id
+           LEFT JOIN item_purchases p ON p.receipt_item_id = l.id
+           LEFT JOIN items i ON i.id = p.item_id AND i.deleted_at IS NULL
+          WHERE r.deleted_at IS NULL AND l.total_minor > 0 ${receiptId === undefined ? '' : 'AND r.id = ?'}
+          ORDER BY boughtOn DESC, r.created_at DESC, r.id, l.line_no`,
+        receiptId === undefined ? [] : [receiptId],
+      );
+    },
+    async linePurchase(lineId) {
+      return db.getFirst<LinePurchase>(`SELECT ${LINE_PURCHASE} FROM item_purchases p WHERE p.receipt_item_id = ?`, [lineId]);
+    },
+    async purchasesOnReceipt(receiptId, itemId) {
+      return db.getAll<LinePurchase>(
+        `SELECT ${LINE_PURCHASE} FROM item_purchases p JOIN receipt_items l ON l.id = p.receipt_item_id WHERE l.receipt_id = ? AND p.item_id = ? ORDER BY l.line_no`,
+        [receiptId, itemId],
+      );
+    },
+    async tickNear(itemId, day) {
+      return db.getFirst<LinePurchase>(
+        `SELECT ${LINE_PURCHASE} FROM item_purchases p
+          WHERE p.item_id = ? AND p.source <> 'receipt' AND ${UNJOINED} AND abs(julianday(p.bought_on) - julianday(?)) <= 1
+          ORDER BY abs(julianday(p.bought_on) - julianday(?)), p.rowid LIMIT 1`,
+        [itemId, day, day],
+      );
+    },
+    async joinLine(purchaseId, line, now) {
+      await db.run(
+        `UPDATE item_purchases SET receipt_item_id = ?, paid_minor = ?, merchant = ?, merchant_key = ?,
+                amount_base = COALESCE(?, amount_base), unit = COALESCE(?, unit), updated_at = ? WHERE id = ?`,
+        [line.lineId, line.paidMinor, line.merchant, merchantKeyOf(line.merchant), line.amount?.base ?? null, line.amount?.unit ?? null, now, purchaseId],
+      );
+    },
+    async insertLinePurchase(purchase, line, now) {
+      await db.run(
+        `INSERT INTO item_purchases (id, item_id, bought_on, amount_base, unit, paid_minor, merchant, merchant_key, source, receipt_item_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'receipt', ?, ?, ?)`,
+        [purchase.id, purchase.itemId, purchase.boughtOn, line.amount?.base ?? null, line.amount?.unit ?? null, line.paidMinor, line.merchant, merchantKeyOf(line.merchant), line.lineId, now, now],
+      );
+    },
+    async leaveLine(purchaseId, now) {
+      await db.run(
+        `UPDATE item_purchases SET receipt_item_id = NULL, paid_minor = NULL, merchant = NULL, merchant_key = NULL,
+                amount_base = (SELECT s.amount_base FROM shopping_items s WHERE s.id = item_purchases.shopping_item_id),
+                unit = (SELECT s.unit FROM shopping_items s WHERE s.id = item_purchases.shopping_item_id), updated_at = ? WHERE id = ?`,
+        [now, purchaseId],
+      );
+    },
+    async deletePurchase(id) {
+      await db.run('DELETE FROM item_purchases WHERE id = ?', [id]);
+    },
+    async receiptPurchaseNear(itemId, day) {
+      return db.getFirst<LinePurchase>(
+        `SELECT ${LINE_PURCHASE} FROM item_purchases p JOIN receipt_items l ON l.id = p.receipt_item_id JOIN receipts r ON r.id = l.receipt_id
+          WHERE p.item_id = ? AND p.source = 'receipt' AND p.shopping_item_id IS NULL AND r.deleted_at IS NULL
+            AND julianday(?) - julianday(p.bought_on) BETWEEN 0 AND 1
+          ORDER BY p.bought_on DESC, l.line_no LIMIT 1`,
+        [itemId, day],
+      );
+    },
+    async setPurchaseRow(purchaseId, rowId, source, now) {
+      await db.run('UPDATE item_purchases SET shopping_item_id = ?, source = ?, updated_at = ? WHERE id = ?', [rowId, source, now, purchaseId]);
+    },
+    async rowCreatedAt(rowId) {
+      return (await db.getFirst<{ created_at: string }>('SELECT created_at FROM shopping_items WHERE id = ?', [rowId]))?.created_at ?? null;
+    },
+
+    async receiptNames() {
+      const rows = await db.getAll<{ name_key: string; item_id: string | null }>('SELECT name_key, item_id FROM receipt_names');
+      return new Map(rows.map((row) => [row.name_key, row.item_id]));
+    },
+    async setReceiptName(nameKey, itemId, now) {
+      await db.run(
+        `INSERT INTO receipt_names (name_key, item_id, created_at, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (name_key) DO UPDATE SET item_id = excluded.item_id, updated_at = excluded.updated_at`,
+        [nameKey, itemId, now, now],
+      );
+    },
+    async deleteReceiptName(nameKey) {
+      await db.run('DELETE FROM receipt_names WHERE name_key = ?', [nameKey]);
     },
   };
 }

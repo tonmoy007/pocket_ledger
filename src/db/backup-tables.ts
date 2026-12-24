@@ -32,6 +32,7 @@ export const BACKED_UP_TABLES = [
   'pots',
   'receipt_images',
   'receipt_items',
+  'receipt_names',
   'receipts',
   'reconcile_links',
   'recurring_expenses',

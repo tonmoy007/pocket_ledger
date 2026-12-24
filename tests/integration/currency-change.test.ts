@@ -97,6 +97,8 @@ describe('converting every amount', () => {
       await minorOf(x, 'receipts', 'total_minor', 'r-1'),
     );
     expect(await sum(x, "SELECT sum(total_minor) AS v FROM receipt_items WHERE receipt_id = 'r-2'")).toBe(await minorOf(x, 'receipts', 'total_minor', 'r-2'));
+    // What an item cost is its receipt line.
+    expect(await minorOf(x, 'item_purchases', 'paid_minor', 'pu-1')).toBe(await minorOf(x, 'receipt_items', 'total_minor', 'ri-1'));
     // Entries equal their receipts, shared or whole.
     expect(await minorOf(x, 'transactions', 'amount_minor', 't-receipt')).toBe(await minorOf(x, 'receipts', 'total_minor', 'r-1'));
     expect(await sum(x, "SELECT sum(amount_minor) AS v FROM transaction_receipts WHERE receipt_id = 'r-2'")).toBe(await minorOf(x, 'receipts', 'total_minor', 'r-2'));
