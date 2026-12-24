@@ -11,7 +11,7 @@ import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useUndoStore } from '@/stores/undo-store';
 
 import { createCategorySuggester, type CategorySuggester } from '@/ai/category/category-suggester';
-import { appModelAccess } from '@/ai/llm/app-model';
+import { appModelAccess, appModelSession } from '@/ai/llm/app-model';
 import { helperSwitch, isHelperOn } from '@/domain/ai/ai-settings';
 import { createHelperStats, type HelperStatsService } from '@/ai/helpers/helper-stats';
 import { createWorkflowRunner, type WorkflowRunner } from '@/ai/workflows/workflow-runner';
@@ -22,6 +22,7 @@ import { createCategoryService, type CategoryService } from './category-service'
 import { createCleanupService, type CleanupService } from './cleanup-service';
 import { createCurrencyService, type CurrencyService } from './currency-service';
 import { expoBackupPlatform } from './expo-backup-platform';
+import { expoResetFiles } from './expo-reset-files';
 import { expoSafetyVault } from './expo-safety-vault';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createGroupService, type GroupService } from './group-service';
@@ -37,6 +38,7 @@ import { createReportService, type ReportService } from './report-service';
 import { createReceiptLinkService, type ReceiptLinkService } from './receipt-link-service';
 import { createReceiptScanner, type ReceiptScanner } from './receipt-scanner';
 import { createReceiptService, type ReceiptImageStore, type ReceiptService } from './receipt-service';
+import { createResetService, type ResetService } from './reset-service';
 import { createSettingsService, type SettingsService } from './settings-service';
 import { createReceiptMatchService, type ReceiptMatchService } from './receipt-match-service';
 import { createShoppingService, type ShoppingService } from './shopping-service';
@@ -220,6 +222,26 @@ export function useCurrencyService(): CurrencyService {
         reload: async () => {
           useUndoStore.getState().reset();
           await createSettingsService(createSettingsRepository(executor)).load();
+          useCaptureStore.getState().ledgerChanged();
+        },
+      }),
+    [executor],
+  );
+}
+
+export function useResetService(): ResetService {
+  const { executor } = useDatabase();
+  return useMemo(
+    () =>
+      createResetService({
+        db: executor,
+        files: expoResetFiles,
+        scanOpen: () => useReceiptScanStore.getState().phase !== 'idle',
+        importRunning: () => appModelSession().status() === 'importing',
+        reload: async () => {
+          useUndoStore.getState().reset();
+          await createSettingsService(createSettingsRepository(executor)).load();
+          // Also redraws the home screen widgets.
           useCaptureStore.getState().ledgerChanged();
         },
       }),

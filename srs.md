@@ -1443,6 +1443,11 @@ The database key is stored on the device only, and operating-system cloud backup
 - Cells that begin with `=`, `+`, `-` or `@` are escaped so spreadsheets do not run them as formulas.
 - CSV import is out of Phase 1.
 
+### Reset
+
+- Settings → Reset all data deletes everything the app stores on the phone, for good. Language and theme stay, and so do files the user saved outside the app (D-244, 2026-12-24).
+- It offers a backup first, then needs a typed word and a last confirmation. The database is emptied in one transaction; if that fails, nothing is deleted.
+
 ### Required tests
 
 Round trip (backup then restore gives identical data), wrong passphrase, corrupted or tampered file, backup from a newer schema, interrupted restore, restore over a non-empty ledger.
@@ -2375,6 +2380,7 @@ The owner asked for home screen widgets, ahead of the close of P3, and for a cur
 |---|---|---|
 | §2.1 | Home screen widgets added for Android | Owner |
 | §6.6, §23.2 | Unchanged: limits and the habit loop stay never red. The Today widget's income bar is the one exception, green to amber to red | Owner (D-200) |
+| §16.4 | Reset all data added to Settings (D-244, 2026-12-24) | Owner |
 | §15 amount display | The currency symbol can be changed in Settings; the ledger's currency can be changed separately, with a warning (D-206 to D-209) | Owner |
 
 ## 1.8 — 2026-12-13

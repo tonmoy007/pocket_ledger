@@ -2,14 +2,14 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import type { ReceiptImageStore } from './receipt-service';
 
-const ROOT = 'receipts';
+export const RECEIPT_PHOTO_FOLDER = 'receipts';
 const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 function receiptDirectory(receiptId: string): Directory {
   if (!SAFE_ID.test(receiptId)) {
     throw new Error('Receipt id is not safe to use as a directory name');
   }
-  return new Directory(Paths.document, ROOT, receiptId);
+  return new Directory(Paths.document, RECEIPT_PHOTO_FOLDER, receiptId);
 }
 
 /**
@@ -26,7 +26,7 @@ export const expoReceiptImageStore: ReceiptImageStore = {
       const target = new File(directory, name);
       if (target.exists) target.delete();
       await new File(uri).copy(target);
-      paths.push(`${ROOT}/${receiptId}/${name}`);
+      paths.push(`${RECEIPT_PHOTO_FOLDER}/${receiptId}/${name}`);
     }
     return paths;
   },

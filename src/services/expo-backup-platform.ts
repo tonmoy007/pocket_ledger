@@ -20,6 +20,7 @@ import { documentSaver, type DocumentSaver } from './document-saver';
  */
 const OUTBOX = 'backup-outbox';
 const INBOX = 'backup-inbox';
+export const BACKUP_CACHE_FOLDERS = [OUTBOX, INBOX] as const;
 const PICKED_NAME = 'picked.plbackup';
 const SCRATCH_NAME = 'restore-scratch.db';
 const SIDE_FILES = ['', '-journal', '-wal', '-shm'];
