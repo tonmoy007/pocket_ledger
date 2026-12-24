@@ -1,20 +1,25 @@
 # Opens the pocketledger-test album in the system photo picker, so a flow selects only the
 # synthetic test receipts (scripts/push-test-receipts.sh). On a real phone the newest photos
 # are often the owner's own, and the picker sorts by the date the photo was taken.
+#
+# Google Photos' picker (OnePlus 8T) lists device folders under Collections › From this device.
+# Android's own picker (emulator) lists no folders, only Favorites and Camera: there the flow stays
+# on Photos, where the pushed test receipts are the only photos.
 appId: com.tonmoy007.pocketledger
 ---
-- tapOn:
-    text: "Collections"
-    optional: true
-- tapOn:
-    text: "From this device"
-    optional: true
-- scrollUntilVisible:
-    element:
-      text: "pocketledger-test"
-    timeout: 15000
-- tapOn:
-    text: "pocketledger-test"
+- runFlow:
+    when:
+      visible: "Collections"
+    commands:
+      - tapOn: "Collections"
+      - tapOn:
+          text: "From this device"
+          optional: true
+      - scrollUntilVisible:
+          element:
+            text: "pocketledger-test"
+          timeout: 15000
+      - tapOn: "pocketledger-test"
 - extendedWaitUntil:
-    visible: "Photo taken on.*"
+    visible: ".*Photo taken on.*"
     timeout: 15000
