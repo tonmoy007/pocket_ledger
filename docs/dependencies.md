@@ -70,6 +70,8 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 
 `modules/pocket-files` (D-241): "Save to phone" for backups and CSV files, our own Kotlin, Android only. It opens Android's own "save as" screen (`ACTION_CREATE_DOCUMENT`) and copies one file from the app's cache to the place the user chose. It adds no library, permission or network use. Tests: `:pocket-files:testDebugUnitTest`, with the same two test libraries.
 
+`modules/receipt-text` (D-243): receipt reading on iOS, our own Swift, iOS only. It uses Apple's Vision framework, which is part of iOS, and adds no library, model, permission or network use. `sh scripts/vision-ocr.sh photo.jpg` runs the same recognizer on a Mac and prints what it read; the fixture `tests/fixtures/ocr/vision-green-basket-3-photos.json` was made with it.
+
 ## Tooling outside npm
 
 | Tool | Version | License | Use |
@@ -113,7 +115,7 @@ Checked on 2026-12-08 against Google's own pages ([Android](https://developers.g
 Consequences (SRS §3, constraints 9 and 11):
 
 - **Android:** release builds have no `INTERNET` permission, so code inside the app cannot open a connection. Observed on an emulator on 2026-12-08 with the release build: recognition works; ML Kit queues `FIREBASE_ML_SDK` events in the app's storage and schedules an upload to `https://firebaselogging.googleapis.com/v0cc/log/batch`; the upload fails with `SecurityException: Permission denied (missing INTERNET permission?)`. Still to check on a physical phone with Google Play services (M0-S).
-- **iOS:** there is no such permission. The engine is undecided until M0-S. Until then `react-native.config.js` keeps ML Kit out of the iOS app altogether, so it is not linked and cannot send anything.
+- **iOS:** there is no such permission. `react-native.config.js` keeps ML Kit out of the iOS app altogether, so it is not linked and cannot send anything. iOS reads receipts with Apple Vision instead (D-243).
 - The wrapper linked the Chinese, Devanagari, Japanese and Korean recognizers, about 16 MB per ABI in all. Since 2026-12-09 a patch removes Chinese, Japanese and Korean (D-63); the size saved is still to be measured on a native build.
 
 ## Security advisories

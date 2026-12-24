@@ -1,7 +1,7 @@
 /**
  * ML Kit stays out of the iOS app. It sends usage analytics to Google, and iOS has no permission
- * that blocks it (SRS §3 constraint 11, D-09, D-31). `src/ai/receipt/ocr-provider.ts` offers no
- * OCR on iOS, so nothing calls it there.
+ * that blocks it (SRS §3 constraint 11, D-09, D-243). iOS reads receipts with Apple Vision instead
+ * (`modules/receipt-text`).
  */
 module.exports = {
   dependencies: {

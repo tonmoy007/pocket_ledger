@@ -51,7 +51,7 @@ live scan: camera captures by itself while the phone moves down the receipt
         ▼
 ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
   ├─ ImagePreparer   src/ai/receipt/image-preparer.ts    upright, width ≤ 1600, JPEG
-  ├─ OcrProvider     src/ai/receipt/ocr-provider.ts      ML Kit on Android; none on iOS yet
+  ├─ OcrProvider     src/ai/receipt/ocr-provider.ts      ML Kit on Android, Apple Vision on iOS
   └─ ScanSession (src/domain/receipt/scan-session.ts, pure)
         ├─ groupRows      rows.ts          fragments → printed rows, tilt corrected
         ├─ stitchRows     stitch.ts        join each frame to the rows so far
@@ -140,7 +140,7 @@ The app makes no network requests. On Android this is enforced by the operating 
 - `plugins/with-release-network-block.js` writes `android/app/src/release/AndroidManifest.xml`, which removes `android.permission.INTERNET` from the merged release manifest (including any copy declared by a library).
 - Debug builds keep the permission, because the dev client loads JavaScript from Metro. Never use a debug build to check privacy behaviour.
 - Nothing may depend on a download at runtime. Models are bundled or imported from a file the user picked, after the checks in [`models.md`](./models.md). Opening a model's official page hands the link to the browser; the app itself still makes no request.
-- iOS has no equivalent permission. There the rule holds only if no bundled SDK opens connections, which is why the iOS OCR engine is still open (SRS §3, constraint 11).
+- iOS has no equivalent permission. There the rule holds only if no bundled SDK opens connections, which is why iOS reads receipts with Apple Vision and leaves ML Kit out (SRS §3, constraint 11; D-243).
 
 ## End-to-end tests
 
@@ -178,7 +178,7 @@ Nothing is built. How it fits the layers above:
 
 | Capability | Interface | Phase 1 implementation |
 |---|---|---|
-| OCR | `OcrProvider` in `src/services/receipt-scanner.ts` | Android: ML Kit Text Recognition v2, Latin script (`src/ai/receipt/mlkit-ocr-provider.ts`). iOS: none until the engine is decided; the user types the receipt in |
+| OCR | `OcrProvider` in `src/services/receipt-scanner.ts` | Android: ML Kit Text Recognition v2, Latin script (`src/ai/receipt/mlkit-ocr-provider.ts`). iOS: Apple Vision (`modules/receipt-text`, `src/ai/receipt/vision-ocr-provider.ts`). Vision's angles are rough line by line, so `src/domain/receipt/page-angle.ts` works out one angle for the photo |
 | Image preparation | `ImagePreparer` in `src/services/receipt-scanner.ts` | expo-image-manipulator |
 | Receipt photo storage | `ReceiptImageStore` in `src/services/receipt-service.ts` | expo-file-system, app document directory |
 | Speech-to-text | `src/ai/speech` (M2) | whisper.rn |
