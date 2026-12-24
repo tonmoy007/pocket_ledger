@@ -6,7 +6,7 @@ const dir = join(root, 'src/features/shopping');
 const read = (name: string) => readFileSync(join(dir, name), 'utf8');
 
 describe('shopping screens', () => {
-  it.each(['shopping-list-screen.tsx', 'items-screen.tsx', 'item-screen.tsx', 'match-screen.tsx'])('%s reloads after a change made in a toast', (name) => {
+  it.each(['shopping-list-screen.tsx', 'items-screen.tsx', 'item-screen.tsx', 'item-report-screen.tsx', 'match-screen.tsx'])('%s reloads after a change made in a toast', (name) => {
     // A store value named only inside `load` is dropped by the React Compiler, and Undo then shows nothing.
     expect(read(name)).toContain('useReloadOnShoppingChange(reload)');
   });

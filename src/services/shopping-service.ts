@@ -12,15 +12,19 @@ import {
   type ShoppingRepository,
 } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
+import type { DefaultCategoryId } from '@/domain/category/default-categories';
 import { daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+import { contains } from '@/domain/report/report';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
+import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemReport, type ItemReportPeriod } from '@/domain/shopping/item-report';
 import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
 import { hideUntil, isOften, MAX_SKIPS, overdueDays, rhythmOf, suggestState, tripLead, type BoughtOn, type Rhythm } from '@/domain/shopping/rhythm';
 import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
+import type { DateRange } from '@/domain/transaction/transaction-query';
 import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
@@ -59,13 +63,22 @@ export interface ItemOffer {
 
 export interface ItemSummary {
   readonly item: ItemView;
+  /** Days bought in the period. */
   readonly times: number;
+  /** Of those days, the ones with every price known. */
+  readonly pricedTimes: number;
+  /** In the period; null when no purchase in it has a price. */
+  readonly spentMinor: number | null;
+  /** Ever. */
   readonly lastOn: LocalDate | null;
 }
 
 export interface ItemsView {
   readonly today: LocalDate;
+  /** Most expensive in the period first, then most bought. */
   readonly items: readonly ItemSummary[];
+  /** Grocery spending in the period, and how much of it the item prices explain. */
+  readonly groceries: { readonly explainedMinor: number; readonly totalMinor: number };
   /** Two items that may be one, or null. One question at a time. */
   readonly question: { readonly keep: ItemView; readonly other: ItemView } | null;
 }
@@ -78,8 +91,22 @@ export interface ItemDetail {
   readonly times: number;
   /** Null while there is too little history or no steady gap. */
   readonly rhythm: Rhythm | null;
+  /** The report of the last three months, for the line that opens it. */
+  readonly recent: ItemReport;
   /** Newest first. `gapDays` is the time since the purchase before it, null for the first day. */
   readonly purchases: readonly (ShownPurchase & { readonly gapDays: number | null })[];
+}
+
+export interface ItemReportView {
+  readonly today: LocalDate;
+  readonly range: DateRange;
+  readonly item: ItemView;
+  readonly image: string | null;
+  readonly report: ItemReport;
+  /** From the whole history, not only the period. */
+  readonly rhythm: Rhythm | null;
+  /** In the period, newest first. */
+  readonly purchases: ItemDetail['purchases'];
 }
 
 export interface Suggestion {
@@ -121,9 +148,10 @@ export interface ShoppingService {
   finish(): Promise<readonly string[]>;
   unfinish(rowIds: readonly string[]): Promise<void>;
 
-  items(): Promise<ItemsView>;
+  items(period?: ItemReportPeriod): Promise<ItemsView>;
   images(): Promise<ReadonlyMap<string, string>>;
   item(itemId: string): Promise<ItemDetail>;
+  report(itemId: string, period: ItemReportPeriod): Promise<ItemReportView>;
   rename(itemId: string, name: string): Promise<void>;
   setIcon(itemId: string, icon: string | null): Promise<void>;
   setImage(itemId: string, jpegBase64: string): Promise<void>;
@@ -141,6 +169,7 @@ export interface ShoppingServiceDeps {
 }
 
 const MAX_OFFERS = 5;
+const GROCERIES: DefaultCategoryId = 'cat_groceries';
 /** Base64 of a 40 KB photo. */
 export const MAX_IMAGE_BASE64 = 55_000;
 
@@ -182,6 +211,16 @@ const undoSchema = z.discriminatedUnion('action', [
     rows: z.array(z.object({ id: z.string(), state: z.enum(['open', 'ticked']) })),
   }),
 ]);
+
+/** Newest first, like the purchases it gets. */
+function purchasesWithGaps(purchases: readonly ShownPurchase[]): ItemDetail['purchases'] {
+  const days = [...new Set(purchases.map((purchase) => purchase.boughtOn))];
+  const before = new Map(days.map((day, index) => [day, days[index + 1]]));
+  return purchases.map((purchase) => {
+    const previous = before.get(purchase.boughtOn);
+    return { ...purchase, gapDays: previous === undefined ? null : daysBetween(previous, purchase.boughtOn) };
+  });
+}
 
 export function createShoppingService(deps: ShoppingServiceDeps): ShoppingService {
   const clock = deps.clock ?? systemClock;
@@ -421,8 +460,10 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       });
     },
 
-    async items() {
+    async items(period = 'months3') {
       const repo = createShoppingRepository(deps.db);
+      const range = itemReportRange(period, today());
+      const bought = groupBy(await repo.purchasesBetween(range), (purchase) => purchase.itemId);
       const [items, names, uses, kept] = [await repo.listItems(), namesByItem(await repo.listNames()), await repo.uses(), await repo.keptApart()];
       const useOf = new Map<string, ItemUse>(uses.map((use) => [use.itemId, use]));
       const pair = findSamePair(
@@ -445,8 +486,14 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       return {
         today: today(),
         items: items
-          .map((item) => ({ item, times: useOf.get(item.id)?.times ?? 0, lastOn: useOf.get(item.id)?.lastOn ?? null }))
-          .sort((a, b) => b.times - a.times || (b.lastOn ?? '').localeCompare(a.lastOn ?? '')),
+          .map((item) => {
+            const own = bought.get(item.id) ?? [];
+            const priced = own.some((purchase) => purchase.paidMinor !== null);
+            const { times, pricedTimes, spentMinor } = itemReport(own);
+            return { item, times, pricedTimes, spentMinor: priced ? spentMinor : null, lastOn: useOf.get(item.id)?.lastOn ?? null };
+          })
+          .sort((a, b) => (b.spentMinor ?? 0) - (a.spentMinor ?? 0) || b.times - a.times || (b.lastOn ?? '').localeCompare(a.lastOn ?? '')),
+        groceries: explainedSpending(await repo.categoryEntries(GROCERIES, range), await repo.pricedByReceipt(GROCERIES)),
         question: keep !== undefined && other !== undefined ? { keep, other } : null,
       };
     },
@@ -459,20 +506,26 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const repo = createShoppingRepository(deps.db);
       const item = await itemOrThrow(repo, itemId);
       const [names, purchases, image] = [await repo.listNames(itemId), await repo.purchases(itemId), await repo.image(itemId)];
-      const days = [...new Set(purchases.map((purchase) => purchase.boughtOn))];
-      const before = new Map(days.map((day, index) => [day, days[index + 1]]));
+      const recent = itemReportRange('months3', today());
       return {
         today: today(),
         item,
         otherNames: names.map((name) => name.label),
         image,
-        times: days.length,
+        times: new Set(purchases.map((purchase) => purchase.boughtOn)).size,
         rhythm: rhythmOf(purchases, item.buyEveryDays),
-        purchases: purchases.map((purchase) => {
-          const previous = before.get(purchase.boughtOn);
-          return { ...purchase, gapDays: previous === undefined ? null : daysBetween(previous, purchase.boughtOn) };
-        }),
+        recent: itemReport(purchases.filter((purchase) => contains(recent, purchase.boughtOn))),
+        purchases: purchasesWithGaps(purchases),
       };
+    },
+
+    async report(itemId, period) {
+      const repo = createShoppingRepository(deps.db);
+      const item = await itemOrThrow(repo, itemId);
+      const [purchases, image] = [await repo.purchases(itemId), await repo.image(itemId)];
+      const range = itemReportRange(period, today());
+      const shown = purchasesWithGaps(purchases).filter((purchase) => contains(range, purchase.boughtOn));
+      return { today: today(), range, item, image, report: itemReport(shown), rhythm: rhythmOf(purchases, item.buyEveryDays), purchases: shown };
     },
 
     rename(itemId, name) {

@@ -742,21 +742,23 @@ Built 2026-12-24, not yet run on a phone (D-224 to D-227, [`milestones/p5.3-rece
 - [x] Build item purchase history.
 - [x] Store confirmed merchant and price observations.
 - [x] Track quantity and unit.
-- [ ] Normalise comparable unit prices.
+- [x] Normalise comparable unit prices.
 - [x] Track last purchase date.
 - [x] Calculate median purchase intervals.
 - [ ] Calculate typical purchase quantities.
 - [ ] Track merchant preference.
 - [x] Provide item purchase history.
-- [ ] Detect price changes only with sufficient comparable observations.
+- [x] Detect price changes only with sufficient comparable observations.
 
 Reuse the existing repository's requirement of at least three comparable observations before presenting a price trend as meaningful.
+
+Item report built 2026-12-24, not yet run on a phone (D-232 to D-235, [`milestones/p5.4-item-report.md`](./milestones/p5.4-item-report.md)). It compares average prices by shop; it does not learn a preferred shop or a typical amount yet.
 
 **Visible outcome:** Users can open an item and see when they last purchased it, how much they bought and what it cost.
 
 ## P5.5 — Grocery recommendations
 
-Built 2026-12-24, not yet run on a phone (D-228 to D-231, [`milestones/p5.5-shopping-suggestions.md`](./milestones/p5.5-shopping-suggestions.md)). Price comparisons belong to the item report, the next step.
+Built 2026-12-24, not yet run on a phone (D-228 to D-231, [`milestones/p5.5-shopping-suggestions.md`](./milestones/p5.5-shopping-suggestions.md)). Price comparisons are in the item report (P5.4).
 
 Build recommendations from deterministic history.
 

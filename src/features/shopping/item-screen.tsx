@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Dialog, HelperText, Portal, Switch, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Dialog, HelperText, Icon, Portal, Switch, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { StateView } from '@/components/state-view';
@@ -9,7 +9,6 @@ import { formatAmount, toAsciiDigits } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
 import type { Rhythm } from '@/domain/shopping/rhythm';
-import { shortDate } from '@/features/bills/bill-text';
 import { PressableScale } from '@/features/dashboard/motion';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
@@ -22,7 +21,8 @@ import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { IconSheet } from './icon-sheet';
 import { ItemPicture } from './item-picture';
-import { amountText } from './shopping-text';
+import { PurchaseRows } from './purchase-rows';
+import { boughtText, coverageText } from './shopping-text';
 import { useMergeItems } from './use-merge-items';
 
 const NAMES_SHOWN = 3;
@@ -45,7 +45,7 @@ export function ItemScreen() {
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
-  const { item, image, otherNames, purchases, rhythm, today } = state.value;
+  const { item, image, otherNames, purchases, recent, rhythm, today } = state.value;
   const name = itemDisplayName(item, language);
   const nameKey = itemNameKey(name);
   const also = otherNames.filter((other) => itemNameKey(other) !== nameKey).slice(0, NAMES_SHOWN);
@@ -94,6 +94,36 @@ export function ItemScreen() {
         {t('shopping.item.add')}
       </Button>
 
+      {recent.times > 0 ? (
+        <TouchableRipple
+          rippleColor={SUBTLE_RIPPLE}
+          accessibilityRole="button"
+          accessibilityHint={t('shopping.report.open')}
+          style={[styles.report, { borderColor: theme.colors.outlineVariant }]}
+          borderless
+          testID="shopping-item-report"
+          onPress={() => router.push({ pathname: '/shopping/report/[id]', params: { id: item.id } })}>
+          <View style={styles.reportRow}>
+            <View style={styles.flex}>
+              <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('shopping.report.period.months3')}
+              </Text>
+              <Text variant="titleLarge" style={styles.tabular}>
+                {recent.spentMinor > 0 ? formatAmount(recent.spentMinor, moneyFormat) : boughtText(recent, t, language)}
+              </Text>
+              <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                {recent.spentMinor > 0 ? `${boughtText(recent, t, language)} · ${coverageText(recent, t, language)}` : coverageText(recent, t, language)}
+              </Text>
+            </View>
+            <Icon source="chevron-right" size={22} color={theme.colors.onSurfaceVariant} />
+          </View>
+        </TouchableRipple>
+      ) : purchases.length > 0 ? (
+        <Button icon="chart-line" testID="shopping-item-report" style={styles.start} onPress={() => router.push({ pathname: '/shopping/report/[id]', params: { id: item.id, period: 'year' } })}>
+          {t('shopping.report.open')}
+        </Button>
+      ) : null}
+
       <View>
         <Text variant="titleMedium" accessibilityRole="header">
           {t('shopping.item.history')}
@@ -103,49 +133,7 @@ export function ItemScreen() {
             {t('shopping.item.history.empty')}
           </Text>
         ) : null}
-        {purchases.map((purchase) => {
-          const { receiptId } = purchase;
-          const date = shortDate(purchase.boughtOn, language, today);
-          const gap = purchase.gapDays === null ? null : t(purchase.gapDays === 1 ? 'shopping.item.gap.one' : 'shopping.item.gap', { n: formatCount(purchase.gapDays, language) });
-          const details = [purchase.merchant, gap].filter((part) => part !== null).join(' · ');
-          const amount = purchase.amount === null ? null : amountText(purchase.amount, t, language);
-          const paid = purchase.paidMinor === null ? null : formatAmount(purchase.paidMinor, moneyFormat);
-          return (
-            <TouchableRipple
-              key={purchase.id}
-              rippleColor={SUBTLE_RIPPLE}
-              disabled={receiptId === null}
-              accessibilityRole={receiptId === null ? undefined : 'button'}
-              accessibilityHint={receiptId === null ? undefined : t('shopping.item.openReceipt', { date })}
-              testID={`shopping-purchase-${purchase.id}`}
-              onPress={receiptId === null ? undefined : () => router.push({ pathname: '/receipt/[id]', params: { id: receiptId } })}>
-              <View style={[styles.purchase, { borderColor: theme.colors.outlineVariant }]}>
-                <View style={styles.flex}>
-                  <Text variant="bodyLarge" style={styles.tabular}>
-                    {date}
-                  </Text>
-                  {details.length > 0 ? (
-                    <Text variant="bodySmall" numberOfLines={1} style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                      {details}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={styles.figures}>
-                  {paid !== null || amount !== null ? (
-                    <Text variant="bodyLarge" style={styles.tabular}>
-                      {paid ?? amount}
-                    </Text>
-                  ) : null}
-                  {paid !== null && amount !== null ? (
-                    <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                      {amount}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-            </TouchableRipple>
-          );
-        })}
+        <PurchaseRows purchases={purchases} today={today} />
       </View>
 
       <SuggestSection item={item} rhythm={rhythm} onSet={() => setSheet('every')} onToggle={(suggest) => void service.setSuggesting(item.id, { suggest, buyEveryDays: item.buyEveryDays }).then(reload, failed)} />
@@ -361,8 +349,8 @@ const styles = StyleSheet.create({
   /** `PressableScale` fills its parent, so this gives it its size. */
   picture: { width: 56, height: 56 },
   emptyHistory: { marginTop: 8 },
-  purchase: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 56, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
-  figures: { alignItems: 'flex-end' },
+  report: { borderRadius: 16, borderWidth: 1 },
+  reportRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   tabular: { fontVariant: ['tabular-nums'] },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   start: { alignSelf: 'flex-start' },

@@ -1,5 +1,7 @@
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import { isItemUnit, type ItemAmount } from '@/domain/shopping/amount';
+import type { GroceryEntry } from '@/domain/shopping/item-report';
+import type { DateRange } from '@/domain/transaction/transaction-query';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -71,6 +73,7 @@ export interface Purchase {
 export interface ShownPurchase extends Purchase {
   readonly paidMinor: number | null;
   readonly merchant: string | null;
+  readonly merchantKey: string | null;
   readonly receiptId: string | null;
 }
 
@@ -138,6 +141,7 @@ interface PurchaseRow extends AmountColumns {
 interface ShownPurchaseRow extends PurchaseRow {
   paid_minor: number | null;
   merchant: string | null;
+  merchant_key: string | null;
   receipt_id: string | null;
 }
 
@@ -175,6 +179,7 @@ const SHOWN_PURCHASES = `(
          CASE WHEN r.deleted_at IS NULL THEN p.unit ELSE s.unit END AS unit,
          CASE WHEN r.deleted_at IS NULL THEN p.paid_minor END AS paid_minor,
          CASE WHEN r.deleted_at IS NULL THEN p.merchant END AS merchant,
+         CASE WHEN r.deleted_at IS NULL THEN p.merchant_key END AS merchant_key,
          CASE WHEN r.deleted_at IS NULL THEN r.id END AS receipt_id
     FROM item_purchases p
     LEFT JOIN receipt_items l ON l.id = p.receipt_item_id
@@ -232,6 +237,12 @@ export interface ShoppingRepository {
   deleteTick(shoppingItemId: string): Promise<void>;
   setTickAmount(shoppingItemId: string, amount: ItemAmount | null, now: string): Promise<void>;
   purchases(itemId: string): Promise<ShownPurchase[]>;
+  /** Purchases of every item in a period, oldest first. */
+  purchasesBetween(range: DateRange): Promise<ShownPurchase[]>;
+  /** Expense entries of a category in a period, with the live receipts they are linked to. */
+  categoryEntries(categoryId: string, range: DateRange): Promise<GroceryEntry[]>;
+  /** Item prices on each live receipt, without the lines that another entry of that receipt was split off for. */
+  pricedByReceipt(categoryId: string): Promise<ReadonlyMap<string, number>>;
   /** Every purchase of an item, also those of deleted receipts. */
   allPurchaseIds(itemId: string): Promise<string[]>;
   movePurchase(id: string, itemId: string, now: string): Promise<void>;
@@ -273,6 +284,12 @@ async function forgetSkips(db: SqlExecutor, itemId: string, boughtOn: string): P
       WHERE id = ? AND (skips > 0 OR hidden_until IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM ${SHOWN_PURCHASES} WHERE item_id = items.id AND bought_on > ?)`,
     [itemId, boughtOn],
   );
+}
+
+const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id';
+
+function toShownPurchase(row: ShownPurchaseRow): ShownPurchase {
+  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id };
 }
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
@@ -445,11 +462,49 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async purchases(itemId) {
       const rows = await db.getAll<ShownPurchaseRow>(
-        `SELECT id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, receipt_id
-           FROM ${SHOWN_PURCHASES} WHERE item_id = ? ORDER BY bought_on DESC, created_at DESC, seq DESC`,
+        `SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_PURCHASES} WHERE item_id = ? ORDER BY bought_on DESC, created_at DESC, seq DESC`,
         [itemId],
       );
-      return rows.map((row) => ({ ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, receiptId: row.receipt_id }));
+      return rows.map(toShownPurchase);
+    },
+    async purchasesBetween({ from, to }) {
+      const rows = await db.getAll<ShownPurchaseRow>(`SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_PURCHASES} WHERE bought_on BETWEEN ? AND ? ORDER BY bought_on, seq`, [from, to]);
+      return rows.map(toShownPurchase);
+    },
+    async categoryEntries(categoryId, { from, to }) {
+      const rows = await db.getAll<{ id: string; amount_minor: number; receipt_id: string | null }>(
+        `SELECT t.id, t.amount_minor, r.id AS receipt_id
+           FROM transactions t
+           LEFT JOIN transaction_receipts l ON l.transaction_id = t.id AND l.deleted_at IS NULL
+           LEFT JOIN receipts r ON r.id = l.receipt_id AND r.deleted_at IS NULL
+          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.category_id = ? AND t.transaction_date BETWEEN ? AND ?
+          ORDER BY t.transaction_date, t.id, l.created_at, r.id`,
+        [categoryId, from, to],
+      );
+      const entries = new Map<string, { amountMinor: number; receiptIds: string[] }>();
+      for (const row of rows) {
+        const entry = entries.get(row.id) ?? { amountMinor: row.amount_minor, receiptIds: [] };
+        if (row.receipt_id !== null) entry.receiptIds.push(row.receipt_id);
+        entries.set(row.id, entry);
+      }
+      return [...entries.values()];
+    },
+    async pricedByReceipt(categoryId) {
+      const rows = await db.getAll<{ receipt_id: string; total: number }>(
+        `SELECT l.receipt_id, SUM(p.paid_minor) AS total
+           FROM item_purchases p
+           JOIN items i ON i.id = p.item_id AND i.deleted_at IS NULL
+           JOIN receipt_items l ON l.id = p.receipt_item_id
+           JOIN receipts r ON r.id = l.receipt_id AND r.deleted_at IS NULL
+          WHERE p.paid_minor IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM transaction_receipts x JOIN transactions t ON t.id = x.transaction_id
+               WHERE x.receipt_id = l.receipt_id AND x.deleted_at IS NULL AND t.deleted_at IS NULL
+                 AND t.type = 'expense' AND t.category_id = l.category_id AND t.category_id <> ?)
+          GROUP BY l.receipt_id`,
+        [categoryId],
+      );
+      return new Map(rows.map((row) => [row.receipt_id, row.total]));
     },
     async allPurchaseIds(itemId) {
       return (await db.getAll<{ id: string }>('SELECT id FROM item_purchases WHERE item_id = ? ORDER BY rowid', [itemId])).map((row) => row.id);
