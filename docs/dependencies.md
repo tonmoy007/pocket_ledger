@@ -68,7 +68,7 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 
 `modules/pocket-widgets` (D-198): the Android home screen widgets, our own Kotlin, found by Expo autolinking. It adds no library, permission or network use to the app. Its tests use JUnit 4.13.2 (EPL-1.0) and Robolectric 4.18.1 (MIT), which Gradle fetches only for `:pocket-widgets:testDebugUnitTest` and which are not in the app. The icons in its `res/drawable` are drawn from the installed MaterialCommunityIcons font by `scripts/build-widget-icons.py` (needs Python `fonttools`); run it again when a category icon is added.
 
-`modules/pocket-files` (D-241): "Save to phone" for backups, our own Kotlin, Android only. It opens Android's own "save as" screen (`ACTION_CREATE_DOCUMENT`) and copies one file from the app's cache to the place the user chose. It adds no library, permission or network use. Tests: `:pocket-files:testDebugUnitTest`, with the same two test libraries.
+`modules/pocket-files` (D-241): "Save to phone" for backups and CSV files, our own Kotlin, Android only. It opens Android's own "save as" screen (`ACTION_CREATE_DOCUMENT`) and copies one file from the app's cache to the place the user chose. It adds no library, permission or network use. Tests: `:pocket-files:testDebugUnitTest`, with the same two test libraries.
 
 ## Tooling outside npm
 

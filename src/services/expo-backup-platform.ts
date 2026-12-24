@@ -72,8 +72,8 @@ const SHARE_TYPES = {
   csv: { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' },
 } as const;
 
-const saveWith = (saver: DocumentSaver) => async (path: string, name: string) =>
-  (await saver.saveCopy(path, name, SHARE_TYPES.backup.mimeType))?.name ?? null;
+const saveWith = (saver: DocumentSaver) => async (path: string, name: string, kind: keyof typeof SHARE_TYPES) =>
+  (await saver.saveCopy(path, name, SHARE_TYPES[kind].mimeType))?.name ?? null;
 
 export const expoBackupPlatform: BackupPlatform = {
   files,

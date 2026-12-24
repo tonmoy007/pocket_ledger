@@ -21,7 +21,7 @@ Session 1 of the batched order (D-62): migration 005, encrypted backup and resto
 
 - **Back up:** passphrase and "Enter it again" with show/hide, a hint that turns into the problem (too short, not the same), and a plain warning that a forgotten passphrase cannot be recovered. "Save to phone" (Android, added 2026-12-24, D-241) encrypts and asks where to keep the file; "Share backup" ("Create backup" on iOS) encrypts and opens the share sheet; the fields are cleared once the file exists; a success line gives the number of entries. Receipt photos are not included, and the card says so.
 - **Restore:** "Choose backup file" opens the system picker; then the passphrase and "Open file". Nothing changes until the file has passed every check and the user has compared two columns, "In the backup" (entries, date range, receipts, date made) and "In this app now". When the app has entries, "Back up this app first" scrolls to the backup card and outlines it. "Replace my ledger" asks once more in a dialog with both counts. Every error says what happened in plain words and that the ledger did not change.
-- **Export to CSV:** a dialog warns that the file is not encrypted before anything is written.
+- **Export to CSV:** a dialog warns that the file is not encrypted before anything is written, and on Android offers Share or Save to phone (D-242).
 - Motion: the cards slide in staggered, results fade in, the restore card's steps animate their height; all follow the system reduce-motion setting. A success or warning haptic marks the end of each action.
 
 ## Checks run

@@ -12,16 +12,15 @@ import { checkNewPassphrase } from '@/domain/backup/passphrase';
 import { isValidLocalDate, toLocalDate } from '@/domain/date/local-date';
 import { Reveal } from '@/features/dashboard/motion';
 import { currencyNameKey } from '@/features/currency/currency-labels';
-import { categoryLabel } from '@/features/receipt/category-label';
 import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import type { BackupService, BackupTarget } from '@/services/backup-service';
+import type { BackupService, ExportTarget } from '@/services/backup-service';
 import type { CleanupCounts } from '@/db/repositories/cleanup-repository';
 import { useBackupService, useCleanupService } from '@/services/use-services';
 
 import { backupErrorCode, backupErrorKey } from './backup-errors';
-import { csvLabels } from './csv-labels';
+import { CsvWarningDialog, useCsvExport } from './csv-export';
 import { INITIAL_RESTORE, pickedFileOf, restoreReducer, type RestoreState } from './restore-flow';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -239,9 +238,9 @@ function PassphraseInput({ label, value, onChange, testID, error }: {
 
 type BackupStatus =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'working'; readonly target: BackupTarget }
-  | { readonly kind: 'done'; readonly target: BackupTarget; readonly count: number; readonly fileName: string | null }
-  | { readonly kind: 'failed'; readonly target: BackupTarget; readonly code: BackupErrorCode | 'generic' };
+  | { readonly kind: 'working'; readonly target: ExportTarget }
+  | { readonly kind: 'done'; readonly target: ExportTarget; readonly count: number; readonly fileName: string | null }
+  | { readonly kind: 'failed'; readonly target: ExportTarget; readonly code: BackupErrorCode | 'generic' };
 
 function BackupCard({ service, highlight }: { service: BackupService; highlight: boolean }) {
   const { t, language } = useTranslation();
@@ -254,11 +253,11 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
   const problem = touched ? checkNewPassphrase(passphrase, confirmation) : null;
 
   // Each button shows only its own result; both wait while either works.
-  const statusOf = (target: BackupTarget) =>
+  const statusOf = (target: ExportTarget) =>
     status.kind === 'idle' || status.target !== target ? 'idle' : status.kind === 'working' ? 'busy' : status.kind;
   const working = status.kind === 'working';
 
-  const create = async (target: BackupTarget) => {
+  const create = async (target: ExportTarget) => {
     if (working) return;
     setTouched(true);
     if (checkNewPassphrase(passphrase, confirmation) !== null) return;
@@ -353,8 +352,8 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
           tone="ok"
           text={
             status.fileName === null
-              ? t('backup.create.done', { count: formatCount(status.count, language) })
-              : t('backup.save.done', { name: status.fileName, count: formatCount(status.count, language) })
+              ? t(status.count === 1 ? 'backup.create.done.one' : 'backup.create.done', { count: formatCount(status.count, language) })
+              : t(status.count === 1 ? 'backup.save.done.one' : 'backup.save.done', { name: status.fileName, count: formatCount(status.count, language) })
           }
           testID="backup-create-done"
         />
@@ -364,6 +363,10 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
       ) : null}
     </Card>
   );
+}
+
+function entriesText(count: number, t: T, language: Lang): string {
+  return t(count === 1 ? 'backup.restore.entries.one' : 'backup.restore.entries', { count: formatCount(count, language) });
 }
 
 function rangeText(summary: Pick<LedgerSummary, 'firstDate' | 'lastDate'>, t: T, language: Lang): string | null {
@@ -390,11 +393,11 @@ function SummaryColumn({ title, summary, writtenAt, testID }: {
       <Text variant="titleLarge">
         {summary.transactionCount === 0
           ? t('backup.restore.empty')
-          : t('backup.restore.entries', { count: formatCount(summary.transactionCount, language) })}
+          : entriesText(summary.transactionCount, t, language)}
       </Text>
       {range !== null ? <Text variant="bodySmall">{range}</Text> : null}
       {summary.receiptCount > 0 ? (
-        <Text variant="bodySmall">{t('backup.restore.receipts', { count: formatCount(summary.receiptCount, language) })}</Text>
+        <Text variant="bodySmall">{t(summary.receiptCount === 1 ? 'backup.restore.receipts.one' : 'backup.restore.receipts', { count: formatCount(summary.receiptCount, language) })}</Text>
       ) : null}
       {written !== null && !Number.isNaN(written.getTime()) ? (
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -483,7 +486,7 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
           {state.step === 'done' ? (
             <Notice
               tone="ok"
-              text={t('backup.restore.done', { count: formatCount(state.backup.transactionCount, language) })}
+              text={t(state.backup.transactionCount === 1 ? 'backup.restore.done.one' : 'backup.restore.done', { count: formatCount(state.backup.transactionCount, language) })}
               testID="backup-restore-done"
             />
           ) : null}
@@ -599,8 +602,8 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
             <Text variant="bodyMedium">
               {state.step === 'ready'
                 ? t('backup.restore.confirm.body', {
-                    current: formatCount(state.current.transactionCount, language),
-                    incoming: formatCount(state.backup.transactionCount, language),
+                    current: entriesText(state.current.transactionCount, t, language),
+                    incoming: entriesText(state.backup.transactionCount, t, language),
                   })
                 : ''}
             </Text>
@@ -620,26 +623,8 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
 }
 
 function CsvCard({ service }: { service: BackupService }) {
-  const { t, language } = useTranslation();
-  const [warningOpen, setWarningOpen] = useState(false);
-  const [status, setStatus] = useState<
-    { kind: 'idle' } | { kind: 'working' } | { kind: 'done'; count: number } | { kind: 'failed' }
-  >({ kind: 'idle' });
-
-  const exportCsv = async () => {
-    setWarningOpen(false);
-    setStatus({ kind: 'working' });
-    try {
-      const count = await service.exportCsv(csvLabels(t), (category) =>
-        categoryLabel(category, t, t('backup.csv.noCategory')),
-      );
-      // The button plays the haptic for the result (D-188).
-      setStatus({ kind: 'done', count });
-    } catch {
-      setStatus({ kind: 'failed' });
-    }
-  };
-
+  const { t } = useTranslation();
+  const csv = useCsvExport(service);
   return (
     <Card icon="file-delimited-outline" title={t('backup.csv.title')} body={t('backup.csv.body')} testID="backup-csv-card">
       <ActionButton
@@ -649,32 +634,20 @@ function CsvCard({ service }: { service: BackupService }) {
         label={t('backup.csv.action')}
         busyLabel={t('backup.csv.working')}
         failedLabel={t('action.exportFailed')}
-        status={status.kind === 'working' ? 'busy' : status.kind === 'failed' ? 'failed' : status.kind === 'done' ? 'done' : 'idle'}
+        status={csv.buttonStatus}
         doneLabel={t('action.exported')}
         testID="backup-csv-export"
-        onPress={() => setWarningOpen(true)}
+        onPress={csv.ask}
       />
-      {status.kind === 'done' ? (
-        <Notice tone="ok" text={t('backup.csv.done', { count: formatCount(status.count, language) })} testID="backup-csv-done" />
-      ) : null}
-      {status.kind === 'failed' ? <Notice tone="error" text={t('backup.csv.failed')} testID="backup-csv-error" /> : null}
-      <Portal>
-        <Dialog visible={warningOpen} onDismiss={() => setWarningOpen(false)} testID="backup-csv-dialog">
-          <Dialog.Icon icon="lock-open-alert-outline" />
-          <Dialog.Title>{t('backup.csv.warning.title')}</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">{t('backup.csv.warning.body')}</Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setWarningOpen(false)} testID="backup-csv-dialog-cancel">
-              {t('common.cancel')}
-            </Button>
-            <Button onPress={() => void exportCsv()} testID="backup-csv-dialog-confirm">
-              {t('backup.csv.warning.confirm')}
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      {csv.doneText !== null ? <Notice tone="ok" text={csv.doneText} testID="backup-csv-done" /> : null}
+      {csv.errorText !== null ? <Notice tone="error" text={csv.errorText} testID="backup-csv-error" /> : null}
+      <CsvWarningDialog
+        csv={csv}
+        testID="backup-csv-dialog"
+        cancelTestID="backup-csv-dialog-cancel"
+        saveTestID="backup-csv-dialog-save"
+        confirmTestID="backup-csv-dialog-confirm"
+      />
     </Card>
   );
 }

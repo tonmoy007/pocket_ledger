@@ -87,6 +87,8 @@ appId: com.tonmoy007.pocketledger
     id: "backup-csv-export"
 - assertVisible:
     id: "backup-csv-dialog"
+- assertVisible:
+    id: "backup-csv-dialog-save"
 - tapOn:
     id: "backup-csv-dialog-confirm"
 - waitForAnimationToEnd:
