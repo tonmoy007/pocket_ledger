@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { z } from 'zod';
 
 import { addDays, daysBetween, isValidLocalDate, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -139,10 +140,11 @@ export function weeksLeft(today: LocalDate, date: LocalDate): number {
 }
 
 /** Target ÷ weeks left, rounded up to ৳50 (SRS §23.5.4). Integer arithmetic. */
-export function weeklyAmount(targetMinor: number, today: LocalDate, date: LocalDate): number {
+export function weeklyAmount(targetMinor: number, today: LocalDate, date: LocalDate, currency: CurrencyCode): number {
   const weeks = weeksLeft(today, date);
+  const step = scaleStep(WEEKLY_STEP_MINOR, currency);
   const perWeek = Math.ceil(targetMinor / weeks);
-  return Math.min(MAX_AMOUNT_MINOR, Math.ceil(perWeek / WEEKLY_STEP_MINOR) * WEEKLY_STEP_MINOR);
+  return Math.min(MAX_AMOUNT_MINOR, Math.ceil(perWeek / step) * step);
 }
 
 /** The card shows from 12 weeks before an occasion that is on and has no fund for that date yet. */

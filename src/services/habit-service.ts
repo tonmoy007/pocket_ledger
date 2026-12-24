@@ -1,3 +1,4 @@
+import { readLedgerCurrency } from '@/db/repositories/ledger-currency';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createHabitRepository, toAnchor, type CheckRow, type HabitRepository, type PotLink, type UsageCounts } from '@/db/repositories/habit-repository';
@@ -239,7 +240,7 @@ async function readToday(db: SqlExecutor, today: LocalDate, context: HabitContex
       ? ({ kind: 'not_enough_data' } as const)
       : { kind: cycle.kind, nextDate: cycle.nextDate, late: cycle.kind === 'hand_set' ? false : cycle.late };
   return {
-    number: todayNumber({ today, onHand, firstEntryDate: first, income, pots, bills, spentTodayMinor, dailySpend }),
+    number: todayNumber({ currency: await readLedgerCurrency(db), today, onHand, firstEntryDate: first, income, pots, bills, spentTodayMinor, dailySpend }),
     cycle,
     bills,
   };
@@ -454,7 +455,7 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
         if (!planned.ok) throw new HabitError('INVALID_INPUT');
         const { plan } = planned;
         const difference = plan.result.kind === 'untracked' ? plan.result.gapMinor : plan.result.kind === 'extra' ? plan.result.extraMinor : 0;
-        if (difference > 0 && !data.confirmedRecheck && needsRecheck(difference, await habit.spendBetween(addDays(today, -6), today))) {
+        if (difference > 0 && !data.confirmedRecheck && needsRecheck(difference, await habit.spendBetween(addDays(today, -6), today), await readLedgerCurrency(tx))) {
           throw new HabitError('NEEDS_RECHECK');
         }
 

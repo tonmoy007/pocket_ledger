@@ -1,3 +1,4 @@
+import { scaleStep } from '@/domain/money/currency';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -780,7 +781,8 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
 
       {locked ? null : (
         <View style={styles.chips}>
-          {QUICK_AMOUNTS_MINOR.map((minor) => {
+          {QUICK_AMOUNTS_MINOR.map((taka) => {
+            const minor = scaleStep(taka, moneyFormat.currency);
             const label = formatAmount(minor, moneyFormat);
             return (
               <Chip
@@ -789,7 +791,7 @@ function AmountField({ type, value, amountMinor, error, locked, autoFocus, onCha
                 icon="plus"
                 mode="outlined"
                 accessibilityLabel={t('entry.amount.quick', { amount: label })}
-                testID={`entry-amount-add-${minor / 100}`}
+                testID={`entry-amount-add-${taka / 100}`}
                 onPress={() => onChange(addToAmount(value, minor))}>
                 {label}
               </Chip>

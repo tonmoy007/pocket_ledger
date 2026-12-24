@@ -71,7 +71,7 @@ export function FundScreen() {
   const fromEntries = picked.reduce((sum, entry) => sum + entry.amountMinor, 0);
   const targetMinor = typed !== null ? parseAmountToMinor(typed) : start.cost === null ? null : fromEntries;
   const targetOk = targetMinor !== null && targetMinor > 0;
-  const weekly = targetOk ? weeklyAmount(targetMinor, today, start.next) : null;
+  const weekly = targetOk ? weeklyAmount(targetMinor, today, start.next, moneyFormat.currency) : null;
 
   const save = () => {
     if (!targetOk) return;

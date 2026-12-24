@@ -497,4 +497,11 @@ describe('parseReceipt: a crumpled receipt read badly', () => {
     expect(repairLabel('Coconut')).toBe('Coconut');
     expect(repairLabel('Potato')).toBe('Potato');
   });
+
+  it('reads amounts with another currency beside the digits', () => {
+    const receipt = parse(['Corner Cafe', 'Coffee $4.50', 'Bagel $3.25', 'Subtotal $7.75', 'Total $7.75']);
+    expect(receipt.items.map((item) => item.totalMinor)).toEqual([450, 325]);
+    expect([receipt.subtotalMinor, receipt.totalMinor]).toEqual([775, 775]);
+    expect(parse(['Shop', 'Tea €2.00', 'Total 2.00 EUR']).totalMinor).toBe(200);
+  });
 });

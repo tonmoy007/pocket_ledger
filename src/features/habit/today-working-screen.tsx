@@ -1,3 +1,4 @@
+import { scaleStep } from '@/domain/money/currency';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -134,7 +135,7 @@ export function TodayWorkingScreen() {
               </View>
               <Row icon="equal" label={t('today.working.allowance')} value={money(number.allowanceMinor)} testID="today-working-allowance" />
               <Text variant="bodySmall" style={[styles.indent, { color: theme.colors.onSurfaceVariant }]}>
-                {t('today.working.rounded', { amount: money(ROUND_TO_MINOR) })}
+                {t('today.working.rounded', { amount: money(scaleStep(ROUND_TO_MINOR, moneyFormat.currency)) })}
               </Text>
               <Row
                 icon="cart-outline"

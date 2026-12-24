@@ -5,7 +5,7 @@ import { runStartupQueue } from '@/ai/workflows/startup-queue';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import { toLocalDate } from '@/domain/date/local-date';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
-import { useHelperStats, useInsightService, useRecurringService, useWorkflowRunner } from '@/services/use-services';
+import { useCurrencyService, useHelperStats, useInsightService, useRecurringService, useWorkflowRunner } from '@/services/use-services';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useStartupStore } from '@/stores/startup-store';
@@ -19,6 +19,7 @@ export function WorkflowHost() {
   const recurring = useRecurringService();
   const insights = useInsightService();
   const stats = useHelperStats();
+  const currency = useCurrencyService();
   const started = useRef(false);
 
   useEffect(() => {
@@ -46,10 +47,12 @@ export function WorkflowHost() {
       }).then(async (report) => {
         useStartupStore.getState().setSummary({ ms: report.ms, overBudget: report.overBudget, interrupted: report.interrupted, ran: report.ran, deferred: report.deferred });
         await report.later();
+        // Seven days after a change of currency the copy behind "Go back" is removed (D-208).
+        await currency.sweep().catch(() => undefined);
       });
     }, 0);
     return () => clearTimeout(task);
-  }, [runner, recurring, insights, stats]);
+  }, [runner, recurring, insights, stats, currency]);
 
   return null;
 }

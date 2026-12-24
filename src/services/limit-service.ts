@@ -1,3 +1,4 @@
+import { readLedgerCurrency } from '@/db/repositories/ledger-currency';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createLimitRepository, type LimitTarget } from '@/db/repositories/limit-repository';
@@ -149,7 +150,7 @@ export function createLimitService(deps: LimitServiceDeps): LimitService {
       for (const past of periods) totals.push(await repository.spent(target, past.from, past.to));
       const first = periods[0];
       if (first === undefined) return { status: 'not_enough_data' };
-      return usualLimit(totals, first.to, await repository.firstExpenseDate());
+      return usualLimit(totals, first.to, await repository.firstExpenseDate(), await readLedgerCurrency(deps.db));
     },
 
     async save(input) {

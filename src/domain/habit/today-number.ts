@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { percentileInt } from '@/domain/recurring/stats';
 
@@ -82,9 +83,10 @@ export function reserve(pots: readonly PotState[], bills: readonly BillDue[]): R
   return lines.sort((a, b) => b.amountMinor - a.amountMinor);
 }
 
-/** Rounds down to whole ৳10, toward minus infinity. */
-export function roundDownTo10Taka(minor: number): number {
-  return Math.floor(minor / ROUND_TO_MINOR) * ROUND_TO_MINOR;
+/** Rounds down to whole ৳10 (scaled to the currency), toward minus infinity. */
+export function roundDownToStep(minor: number, currency: CurrencyCode): number {
+  const step = scaleStep(ROUND_TO_MINOR, currency);
+  return Math.floor(minor / step) * step;
 }
 
 export type NeededData = 'history' | 'income_date' | 'money_on_hand';
@@ -114,6 +116,7 @@ export type TodayNumber =
     };
 
 export interface TodayInput {
+  readonly currency: CurrencyCode;
   readonly today: LocalDate;
   readonly onHand: MoneyOnHand;
   readonly firstEntryDate: LocalDate | null;
@@ -149,7 +152,7 @@ export function todayNumber(input: TodayInput): TodayNumber {
   const reservedMinor = reserved.reduce((sum, line) => sum + line.amountMinor, 0);
   const baseMinor = onHand.amountMinor + input.spentTodayMinor;
   const spare = baseMinor - reservedMinor;
-  const allowanceMinor = roundDownTo10Taka(Math.floor(spare / until));
+  const allowanceMinor = roundDownToStep(Math.floor(spare / until), input.currency);
   const todayMinor = allowanceMinor - input.spentTodayMinor;
 
   let pace: { lowDays: number; highDays: number } | null = null;

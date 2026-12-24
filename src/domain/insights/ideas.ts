@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { addDays, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
 import type { ItemKind } from '@/domain/lines/item-kinds';
 import { roundUpToStep } from '@/domain/limits/limits';
@@ -86,6 +87,8 @@ export interface ReceiptLineRow {
 }
 
 export interface IdeasInput {
+  /** The ledger's currency; the ৳ thresholds above are scaled to it (D-206). */
+  readonly currency: CurrencyCode;
   readonly today: LocalDate;
   readonly expenses: readonly ExpenseRow[];
   readonly firstExpenseDate: LocalDate | null;
@@ -171,7 +174,7 @@ export function paceIdeas(input: IdeasInput): Idea[] {
     const currentMinor = sumWhere(input.expenses, (row) => inGroup(row) && inRange(row.date, { from: current.from, to: input.today }));
     const usualMinor = medianInt(months.map((month) => sumWhere(input.expenses, (row) => inGroup(row) && inRange(row.date, firstDays(month, day)))));
     if (usualMinor <= 0) continue;
-    if (currentMinor * 100 < usualMinor * (100 + PACE_ABOVE_PERCENT) || currentMinor - usualMinor < PACE_MIN_MINOR) continue;
+    if (currentMinor * 100 < usualMinor * (100 + PACE_ABOVE_PERCENT) || currentMinor - usualMinor < scaleStep(PACE_MIN_MINOR, input.currency)) continue;
     found.push({
       type: 'pace',
       groupId,
@@ -195,12 +198,12 @@ export function budgetIdeas(input: IdeasInput): Idea[] {
     if (facts === undefined || facts.spendClass === 'essential' || categoryId === 'cat_untracked') continue;
     if (input.limitedCategoryIds.has(categoryId) || (facts.groupId !== null && input.limitedGroupIds.has(facts.groupId))) continue;
     const usualMinor = medianInt(months.map((month) => sumWhere(input.expenses, (row) => row.categoryId === categoryId && inRange(row.date, month))));
-    if (usualMinor < BUDGET_MIN_MINOR) continue;
+    if (usualMinor < scaleStep(BUDGET_MIN_MINOR, input.currency)) continue;
     found.push({
       type: 'budget',
       categoryId,
       usualMinor,
-      suggestedMinor: roundUpToStep(usualMinor),
+      suggestedMinor: roundUpToStep(usualMinor, input.currency),
       range: { from: months[months.length - 1]?.from ?? input.today, to: months[0]?.to ?? input.today },
     });
   }
@@ -223,7 +226,7 @@ export function hiddenIdeas(input: IdeasInput): Idea[] {
   const found: Idea[] = [];
   for (const [categoryId, entry] of byCategory) {
     const insideMinor = [...entry.inside.values()].reduce((total, value) => total + value, 0);
-    if (insideMinor < HIDDEN_MIN_MINOR) continue;
+    if (insideMinor < scaleStep(HIDDEN_MIN_MINOR, input.currency)) continue;
     const top = [...entry.byReceipt.entries()].sort((a, b) => b[1].minor - a[1].minor || a[0].localeCompare(b[0]))[0];
     if (top === undefined) continue;
     found.push({
@@ -252,7 +255,7 @@ export function kindIdeas(input: IdeasInput): Idea[] {
     const currentMinor = sumWhere(input.receiptLines, (line) => ofKind(line) && inRange(line.entryDate, current));
     const usualMinor = medianInt(months.map((month) => sumWhere(input.receiptLines, (line) => ofKind(line) && inRange(line.entryDate, firstDays(month, day)))));
     if (usualMinor <= 0) continue;
-    if (currentMinor * 100 < usualMinor * (100 + KIND_ABOVE_PERCENT) || currentMinor - usualMinor < KIND_MIN_MINOR) continue;
+    if (currentMinor * 100 < usualMinor * (100 + KIND_ABOVE_PERCENT) || currentMinor - usualMinor < scaleStep(KIND_MIN_MINOR, input.currency)) continue;
     const entryIds = entryIdsOf(input.receiptLines.filter((line) => ofKind(line) && inRange(line.entryDate, current)));
     found.push({ type: 'kind', kind, currentMinor, usualMinor, entryIds, range: { from: months[months.length - 1]?.from ?? current.from, to: input.today } });
   }

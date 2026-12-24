@@ -1,7 +1,9 @@
 import type { ReceiptStateSnapshot } from '@/domain/receipt-link/link-snapshot';
-import { LEDGER_CURRENCY, type ReceiptDetail, type ReceiptSourceBox } from '@/domain/transaction/transaction';
+import type { ReceiptDetail, ReceiptSourceBox } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
+
+import { LEDGER_CURRENCY_SQL } from './ledger-currency';
 
 export interface NewReceipt {
   readonly id: string;
@@ -66,6 +68,7 @@ interface ReceiptDetailRow {
   id: string;
   merchant: string | null;
   receipt_date: string | null;
+  created_at: string;
   deleted_at: string | null;
   subtotal_minor: number | null;
   tax_minor: number | null;
@@ -96,7 +99,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
     async findDetail(id) {
       const row = await db.getFirst<ReceiptDetailRow>(
         `SELECT id, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
-                part_count, deleted_at
+                part_count, created_at, deleted_at
            FROM receipts WHERE id = ?`,
         [id],
       );
@@ -131,6 +134,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           sourceBox: parseBox(line.source_box),
         })),
         photos: photos.map((photo) => ({ partNo: photo.part_no, path: photo.path, width: photo.width, height: photo.height })),
+        createdAt: row.created_at,
         deletedAt: row.deleted_at,
       };
     },
@@ -165,7 +169,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         `INSERT INTO receipts
            (id, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
             currency, image_path, raw_ocr_text, ocr_status, part_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?)`,
         [
           receipt.id,
           receipt.merchant,
@@ -175,7 +179,6 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           receipt.discountMinor,
           receipt.roundingMinor,
           receipt.totalMinor,
-          LEDGER_CURRENCY,
           receipt.images[0]?.path ?? null,
           receipt.rawOcrText,
           receipt.ocrStatus,

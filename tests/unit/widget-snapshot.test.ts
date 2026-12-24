@@ -20,7 +20,7 @@ function offer(id: string, name: string): QuickAddOffer {
 
 const build = (overrides: Partial<Parameters<typeof buildWidgetSnapshot>[0]> & { language?: 'en' | 'bn'; symbol?: string } = {}) => {
   const { language = 'en', symbol = '৳', ...rest } = overrides;
-  return buildWidgetSnapshot({ days: [DAY], offers: [], showAmounts: false, moneyFormat: { language, symbol }, t: (key, params) => translate(language, key, params), ...rest });
+  return buildWidgetSnapshot({ days: [DAY], offers: [], showAmounts: false, moneyFormat: { language, symbol, currency: 'BDT' }, t: (key, params) => translate(language, key, params), ...rest });
 };
 
 describe('income bar (D-200)', () => {

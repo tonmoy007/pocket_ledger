@@ -11,6 +11,7 @@ import type { BackupErrorCode } from '@/db/errors';
 import { checkNewPassphrase } from '@/domain/backup/passphrase';
 import { isValidLocalDate, toLocalDate } from '@/domain/date/local-date';
 import { Reveal } from '@/features/dashboard/motion';
+import { currencyNameKey } from '@/features/currency/currency-labels';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { confirm as hapticConfirm, warn as hapticWarn } from '@/features/receipt/feedback';
 import { formatCount, formatDate } from '@/localization/format';
@@ -373,7 +374,7 @@ function SummaryColumn({ title, summary, writtenAt, testID }: {
 }
 
 function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBackupFirst: () => void }) {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const router = useRouter();
   const [state, dispatch] = useReducer(restoreReducer, INITIAL_RESTORE);
   const [passphrase, setPassphrase] = useState('');
@@ -525,6 +526,13 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
             />
             <SummaryColumn title={t('backup.restore.current')} summary={state.current} testID="backup-restore-current" />
           </View>
+          {state.backup.currency !== moneyFormat.currency ? (
+            <Notice
+              tone="warn"
+              text={t('backup.restore.otherCurrency', { incoming: t(currencyNameKey(state.backup.currency)), current: t(currencyNameKey(moneyFormat.currency)) })}
+              testID="backup-restore-other-currency"
+            />
+          ) : null}
           {state.current.transactionCount > 0 ? (
             <View style={styles.stack}>
               <Notice tone="warn" text={t('backup.restore.backupFirst.body')} />

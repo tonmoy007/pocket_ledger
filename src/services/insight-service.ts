@@ -1,3 +1,4 @@
+import { readLedgerCurrency } from '@/db/repositories/ledger-currency';
 import { createInsightRepository } from '@/db/repositories/insight-repository';
 import { createLimitRepository } from '@/db/repositories/limit-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
@@ -79,8 +80,10 @@ export function createInsightService(
     ]);
     const linesFrom = [monthBack(today, 2).from, addDays(today, -HIDDEN_DAYS)].sort()[0] ?? today;
     const receiptLines = await repository.receiptLines(linesFrom, today);
-    const memory = computeMemory({ today, weekStart, expenses, firstExpenseDate, categories });
+    const currency = await readLedgerCurrency(db);
+    const memory = computeMemory({ currency, today, weekStart, expenses, firstExpenseDate, categories });
     const ideas = findIdeas({
+      currency,
       today,
       expenses,
       firstExpenseDate,

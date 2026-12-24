@@ -1,4 +1,5 @@
 import { normalizePassphrase, MIN_PASSPHRASE_LENGTH } from '@/domain/backup/passphrase';
+import { currencyCodeSchema, DEFAULT_CURRENCY, type CurrencyCode } from '@/domain/money/currency';
 
 import {
   BACKED_UP_TABLES,
@@ -9,6 +10,7 @@ import {
 import { BackupError } from './errors';
 import { getSchemaVersion, migrate } from './migrate';
 import { MIGRATIONS } from './migrations';
+import { ledgerCurrencySql } from './repositories/ledger-currency';
 import type { SqlExecutor } from './sql-executor';
 
 /**
@@ -64,6 +66,8 @@ export interface BackupSummary {
   readonly lastDate: string | null;
   /** Not deleted receipts. Their photos are not in the file (Phase 1). */
   readonly receiptCount: number;
+  /** The currency its amounts are in (D-206). */
+  readonly currency: CurrencyCode;
 }
 
 /** A separate keyed connection, used only to migrate an older backup on a scratch copy. */
@@ -220,7 +224,7 @@ export async function writeEncryptedBackup(
   }
 }
 
-async function readSummary(db: SqlExecutor, schema: string): Promise<BackupSummary> {
+async function readSummary(db: SqlExecutor, schema: typeof BACKUP_SCHEMA): Promise<BackupSummary> {
   let metaRows: { key: string; value: string }[];
   try {
     metaRows = await db.getAll(`SELECT key, value FROM ${schema}.${BACKUP_META_TABLE}`);
@@ -233,11 +237,12 @@ async function readSummary(db: SqlExecutor, schema: string): Promise<BackupSumma
   if (!Number.isSafeInteger(formatVersion) || !Number.isSafeInteger(schemaVersion)) {
     throw new BackupError('NOT_A_BACKUP', 'The backup has no valid version information');
   }
-  let totals: { n: number; first: string | null; last: string | null; receipts: number } | null;
+  let totals: { n: number; first: string | null; last: string | null; receipts: number; currency: string } | null;
   try {
     totals = await db.getFirst(
       `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last,
-              (SELECT count(*) FROM ${schema}.receipts WHERE deleted_at IS NULL) AS receipts
+              (SELECT count(*) FROM ${schema}.receipts WHERE deleted_at IS NULL) AS receipts,
+              ${ledgerCurrencySql(schema)} AS currency
          FROM ${schema}.transactions WHERE deleted_at IS NULL`,
     );
   } catch {
@@ -252,11 +257,12 @@ async function readSummary(db: SqlExecutor, schema: string): Promise<BackupSumma
     firstDate: totals?.first ?? null,
     lastDate: totals?.last ?? null,
     receiptCount: totals?.receipts ?? 0,
+    currency: currencyCodeSchema.catch(DEFAULT_CURRENCY.code).parse(totals?.currency),
   };
 }
 
 /** Every check SRS §16.4 asks for before anything changes. The file must already be attached. */
-async function validateAttached(db: SqlExecutor, schema: string): Promise<BackupSummary> {
+async function validateAttached(db: SqlExecutor, schema: typeof BACKUP_SCHEMA): Promise<BackupSummary> {
   let hmacFailures: unknown[];
   try {
     hmacFailures = await db.getAll(`PRAGMA ${schema}.cipher_integrity_check`);

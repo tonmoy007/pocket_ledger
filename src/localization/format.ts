@@ -1,5 +1,5 @@
 import type { LocalDate } from '@/domain/date/local-date';
-import { symbolPrefix } from '@/domain/money/currency';
+import { CURRENCIES, symbolPrefix } from '@/domain/money/currency';
 import { toBengaliDigits, type MoneyFormat } from '@/domain/money/money';
 import type { Language } from '@/domain/settings/settings';
 
@@ -78,23 +78,31 @@ export function formatWeekdayShort(weekday: number, language: Language): string 
   return WEEKDAYS_SHORT[language][weekday] ?? '';
 }
 
+const LAKH_UNITS = [
+  { size: 10_000_000, en: 'Cr', bn: ' কোটি' },
+  { size: 100_000, en: 'L', bn: ' লাখ' },
+  { size: 1_000, en: 'k', bn: ' হাজার' },
+] as const;
+
+const THOUSAND_UNITS = [
+  { size: 1_000_000_000, en: 'B', bn: ' বিলিয়ন' },
+  { size: 1_000_000, en: 'M', bn: ' মিলিয়ন' },
+  { size: 1_000, en: 'k', bn: ' হাজার' },
+] as const;
+
 /**
- * A rounded amount for chart axes: "৳850", "৳12.5k", "৳1.2L" (lakh), "৳3.4Cr" (crore); Bangla uses
- * হাজার, লাখ and কোটি. Display only, from integer poisha with integer arithmetic; never used as money.
+ * A rounded amount for chart axes: "৳850", "৳12.5k", "৳1.2L" (lakh), "৳3.4Cr" (crore), or "$1.2M"
+ * where the currency groups by thousands; Bangla uses হাজার, লাখ and কোটি. Display only, from integer poisha with integer arithmetic; never used as money.
  */
-export function formatCompactAmount(minor: number, { language, symbol }: MoneyFormat): string {
+export function formatCompactAmount(minor: number, { language, symbol, currency }: MoneyFormat): string {
   const negative = minor < 0;
-  const taka = Math.floor(Math.abs(minor) / 100);
-  const units: readonly { size: number; en: string; bn: string }[] = [
-    { size: 10_000_000, en: 'Cr', bn: ' কোটি' },
-    { size: 100_000, en: 'L', bn: ' লাখ' },
-    { size: 1_000, en: 'k', bn: ' হাজার' },
-  ];
-  let body = String(taka);
+  const amount = Math.floor(Math.abs(minor) / 100);
+  const units = CURRENCIES[currency].grouping === 'lakh' ? LAKH_UNITS : THOUSAND_UNITS;
+  let body = String(amount);
   for (const unit of units) {
-    if (taka >= unit.size) {
+    if (amount >= unit.size) {
       // Tenths of the unit, rounded half up, as whole numbers.
-      const tenths = Math.floor((taka * 10 + unit.size / 2) / unit.size);
+      const tenths = Math.floor((amount * 10 + unit.size / 2) / unit.size);
       const whole = Math.floor(tenths / 10);
       const fraction = tenths % 10;
       body = `${whole}${fraction === 0 ? '' : `.${fraction}`}${language === 'bn' ? unit.bn : unit.en}`;

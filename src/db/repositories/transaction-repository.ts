@@ -13,7 +13,6 @@ import {
 } from '@/domain/transaction/transaction-query';
 import type { TransactionChanges, TransactionSnapshot } from '@/domain/transaction/transaction-edit';
 import {
-  LEDGER_CURRENCY,
   type NewTransaction,
   type TransactionDetail,
   type TransactionListItem,
@@ -23,6 +22,8 @@ import {
 } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor, SqlValue } from '../sql-executor';
+
+import { LEDGER_CURRENCY_SQL } from './ledger-currency';
 
 interface ListRow {
   id: string;
@@ -248,12 +249,11 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         `INSERT INTO transactions
            (id, type, amount_minor, currency, category_id, merchant, merchant_key, description, notes,
             transaction_date, source, receipt_id, sphere, external_ref_hash, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           transaction.id,
           transaction.type,
           transaction.amountMinor,
-          LEDGER_CURRENCY,
           transaction.categoryId,
           transaction.merchant,
           toMerchantKey(transaction.merchant),

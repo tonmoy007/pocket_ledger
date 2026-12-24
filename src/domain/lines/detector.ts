@@ -1,3 +1,4 @@
+import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { SHOP_TYPE_CATEGORY, matchLineList, type LineList, type ShopType } from './builtin-list';
 import { ITEM_KIND_CATEGORY, type ItemKind } from './item-kinds';
 import { LEARNED_SURE_PROBABILITY, predictLearned, type LearnedModel } from './learned';
@@ -179,8 +180,8 @@ export function categoryShares(
 }
 
 /** The categories worth their own part, or an empty list when a split is not worth offering (D-109). */
-export function splitOffer(shares: readonly CategoryShare[]): CategoryShare[] {
-  const parts = shares.filter((share) => share.totalMinor >= SPLIT_MIN_PART_MINOR && share.percent >= SPLIT_MIN_SHARE_PERCENT);
+export function splitOffer(shares: readonly CategoryShare[], currency: CurrencyCode): CategoryShare[] {
+  const parts = shares.filter((share) => share.totalMinor >= scaleStep(SPLIT_MIN_PART_MINOR, currency) && share.percent >= SPLIT_MIN_SHARE_PERCENT);
   return parts.length >= 2 ? parts : [];
 }
 

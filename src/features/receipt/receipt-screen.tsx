@@ -8,14 +8,17 @@ import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { toLocalDate } from '@/domain/date/local-date';
+import { conversionsSince } from '@/domain/money/currency-change';
 import { formatAmount, toBengaliDigits } from '@/domain/money/money';
 import { highlightRect, itemCategoryShares, monthSeries, SEAM_GAP, stitchLayout } from '@/domain/receipt-link/receipt-view';
 import type { ReceiptLine } from '@/domain/transaction/transaction';
+import { currencyNameKey, rateText } from '@/features/currency/currency-labels';
 import { formatCount, formatDate, formatMonthShort } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { receiptPhotoUri } from '@/services/receipt-image-store';
 import { SHOP_ITEM_DAYS, SHOP_MONTHS, type ReceiptView, type ShopSummary } from '@/services/receipt-link-service';
 import { useLedgerService, useReceiptLinkService } from '@/services/use-services';
+import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
@@ -76,6 +79,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
   const router = useRouter();
   const { width: screenWidth } = useWindowDimensions();
   const { receipt, holders } = view;
+  const conversions = conversionsSince(useSettingsStore((state) => state.currencyHistory), receipt.createdAt);
   const [tab, setTab] = useState<Tab>(receipt.photos.length > 0 ? 'copy' : 'items');
   const [selected, setSelected] = useState<string | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
@@ -135,6 +139,11 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
                 {view.merchantKey !== null ? <Icon source="chevron-right" size={20} color={theme.colors.onSurfaceVariant} /> : null}
               </View>
             </TouchableRipple>
+            {conversions.map((conversion) => (
+              <Text key={conversion.at} variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="receipt-converted">
+                {t('currency.receipt.converted', { currency: t(currencyNameKey(conversion.from)), rate: rateText(conversion, language) })}
+              </Text>
+            ))}
             {receipt.deletedAt !== null ? (
               <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="receipt-deleted">
                 {t('receipt.deleted')}

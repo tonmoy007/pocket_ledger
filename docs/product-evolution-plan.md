@@ -2,7 +2,7 @@
 
 **Scope:** Guided Long Invoice Scanner, Receipt Intelligence, On-device AI Assistance, Shopping Intelligence, Savings Journey, Voice Agent and UX Integration.
 
-**Plan state (2026-12-15):** P0 is complete: repository audit, build and test baseline, screen review and dependency map are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md); the owner confirmed the dependency map on 2026-12-22 with three corrections (D-195). P1 receipt research and P2 AI/voice research continue in parallel as evaluation planning, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the defects the screen review found.
+**Plan state (2026-12-24):** P0 is complete: repository audit, build and test baseline, screen review and dependency map are in [`milestones/product-evolution-baseline.md`](./milestones/product-evolution-baseline.md); the owner confirmed the dependency map on 2026-12-22 with three corrections (D-195). P1 receipt research and P2 AI/voice research continue in parallel as evaluation planning, blocked on the receipts, the reference phone and voice samples. P3 was closed by the owner on 2026-12-24 with open follow-ups (D-205). Next: changing the currency (D-204) and P5.
 
 **Source of truth:** This roadmap adds future product work; it does not replace [`srs.md`](../srs.md), [`AGENTS.md`](../AGENTS.md), [`plan.md`](./plan.md), or [`execution-plan.md`](./execution-plan.md). Existing repo decisions, milestone acceptance gates, privacy rules, and explicit user instructions take precedence. P0–P8 are roadmap labels, not replacements for M0–M8. Future shopping, savings-coach, and conversational-agent implementation remains outside the current MVP until separately approved.
 
@@ -535,6 +535,8 @@ PR 2 of the UX audit fixed this phase's surface consistency on 2026-12-17: the B
 A stable, tested application baseline with existing feature journeys working on the emulator and documented device acceptance still outstanding.
 
 **Exit gate:** Critical ledger, backup, receipt, bill and habit workflows pass their acceptance tests. Existing regressions are resolved before new database migrations are introduced. Receipt accuracy on real receipts is judged in P1 and P4, and speed and memory on the 4 GB reference phone are measured when it arrives; neither holds P3 open (D-195).
+
+**Closed on 2026-12-24 by the owner (D-205).** Unticked boxes above were not confirmed one by one. Open follow-ups: `e2e:quick-add`, `e2e:home` and `e2e:entry` on the OnePlus 8T, where a message closes before the test reaches it (they pass on the emulator), and restoring a backup by hand on a phone.
 
 ---
 

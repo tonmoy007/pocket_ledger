@@ -26,6 +26,7 @@ function line(entryId: string, entryDate: string, totalMinor: number, entryCateg
 
 function input(overrides: Partial<IdeasInput> = {}): IdeasInput {
   return {
+    currency: 'BDT',
     today: TODAY,
     expenses: [],
     firstExpenseDate: '2026-08-01' as LocalDate,

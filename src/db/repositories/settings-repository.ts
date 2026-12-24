@@ -1,7 +1,10 @@
+import { CURRENCIES, currencySchema } from '@/domain/money/currency';
 import { isSettingKey, SETTING_SCHEMAS, type AppSettings, type SettingKey } from '@/domain/settings/settings';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import type { SqlExecutor } from '../sql-executor';
+
+import { readLedgerCurrency } from './ledger-currency';
 
 export interface SettingsRepository {
   /** Returns parsed JSON values for known keys. Malformed rows are skipped. */
@@ -21,6 +24,11 @@ export function createSettingsRepository(db: SqlExecutor, clock: Clock = systemC
         } catch {
           // Malformed value: ignored so the default applies.
         }
+      }
+      // Missing or damaged: named from the entries, never guessed as taka (D-206).
+      if (!currencySchema.safeParse(result.currency).success) {
+        const code = await readLedgerCurrency(db);
+        result.currency = { code, symbol: CURRENCIES[code].symbols[0] };
       }
       return result;
     },

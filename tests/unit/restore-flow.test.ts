@@ -10,7 +10,7 @@ const BACKUP: BackupSummary = {
   transactionCount: 12,
   firstDate: '2026-01-01',
   lastDate: '2026-12-01',
-  receiptCount: 1,
+  receiptCount: 1, currency: 'BDT',
 };
 const CURRENT: LedgerSummary = { transactionCount: 3, firstDate: null, lastDate: null, receiptCount: 0 };
 

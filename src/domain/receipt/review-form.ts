@@ -128,7 +128,7 @@ export function readItemDraft(draft: ItemDraft): ItemValues | null {
  * Checks the form and reconciles its numbers. Pure: it reports problems and never edits
  * a value, so the total stays exactly what was read or typed.
  */
-export function evaluateForm(form: ReviewForm, today: LocalDate): FormEvaluation {
+export function evaluateForm(form: ReviewForm, today: LocalDate, toleranceMinor?: number): FormEvaluation {
   const errors = new Set<FormField>();
   const invalidItemIds = new Set<string>();
 
@@ -160,7 +160,7 @@ export function evaluateForm(form: ReviewForm, today: LocalDate): FormEvaluation
     discountMinor: discount.value,
     roundingMinor: rounding.value,
     totalMinor,
-  });
+  }, toleranceMinor);
 
   return {
     items,

@@ -33,6 +33,7 @@ export function useTranslation(): {
     [language],
   );
   const symbol = useSettingsStore((state) => state.currency.symbol);
-  const moneyFormat = useMemo(() => ({ language, symbol }), [language, symbol]);
+  const currency = useSettingsStore((state) => state.currency.code);
+  const moneyFormat = useMemo(() => ({ language, symbol, currency }), [language, symbol, currency]);
   return { language, t, moneyFormat };
 }

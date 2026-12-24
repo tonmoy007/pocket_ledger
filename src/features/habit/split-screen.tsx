@@ -1,3 +1,4 @@
+import { scaleStep } from '@/domain/money/currency';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -47,6 +48,7 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'not_found'
  */
 export function SplitScreen() {
   const { t, language, moneyFormat } = useTranslation();
+  const step = scaleStep(STEP_MINOR, moneyFormat.currency);
   const theme = useTheme();
   const router = useRouter();
   const service = useHabitService();
@@ -222,7 +224,7 @@ export function SplitScreen() {
                         disabled={amount === 0}
                         accessibilityLabel={t('split.less', { name: pot.name })}
                         testID={`split-pot-less-${index}`}
-                        onPress={() => change(pot.id, amount - STEP_MINOR)}
+                        onPress={() => change(pot.id, amount - step)}
                       />
                       <IconButton
                         hitSlop={8}
@@ -232,7 +234,7 @@ export function SplitScreen() {
                         disabled={amountOf(personal?.id ?? '') === 0}
                         accessibilityLabel={t('split.more', { name: pot.name })}
                         testID={`split-pot-more-${index}`}
-                        onPress={() => change(pot.id, amount + Math.min(STEP_MINOR, amountOf(personal?.id ?? '')))}
+                        onPress={() => change(pot.id, amount + Math.min(step, amountOf(personal?.id ?? '')))}
                       />
                     </View>
                   )}
