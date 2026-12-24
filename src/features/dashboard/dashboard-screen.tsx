@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -36,6 +37,7 @@ import type { AppTheme } from '@/theme/theme';
 import { HeroCard, HomeHeader, QuickActions, type HeroRange } from './home-hero';
 import { HomeSkeleton } from './home-skeleton';
 import { AnimatedBar, Reveal } from './motion';
+import { useSettingsSwipe } from './use-settings-swipe';
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -53,6 +55,7 @@ export function DashboardScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const settingsSwipe = useSettingsSwipe();
   const dashboard = useDashboardService();
   const openingBalance = useSettingsStore((state) => state.openingBalance);
   const weekStartSetting = useSettingsStore((state) => state.weekStart);
@@ -262,6 +265,7 @@ export function DashboardScreen() {
   }
 
   return (
+    <GestureDetector gesture={settingsSwipe}>
     <View style={[styles.fill, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
     <ScrollView
       style={{ backgroundColor: theme.colors.background }}
@@ -298,6 +302,7 @@ export function DashboardScreen() {
       }}
     />
     </View>
+    </GestureDetector>
   );
 }
 
