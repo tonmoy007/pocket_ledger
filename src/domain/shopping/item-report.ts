@@ -72,8 +72,9 @@ export function itemReportRange(period: ItemReportPeriod, today: LocalDate): Dat
 }
 
 /** The unit prices are told in: a kilo or a litre, and for things counted, what the user counts in. */
-function priceUnit(kind: AmountKind, latest: ItemUnit): ItemUnit {
-  return kind === 'weight' ? 'kg' : kind === 'volume' ? 'l' : latest;
+export function standardUnit(unit: ItemUnit): ItemUnit {
+  const kind: AmountKind = amountKind(unit);
+  return kind === 'weight' ? 'kg' : kind === 'volume' ? 'l' : unit;
 }
 
 const UNIT_BASE: Readonly<Record<ItemUnit, number>> = { kg: 1000, g: 1, l: 1000, ml: 1, piece: 1, dozen: 12, hali: 4, pack: 1, bunch: 1 };
@@ -117,7 +118,7 @@ function pricesOf(purchases: readonly ReportPurchase[]): ItemReport['prices'] {
   const latest = own?.at(-1)?.amount.unit;
   if (own === undefined || latest === undefined) return null;
   const kind = amountKind(latest);
-  const unit = priceUnit(kind, latest);
+  const unit = standardUnit(latest);
   const days = [...groupBy(own, (purchase) => purchase.boughtOn)].map(([date, lines]) => ({ date, priceMinor: priceOf(lines, unit) }));
   const [first, last] = [days[0], days.at(-1)];
   return {

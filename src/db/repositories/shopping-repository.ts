@@ -75,6 +75,8 @@ export interface ShownPurchase extends Purchase {
   readonly merchant: string | null;
   readonly merchantKey: string | null;
   readonly receiptId: string | null;
+  /** The list row it was ticked from. */
+  readonly rowId: string | null;
 }
 
 /** A line of a live receipt that cost something, with the item it counts for. */
@@ -143,6 +145,7 @@ interface ShownPurchaseRow extends PurchaseRow {
   merchant: string | null;
   merchant_key: string | null;
   receipt_id: string | null;
+  row_id: string | null;
 }
 
 function toAmount(row: AmountColumns): ItemAmount | null {
@@ -174,7 +177,7 @@ function toPurchase(row: PurchaseRow): Purchase {
  * it: what it added is left out here, and a tick it had joined shows its own amount again (D-225).
  */
 const SHOWN_PURCHASES = `(
-  SELECT p.id, p.item_id, p.bought_on, p.source, p.created_at, p.rowid AS seq,
+  SELECT p.id, p.item_id, p.bought_on, p.source, p.created_at, p.rowid AS seq, p.shopping_item_id AS row_id,
          CASE WHEN r.deleted_at IS NULL THEN p.amount_base ELSE s.amount_base END AS amount_base,
          CASE WHEN r.deleted_at IS NULL THEN p.unit ELSE s.unit END AS unit,
          CASE WHEN r.deleted_at IS NULL THEN p.paid_minor END AS paid_minor,
@@ -286,10 +289,10 @@ async function forgetSkips(db: SqlExecutor, itemId: string, boughtOn: string): P
   );
 }
 
-const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id';
+const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id, row_id';
 
 function toShownPurchase(row: ShownPurchaseRow): ShownPurchase {
-  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id };
+  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id, rowId: row.row_id };
 }
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {

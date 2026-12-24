@@ -125,6 +125,7 @@ export async function fillLedger(db: SqlExecutor): Promise<void> {
     ]);
     const quickAdd = [{ id: 'q-1', name: 'Tea', type: 'expense', categoryId: 'cat_food', defaultAmountMinor: 1_500, description: null, notes: null }];
     await insert(tx, 'settings', [
+      { key: 'shoppingBudgetMinor', value: '200000', updated_at: NOW },
       { key: 'openingBalance', value: JSON.stringify({ amountMinor: 5_000_000, date: '2026-01-01' }), updated_at: NOW },
       { key: 'quickAddItems', value: JSON.stringify(quickAdd), updated_at: NOW },
       { key: 'weekStart', value: '"saturday"', updated_at: NOW },

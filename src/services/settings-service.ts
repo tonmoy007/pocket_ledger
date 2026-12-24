@@ -46,6 +46,8 @@ export interface SettingsService {
   setWidgetAmounts(enabled: boolean): Promise<void>;
   /** Changes only how amounts look (D-204). Refuses text the schema does not allow. */
   setCurrencySymbol(symbol: string): Promise<void>;
+  /** Sets or clears the budget of one shopping trip (D-238). */
+  setShoppingBudget(amountMinor: number | null): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -155,6 +157,11 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.currency.parse({ ...store.getState().currency, symbol });
       await repository.write('currency', parsed);
       store.getState().apply({ currency: parsed });
+    },
+    async setShoppingBudget(amountMinor) {
+      const parsed = SETTING_SCHEMAS.shoppingBudgetMinor.parse(amountMinor);
+      await repository.write('shoppingBudgetMinor', parsed);
+      store.getState().apply({ shoppingBudgetMinor: parsed });
     },
   };
 }

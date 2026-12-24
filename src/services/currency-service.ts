@@ -97,7 +97,7 @@ export function createCurrencyService({ db, vault, scanOpen, removePhotos, reloa
   const readSettings = async (executor: SqlExecutor): Promise<AppSettings> =>
     resolveSettings(await createSettingsRepository(executor, clock).readAll(), defaultSettings('en'));
   const isEmpty = async (settings: AppSettings) =>
-    settings.openingBalance === null && settings.quickAddItems.length === 0 && (await repository.hasNoAmounts());
+    settings.openingBalance === null && settings.quickAddItems.length === 0 && settings.shoppingBudgetMinor === null && (await repository.hasNoAmounts());
 
   const clearSlot = async (slot: SafetySlot) => {
     // The key first: without it the file is unreadable, whatever happens next.
@@ -112,6 +112,7 @@ export function createCurrencyService({ db, vault, scanOpen, removePhotos, reloa
     return Math.max(
       await repository.largestAmount(),
       Math.abs(settings.openingBalance?.amountMinor ?? 0),
+      settings.shoppingBudgetMinor ?? 0,
       ...settings.quickAddItems.map((item) => item.defaultAmountMinor),
     );
   }
@@ -138,6 +139,7 @@ export function createCurrencyService({ db, vault, scanOpen, removePhotos, reloa
       await rows.eraseAmounts();
       await settings.write('openingBalance', null);
       await settings.write('quickAddItems', []);
+      await settings.write('shoppingBudgetMinor', null);
       await settings.write('currencyHistory', []);
       await settings.write('currencySafetyCopy', erased);
     } else {
@@ -147,6 +149,7 @@ export function createCurrencyService({ db, vault, scanOpen, removePhotos, reloa
         if (before.openingBalance !== null) {
           await settings.write('openingBalance', { ...before.openingBalance, amountMinor: converter.amount(before.openingBalance.amountMinor) });
         }
+        if (before.shoppingBudgetMinor !== null) await settings.write('shoppingBudgetMinor', converter.amount(before.shoppingBudgetMinor));
         await settings.write(
           'quickAddItems',
           before.quickAddItems.map((item) => ({ ...item, defaultAmountMinor: converter.amount(item.defaultAmountMinor) })),

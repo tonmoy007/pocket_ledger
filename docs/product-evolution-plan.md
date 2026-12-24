@@ -783,12 +783,14 @@ Tasks:
 
 ## P5.6 — Shopping budget
 
-- [ ] Add optional shopping budget.
-- [ ] Estimate basket cost from purchase history.
-- [ ] Distinguish estimated and confirmed prices.
-- [ ] Show remaining budget.
+Built 2026-12-24, not yet run on a phone (D-236 to D-238, [`milestones/p5.6-shopping-budget.md`](./milestones/p5.6-shopping-budget.md)). Items are not marked optional or essential yet.
+
+- [x] Add optional shopping budget.
+- [x] Estimate basket cost from purchase history.
+- [x] Distinguish estimated and confirmed prices.
+- [x] Show remaining budget.
 - [ ] Identify optional items separately from essentials.
-- [ ] Never recommend removing necessities solely to meet a target.
+- [x] Never recommend removing necessities solely to meet a target.
 
 **Visible outcome:** Users can plan an estimated grocery basket and understand its expected financial impact.
 

@@ -243,6 +243,7 @@ const files: BackupFiles = {
     expect(after.currency).toEqual({ code: 'USD', symbol: '$' });
     expect(after.openingBalance).toEqual({ amountMinor: 40_816, date: '2026-01-01' });
     expect(after.quickAddItems[0]?.defaultAmountMinor).toBe(12);
+    expect(after.shoppingBudgetMinor).toBe(1_633);
     expect(after.weekStart).toBe('saturday');
     expect(after.currencyHistory).toEqual([{ at: START, from: 'BDT', to: 'USD', direction: 'per_new', rate: '122.5' }]);
     expect(after.currencySafetyCopy).toMatchObject({ kind: 'convert', from: { code: 'BDT', symbol: '৳' }, expiresAt: '2026-12-17T06:00:00.000Z' });

@@ -13,10 +13,11 @@ import {
 } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { DefaultCategoryId } from '@/domain/category/default-categories';
-import { daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import { contains } from '@/domain/report/report';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
+import { basketEstimate, PRICE_MAX_AGE_DAYS, rowPrice, type BasketEstimate, type RowPrice } from '@/domain/shopping/basket';
 import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemReport, type ItemReportPeriod } from '@/domain/shopping/item-report';
 import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
@@ -124,6 +125,13 @@ export interface SuggestionsView {
   readonly often: readonly ItemView[];
 }
 
+export interface BasketView {
+  readonly today: LocalDate;
+  /** Every row on the list, open ones first. */
+  readonly lines: readonly { readonly row: RowView; readonly price: RowPrice | null }[];
+  readonly estimate: BasketEstimate;
+}
+
 export interface ShoppingService {
   /** Items to buy soon that are not on the list (D-228 to D-231). */
   suggestions(): Promise<SuggestionsView>;
@@ -133,6 +141,8 @@ export interface ShoppingService {
   /** Turns suggestions for an item on or off, and sets the user's own "every … days". */
   setSuggesting(itemId: string, input: unknown): Promise<void>;
   list(): Promise<ListView>;
+  /** What the rows on the list may cost, and for how many of them that is known (D-236). */
+  basket(): Promise<BasketView>;
   offers(text: string): Promise<ItemOffer[]>;
   add(text: string): Promise<AddResult>;
   /** Adds an offered name, with an amount typed after it if there is one. */
@@ -272,6 +282,16 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
     return map;
   }
 
+  async function list(): Promise<ListView> {
+    const repo = createShoppingRepository(deps.db);
+    const items = new Map((await repo.listItems()).map((item) => [item.id, item]));
+    const rows = (await repo.listRows()).flatMap((row) => {
+      const item = items.get(row.itemId);
+      return item === undefined ? [] : [{ ...row, item }];
+    });
+    return { open: rows.filter((row) => row.state === 'open'), ticked: rows.filter((row) => row.state === 'ticked') };
+  }
+
   return {
     async suggestions() {
       const repo = createShoppingRepository(deps.db);
@@ -330,14 +350,15 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       });
     },
 
-    async list() {
+    list,
+
+    async basket() {
       const repo = createShoppingRepository(deps.db);
-      const items = new Map((await repo.listItems()).map((item) => [item.id, item]));
-      const rows = (await repo.listRows()).flatMap((row) => {
-        const item = items.get(row.itemId);
-        return item === undefined ? [] : [{ ...row, item }];
-      });
-      return { open: rows.filter((row) => row.state === 'open'), ticked: rows.filter((row) => row.state === 'ticked') };
+      const { open, ticked } = await list();
+      const now = today();
+      const past = groupBy([...(await repo.purchasesBetween({ from: addDays(now, -PRICE_MAX_AGE_DAYS), to: now }))].reverse(), (purchase) => purchase.itemId);
+      const lines = [...open, ...ticked].map((row) => ({ row, price: rowPrice(row, past.get(row.itemId) ?? []) }));
+      return { today: now, lines, estimate: basketEstimate(lines.map((line) => line.price)) };
     },
 
     async offers(text) {
