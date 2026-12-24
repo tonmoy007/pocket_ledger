@@ -11,7 +11,7 @@ import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { ItemView } from '@/services/shopping-service';
-import { useShoppingService } from '@/services/use-services';
+import { useReceiptMatchService, useShoppingService } from '@/services/use-services';
 import { useReloadOnShoppingChange } from '@/stores/shopping-store';
 import { useToastStore } from '@/stores/toast-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
@@ -25,11 +25,12 @@ export function ItemsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const service = useShoppingService();
+  const match = useReceiptMatchService();
   const merge = useMergeItems();
   const load = useCallback(async () => {
     const [view, images] = [await service.items(), await service.images()];
-    return { view, images };
-  }, [service]);
+    return { view, images, toMatch: await match.countOpen() };
+  }, [service, match]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
 
@@ -48,7 +49,7 @@ export function ItemsScreen() {
       />
     );
   }
-  const { view, images } = state.value;
+  const { view, images, toMatch } = state.value;
   const { question, today } = view;
   const nameOf = (item: ItemView) => itemDisplayName(item, language);
 
@@ -57,12 +58,18 @@ export function ItemsScreen() {
       <StateView
         icon="basket-outline"
         title={t('shopping.items.empty.title')}
-        body={t('shopping.items.empty.body')}
+        body={toMatch > 0 ? t(toMatch === 1 ? 'shopping.match.banner.one' : 'shopping.match.banner', { n: formatCount(toMatch, language) }) : t('shopping.items.empty.body')}
         testID="shopping-items-empty"
         action={
-          <Button mode="contained" onPress={() => router.back()}>
-            {t('shopping.items.empty.action')}
-          </Button>
+          toMatch > 0 ? (
+            <Button mode="contained" testID="shopping-match-open" onPress={() => router.push('/shopping/match')}>
+              {t('shopping.match.open')}
+            </Button>
+          ) : (
+            <Button mode="contained" onPress={() => router.back()}>
+              {t('shopping.items.empty.action')}
+            </Button>
+          )
         }
       />
     );
@@ -76,7 +83,21 @@ export function ItemsScreen() {
         keyExtractor={(entry) => entry.item.id}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
-          question === null ? null : (
+          question === null && toMatch > 0 ? (
+            <Surface mode="flat" elevation={0} style={[styles.question, { backgroundColor: theme.colors.secondaryContainer }]} testID="shopping-match-banner">
+              <Text variant="titleMedium" style={{ color: theme.colors.onSecondaryContainer }}>
+                {t(toMatch === 1 ? 'shopping.match.banner.one' : 'shopping.match.banner', { n: formatCount(toMatch, language) })}
+              </Text>
+              <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer }}>
+                {t('shopping.match.banner.body')}
+              </Text>
+              <View style={styles.actions}>
+                <Button compact mode="contained" testID="shopping-match-open" onPress={() => router.push('/shopping/match')}>
+                  {t('shopping.match.open')}
+                </Button>
+              </View>
+            </Surface>
+          ) : question === null ? null : (
             <Surface mode="flat" elevation={0} style={[styles.question, { backgroundColor: theme.colors.secondaryContainer }]} testID="shopping-same-question">
               <Text variant="titleMedium" style={{ color: theme.colors.onSecondaryContainer }}>
                 {t('shopping.same.title')}

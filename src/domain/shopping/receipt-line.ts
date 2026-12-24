@@ -1,0 +1,129 @@
+import { lineKey, lineTokens } from '@/domain/lines/normalize';
+import { toAsciiDigits } from '@/domain/money/money';
+
+import { MAX_AMOUNT_BASE, parseItemAmount, type ItemAmount, type ItemUnit } from './amount';
+import { builtinByName } from './item-list';
+import { itemNameKey } from './item-name';
+import { closeSpelling, stem } from './similar';
+
+/**
+ * What a printed receipt line says about an item (D-224 to D-226): which names to look it up by, a
+ * guess to ask about, and the amount bought when the line makes it clear. Pure; nothing here decides
+ * a match by itself except an exact name.
+ */
+
+/** A shop's own code: at least this many lines, and this share of them, start with it. */
+const CODE_MIN_LINES = 3;
+const CODE_MIN_SHARE = 1 / 3;
+
+/** The code a shop puts in front of its own goods ("AFM Onion", "AFM Carrot"), or null. */
+export function shopCode(names: readonly string[]): string | null {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const [first, second] = lineTokens(name);
+    if (first !== undefined && second !== undefined && /^[a-z]{2,5}$/.test(first)) counts.set(first, (counts.get(first) ?? 0) + 1);
+  }
+  const [top] = [...counts].sort((a, b) => b[1] - a[1]);
+  if (top === undefined || top[1] < CODE_MIN_LINES || top[1] < names.length * CODE_MIN_SHARE) return null;
+  // Three kinds of egg on one receipt do not make "egg" a code.
+  return builtinByName(top[0]) === null ? top[0] : null;
+}
+
+export interface LineNames {
+  /** The key an answer about this line is remembered by. Null when the line has no words. */
+  readonly key: string | null;
+  /** Keys to look for among item names, most literal first. */
+  readonly exact: readonly string[];
+  /** The words left for a guess. */
+  readonly words: readonly string[];
+}
+
+export function lineNames(name: string, code: string | null): LineNames {
+  const tokens = lineTokens(name);
+  const words = code !== null && tokens[0] === code ? tokens.slice(1) : tokens;
+  const exact = [itemNameKey(name), lineKey(name), words.join(' ')].filter((key): key is string => key !== null && key.length > 0);
+  return { key: lineKey(name), exact: [...new Set(exact)], words };
+}
+
+export interface GuessCandidate<T> {
+  readonly value: T;
+  readonly kind: string | null;
+  readonly names: readonly string[];
+}
+
+function sameWord(a: string, b: string): boolean {
+  const [left, right] = [stem(a), stem(b)];
+  return left === right || (left[0] === right[0] && Math.min(left.length, right.length) >= 6 && closeSpelling(left, right));
+}
+
+/**
+ * The item a line is probably about, only ever to ask "Is this …?". All words of one of the item's
+ * names must be on the line. More words win ("mustard oil" over "oil"), then the line's own kind,
+ * then the name nearest the end, where English puts the thing itself.
+ */
+export function guessItem<T>(words: readonly string[], kind: string | null, candidates: readonly GuessCandidate<T>[]): T | null {
+  let best: { value: T; score: number } | null = null;
+  for (const candidate of candidates) {
+    for (const name of candidate.names) {
+      const parts = name.split(' ');
+      const places = parts.map((part) => words.findIndex((word) => sameWord(word, part)));
+      if (places.includes(-1)) continue;
+      const sameKind = kind !== null && kind === candidate.kind ? 1 : 0;
+      const score = parts.length * 100 + sameKind * 50 + Math.max(...places);
+      if (best === null || score > best.score) best = { value: candidate.value, score };
+    }
+  }
+  return best === null ? null : best.value;
+}
+
+const SIZE_UNITS: Readonly<Record<string, ItemUnit>> = {
+  kg: 'kg', kgs: 'kg', g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g',
+  l: 'l', lt: 'l', ltr: 'l', litre: 'l', liter: 'l', ml: 'ml',
+  pc: 'piece', pcs: 'piece', p: 'piece', s: 'piece', dz: 'dozen', doz: 'dozen', dozen: 'dozen',
+};
+const UNIT_PATTERN = Object.keys(SIZE_UNITS).sort((a, b) => b.length - a.length).join('|');
+const SIZE = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})(?![\\p{L}\\d])`, 'giu');
+/** "2kg-2.99kg": how big each fish is, not how much was bought. */
+const RANGE = new RegExp(`\\d+(?:\\.\\d+)?\\s*(?:${UNIT_PATTERN})?\\s*[-–]\\s*\\d+(?:\\.\\d+)?\\s*(?:${UNIT_PATTERN})(?![\\p{L}\\d])`, 'giu');
+/** "4x70g" */
+const MULTIPACK = /\d\s*[x×*]\s*\d/iu;
+const BARE_UNIT = /(?:^|[^\p{L}\d.])(kg|pc|pcs)(?![\p{L}\d])/iu;
+
+/** Thousandths, because a scale prints 0.3813. */
+function toMilli(quantity: number): number {
+  return Math.round(quantity * 1000);
+}
+
+function whole(base: number, unit: ItemUnit): ItemAmount | null {
+  return base >= 1 && base <= MAX_AMOUNT_BASE ? { base, unit } : null;
+}
+
+/**
+ * How much was bought, or null when the line does not make it clear; then only the date is used.
+ * A printed size times the count ("Eggs 12pcs × 2" is 24), or a weighed quantity ("Onion 1.25" is
+ * 1.25 kg). A whole number without a size is trusted only for things counted one by one.
+ */
+export function lineAmount(name: string, quantity: number | null, usualUnit: ItemUnit | null): ItemAmount | null {
+  const text = toAsciiDigits(name.normalize('NFKC'));
+  if (MULTIPACK.test(text)) return null;
+  const plain = text.replace(RANGE, ' ');
+  const sizes = [...plain.matchAll(SIZE)];
+  const milli = quantity === null ? 1000 : toMilli(quantity);
+  const counted = milli % 1000 === 0;
+  const byWeight = usualUnit === 'kg' || usualUnit === 'g';
+
+  if (sizes.length > 1) return null;
+  const [size] = sizes;
+  if (size !== undefined) {
+    const amount = parseItemAmount(size[1] ?? '', SIZE_UNITS[(size[2] ?? '').toLowerCase()] ?? 'piece');
+    return amount !== null && counted ? whole(amount.base * (milli / 1000), amount.unit) : null;
+  }
+  if (quantity === null) return null;
+  const bare = BARE_UNIT.exec(plain)?.[1]?.toLowerCase() ?? null;
+  // "11 kg" of fish is weighed as well; a count of it is not printed without its own unit.
+  if (bare === 'kg' || (!counted && byWeight)) return whole(milli, usualUnit === 'g' && milli < 1000 ? 'g' : 'kg');
+  if (!counted) return null;
+  if (bare !== null) return whole(milli / 1000, 'piece');
+  if (usualUnit === 'piece' || usualUnit === 'dozen') return whole(milli / 1000, 'piece');
+  return usualUnit === 'pack' || usualUnit === 'bunch' ? whole(milli / 1000, usualUnit) : null;
+}

@@ -7,20 +7,19 @@ import {
   type ItemRecord,
   type ItemUse,
   type ListRow,
-  type Purchase,
+  type ShownPurchase,
   type ShoppingRepository,
 } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
-import { matchLineList } from '@/domain/lines/builtin-list';
-import { ITEM_KIND_CATEGORY } from '@/domain/lines/item-kinds';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
 import { isItemIcon } from '@/domain/shopping/item-icons';
-import { builtinByName, builtinItem, builtinItems, builtinLabels, type BuiltinItem } from '@/domain/shopping/item-list';
-import { cleanItemName, ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
+import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
+import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
 import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
+import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 /**
@@ -28,23 +27,7 @@ import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
  * was bought today; nothing here ever writes a transaction or changes a spending total. An item
  * exists once whatever it is called, and has at most one open row; the database enforces both.
  */
-export type ShoppingErrorCode =
-  | 'INVALID_INPUT'
-  | 'NOT_FOUND'
-  /** The new name already belongs to another item. */
-  | 'NAME_TAKEN'
-  | 'CANNOT_UNDO';
-
-/** Messages are for diagnostics and never contain names or amounts. */
-export class ShoppingError extends Error {
-  readonly code: ShoppingErrorCode;
-
-  constructor(code: ShoppingErrorCode) {
-    super(`Shopping list action failed: ${code}`);
-    this.name = 'ShoppingError';
-    this.code = code;
-  }
-}
+export { ShoppingError } from '@/services/shopping-items';
 
 /** An item as the screens show it. Name and icon are resolved with the app language there. */
 export type ItemView = Pick<ItemRecord, 'id' | 'builtinKey' | 'name' | 'icon' | 'usualUnit'>;
@@ -92,7 +75,7 @@ export interface ItemDetail {
   readonly image: string | null;
   readonly times: number;
   /** Newest first. `gapDays` is the time since the purchase before it, null for the first day. */
-  readonly purchases: readonly (Purchase & { readonly gapDays: number | null })[];
+  readonly purchases: readonly (ShownPurchase & { readonly gapDays: number | null })[];
 }
 
 export interface ShoppingService {
@@ -146,7 +129,6 @@ const rowInputSchema = z.object({
     .nullable(),
   expectedMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR).nullable(),
 });
-const nameSchema = z.string().transform(cleanItemName).pipe(z.string().min(1).max(ITEM_NAME_MAX));
 
 /** What Undo needs to put back, stored in the action log. */
 const undoSchema = z.discriminatedUnion('action', [
@@ -155,6 +137,8 @@ const undoSchema = z.discriminatedUnion('action', [
     keepId: z.string(),
     otherId: z.string(),
     nameKeys: z.array(z.string()),
+    /** Printed names that moved along; absent in what was logged before migration 014. */
+    receiptKeys: z.array(z.string()).default([]),
     purchaseIds: z.array(z.string()),
     rowIds: z.array(z.string()),
     /** The two open rows that became one: the row that went, and the kept row's amount before. */
@@ -164,6 +148,7 @@ const undoSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('remove'),
     itemId: z.string(),
+    receiptKeys: z.array(z.string()).default([]),
     names: z.array(z.object({ nameKey: z.string(), itemId: z.string(), label: z.string(), source: z.enum(['builtin', 'typed', 'receipt']) })),
     rows: z.array(z.object({ id: z.string(), state: z.enum(['open', 'ticked']) })),
   }),
@@ -173,61 +158,16 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
   const clock = deps.clock ?? systemClock;
   const today = () => toLocalDate(clock());
   const stamp = () => toUtcTimestamp(clock());
+  const { itemOrThrow, takeBuiltin, resolveItem, join, reopen } = createItemBook(deps.newId);
 
   function write<T>(task: (repo: ShoppingRepository, now: string, tx: SqlExecutor) => Promise<T>): Promise<T> {
     return deps.db.transaction((tx) => task(createShoppingRepository(tx), stamp(), tx));
-  }
-
-  async function itemOrThrow(repo: ShoppingRepository, id: string): Promise<ItemRecord> {
-    const item = await repo.findItem(id);
-    if (item === null) throw new ShoppingError('NOT_FOUND');
-    return item;
   }
 
   async function rowOrThrow(repo: ShoppingRepository, id: string): Promise<ListRow> {
     const row = await repo.findRow(id);
     if (row === null) throw new ShoppingError('NOT_FOUND');
     return row;
-  }
-
-  async function takeBuiltin(repo: ShoppingRepository, builtin: BuiltinItem, now: string): Promise<ItemRecord> {
-    let item = await repo.findItemByBuiltin(builtin.key);
-    // After a merge or a rename another item can go by these names; it is the one then.
-    for (const label of item === null ? builtinLabels(builtin) : []) {
-      const owner = await repo.findName(itemNameKey(label) ?? '');
-      if (owner !== null) {
-        item = await itemOrThrow(repo, owner.itemId);
-        break;
-      }
-    }
-    if (item === null) {
-      const id = deps.newId();
-      await repo.insertItem({ id, builtinKey: builtin.key, name: null, categoryId: ITEM_KIND_CATEGORY[builtin.kind], itemKind: builtin.kind, usualUnit: builtin.unit }, now);
-      item = await itemOrThrow(repo, id);
-    }
-    // Names the user already gave to another item stay there.
-    for (const label of builtinLabels(builtin)) {
-      const nameKey = itemNameKey(label);
-      if (nameKey !== null) await repo.addName({ nameKey, itemId: item.id, label, source: 'builtin' }, now);
-    }
-    return item;
-  }
-
-  /** The one item a name belongs to, made on first use. */
-  async function resolveItem(repo: ShoppingRepository, name: string, now: string): Promise<ItemRecord> {
-    const label = nameSchema.safeParse(name);
-    const nameKey = label.success ? itemNameKey(label.data) : null;
-    if (!label.success || nameKey === null) throw new ShoppingError('INVALID_INPUT');
-    const known = await repo.findName(nameKey);
-    if (known !== null) return itemOrThrow(repo, known.itemId);
-    const builtin = builtinByName(nameKey);
-    if (builtin !== null) return takeBuiltin(repo, builtin, now);
-
-    const kind = matchLineList(label.data)?.kind ?? null;
-    const id = deps.newId();
-    await repo.insertItem({ id, builtinKey: null, name: label.data, categoryId: kind === null ? null : ITEM_KIND_CATEGORY[kind], itemKind: kind, usualUnit: null }, now);
-    await repo.addName({ nameKey, itemId: id, label: label.data, source: 'typed' }, now);
-    return itemOrThrow(repo, id);
   }
 
   async function putOnList(repo: ShoppingRepository, item: ItemRecord, typed: ItemAmount | null, now: string): Promise<AddResult> {
@@ -246,19 +186,6 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
     const whole = itemNameKey(text);
     if (whole !== null && (builtinByName(whole) !== null || (await repo.findName(whole)) !== null)) return { name: text, amount: null };
     return parseItemInput(text);
-  }
-
-  async function join(repo: ShoppingRepository, kept: ListRow, removed: ListRow, now: string): Promise<void> {
-    const amount = kept.amount === null ? removed.amount : removed.amount === null ? kept.amount : (addAmounts(kept.amount, removed.amount) ?? kept.amount);
-    await repo.updateRow(kept.id, { amount, brand: kept.brand ?? removed.brand, expectedMinor: kept.expectedMinor ?? removed.expectedMinor }, now);
-    await repo.setRowState(removed.id, 'removed', now);
-  }
-
-  /** Opens a row, or joins it to the open row its item has got since. */
-  async function reopen(repo: ShoppingRepository, row: ListRow, now: string): Promise<void> {
-    const open = await repo.findOpenRow(row.itemId);
-    if (open !== null && open.id !== row.id) await join(repo, open, row, now);
-    else await repo.setRowState(row.id, 'open', now);
   }
 
   async function logUndo(tx: SqlExecutor, itemId: string, actionType: 'update' | 'delete', undo: z.infer<typeof undoSchema>, now: string): Promise<string> {
@@ -360,6 +287,10 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         if (row.state === 'ticked') return;
         if (row.state !== 'open') throw new ShoppingError('NOT_FOUND');
         await repo.setRowState(rowId, 'ticked', now);
+        // A receipt scanned before the tick already holds this purchase (D-225).
+        const bought = await repo.receiptPurchaseNear(row.itemId, today());
+        const addedAt = await repo.rowCreatedAt(rowId);
+        if (bought !== null && addedAt !== null && toLocalDate(new Date(addedAt)) <= bought.boughtOn) return repo.setPurchaseRow(bought.id, rowId, 'tick', now);
         await repo.insertPurchase({ id: deps.newId(), itemId: row.itemId, boughtOn: today(), amount: row.amount, source: 'tick', shoppingItemId: rowId }, now);
       });
     },
@@ -497,7 +428,8 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         await itemOrThrow(repo, keepId);
         await itemOrThrow(repo, otherId);
         const names = await repo.listNames(otherId);
-        const purchases = await repo.purchases(otherId);
+        const purchaseIds = await repo.allPurchaseIds(otherId);
+        const receiptKeys = [...(await repo.receiptNames())].flatMap(([key, itemId]) => (itemId === otherId ? [key] : []));
 
         const [keptOpen, otherOpen] = [await repo.findOpenRow(keepId), await repo.findOpenRow(otherId)];
         let joined: { removedRowId: string; keptRowId: string; keptAmount: ItemAmount | null } | null = null;
@@ -508,7 +440,8 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         const rowIds = await repo.allRowIds(otherId);
         for (const id of rowIds) await repo.moveRow(id, keepId, now);
         for (const name of names) await repo.moveName(name.nameKey, keepId);
-        for (const purchase of purchases) await repo.movePurchase(purchase.id, keepId, now);
+        for (const id of purchaseIds) await repo.movePurchase(id, keepId, now);
+        for (const key of receiptKeys) await repo.setReceiptName(key, keepId, now);
         const image = await repo.image(otherId);
         const imageMoved = image !== null && (await repo.image(keepId)) === null;
         if (image !== null && imageMoved) await repo.saveImage(keepId, image, now);
@@ -517,7 +450,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
           tx,
           keepId,
           'update',
-          { action: 'merge', keepId, otherId, nameKeys: names.map((name) => name.nameKey), purchaseIds: purchases.map((purchase) => purchase.id), rowIds, joined, imageMoved },
+          { action: 'merge', keepId, otherId, nameKeys: names.map((name) => name.nameKey), receiptKeys, purchaseIds, rowIds, joined, imageMoved },
           now,
         );
         return { undoGroupId };
@@ -540,8 +473,10 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         const rows = (await repo.rowsOf(itemId)).flatMap((row) => (row.state === 'open' || row.state === 'ticked' ? [{ id: row.id, state: row.state }] : []));
         for (const row of rows) await repo.setRowState(row.id, 'removed', now);
         await repo.deleteNames(itemId);
+        const receiptKeys = [...(await repo.receiptNames())].flatMap(([key, owner]) => (owner === itemId ? [key] : []));
+        for (const key of receiptKeys) await repo.deleteReceiptName(key);
         await repo.setItemDeleted(itemId, now, now);
-        return { undoGroupId: await logUndo(tx, itemId, 'delete', { action: 'remove', itemId, names, rows }, now) };
+        return { undoGroupId: await logUndo(tx, itemId, 'delete', { action: 'remove', itemId, receiptKeys, names, rows }, now) };
       });
     },
 
@@ -556,6 +491,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
           await repo.setItemDeleted(saved.otherId, null, now);
           for (const key of saved.nameKeys) await repo.moveName(key, saved.otherId);
           for (const id of saved.purchaseIds) await repo.movePurchase(id, saved.otherId, now);
+          for (const key of saved.receiptKeys) await repo.setReceiptName(key, saved.otherId, now);
           for (const id of saved.rowIds) await repo.moveRow(id, saved.otherId, now);
           if (saved.joined !== null) {
             const kept = await rowOrThrow(repo, saved.joined.keptRowId);
@@ -568,6 +504,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
           for (const name of saved.names) if ((await repo.findName(name.nameKey)) !== null) throw new ShoppingError('CANNOT_UNDO');
           await repo.setItemDeleted(saved.itemId, null, now);
           for (const name of saved.names) await repo.addName(name, now);
+          for (const key of saved.receiptKeys) await repo.setReceiptName(key, saved.itemId, now);
           for (const row of saved.rows) await repo.setRowState(row.id, row.state, now);
         }
         await logs.markGroupUndone(groupId, now);

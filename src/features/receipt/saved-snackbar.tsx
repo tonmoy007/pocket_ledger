@@ -68,6 +68,15 @@ export function ReceiptSavedSnackbar({ onChanged }: { onChanged?: () => void }) 
             tone: 'expense',
             duration: DURATION_MS,
             testID: 'receipt-saved',
+            ...(what.entry.matchReceiptId === null
+              ? {}
+              : {
+                  link: {
+                    label: t('shopping.match.link'),
+                    testID: 'receipt-saved-items',
+                    onPress: () => router.push({ pathname: '/shopping/match', params: { receiptId: what.entry.matchReceiptId ?? '' } }),
+                  },
+                }),
             action: { label: t('undo.action'), testID: 'receipt-saved-undo', onPress: () => void undo(what.entry) },
           }
         : what.kind === 'attached'

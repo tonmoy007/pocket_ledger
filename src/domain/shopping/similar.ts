@@ -4,7 +4,7 @@
  */
 
 /** "eggs" → "egg", "potatoes" → "potato". Rough on purpose: it only decides whether to ask. */
-function stem(word: string): string {
+export function stem(word: string): string {
   if (/^[a-z]{4,}oes$/.test(word)) return word.slice(0, -2);
   if (/^[a-z]{3,}s$/.test(word) && !word.endsWith('ss')) return word.slice(0, -1);
   return word;

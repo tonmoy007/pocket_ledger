@@ -11,14 +11,18 @@ import { toLocalDate } from '@/domain/date/local-date';
 import { conversionsSince } from '@/domain/money/currency-change';
 import { formatAmount, toBengaliDigits } from '@/domain/money/money';
 import { highlightRect, itemCategoryShares, monthSeries, SEAM_GAP, stitchLayout } from '@/domain/receipt-link/receipt-view';
+import { itemDisplayName } from '@/domain/shopping/item-list';
 import type { ReceiptLine } from '@/domain/transaction/transaction';
 import { currencyNameKey, rateText } from '@/features/currency/currency-labels';
+import { ItemPicture } from '@/features/shopping/item-picture';
 import { formatCount, formatDate, formatMonthShort } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { receiptPhotoUri } from '@/services/receipt-image-store';
 import { SHOP_ITEM_DAYS, SHOP_MONTHS, type ReceiptView, type ShopSummary } from '@/services/receipt-link-service';
-import { useLedgerService, useReceiptLinkService } from '@/services/use-services';
+import type { ItemOffer } from '@/services/shopping-service';
+import { useLedgerService, useReceiptLinkService, useReceiptMatchService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useReloadOnShoppingChange } from '@/stores/shopping-store';
 import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
@@ -31,7 +35,7 @@ type Loaded =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'missing' }
-  | { readonly status: 'ready'; readonly view: ReceiptView; readonly categories: readonly Category[] };
+  | { readonly status: 'ready'; readonly view: ReceiptView; readonly categories: readonly Category[]; readonly lineItems: ReadonlyMap<string, ItemOffer> };
 
 /** Display only: quantity is never multiplied into money (SRS §5.4). */
 function formatQuantity(quantity: number, language: 'en' | 'bn'): string {
@@ -48,16 +52,18 @@ export function ReceiptScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const links = useReceiptLinkService();
   const ledger = useLedgerService();
+  const match = useReceiptMatchService();
   const [state, setState] = useState<Loaded>({ status: 'loading' });
 
   const load = useCallback(() => {
-    Promise.all([links.getReceipt(id), ledger.listCategories()]).then(
-      ([view, categories]) => setState(view === null ? { status: 'missing' } : { status: 'ready', view, categories }),
+    Promise.all([links.getReceipt(id), ledger.listCategories(), match.lineItems(id)]).then(
+      ([view, categories, lineItems]) => setState(view === null ? { status: 'missing' } : { status: 'ready', view, categories, lineItems }),
       () => setState({ status: 'error' }),
     );
-  }, [links, ledger, id]);
+  }, [links, ledger, match, id]);
 
   useEffect(load, [load]);
+  useReloadOnShoppingChange(load);
 
   if (state.status === 'loading') return <StateView loading title={t('receipt.title')} />;
   if (state.status !== 'ready') {
@@ -70,10 +76,10 @@ export function ReceiptScreen() {
       />
     );
   }
-  return <ReceiptBody view={state.view} categories={state.categories} />;
+  return <ReceiptBody view={state.view} categories={state.categories} lineItems={state.lineItems} />;
 }
 
-function ReceiptBody({ view, categories }: { view: ReceiptView; categories: readonly Category[] }) {
+function ReceiptBody({ view, categories, lineItems }: { view: ReceiptView; categories: readonly Category[]; lineItems: ReadonlyMap<string, ItemOffer> }) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
@@ -270,6 +276,7 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
                             {`${formatQuantity(item.quantity, language)} × ${money(item.unitPriceMinor)}`}
                           </Text>
                         ) : null}
+                        {lineItems.has(item.id) ? <LineItem item={lineItems.get(item.id) as ItemOffer} /> : null}
                       </View>
                       <Text variant="bodyMedium" style={styles.tabular}>
                         {signed(item.totalMinor)}
@@ -280,6 +287,11 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
                 </View>
               ))
             )}
+            {receipt.deletedAt === null && receipt.items.length > 0 ? (
+              <Button icon="basket-check-outline" style={styles.match} testID="receipt-match" onPress={() => router.push({ pathname: '/shopping/match', params: { receiptId: receipt.id } })}>
+                {t('shopping.match.open')}
+              </Button>
+            ) : null}
             <Figures receipt={view.receipt} money={money} signed={signed} />
           </Surface>
         ) : null}
@@ -290,6 +302,20 @@ function ReceiptBody({ view, categories }: { view: ReceiptView; categories: read
       {shopOpen && view.merchantKey !== null ? (
         <ShopSheet merchantKey={view.merchantKey} name={receipt.merchant ?? view.merchantKey} categories={categories} money={money} onClose={() => setShopOpen(false)} />
       ) : null}
+    </View>
+  );
+}
+
+/** The item a line counts for, under its printed name. */
+function LineItem({ item }: { item: ItemOffer }) {
+  const { language } = useTranslation();
+  const theme = useTheme();
+  return (
+    <View style={styles.lineItem}>
+      <ItemPicture item={item} size={18} />
+      <Text variant="labelMedium" style={{ color: theme.colors.primary }}>
+        {itemDisplayName(item, language)}
+      </Text>
     </View>
   );
 }
@@ -531,6 +557,8 @@ const styles = StyleSheet.create({
   highlight: { position: 'absolute', borderWidth: 2, borderRadius: 6 },
   copyNote: { marginTop: 8 },
   lineTouch: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 4 },
+  lineItem: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  match: { alignSelf: 'flex-start' },
   figures: { gap: 6, marginTop: 4 },
   bar: { flexDirection: 'row', height: 12, gap: 2, borderRadius: 6, overflow: 'hidden' },
   segment: { height: 12 },

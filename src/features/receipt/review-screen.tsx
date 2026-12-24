@@ -66,7 +66,9 @@ import {
   useLineCategoryService,
   useReceiptLinkService,
   useReceiptServices,
+  useReceiptMatchService,
 } from '@/services/use-services';
+import { useShoppingStore } from '@/stores/shopping-store';
 import { useReceiptScanStore, type AttachTarget } from '@/stores/receipt-scan-store';
 import { systemClock } from '@/utils/clock';
 
@@ -211,6 +213,8 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [saveError, setSaveError] = useState<TranslationKey | null>(null);
   // Line categories (D-105 to D-109) and the shop reader (D-119).
   const lineService = useLineCategoryService();
+  const itemMatch = useReceiptMatchService();
+  const shoppingChanged = useShoppingStore((state) => state.changed);
   const groupService = useGroupService();
   const [detector, setDetector] = useState<LineDetector | null>(null);
   const [groups, setGroups] = useState<readonly CategoryGroup[]>([]);
@@ -365,6 +369,8 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       const pick = picks.get(item.id);
       return pick === undefined ? [] : [{ name: item.name, categoryId: pick.categoryId, itemKind: pick.itemKind }];
     });
+    // Lines with a known name become purchases of their item; the rest wait on the match screen (D-224).
+    itemMatch.matchSure(ids.receiptId).then(shoppingChanged, () => undefined);
     if (taught.length > 0) lineService.learn(taught).catch(() => undefined);
     const merchant = form.merchant.trim();
     if (shop !== null && merchant.length > 0 && shop.source !== 'memory') {
@@ -558,7 +564,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       useReceiptScanStore
         .getState()
         .finishSaved(
-          result.savedAt === null ? null : { transactionId: result.transactionId, totalMinor: evaluation.totalMinor, savedAt: result.savedAt },
+          result.savedAt === null ? null : { transactionId: result.transactionId, totalMinor: evaluation.totalMinor, savedAt: result.savedAt, matchReceiptId: evaluation.items.length > 0 ? ids.receiptId : null },
         );
     } catch (error) {
       setSaveError(error instanceof ReceiptSaveError ? `review.error.${error.code}` : 'review.error.save');

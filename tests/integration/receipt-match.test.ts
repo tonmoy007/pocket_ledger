@@ -1,0 +1,234 @@
+import { configureConnection } from '@/db/bootstrap';
+import { migrate } from '@/db/migrate';
+import { seedDefaultCategories } from '@/db/seed';
+import { createReceiptMatchService, type MatchChoice, type ReceiptMatchService } from '@/services/receipt-match-service';
+import { createReceiptService } from '@/services/receipt-service';
+import { createShoppingService, type ShoppingService } from '@/services/shopping-service';
+import { createTransactionService, type TransactionService } from '@/services/transaction-service';
+
+import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
+
+type Line = readonly [name: string, quantity: number | null, totalMinor: number];
+
+describe('receipt lines and items (P5 step 2)', () => {
+  let db: TestDatabase;
+  let shopping: ShoppingService;
+  let match: ReceiptMatchService;
+  let transactions: TransactionService;
+  let now: Date;
+  let ids: number;
+
+  beforeEach(async () => {
+    db = createTestDatabase();
+    await configureConnection(db.executor);
+    await migrate(db.executor);
+    await seedDefaultCategories(db.executor);
+    now = new Date(2026, 11, 10, 18);
+    ids = 0;
+    const deps = { db: db.executor, newId: () => `id-${String(++ids).padStart(4, '0')}`, clock: () => now };
+    shopping = createShoppingService(deps);
+    match = createReceiptMatchService(deps);
+    transactions = createTransactionService(deps);
+  });
+  afterEach(() => db.close());
+
+  const day = (n: number) => {
+    now = new Date(2026, 11, n, 18);
+  };
+  async function scan(id: string, date: string, lines: readonly Line[], merchant = 'Test Shop') {
+    const totalMinor = lines.reduce((sum, line) => sum + line[2], 0);
+    const receipts = createReceiptService({
+      db: db.executor,
+      newId: () => `${id}-n${++ids}`,
+      keepImages: () => false,
+      clock: () => now,
+      imageStore: { persist: async () => [], remove: async () => undefined, discard: async () => undefined },
+    });
+    const saved = await receipts.save({
+      receiptId: id,
+      transactionId: `${id}-t`,
+      merchant,
+      receiptDate: date,
+      categoryId: 'cat_groceries',
+      items: lines.map(([name, quantity, total], index) => ({ id: `${id}-${index}`, name, quantity, unitPriceMinor: null, totalMinor: total })),
+      subtotalMinor: null,
+      taxMinor: null,
+      discountMinor: null,
+      roundingMinor: null,
+      totalMinor,
+      ocrStatus: 'completed',
+      rawOcrText: null,
+      images: [],
+    });
+    await match.matchSure(id);
+    return saved;
+  }
+  const add = async (text: string) => {
+    const result = await shopping.add(text);
+    if (result.status !== 'added') throw new Error('expected a new row');
+    return { rowId: result.rowId, itemId: result.item.id };
+  };
+  const itemBy = async (builtinKey: string) => (await shopping.items()).items.find((entry) => entry.item.builtinKey === builtinKey);
+  const purchasesOf = async (builtinKey: string) => {
+    const found = await itemBy(builtinKey);
+    return found === undefined ? [] : (await shopping.item(found.item.id)).purchases;
+  };
+  const groups = async (id: string | null) => Object.fromEntries((await match.view(id)).groups.map((group) => [group.printed, group]));
+  const yes = (group: { key: string; item: { itemId: string | null; builtinKey: string | null } | null } | undefined): { key: string; choice: MatchChoice } => {
+    if (group?.item == null) throw new Error('nothing to say yes to');
+    return { key: group.key, choice: { kind: 'offer', itemId: group.item.itemId, builtinKey: group.item.builtinKey } };
+  };
+
+  it('matches exact names alone, only guesses the rest, and changes no spending', async () => {
+    await scan('r1', '2026-12-10', [['Potato', 1.16, 9860], ['Brown Eggs 12pcs Box', 2, 46000], ['Toy car', 1, 5000]]);
+    expect(await groups('r1')).toMatchObject({
+      Potato: { status: 'matched', item: { builtinKey: 'potato' } },
+      'Brown Eggs 12pcs Box': { status: 'guess', item: { builtinKey: 'egg' } },
+      'Toy car': { status: 'unknown', item: null },
+    });
+    expect(await purchasesOf('potato')).toMatchObject([{ boughtOn: '2026-12-10', amount: { base: 1160, unit: 'kg' }, paidMinor: 9860, merchant: 'Test Shop', receiptId: 'r1' }]);
+    expect(await itemBy('egg')).toBeUndefined();
+    expect(await db.executor.getFirst('SELECT count(*) AS n, sum(amount_minor) AS total FROM transactions')).toEqual({ n: 1, total: 60860 });
+  });
+
+  it('remembers an answer for the next receipt and for earlier ones', async () => {
+    await scan('r1', '2026-12-01', [['Brown Eggs 12pcs Box', 1, 23000]]);
+    await scan('r2', '2026-12-05', [['Brown Eggs 12pcs Box', 2, 46000]]);
+    const group = (await groups('r2'))['Brown Eggs 12pcs Box'];
+    await match.confirm({ receiptId: 'r2', answers: [yes(group)] });
+    expect((await purchasesOf('egg')).map((purchase) => [purchase.boughtOn, purchase.amount?.base, purchase.gapDays])).toEqual([['2026-12-05', 24, 4], ['2026-12-01', 12, null]]);
+    await scan('r3', '2026-12-09', [['BROWN EGGS 6 pcs', 1, 12000]]);
+    expect(await purchasesOf('egg')).toHaveLength(3);
+    expect(await match.countOpen()).toBe(0);
+  });
+
+  it('joins a tick of the same day or a day away, never one further off', async () => {
+    day(9);
+    const eggs = await add('eggs 6');
+    await shopping.tick(eggs.rowId);
+    day(10);
+    await scan('r1', '2026-12-10', [['Eggs 12pcs', 1, 23000], ['Eggs', 1, 1200]]);
+    // Two lines and a tick the day before: one shopping day.
+    expect((await itemBy('egg'))?.times).toBe(1);
+    expect((await purchasesOf('egg')).map((purchase) => purchase.boughtOn)).toEqual(['2026-12-09', '2026-12-09']);
+
+    day(20);
+    await scan('r2', '2026-12-12', [['Eggs 12pcs', 1, 23000]]);
+    expect((await itemBy('egg'))?.times).toBe(2);
+  });
+
+  it('gives a tick back its own amount when the receipt is deleted, and joins again on Undo', async () => {
+    const eggs = await add('eggs 6');
+    await shopping.tick(eggs.rowId);
+    const saved = await scan('r1', '2026-12-10', [['Eggs 12pcs', 1, 23000], ['Potato', 2.5, 20000]]);
+    expect(await purchasesOf('egg')).toMatchObject([{ amount: { base: 12 }, paidMinor: 23000 }]);
+
+    const { undoId } = await transactions.delete('r1-t', saved.savedAt ?? '');
+    expect(await purchasesOf('egg')).toMatchObject([{ amount: { base: 6 }, paidMinor: null, merchant: null, receiptId: null }]);
+    expect(await purchasesOf('potato')).toEqual([]);
+    expect((await itemBy('potato'))?.times).toBe(0);
+
+    await transactions.undo(undoId);
+    expect(await purchasesOf('egg')).toMatchObject([{ amount: { base: 12 }, paidMinor: 23000 }]);
+    expect(await purchasesOf('potato')).toHaveLength(1);
+  });
+
+  it('lets a new scan join a tick whose first receipt was deleted', async () => {
+    const eggs = await add('eggs 6');
+    await shopping.tick(eggs.rowId);
+    const saved = await scan('r1', '2026-12-10', [['Eggs 12pcs', 1, 23000]]);
+    await transactions.delete('r1-t', saved.savedAt ?? '');
+    await scan('r2', '2026-12-10', [['Eggs 12pcs', 1, 23500]]);
+    expect(await purchasesOf('egg')).toMatchObject([{ paidMinor: 23500, receiptId: 'r2' }]);
+  });
+
+  it('takes bought rows off the list, keeps rows added later, and undoes it all', async () => {
+    day(8);
+    const eggs = await add('eggs 6');
+    const potato = await add('potato 2 kg');
+    const soap = await add('soap');
+    await shopping.tick(potato.rowId);
+    day(10);
+    await scan('r1', '2026-12-09', [['Potato', 2, 20000], ['Brown Eggs 12pcs Box', 1, 23000], ['Milk 1L', 1, 9000]]);
+    const milk = await add('milk');
+    const confirmed = await match.confirm({ receiptId: 'r1', answers: [yes((await groups('r1'))['Brown Eggs 12pcs Box'])] });
+    expect(confirmed.rows).toEqual([{ id: eggs.rowId, was: 'open' }, { id: potato.rowId, was: 'ticked' }]);
+    expect((await shopping.list()).open.map((row) => row.id)).toEqual([soap.rowId, milk.rowId]);
+    expect((await shopping.list()).ticked).toEqual([]);
+
+    await match.undoConfirm(confirmed);
+    const list = await shopping.list();
+    expect(list.open.map((row) => row.id)).toEqual([eggs.rowId, soap.rowId, milk.rowId]);
+    expect(list.ticked.map((row) => row.id)).toEqual([potato.rowId]);
+    expect(await purchasesOf('egg')).toEqual([]);
+    expect((await groups('r1'))['Brown Eggs 12pcs Box']?.status).toBe('guess');
+  });
+
+  it('moves a wrong match to another item, reopens the row it closed, and keeps the own tick', async () => {
+    day(8);
+    const eggs = await add('eggs 6');
+    const milk = await add('milk 1 l');
+    await shopping.tick(milk.rowId);
+    await scan('r1', '2026-12-08', [['Eggs', 1, 1200], ['Milk 2L', 1, 18000]]);
+    await match.confirm({ receiptId: 'r1', answers: [] });
+    const before = await groups('r1');
+    const moved = await match.confirm({
+      receiptId: null,
+      answers: [
+        { key: before.Eggs?.key ?? '', choice: { kind: 'name', name: 'Duck eggs' } },
+        { key: before['Milk 2L']?.key ?? '', choice: { kind: 'leave' } },
+      ],
+    });
+    expect((await shopping.list()).open.map((row) => row.id)).toEqual([eggs.rowId]);
+    expect(await purchasesOf('duck-egg')).toHaveLength(1);
+    expect(await purchasesOf('milk')).toMatchObject([{ source: 'tick', amount: { base: 1000 }, paidMinor: null }]);
+    expect((await groups('r1'))['Milk 2L']?.status).toBe('left');
+    await match.matchSure(null);
+    expect((await groups('r1'))['Milk 2L']?.status).toBe('left');
+
+    await match.undoConfirm(moved);
+    expect(await groups('r1')).toMatchObject({ Eggs: { status: 'matched', item: { builtinKey: 'egg' } }, 'Milk 2L': { status: 'matched', item: { builtinKey: 'milk' } } });
+    expect(await purchasesOf('milk')).toMatchObject([{ source: 'tick', amount: { base: 2000 }, paidMinor: 18000 }]);
+  });
+
+  it('counts one purchase when the row is ticked after the scan, and keeps the receipt on untick', async () => {
+    const eggs = await add('eggs 6');
+    await scan('r1', '2026-12-10', [['Eggs 12pcs', 1, 23000]]);
+    await shopping.tick(eggs.rowId);
+    expect(await purchasesOf('egg')).toMatchObject([{ source: 'tick', receiptId: 'r1' }]);
+    await shopping.untick(eggs.rowId);
+    expect(await purchasesOf('egg')).toMatchObject([{ source: 'receipt', receiptId: 'r1' }]);
+    await shopping.tick(eggs.rowId);
+    expect(await purchasesOf('egg')).toHaveLength(1);
+  });
+
+  it('moves printed names with a merge and brings them back with Undo', async () => {
+    await scan('r1', '2026-12-10', [['Radhuni Masala Mix', 1, 9000]]);
+    const key = (await groups('r1'))['Radhuni Masala Mix']?.key ?? '';
+    await match.confirm({ receiptId: null, answers: [{ key, choice: { kind: 'name', name: 'Radhuni masala' } }] });
+    const other = (await match.lineItems('r1')).get('r1-0')?.itemId ?? '';
+    const { itemId: keep } = await add('Spice mix');
+    const { undoGroupId } = await shopping.merge(keep, other);
+    expect((await match.lineItems('r1')).get('r1-0')?.itemId).toBe(keep);
+    await scan('r2', '2026-12-10', [['Radhuni Masala Mix', 1, 9000]]);
+    expect((await match.lineItems('r2')).get('r2-0')?.itemId).toBe(keep);
+    await shopping.undo(undoGroupId);
+    expect((await match.lineItems('r1')).get('r1-0')?.itemId).toBe(other);
+  });
+
+  it('reads earlier receipts in one go and skips discounts', async () => {
+    const lines: Line[] = [['ABC Onion Big', 1.25, 7250], ['ABC Potato New', 1.1, 9350], ['ABC Carrot China', 0.7, 15400], ['Discount', null, -500]];
+    await scan('r1', '2026-12-01', lines);
+    await scan('r2', '2026-12-05', lines);
+    const view = await match.view(null);
+    expect(view.groups.map((group) => [group.printed, group.lines, group.status])).toEqual([
+      ['ABC Onion Big', 2, 'guess'],
+      ['ABC Potato New', 2, 'matched'],
+      ['ABC Carrot China', 2, 'guess'],
+    ]);
+    const confirmed = await match.confirm({ receiptId: null, answers: view.groups.filter((group) => group.status === 'guess').map(yes) });
+    expect(confirmed.names).toHaveLength(2);
+    expect(confirmed.rows).toEqual([]);
+    expect((await itemBy('onion'))?.times).toBe(2);
+  });
+});

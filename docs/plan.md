@@ -414,6 +414,10 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-221 | 2026-12-24 | Finish shopping offers three ways: add the total as an expense (Groceries, or Other when Groceries is hidden), scan the receipt, or finish without an expense. Each clears the ticked rows, and Undo brings them back and removes the entry | Default (in the plan the owner said to start) |
 | D-222 | 2026-12-24 | A new row starts with the amount bought last time. An item that is ticked and added again gets a new row; unticking then joins the two | Default (in the plan the owner said to start) |
 | D-223 | 2026-12-24 | The shopping list opens from Plan and from the + sheet. The five tabs stay | Default (in the plan the owner said to start) |
+| D-224 | 2026-12-24 | A printed receipt name is matched by itself only when it is exactly a known name, after taking off a code the shop puts in front of its goods. Anything else is a guess that waits for a tap. The answer is remembered per printed name (`receipt_names`), including "Not an item to follow", and applies to every receipt with that name. Printed names never show among an item's own names | Default (receipt matching asked for by the owner 2026-12-23) |
+| D-225 | 2026-12-24 | One receipt line is one purchase of its item. It joins the user's own tick of the same day or one day away, never a second purchase, and adds what was paid, the shop and the amount. What a deleted receipt added is hidden, and comes back with Undo. Matching never writes an entry and never changes a total | Default (receipt matching asked for by the owner 2026-12-23) |
+| D-226 | 2026-12-24 | The amount is taken from a line only when the line makes it clear: a printed size times the count, or a weighed quantity. Otherwise only the date and the price are kept | Default (receipt matching asked for by the owner 2026-12-23) |
+| D-227 | 2026-12-24 | Rows leave the shopping list only when the user taps Done on the match screen, and only rows added on or before the receipt date. Undo brings back the rows and the earlier answers | Default (receipt matching asked for by the owner 2026-12-23) |
 
 ## 4. M0-S report format
 

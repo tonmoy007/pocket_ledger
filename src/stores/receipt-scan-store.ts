@@ -14,6 +14,8 @@ export interface SavedReceipt {
   readonly totalMinor: number;
   /** The expense's `updated_at` right after saving; an immediate delete must present it. */
   readonly savedAt: string;
+  /** The receipt, when it has lines to match to items. */
+  readonly matchReceiptId: string | null;
 }
 
 /** The entry a scan will be attached to instead of becoming a new expense (D-94). */

@@ -5,6 +5,7 @@ import { Button, Dialog, HelperText, Portal, Text, TextInput, TouchableRipple, u
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { StateView } from '@/components/state-view';
+import { formatAmount } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
 import { shortDate } from '@/features/bills/bill-text';
@@ -29,7 +30,7 @@ const NAMES_SHOWN = 3;
 export function ItemScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useShoppingService();
@@ -101,19 +102,49 @@ export function ItemScreen() {
             {t('shopping.item.history.empty')}
           </Text>
         ) : null}
-        {purchases.map((purchase) => (
-          <View key={purchase.id} style={[styles.purchase, { borderColor: theme.colors.outlineVariant }]}>
-            <Text variant="bodyLarge" style={styles.tabular}>
-              {shortDate(purchase.boughtOn, language, today)}
-            </Text>
-            <Text variant="bodySmall" style={[styles.flex, styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-              {purchase.gapDays === null ? '' : t(purchase.gapDays === 1 ? 'shopping.item.gap.one' : 'shopping.item.gap', { n: formatCount(purchase.gapDays, language) })}
-            </Text>
-            <Text variant="bodyMedium" style={styles.tabular}>
-              {purchase.amount === null ? '' : amountText(purchase.amount, t, language)}
-            </Text>
-          </View>
-        ))}
+        {purchases.map((purchase) => {
+          const { receiptId } = purchase;
+          const date = shortDate(purchase.boughtOn, language, today);
+          const gap = purchase.gapDays === null ? null : t(purchase.gapDays === 1 ? 'shopping.item.gap.one' : 'shopping.item.gap', { n: formatCount(purchase.gapDays, language) });
+          const details = [purchase.merchant, gap].filter((part) => part !== null).join(' · ');
+          const amount = purchase.amount === null ? null : amountText(purchase.amount, t, language);
+          const paid = purchase.paidMinor === null ? null : formatAmount(purchase.paidMinor, moneyFormat);
+          return (
+            <TouchableRipple
+              key={purchase.id}
+              rippleColor={SUBTLE_RIPPLE}
+              disabled={receiptId === null}
+              accessibilityRole={receiptId === null ? undefined : 'button'}
+              accessibilityHint={receiptId === null ? undefined : t('shopping.item.openReceipt', { date })}
+              testID={`shopping-purchase-${purchase.id}`}
+              onPress={receiptId === null ? undefined : () => router.push({ pathname: '/receipt/[id]', params: { id: receiptId } })}>
+              <View style={[styles.purchase, { borderColor: theme.colors.outlineVariant }]}>
+                <View style={styles.flex}>
+                  <Text variant="bodyLarge" style={styles.tabular}>
+                    {date}
+                  </Text>
+                  {details.length > 0 ? (
+                    <Text variant="bodySmall" numberOfLines={1} style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                      {details}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.figures}>
+                  {paid !== null || amount !== null ? (
+                    <Text variant="bodyLarge" style={styles.tabular}>
+                      {paid ?? amount}
+                    </Text>
+                  ) : null}
+                  {paid !== null && amount !== null ? (
+                    <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                      {amount}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            </TouchableRipple>
+          );
+        })}
       </View>
 
       <View style={styles.manage}>
@@ -243,7 +274,8 @@ const styles = StyleSheet.create({
   /** `PressableScale` fills its parent, so this gives it its size. */
   picture: { width: 56, height: 56 },
   emptyHistory: { marginTop: 8 },
-  purchase: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  purchase: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 56, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  figures: { alignItems: 'flex-end' },
   tabular: { fontVariant: ['tabular-nums'] },
   manage: { alignItems: 'flex-start' },
   choices: { marginTop: 12, minHeight: 120, maxHeight: 380, flexGrow: 0 },

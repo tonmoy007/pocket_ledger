@@ -451,7 +451,7 @@ describe('habit service (H1, SRS §23)', () => {
       await add('expense', 10_000, '2026-10-01');
       const usage = await habit.betaUsage();
       expect(usage.counts).toEqual({ entries: 2, checks: 0, splits: 0, billsPaid: 0, reconcileMinor: 0, expenseMinor: 80_000 });
-      expect(usage.schemaVersion).toBe(13);
+      expect(usage.schemaVersion).toBe(14);
     });
   });
 });

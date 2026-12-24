@@ -65,6 +65,9 @@ const ERASE = [
   'UPDATE pots SET target_minor = NULL, target_date = NULL WHERE target_minor IS NOT NULL',
   'DELETE FROM transaction_receipts',
   'DELETE FROM transactions',
+  // What a deleted receipt added is hidden while the receipt exists; without it, it must go too.
+  `DELETE FROM item_purchases WHERE source = 'receipt' AND receipt_item_id IN
+     (SELECT l.id FROM receipt_items l JOIN receipts r ON r.id = l.receipt_id WHERE r.deleted_at IS NOT NULL)`,
   // The shopping list and the days things were bought stay; their prices and receipt lines go.
   'UPDATE shopping_items SET expected_minor = NULL WHERE expected_minor IS NOT NULL',
   'UPDATE item_purchases SET paid_minor = NULL, receipt_item_id = NULL WHERE paid_minor IS NOT NULL OR receipt_item_id IS NOT NULL',
@@ -185,6 +188,11 @@ export function createCurrencyChangeRepository(db: SqlExecutor): CurrencyChangeR
       }
       await db.exec(`DROP TABLE ${MAP_TABLE}`);
       await writeExact(exact);
+      // What an item cost is its receipt line, to the cent (D-225).
+      await db.run(
+        `UPDATE item_purchases SET paid_minor = (SELECT l.total_minor FROM receipt_items l WHERE l.id = item_purchases.receipt_item_id)
+          WHERE paid_minor IS NOT NULL AND receipt_item_id IN (SELECT id FROM receipt_items WHERE total_minor > 0)`,
+      );
     },
 
     async setCurrencyColumns(code) {
