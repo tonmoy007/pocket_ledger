@@ -2,7 +2,7 @@
 
 Owner request: set or update the currency and symbol, with a warning when a conversion is needed or existing data must be reset. The symbol came first (D-204). This is the rest: decisions D-206 to D-209. No migration, permission or library.
 
-**Status: built and checked with unit and integration tests, including the encrypted copy on SQLCipher. Not seen on a screen yet: no emulator, phone or iOS run.**
+**Status: built and checked with unit and integration tests, including the encrypted copy on SQLCipher. `e2e:currency-change` and `e2e:currency` pass on the Android 16 emulator (2026-12-24). `e2e:currency` first failed on beta 0.5.0, where "Your own" left its field under the keyboard; `KeyboardScrollView` fixes that. No phone or iOS run yet.**
 
 ## What it does
 
@@ -29,7 +29,6 @@ Owner request: set or update the currency and symbol, with a warning when a conv
 
 ## Still to check on the phone
 
-- `npm run e2e:currency-change` and `npm run e2e:currency` (both clear the app's data).
 - How long the change takes with a real ledger, and that the encrypted copy works with Android's secure storage.
 - The screens in English, Bangla, light, dark and at 130% text.
 - The Today widget after a change.

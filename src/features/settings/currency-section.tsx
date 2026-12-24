@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
@@ -25,6 +25,9 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
   const isPreset = presets.includes(current);
   /** Text of the "Your own" field; null while it is closed. */
   const [draft, setDraft] = useState<string | null>(null);
+
+  const input = useRef<{ readonly focus: unknown } | null>(null);
+  const focusedOnOpen = useRef(false);
 
   const own = draft === null ? null : currencySymbolSchema.safeParse(draft);
   const invalid = own !== null && !own.success && (draft ?? '').trim().length > 0;
@@ -74,23 +77,38 @@ export function CurrencySection({ onPersist }: { onPersist: (task: Promise<void>
           style={ownOpen || !isPreset ? { backgroundColor: theme.colors.secondaryContainer } : undefined}
           accessibilityState={{ selected: ownOpen || !isPreset, expanded: ownOpen }}
           testID="settings-currency-own"
-          onPress={() => setDraft(ownOpen ? null : isPreset ? '' : current)}>
+          onPress={() => {
+            focusedOnOpen.current = false;
+            setDraft(ownOpen ? null : isPreset ? '' : current);
+          }}>
           {isPreset ? t('settings.currency.own') : `${t('settings.currency.own')}: ${current}`}
         </Chip>
       </View>
       {draft !== null ? (
         <>
-          <TextInput
-            mode="outlined"
-            label={t('settings.currency.own.label')}
-            value={draft}
-            autoFocus
-            autoCorrect={false}
-            autoCapitalize="none"
-            error={invalid}
-            testID="settings-currency-own-input"
-            onChangeText={setDraft}
-          />
+          {/* Not autoFocus: Android focuses before the field has a place and scrolls Settings away from it. */}
+          <View
+            onLayout={() => {
+              if (focusedOnOpen.current) return;
+              focusedOnOpen.current = true;
+              // Paper types the methods of its input as unknown.
+              const focus = input.current?.focus;
+              if (typeof focus === 'function') focus.call(input.current);
+            }}>
+            <TextInput
+              ref={(field: { readonly focus: unknown } | null) => {
+                input.current = field;
+              }}
+              mode="outlined"
+              label={t('settings.currency.own.label')}
+              value={draft}
+              autoCorrect={false}
+              autoCapitalize="none"
+              error={invalid}
+              testID="settings-currency-own-input"
+              onChangeText={setDraft}
+            />
+          </View>
           <HelperText type={invalid ? 'error' : 'info'}>{t(invalid ? 'settings.currency.own.invalid' : 'settings.currency.own.hint', limit)}</HelperText>
           <Button
             mode="contained-tonal"
