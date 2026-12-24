@@ -1,0 +1,111 @@
+# Shopping list (P5.2, D-216 to D-221): add items, the same item under another name stays one row,
+# tick, finish with an expense, Undo, then All items and one item.
+#
+# Needs: an emulator or device with a release build installed, in English. The app's data is cleared first.
+# Written 2026-12-24; not yet run.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "tab-capture"
+- extendedWaitUntil:
+    visible:
+      id: "capture-sheet"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "capture-shopping"
+    direction: DOWN
+- tapOn:
+    id: "capture-shopping"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-empty"
+    timeout: 10000
+
+- tapOn:
+    id: "shopping-input"
+- inputText: "eggs 12"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "1 to buy"
+    timeout: 10000
+# "dim" is eggs: no second row, an offer to add more instead.
+- inputText: "dim 6"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "shopping-on-list"
+    timeout: 10000
+- tapOn:
+    id: "shopping-on-list-action"
+- extendedWaitUntil:
+    visible: "18 pieces"
+    timeout: 10000
+- assertVisible: "1 to buy"
+- tapOn:
+    id: "shopping-input"
+- inputText: "onion 2 kg"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "2 to buy"
+    timeout: 10000
+- hideKeyboard
+- takeScreenshot: shopping-1-list
+
+- tapOn:
+    id: "shopping-row-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "shopping-finish"
+    timeout: 10000
+- tapOn:
+    id: "shopping-finish"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-finish-amount"
+    timeout: 10000
+- tapOn:
+    id: "shopping-finish-amount"
+- inputText: "240"
+- hideKeyboard
+- takeScreenshot: shopping-2-finish
+- tapOn:
+    id: "shopping-finish-save"
+- extendedWaitUntil:
+    visible: "৳240 added to your expenses"
+    timeout: 10000
+- tapOn:
+    id: "shopping-undo"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-finish"
+    timeout: 10000
+
+- tapOn:
+    id: "shopping-all-items"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-items-screen"
+    timeout: 10000
+- takeScreenshot: shopping-3-items
+- tapOn:
+    id: "shopping-item-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "shopping-item-name"
+    timeout: 10000
+- tapOn:
+    id: "shopping-item-picture"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-icon-sheet"
+    timeout: 10000
+- takeScreenshot: shopping-4-picture

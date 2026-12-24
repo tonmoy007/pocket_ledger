@@ -681,6 +681,8 @@ The list MVP (P5.2) needs only the P3 exit and the P5.1 design. Matching and eve
 
 ## P5.1 — Shopping domain design
 
+Built 2026-12-24 with P5.2, not yet run on a phone (D-216 to D-223, [`milestones/p5.2-shopping-list.md`](./milestones/p5.2-shopping-list.md)).
+
 Define entities and relationships for:
 
 - Shopping lists.
@@ -696,27 +698,27 @@ Define entities and relationships for:
 - Merchant and price observations.
 
 Tasks:
-- [ ] Inspect existing `item_aliases` and `receipt_items`.
-- [ ] Reuse compatible existing entities.
-- [ ] Define canonical item identity.
-- [ ] Define unit normalisation.
-- [ ] Define alias matching.
-- [ ] Define confirmed purchase semantics.
-- [ ] Define database migration and backup requirements.
-- [ ] Define undo and deletion behaviour.
+- [x] Inspect existing `item_aliases` and `receipt_items`.
+- [x] Reuse compatible existing entities.
+- [x] Define canonical item identity.
+- [x] Define unit normalisation.
+- [x] Define alias matching.
+- [x] Define confirmed purchase semantics.
+- [x] Define database migration and backup requirements.
+- [x] Define undo and deletion behaviour.
 
 Avoid creating duplicate item tables where existing data can be extended safely.
 
 ## P5.2 — Shopping list MVP
 
-- [ ] Create a dedicated My Shopping screen.
-- [ ] Add items manually.
-- [ ] Edit item names and quantities.
-- [ ] Select or create categories.
-- [ ] Add optional brand and expected price.
-- [ ] Mark items as purchased.
-- [ ] Remove and restore items.
-- [ ] Clear completed items.
+- [x] Create a dedicated My Shopping screen.
+- [x] Add items manually.
+- [x] Edit item names and quantities.
+- [ ] Select or create categories. (An item gets its category from its kind; it cannot be changed yet.)
+- [x] Add optional brand and expected price.
+- [x] Mark items as purchased.
+- [x] Remove and restore items.
+- [x] Clear completed items.
 - [ ] Support multiple lists only if justified by actual use cases.
 
 **Visible outcome:** Users can create and maintain a grocery list without needing the assistant.

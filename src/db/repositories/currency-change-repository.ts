@@ -65,6 +65,9 @@ const ERASE = [
   'UPDATE pots SET target_minor = NULL, target_date = NULL WHERE target_minor IS NOT NULL',
   'DELETE FROM transaction_receipts',
   'DELETE FROM transactions',
+  // The shopping list and the days things were bought stay; their prices and receipt lines go.
+  'UPDATE shopping_items SET expected_minor = NULL WHERE expected_minor IS NOT NULL',
+  'UPDATE item_purchases SET paid_minor = NULL, receipt_item_id = NULL WHERE paid_minor IS NOT NULL OR receipt_item_id IS NOT NULL',
   'DELETE FROM receipt_items',
   'DELETE FROM receipt_images',
   'DELETE FROM receipts',

@@ -18,10 +18,10 @@ describe('Plan hub groups (P8.2)', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it('puts the 48-hour list under shopping and Baki Khata under commitments', () => {
+  it('puts the shopping list and the 48-hour list under shopping and Baki Khata under commitments', () => {
     const shopping = plan.slice(plan.indexOf("t('plan.group.shopping')"), plan.indexOf("t('plan.group.commitments')"));
     const commitments = plan.slice(plan.indexOf("t('plan.group.commitments')"), plan.indexOf("t('hub.title')"));
-    expect(shopping).toContain("<PlanHub only={['wishes']} />");
+    expect(shopping).toContain("<PlanHub only={['shopping', 'wishes']} />");
     expect(commitments).toContain("<PlanHub only={['baki']} />");
     expect(plan).toContain("<PlanHub only={['occasions', 'rule', 'story', 'how']} />");
   });
@@ -46,7 +46,7 @@ describe('Plan hub groups (P8.2)', () => {
       [...(match[1] ?? '').matchAll(/'([a-z]+)'/g)].map((item) => item[1]),
     );
     expect(new Set(ids).size).toBe(ids.length);
-    expect(new Set(ids)).toEqual(new Set(['wishes', 'baki', 'occasions', 'rule', 'story', 'how']));
+    expect(new Set(ids)).toEqual(new Set(['shopping', 'wishes', 'baki', 'occasions', 'rule', 'story', 'how']));
   });
 
   it('names the groups in both languages', () => {

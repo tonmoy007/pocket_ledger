@@ -17,6 +17,7 @@ interface HubLink {
 
 const LINKS: readonly HubLink[] = [
   { key: 'baki', icon: 'notebook-outline', href: '/baki', title: 'hub.baki.title', body: 'hub.baki.body' },
+  { key: 'shopping', icon: 'cart-outline', href: '/shopping', title: 'hub.shopping.title', body: 'hub.shopping.body' },
   { key: 'wishes', icon: 'timer-sand', href: '/wishes', title: 'hub.wishes.title', body: 'hub.wishes.body' },
   { key: 'occasions', icon: 'calendar-star', href: '/occasions', title: 'hub.occasions.title', body: 'hub.occasions.body' },
   { key: 'rule', icon: 'flag-outline', href: '/rule', title: 'hub.rule.title', body: 'hub.rule.body' },

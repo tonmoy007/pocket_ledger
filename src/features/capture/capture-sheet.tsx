@@ -157,6 +157,7 @@ export function CaptureSheet() {
       key: 'manage',
       label: 'quick.group.manage',
       tiles: [
+        { key: 'shopping', icon: 'cart-outline', title: 'quick.tile.shopping', sub: 'quick.tile.shopping.sub', tone: (c) => ({ bg: c.primaryContainer, fg: c.onPrimaryContainer }), go: () => goTo('/shopping') },
         { key: 'bill', icon: 'receipt-text-check-outline', title: 'quick.tile.bill', sub: 'quick.tile.bill.sub', tone: (c) => ({ bg: c.expenseContainer, fg: c.onExpenseContainer }), go: () => goTo('/bills') },
         { key: 'pocket', icon: 'wallet-outline', title: 'quick.tile.pocket', sub: 'quick.tile.pocket.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/pocket-check') },
         { key: 'baki', icon: 'account-cash-outline', title: 'quick.tile.baki', sub: 'quick.tile.baki.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/baki') },

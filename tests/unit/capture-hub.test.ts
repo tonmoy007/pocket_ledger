@@ -17,7 +17,7 @@ describe('Capture hub and Transactions actions (PR 4)', () => {
     for (const label of ['quick.group.record', 'quick.group.capture', 'quick.group.assist', 'quick.group.manage']) {
       expect(sheet).toContain(label);
     }
-    for (const tile of ['quick-add', 'income', 'full-entry', 'scan', 'invoice', 'voice', 'bill', 'pocket', 'baki']) {
+    for (const tile of ['quick-add', 'income', 'full-entry', 'scan', 'invoice', 'voice', 'bill', 'pocket', 'baki', 'shopping']) {
       expect(sheet).toContain(`key: '${tile}'`);
     }
   });

@@ -199,7 +199,7 @@ export function PlanScreen() {
           <Text variant="titleMedium" accessibilityRole="header">
             {t('plan.group.shopping')}
           </Text>
-          <PlanHub only={['wishes']} />
+          <PlanHub only={['shopping', 'wishes']} />
         </Reveal>
 
         <Reveal index={4} style={styles.section}>

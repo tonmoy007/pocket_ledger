@@ -20,6 +20,7 @@ export const actionEntityTypeSchema = z.enum([
   'pot_link',
   'money_place',
   'receipt_link',
+  'item',
 ]);
 export type ActionEntityType = z.infer<typeof actionEntityTypeSchema>;
 

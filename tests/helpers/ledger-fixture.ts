@@ -111,6 +111,18 @@ export async function fillLedger(db: SqlExecutor): Promise<void> {
     await insert(tx, 'story_log', [{ id: 'st-1', week_from: '2026-11-29', fact_keys: '[]', rule_id: 'h-1', shown_at: NOW, updated_at: NOW }]);
     await insert(tx, 'action_logs', [{ id: 'a-1', entity_type: 'transaction', entity_id: 't-tiny', action_type: 'create', new_data: '{"amountMinor":1}', created_at: NOW }]);
     await insert(tx, 'item_aliases', [{ id: 'ia-1', alias_key: 'chal', category_id: 'cat_groceries', ...stamps }]);
+    await insert(tx, 'items', [
+      { id: 'it-1', builtin_key: null, name: 'Rice', ...stamps },
+      { id: 'it-2', builtin_key: null, name: 'Tea', ...stamps },
+    ]);
+    await insert(tx, 'shopping_items', [
+      { id: 'sh-1', item_id: 'it-1', expected_minor: 34_000, state: 'open', ...stamps },
+      { id: 'sh-2', item_id: 'it-2', state: 'cleared', ...stamps },
+    ]);
+    await insert(tx, 'item_purchases', [
+      { id: 'pu-1', item_id: 'it-1', bought_on: '2026-12-05', paid_minor: 33_333, source: 'receipt', receipt_item_id: 'ri-1', ...stamps },
+      { id: 'pu-2', item_id: 'it-2', bought_on: '2026-12-05', source: 'tick', shopping_item_id: 'sh-2', ...stamps },
+    ]);
     const quickAdd = [{ id: 'q-1', name: 'Tea', type: 'expense', categoryId: 'cat_food', defaultAmountMinor: 1_500, description: null, notes: null }];
     await insert(tx, 'settings', [
       { key: 'openingBalance', value: JSON.stringify({ amountMinor: 5_000_000, date: '2026-01-01' }), updated_at: NOW },

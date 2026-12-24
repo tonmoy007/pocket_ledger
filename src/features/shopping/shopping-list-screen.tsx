@@ -1,0 +1,342 @@
+import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, StyleSheet, TextInput as NativeTextInput, View } from 'react-native';
+import { Button, Chip, Icon, Surface, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+
+import { KeyboardScreen } from '@/components/keyboard-screen';
+import { MotionView } from '@/components/motion-view';
+import { StateView } from '@/components/state-view';
+import { formatAmount } from '@/domain/money/money';
+import type { ItemAmount } from '@/domain/shopping/amount';
+import { itemDisplayName } from '@/domain/shopping/item-list';
+import { ITEM_NAME_MAX } from '@/domain/shopping/item-name';
+import { useLoaded } from '@/features/loop/use-loaded';
+import { formatCount } from '@/localization/format';
+import { useTranslation } from '@/localization/i18n';
+import type { AddResult, ItemOffer, RowView } from '@/services/shopping-service';
+import { useLedgerService, useShoppingService, useTransactionServices } from '@/services/use-services';
+import { useCaptureStore } from '@/stores/capture-store';
+import { useReceiptScanStore } from '@/stores/receipt-scan-store';
+import { useReloadOnShoppingChange, useShoppingStore } from '@/stores/shopping-store';
+import { useToastStore } from '@/stores/toast-store';
+import { DURATION, SUBTLE_RIPPLE } from '@/theme/motion';
+
+import { FinishSheet } from './finish-sheet';
+import { ItemPicture } from './item-picture';
+import { RowSheet } from './row-sheet';
+import { amountText } from './shopping-text';
+
+const LAYOUT = LinearTransition.duration(DURATION.list).reduceMotion(ReduceMotion.System);
+const ENTER = FadeIn.duration(DURATION.list).reduceMotion(ReduceMotion.System);
+const EXIT = FadeOut.duration(DURATION.list).reduceMotion(ReduceMotion.System);
+/** An item name and an amount after it. */
+const INPUT_MAX = ITEM_NAME_MAX + 20;
+
+/**
+ * The shopping list (P5 step 1). One row per item however it is typed; a tap anywhere on the left of a
+ * row ticks it, which records that it was bought today. No entry is written from here except by "Add
+ * expense" in the finish sheet.
+ */
+export function ShoppingListScreen() {
+  const { t, language, moneyFormat } = useTranslation();
+  const theme = useTheme();
+  const router = useRouter();
+  const service = useShoppingService();
+  const ledger = useLedgerService();
+  const { transactions } = useTransactionServices();
+  const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
+  const changed = useShoppingStore((state) => state.changed);
+  const load = useCallback(async () => {
+    const [list, images] = [await service.list(), await service.images()];
+    return { list, images };
+  }, [service]);
+  const { state, reload } = useLoaded(load);
+  useReloadOnShoppingChange(reload);
+
+  const input = useRef<ComponentRef<typeof NativeTextInput>>(null);
+  const [text, setText] = useState('');
+  const [offers, setOffers] = useState<readonly ItemOffer[]>([]);
+  const [onList, setOnList] = useState<{ readonly row: RowView; readonly more: ItemAmount | null } | null>(null);
+  const [editing, setEditing] = useState<RowView | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const adding = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    service.offers(text).then(
+      (found) => {
+        if (!cancelled) setOffers(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [service, text]);
+
+  const failed = () => useToastStore.getState().show({ message: t('shopping.error.save'), tone: 'error' });
+  const tapped = () => void Haptics.selectionAsync().catch(() => undefined);
+  /** Saves, then shows what is stored now. */
+  const save = (work: Promise<unknown>) => work.then(reload, failed);
+
+  const take = (work: Promise<AddResult>) => {
+    if (adding.current) return;
+    adding.current = true;
+    work
+      .then((result) => {
+        tapped();
+        setText('');
+        setOnList(result.status === 'on_list' ? { row: result.row, more: result.more } : null);
+        reload();
+      }, failed)
+      .finally(() => {
+        adding.current = false;
+        input.current?.focus();
+      });
+  };
+  const add = () => {
+    if (text.trim().length > 0) take(service.add(text));
+  };
+
+  const remove = (row: RowView) => {
+    setEditing(null);
+    service.remove(row.id).then(() => {
+      reload();
+      useToastStore.getState().show({
+        message: t('shopping.removed', { name: itemDisplayName(row.item, language) }),
+        tone: 'neutral',
+        testID: 'shopping-toast',
+        action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void service.restore(row.id).then(changed, failed) },
+      });
+    }, failed);
+  };
+
+  if (state.status === 'loading') return <StateView loading skeleton="list" title={t('shopping.title')} />;
+  if (state.status === 'error') {
+    return (
+      <StateView
+        tone="error"
+        icon="alert-circle-outline"
+        title={t('shopping.loadError')}
+        action={
+          <Button mode="contained" onPress={reload}>
+            {t('common.retry')}
+          </Button>
+        }
+      />
+    );
+  }
+  const { list, images } = state.value;
+  const { open, ticked } = list;
+  const count = (value: number) => formatCount(value, language);
+
+  /** Clears the ticked rows, with one Undo that also takes back the entry if there is one. */
+  const finish = (entry: { readonly id: string; readonly amountMinor: number } | null, then?: () => void) => {
+    setFinishing(false);
+    service.finish().then((cleared) => {
+      reload();
+      if (entry !== null) ledgerChanged();
+      then?.();
+      const undo = async () => {
+        if (entry !== null) {
+          const saved = await ledger.getTransaction(entry.id);
+          if (saved !== null) await transactions.delete(entry.id, saved.updatedAt);
+          ledgerChanged();
+        }
+        await service.unfinish(cleared);
+        changed();
+      };
+      useToastStore.getState().show({
+        message: entry === null ? t('shopping.finished') : t('shopping.finished.expense', { amount: formatAmount(entry.amountMinor, moneyFormat) }),
+        tone: entry === null ? 'neutral' : 'expense',
+        testID: 'shopping-toast',
+        action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void undo().catch(failed) },
+      });
+    }, failed);
+  };
+
+  const row = (entry: RowView) => {
+    const done = entry.state === 'ticked';
+    const name = itemDisplayName(entry.item, language);
+    const amount = entry.amount === null ? null : amountText(entry.amount, t, language);
+    return (
+      <MotionView key={entry.id} entering={ENTER} exiting={EXIT} layout={LAYOUT}>
+        <View style={[styles.row, { borderColor: theme.colors.outlineVariant }]}>
+          <TouchableRipple
+            style={styles.flex}
+            rippleColor={SUBTLE_RIPPLE}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: done }}
+            accessibilityLabel={amount === null ? name : `${name}, ${amount}`}
+            testID={`shopping-row-${entry.id}`}
+            onPress={() => {
+              tapped();
+              void save(done ? service.untick(entry.id) : service.tick(entry.id));
+            }}>
+            <View style={styles.main}>
+              <Icon source={done ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={done ? theme.colors.primary : theme.colors.onSurfaceVariant} />
+              <ItemPicture item={entry.item} image={images.get(entry.item.id)} />
+              <View style={styles.flex}>
+                <Text variant="bodyLarge" style={done ? [styles.done, { color: theme.colors.onSurfaceVariant }] : undefined}>
+                  {name}
+                </Text>
+                {entry.brand !== null ? (
+                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {entry.brand}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          </TouchableRipple>
+          <TouchableRipple
+            style={styles.amount}
+            rippleColor={SUBTLE_RIPPLE}
+            accessibilityRole="button"
+            accessibilityLabel={t('shopping.row.edit', { name })}
+            testID={`shopping-edit-${entry.id}`}
+            onPress={() => setEditing(entry)}>
+            {amount === null ? (
+              <Icon source="pencil-outline" size={20} color={theme.colors.onSurfaceVariant} />
+            ) : (
+              <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                {amount}
+              </Text>
+            )}
+          </TouchableRipple>
+        </View>
+      </MotionView>
+    );
+  };
+
+  return (
+    <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+      <View style={styles.top}>
+        <View style={styles.header}>
+          <Text variant="titleMedium" style={[styles.flex, styles.tabular]} testID="shopping-count">
+            {open.length === 0 ? t('shopping.count.none') : t('shopping.count', { n: count(open.length) })}
+          </Text>
+          <Button compact testID="shopping-all-items" onPress={() => router.push('/shopping/items')}>
+            {t('shopping.items.title')}
+          </Button>
+        </View>
+        <TextInput
+          ref={input}
+          mode="outlined"
+          label={t('shopping.add.label')}
+          placeholder={t('shopping.add.placeholder')}
+          value={text}
+          maxLength={INPUT_MAX}
+          returnKeyType="done"
+          submitBehavior="submit"
+          autoCorrect={false}
+          right={<TextInput.Icon icon="plus" disabled={text.trim().length === 0} accessibilityLabel={t('shopping.add.action')} testID="shopping-add" onPress={add} />}
+          testID="shopping-input"
+          onChangeText={(value) => {
+            setText(value);
+            setOnList(null);
+          }}
+          onSubmitEditing={add}
+        />
+        {text.trim().length > 0 && offers.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.offers} testID="shopping-offers">
+            {offers.map((offer) => (
+              <Chip key={offer.key} mode="outlined" testID={`shopping-offer-${offer.builtinKey ?? offer.key}`} onPress={() => take(service.addOffer(offer, text))}>
+                {itemDisplayName(offer, language)}
+              </Chip>
+            ))}
+          </ScrollView>
+        ) : null}
+        {onList !== null ? (
+          <Surface mode="flat" elevation={0} style={[styles.notice, { backgroundColor: theme.colors.secondaryContainer }]} accessibilityLiveRegion="polite" testID="shopping-on-list">
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer }}>
+              {onList.row.amount === null
+                ? t('shopping.onList', { name: itemDisplayName(onList.row.item, language) })
+                : t('shopping.onList.amount', { name: itemDisplayName(onList.row.item, language), amount: amountText(onList.row.amount, t, language) })}
+            </Text>
+            <View style={styles.noticeActions}>
+              <Button compact testID="shopping-on-list-close" onPress={() => setOnList(null)}>
+                {t('common.close')}
+              </Button>
+              <Button
+                compact
+                mode="contained"
+                testID="shopping-on-list-action"
+                onPress={() => {
+                  const { row: existing, more } = onList;
+                  setOnList(null);
+                  if (more === null) setEditing(existing);
+                  else void save(service.raise(existing.id, more));
+                }}>
+                {onList.more === null ? t('shopping.onList.edit') : t('shopping.onList.add', { amount: amountText(onList.more, t, language) })}
+              </Button>
+            </View>
+          </Surface>
+        ) : null}
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="shopping-screen">
+        {open.length + ticked.length === 0 ? (
+          <View style={styles.empty}>
+            <StateView icon="cart-outline" title={t('shopping.empty.title')} body={t('shopping.empty.body')} testID="shopping-empty" />
+          </View>
+        ) : null}
+        {open.map(row)}
+        {ticked.map(row)}
+      </ScrollView>
+
+      {ticked.length > 0 ? (
+        <View style={[styles.footer, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}>
+          <Button mode="contained" testID="shopping-finish" onPress={() => setFinishing(true)}>
+            {t('shopping.finish')}
+          </Button>
+        </View>
+      ) : null}
+
+      <RowSheet
+        row={editing}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          reload();
+        }}
+        onRemove={remove}
+        onOpenItem={(entry) => {
+          setEditing(null);
+          router.push({ pathname: '/shopping/item/[id]', params: { id: entry.item.id } });
+        }}
+      />
+      <FinishSheet
+        visible={finishing}
+        count={ticked.length}
+        onClose={() => setFinishing(false)}
+        onSaved={(id, amountMinor) => finish({ id, amountMinor })}
+        onScan={() =>
+          finish(null, () => {
+            useReceiptScanStore.getState().setTarget(null);
+            router.navigate('/scan');
+          })
+        }
+        onSkip={() => finish(null)}
+      />
+    </KeyboardScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  top: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center' },
+  offers: { gap: 8, paddingVertical: 2 },
+  notice: { borderRadius: 16, padding: 14, gap: 6 },
+  noticeActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+  content: { paddingHorizontal: 16, paddingBottom: 24 },
+  empty: { paddingTop: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
+  main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 8 },
+  amount: { minHeight: 48, minWidth: 56, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 12 },
+  done: { textDecorationLine: 'line-through' },
+  tabular: { fontVariant: ['tabular-nums'] },
+  footer: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
+});

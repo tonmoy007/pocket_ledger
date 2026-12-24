@@ -282,7 +282,7 @@ const files: BackupFiles = {
     const emptied = AMOUNT_COLUMN_LIST.map(([table, column]) => sum(db.executor, `SELECT count(${column}) AS v FROM ${table}`));
     expect(await Promise.all(emptied)).toEqual(AMOUNT_COLUMN_LIST.map(() => 0));
     expect((await service.overview()).empty).toBe(true);
-    const kept = { parties: 2, money_places: 3, pots: 3, item_aliases: 1, habit_rules: 1 };
+    const kept = { parties: 2, money_places: 3, pots: 3, item_aliases: 1, habit_rules: 1, items: 2, shopping_items: 2, item_purchases: 2 };
     for (const [table, n] of Object.entries(kept)) expect({ table, n: await sum(db.executor, `SELECT count(*) AS v FROM ${table}`) }).toEqual({ table, n });
     expect((await settings()).weekStart).toBe('saturday');
     expect(removedPhotos).toEqual([]);
