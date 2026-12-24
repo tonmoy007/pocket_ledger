@@ -2,7 +2,7 @@
 # tick, finish with an expense, Undo, then All items and one item.
 #
 # Needs: an emulator or device with a release build installed, in English. The app's data is cleared first.
-# Written 2026-12-24; not yet run.
+# Passed on an emulator 2026-12-24 (beta 0.5.0) without the hideKeyboard step that used to follow the third item.
 appId: com.tonmoy007.pocketledger
 ---
 - launchApp:
@@ -55,7 +55,7 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible: "2 to buy"
     timeout: 10000
-- hideKeyboard
+# No hideKeyboard here: with the keyboard already closed it presses Back and leaves the list.
 - takeScreenshot: shopping-1-list
 
 - tapOn:
