@@ -91,6 +91,14 @@ describe('receipt lines and items (P5 step 2)', () => {
     expect(await db.executor.getFirst('SELECT count(*) AS n, sum(amount_minor) AS total FROM transactions')).toEqual({ n: 1, total: 60860 });
   });
 
+  it('marks only guesses that cannot be another product for "Yes to all" (D-239)', async () => {
+    await scan('r1', '2026-12-10', [['Egg Noodles 4 Pack', 1, 14000], ['Brown Eggs 12pcs Box', 1, 23000], ['Onion Big', 1.2, 7250], ['Potato', 1, 5000]]);
+    const all = await groups('r1');
+    expect(Object.entries(all).map(([name, group]) => [name, group.status, group.clear])).toEqual(
+      expect.arrayContaining([['Egg Noodles 4 Pack', 'guess', false], ['Brown Eggs 12pcs Box', 'guess', true], ['Onion Big', 'guess', true], ['Potato', 'matched', false]]),
+    );
+  });
+
   it('remembers an answer for the next receipt and for earlier ones', async () => {
     await scan('r1', '2026-12-01', [['Brown Eggs 12pcs Box', 1, 23000]]);
     await scan('r2', '2026-12-05', [['Brown Eggs 12pcs Box', 2, 46000]]);

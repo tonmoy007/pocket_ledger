@@ -23,7 +23,7 @@ import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
-import { hideUntil, isOften, MAX_SKIPS, overdueDays, rhythmOf, suggestState, tripLead, type BoughtOn, type Rhythm } from '@/domain/shopping/rhythm';
+import { hideUntil, isOften, MAX_SKIPS, overdueDays, quietReason, rhythmOf, suggestState, tripLead, type BoughtOn, type Quiet, type Rhythm } from '@/domain/shopping/rhythm';
 import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
@@ -92,6 +92,8 @@ export interface ItemDetail {
   readonly times: number;
   /** Null while there is too little history or no steady gap. */
   readonly rhythm: Rhythm | null;
+  /** Why it is not suggested although it has a rhythm; null when nothing holds it back. */
+  readonly quiet: Quiet | null;
   /** The report of the last three months, for the line that opens it. */
   readonly recent: ItemReport;
   /** Newest first. `gapDays` is the time since the purchase before it, null for the first day. */
@@ -528,13 +530,16 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const item = await itemOrThrow(repo, itemId);
       const [names, purchases, image] = [await repo.listNames(itemId), await repo.purchases(itemId), await repo.image(itemId)];
       const recent = itemReportRange('months3', today());
+      const rhythm = rhythmOf(purchases, item.buyEveryDays);
+      const skipped = (await repo.skipStates()).get(itemId) ?? { hiddenUntil: null, skips: 0 };
       return {
         today: today(),
         item,
         otherNames: names.map((name) => name.label),
         image,
         times: new Set(purchases.map((purchase) => purchase.boughtOn)).size,
-        rhythm: rhythmOf(purchases, item.buyEveryDays),
+        rhythm,
+        quiet: rhythm === null ? null : quietReason({ rhythm, today: today(), ...skipped }),
         recent: itemReport(purchases.filter((purchase) => contains(recent, purchase.boughtOn))),
         purchases: purchasesWithGaps(purchases),
       };

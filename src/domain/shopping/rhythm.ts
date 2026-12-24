@@ -124,10 +124,27 @@ export function overdueDays(rhythm: Rhythm, today: LocalDate): number {
   return daysBetween(rhythm.lastOn, today) - rhythm.nextInDays;
 }
 
+/**
+ * Not bought for twice the usual time: probably given up, or bought elsewhere. Days the user set
+ * themselves are a request, so those never run out (D-240).
+ */
+function hasStopped(rhythm: Rhythm, today: LocalDate): boolean {
+  return !rhythm.own && daysBetween(rhythm.lastOn, today) > rhythm.nextInDays * 2;
+}
+
+/** Why an item that has a rhythm is kept out of the suggestions for now, to say on its page. */
+export type Quiet = { readonly why: 'stopped' } | { readonly why: 'hidden'; readonly until: LocalDate | null };
+
+export function quietReason({ rhythm, today, hiddenUntil, skips }: Omit<SuggestInput, 'leadDays'>): Quiet | null {
+  if (hasStopped(rhythm, today)) return { why: 'stopped' };
+  if (isOften(rhythm)) return null;
+  if (skips >= MAX_SKIPS) return { why: 'hidden', until: null };
+  return hiddenUntil !== null && today < hiddenUntil ? { why: 'hidden', until: hiddenUntil } : null;
+}
+
 export function suggestState({ rhythm, today, leadDays, hiddenUntil, skips }: SuggestInput): SuggestState {
   const since = daysBetween(rhythm.lastOn, today);
-  // Not bought for twice the usual time: probably given up, or bought elsewhere.
-  if (since < 0 || since > rhythm.nextInDays * 2) return 'no';
+  if (since < 0 || hasStopped(rhythm, today)) return 'no';
   if (isOften(rhythm)) return 'often';
   if (skips >= MAX_SKIPS || (hiddenUntil !== null && today < hiddenUntil)) return 'no';
   const early = since * 100 < rhythm.nextInDays * EARLIEST_PERCENT;

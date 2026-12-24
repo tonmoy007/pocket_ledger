@@ -134,14 +134,15 @@ export function MatchScreen() {
 
   const sectionRow = ({ section, groups: own }: { section: Section; groups: readonly MatchGroup[] }) => {
     const waiting = own.filter((group) => !picks.has(group.key));
+    const clear = waiting.filter((group) => group.clear);
     return (
       <View style={styles.section}>
         <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
           {t(SECTION_TITLE[section])}
         </Text>
-        {section === 'guess' && waiting.length > 1 ? (
-          <Button compact testID="shopping-match-all" onPress={() => pick(waiting.flatMap((group) => (group.item === null ? [] : [[group.key, { choice: offerChoice(group.item), item: group.item }] as const])))}>
-            {t('shopping.match.allYes', { n: formatCount(waiting.length, language) })}
+        {section === 'guess' && clear.length > 1 ? (
+          <Button compact testID="shopping-match-all" onPress={() => pick(clear.flatMap((group) => (group.item === null ? [] : [[group.key, { choice: offerChoice(group.item), item: group.item }] as const])))}>
+            {t(clear.length < waiting.length ? 'shopping.match.clearYes' : 'shopping.match.allYes', { n: formatCount(clear.length, language) })}
           </Button>
         ) : null}
         {section === 'unknown' && waiting.length > 1 ? (

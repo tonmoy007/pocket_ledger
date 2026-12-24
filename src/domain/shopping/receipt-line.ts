@@ -76,6 +76,32 @@ export function guessItem<T>(words: readonly string[], kind: string | null, cand
   return best === null ? null : best.value;
 }
 
+/** Words after an item's name that leave it the same item: size, colour, origin, kind, freshness. */
+const DESCRIPTORS = new Set(
+  ('big small medium large jumbo mini local deshi desi china chinese india indian thai imported red white yellow brown black ' +
+    'fresh premium quality special regular loose live broiler sonali layer peeled average aromatic organic gala fuji shagor sagor vip pet ' +
+    'দেশি দেশী বড় ছোট লাল সাদা কালো তাজা').split(' ').map((word) => word.normalize('NFKC')),
+);
+
+/**
+ * Whether a guess is clear enough for "Yes to all" (D-239). After the item's name only words that
+ * describe it may follow, and no word may name another kind of thing: "Egg Noodles" is not eggs, and
+ * "Orange Juice" is not oranges. Anything else is still asked, one tap each.
+ */
+export function isClearGuess(words: readonly string[], item: Pick<GuessCandidate<unknown>, 'kind' | 'names'>, kindOf: (word: string) => string | null): boolean {
+  return item.names.some((name) => {
+    const places = name.split(' ').map((part) => words.findIndex((word) => sameWord(word, part)));
+    if (places.includes(-1)) return false;
+    const last = Math.max(...places);
+    return words.every((word, index) => {
+      if (places.includes(index)) return true;
+      if (index > last && !DESCRIPTORS.has(word)) return false;
+      const kind = kindOf(word);
+      return kind === null || kind === item.kind;
+    });
+  });
+}
+
 const SIZE_UNITS: Readonly<Record<string, ItemUnit>> = {
   kg: 'kg', kgs: 'kg', g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g',
   l: 'l', lt: 'l', ltr: 'l', litre: 'l', liter: 'l', ml: 'ml',

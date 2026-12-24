@@ -5,10 +5,12 @@ import { Button, Dialog, HelperText, Icon, Portal, Switch, Text, TextInput, Touc
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { StateView } from '@/components/state-view';
+import { daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount, toAsciiDigits } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
-import type { Rhythm } from '@/domain/shopping/rhythm';
+import type { Quiet, Rhythm } from '@/domain/shopping/rhythm';
+import { shortDate } from '@/features/bills/bill-text';
 import { PressableScale } from '@/features/dashboard/motion';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
@@ -45,7 +47,7 @@ export function ItemScreen() {
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
-  const { item, image, otherNames, purchases, recent, rhythm, today } = state.value;
+  const { item, image, otherNames, purchases, quiet, recent, rhythm, today } = state.value;
   const name = itemDisplayName(item, language);
   const nameKey = itemNameKey(name);
   const also = otherNames.filter((other) => itemNameKey(other) !== nameKey).slice(0, NAMES_SHOWN);
@@ -136,7 +138,7 @@ export function ItemScreen() {
         <PurchaseRows purchases={purchases} today={today} />
       </View>
 
-      <SuggestSection item={item} rhythm={rhythm} onSet={() => setSheet('every')} onToggle={(suggest) => void service.setSuggesting(item.id, { suggest, buyEveryDays: item.buyEveryDays }).then(reload, failed)} />
+      <SuggestSection item={item} rhythm={rhythm} quiet={quiet} today={today} onSet={() => setSheet('every')} onToggle={(suggest) => void service.setSuggesting(item.id, { suggest, buyEveryDays: item.buyEveryDays }).then(reload, failed)} />
 
       <View style={styles.manage}>
         <Button icon="pencil-outline" testID="shopping-item-rename" onPress={() => setSheet('rename')}>
@@ -189,7 +191,7 @@ export function ItemScreen() {
 }
 
 /** Whether and when the item is suggested, and the user's own days. */
-function SuggestSection({ item, rhythm, onSet, onToggle }: { item: ItemView; rhythm: Rhythm | null; onSet: () => void; onToggle: (suggest: boolean) => void }) {
+function SuggestSection({ item, rhythm, quiet, today, onSet, onToggle }: { item: ItemView; rhythm: Rhythm | null; quiet: Quiet | null; today: LocalDate; onSet: () => void; onToggle: (suggest: boolean) => void }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const days = item.buyEveryDays ?? rhythm?.everyDays ?? null;
@@ -201,6 +203,15 @@ function SuggestSection({ item, rhythm, onSet, onToggle }: { item: ItemView; rhy
       <Text variant="bodyMedium" style={[styles.tabular, styles.emptyHistory, { color: theme.colors.onSurfaceVariant }]} testID="shopping-item-rhythm">
         {days === null ? t('shopping.suggest.item.none') : t(item.buyEveryDays !== null ? 'shopping.suggest.item.own' : 'shopping.suggest.item.found', { n: formatCount(days, language) })}
       </Text>
+      {item.suggest && quiet !== null && rhythm !== null ? (
+        <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]} testID="shopping-item-quiet">
+          {quiet.why === 'stopped'
+            ? t('shopping.suggest.item.stopped', { ago: formatCount(daysBetween(rhythm.lastOn, today), language) })
+            : quiet.until === null
+              ? t('shopping.suggest.item.hiddenUntilBought')
+              : t('shopping.suggest.item.hidden', { date: shortDate(quiet.until, language, today) })}
+        </Text>
+      ) : null}
       <View style={styles.switchRow}>
         <Text variant="bodyLarge" style={styles.flex}>
           {t('shopping.suggest.item.switch')}

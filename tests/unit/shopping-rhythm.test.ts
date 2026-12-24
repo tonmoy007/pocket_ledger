@@ -1,6 +1,6 @@
 import { addDays, type LocalDate } from '@/domain/date/local-date';
 import type { ItemAmount } from '@/domain/shopping/amount';
-import { hideUntil, rhythmOf, suggestState, tripLead, type BoughtOn, type Rhythm } from '@/domain/shopping/rhythm';
+import { hideUntil, quietReason, rhythmOf, suggestState, tripLead, type BoughtOn, type Rhythm } from '@/domain/shopping/rhythm';
 
 const START = '2026-01-01' as LocalDate;
 /** Purchases after each gap in days, the first one on 1 January. */
@@ -62,6 +62,20 @@ describe('buying rhythm (P5 step 3)', () => {
     expect(state(steady([1, 2, 1]), 1)).toBe('often');
     const own = rhythmOf(bought([1, 1]), 2);
     expect(own === null ? null : state(own, 2)).toBe('due');
+  });
+
+  it('never gives up on days the user set, and says why another item is quiet (D-240)', () => {
+    const own = rhythmOf(bought([]), 1);
+    if (own === null) throw new Error('expected a rhythm');
+    expect(state(own, 18)).toBe('due');
+    const quiet = (rhythm: Rhythm, daysAfter: number, hiddenUntil: string | null = null, skips = 0) => quietReason({ rhythm, today: addDays(rhythm.lastOn, daysAfter), hiddenUntil, skips });
+    expect(quiet(own, 18)).toBeNull();
+    const weekly = steady([7, 7, 7]);
+    expect([14, 15].map((day) => quiet(weekly, day))).toEqual([null, { why: 'stopped' }]);
+    const until = addDays(weekly.lastOn, 10);
+    expect(quiet(weekly, 8, until, 1)).toEqual({ why: 'hidden', until });
+    expect(quiet(weekly, 10, until, 1)).toBeNull();
+    expect(quiet(weekly, 8, until, 2)).toEqual({ why: 'hidden', until: null });
   });
 
   it('hides after "Not now" for half the gap, and after two until bought again', () => {

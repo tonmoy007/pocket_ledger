@@ -4,7 +4,7 @@ import { toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { matchLineList } from '@/domain/lines/builtin-list';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { itemNameKey } from '@/domain/shopping/item-name';
-import { guessItem, lineAmount, lineNames, shopCode, type GuessCandidate, type LineNames } from '@/domain/shopping/receipt-line';
+import { guessItem, isClearGuess, lineAmount, lineNames, shopCode, type GuessCandidate, type LineNames } from '@/domain/shopping/receipt-line';
 import { createItemBook } from '@/services/shopping-items';
 import type { ItemOffer } from '@/services/shopping-service';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
@@ -33,6 +33,8 @@ export interface MatchGroup {
   readonly status: 'matched' | 'guess' | 'unknown' | 'left';
   /** The item it is, or the guess. */
   readonly item: ItemOffer | null;
+  /** A guess clear enough for "Yes to all" (D-239). */
+  readonly clear: boolean;
 }
 
 export interface MatchView {
@@ -208,7 +210,9 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
           return [{ value: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null }, kind: builtin.kind as string, names }];
         }),
       ];
-      return guessItem(words, line.itemKind ?? matchLineList(line.name)?.kind ?? null, candidates);
+      const item = guessItem(words, line.itemKind ?? matchLineList(line.name)?.kind ?? null, candidates);
+      const candidate = item === null ? undefined : candidates.find(({ value }) => value === item);
+      return { item, clear: candidate !== undefined && isClearGuess(words, candidate, (word) => matchLineList(word)?.kind ?? null) };
     };
     const groups = new Map<string, NamedLine[]>();
     for (const entry of lines) {
@@ -220,14 +224,15 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
     return [...groups].map(([key, own]) => {
       const first = own[0] as NamedLine;
       const matched = own.map(({ line }) => (line.itemId === null ? undefined : byId.get(line.itemId))).find((item) => item !== undefined);
-      const guessed = matched === undefined && answers.get(key) !== null ? guess(first.line, first.names.words) : null;
+      const guessed = matched === undefined && answers.get(key) !== null ? guess(first.line, first.names.words) : { item: null, clear: false };
       return {
         key,
         printed: first.line.name,
         lines: own.length,
         totalMinor: own.reduce((sum, { line }) => sum + line.totalMinor, 0),
-        status: matched !== undefined ? 'matched' : answers.get(key) === null ? 'left' : guessed !== null ? 'guess' : 'unknown',
-        item: matched !== undefined ? toOffer(matched) : guessed,
+        status: matched !== undefined ? 'matched' : answers.get(key) === null ? 'left' : guessed.item !== null ? 'guess' : 'unknown',
+        item: matched !== undefined ? toOffer(matched) : guessed.item,
+        clear: guessed.clear,
       };
     });
   }
