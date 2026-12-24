@@ -267,4 +267,33 @@ describe('receipt lines and items (P5 step 2)', () => {
     await db.executor.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, created_at, updated_at) VALUES ('x', 'other', 'r1', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z')");
     expect((await shopping.items()).groceries).toEqual({ explainedMinor: 9_000, totalMinor: 15_000 });
   });
+
+  it('estimates the list from the last price, the own price or the receipt, and says what it does not know (D-236)', async () => {
+    await scan('old', '2025-12-01', [['Garlic', 1.5, 30_000]]);
+    await scan('r1', '2026-10-10', [['Potato', 2.5, 20_000]]);
+    await scan('r2', '2026-12-05', [['Potato', 0.5, 4_500], ['Onion', 1.5, 18_050]]);
+    const spending = () => db.executor.getAll('SELECT count(*) AS n, SUM(amount_minor) AS total FROM transactions');
+    const before = await spending();
+    await add('potato 2 kg');
+    await add('garlic 1 kg');
+    await add('onion 3 packs');
+    const salt = await add('salt');
+    expect(await shopping.basket()).toMatchObject({
+      lines: [{ price: { source: 'last', totalMinor: 18_000, boughtOn: '2026-12-05', per: { unit: 'kg', priceMinor: 9_000 } } }, { price: null }, { price: null }, { price: null }],
+      estimate: { aboutMinor: 18_000, priced: 1, total: 4 },
+    });
+    await shopping.updateRow(salt.rowId, { amount: null, brand: null, expectedMinor: 4_260 });
+    // Bought and scanned: the row now has its real price, not a guess.
+    await shopping.tick((await shopping.list()).open.find((row) => row.item.builtinKey === 'potato')?.id ?? '');
+    await scan('r3', '2026-12-10', [['Potato', 2.2, 20_900]]);
+    const basket = await shopping.basket();
+    expect(basket.lines.map((line) => [line.row.item.builtinKey, line.price?.source ?? null, line.price?.totalMinor ?? null])).toEqual([
+      ['garlic', null, null],
+      ['onion', null, null],
+      ['salt', 'own', 4_260],
+      ['potato', 'paid', 20_900],
+    ]);
+    expect(basket.estimate).toEqual({ aboutMinor: 25_200, priced: 2, total: 4 });
+    expect((await spending())[0]).toMatchObject({ n: Number((before[0] as { n: number }).n) + 1 });
+  });
 });

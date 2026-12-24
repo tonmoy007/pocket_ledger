@@ -426,6 +426,9 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-233 | 2026-12-24 | Purchases on one day count as one. A day counts as priced only when every purchase that day has a price | Default (in the plan the owner said to start) |
 | D-234 | 2026-12-24 | A price per kilo, litre, or counted unit is compared only with three priced days in the same kind of unit; the report then says how much more or less the last one was than the first. With fewer, only the last price shows. Pack and bunch prices are marked as a rough comparison | Default (in the plan the owner said to start) |
 | D-235 | 2026-12-24 | All items lists the most expensive first and says how much of the spending in Groceries has item prices. An entry never counts beyond what was paid, a receipt never counts twice, and lines that went to an entry of another category are left out | Default (in the plan the owner said to start) |
+| D-236 | 2026-12-24 | The shopping list says what it may cost, always as "about" and always with how many of its items have a price. A row takes its receipt price if it has one, then the price the user expects, then the latest price paid in the last year, scaled to the amount on the list | Default (in the plan the owner said to start) |
+| D-237 | 2026-12-24 | Nothing is guessed across kinds of unit: 3 packs get no price from a price per kilo. The estimate is never stored and never counted as spending | Default (in the plan the owner said to start) |
+| D-238 | 2026-12-24 | An optional budget for one shopping trip, kept as a setting. It says how much is left or how far above the estimate is, and never which item to drop. A currency change converts it; Start fresh clears it | Default (in the plan the owner said to start) |
 
 ## 4. M0-S report format
 

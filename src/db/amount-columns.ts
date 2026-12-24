@@ -2,7 +2,8 @@
  * Every column that holds an amount of money (D-207). Converting a ledger rewrites all of them and
  * "Start fresh" empties all of them, so a column missing here would leave old money behind:
  * `tests/integration/currency-change.test.ts` fails when a migration adds a `*_minor` column that is not
- * listed. Amounts also live in two settings, `openingBalance` and `quickAddItems`.
+ * listed. Amounts also live in three settings: `openingBalance`,
+ * `quickAddItems` and `shoppingBudgetMinor`.
  */
 export const AMOUNT_COLUMNS = {
   balance_snapshots: ['amount_minor'],

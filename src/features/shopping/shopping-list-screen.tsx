@@ -23,6 +23,7 @@ import { useReloadOnShoppingChange, useShoppingStore } from '@/stores/shopping-s
 import { useToastStore } from '@/stores/toast-store';
 import { DURATION, SUBTLE_RIPPLE } from '@/theme/motion';
 
+import { BasketLine, BasketSheet } from './basket';
 import { FinishSheet } from './finish-sheet';
 import { ItemPicture } from './item-picture';
 import { RowSheet } from './row-sheet';
@@ -50,8 +51,8 @@ export function ShoppingListScreen() {
   const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
   const changed = useShoppingStore((state) => state.changed);
   const load = useCallback(async () => {
-    const [list, images, suggestions] = [await service.list(), await service.images(), await service.suggestions()];
-    return { list, images, suggestions };
+    const [list, images, suggestions, basket] = [await service.list(), await service.images(), await service.suggestions(), await service.basket()];
+    return { list, images, suggestions, basket };
   }, [service]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
@@ -62,6 +63,7 @@ export function ShoppingListScreen() {
   const [onList, setOnList] = useState<{ readonly row: RowView; readonly more: ItemAmount | null } | null>(null);
   const [editing, setEditing] = useState<RowView | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const adding = useRef(false);
 
   useEffect(() => {
@@ -141,7 +143,7 @@ export function ShoppingListScreen() {
       />
     );
   }
-  const { list, images, suggestions } = state.value;
+  const { list, images, suggestions, basket } = state.value;
   const { open, ticked } = list;
   const count = (value: number) => formatCount(value, language);
 
@@ -295,6 +297,7 @@ export function ShoppingListScreen() {
             <StateView icon="cart-outline" title={t('shopping.empty.title')} body={t('shopping.empty.body')} testID="shopping-empty" />
           </View>
         ) : null}
+        {basket.estimate.priced > 0 ? <BasketLine estimate={basket.estimate} onPress={() => setPricing(true)} /> : null}
         {open.map(row)}
         {ticked.map(row)}
         <Suggestions
@@ -330,6 +333,7 @@ export function ShoppingListScreen() {
           router.push({ pathname: '/shopping/item/[id]', params: { id: entry.item.id } });
         }}
       />
+      <BasketSheet basket={basket} visible={pricing} onClose={() => setPricing(false)} />
       <FinishSheet
         visible={finishing}
         count={ticked.length}

@@ -65,6 +65,8 @@ export interface AppSettings {
   readonly currencyHistory: CurrencyConversion[];
   /** The copy "Go back" uses for seven days after a change of currency (D-208). Device-only. */
   readonly currencySafetyCopy: SafetyCopy | null;
+  /** What one shopping trip should cost at most (D-238); null until the user sets it. */
+  readonly shoppingBudgetMinor: number | null;
 }
 
 export const SETTING_SCHEMAS = {
@@ -86,6 +88,7 @@ export const SETTING_SCHEMAS = {
   currency: currencySchema,
   currencyHistory: currencyHistorySchema,
   currencySafetyCopy: safetyCopySchema.nullable(),
+  shoppingBudgetMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR).nullable(),
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -127,6 +130,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     currency: pick(SETTING_SCHEMAS.currency, stored.currency, defaults.currency),
     currencyHistory: pick(SETTING_SCHEMAS.currencyHistory, stored.currencyHistory, defaults.currencyHistory),
     currencySafetyCopy: pick(SETTING_SCHEMAS.currencySafetyCopy, stored.currencySafetyCopy, defaults.currencySafetyCopy),
+    shoppingBudgetMinor: pick(SETTING_SCHEMAS.shoppingBudgetMinor, stored.shoppingBudgetMinor, defaults.shoppingBudgetMinor),
   };
 }
 
@@ -151,5 +155,6 @@ export function defaultSettings(language: Language): AppSettings {
     currency: DEFAULT_CURRENCY,
     currencyHistory: [],
     currencySafetyCopy: null,
+    shoppingBudgetMinor: null,
   };
 }

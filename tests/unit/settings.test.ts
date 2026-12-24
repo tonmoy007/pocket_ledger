@@ -46,6 +46,7 @@ describe('resolveSettings', () => {
       ],
       widgetAmounts: true,
       ai: { helpersOn: false, helpers: { shop_reader: { on: false, mode: 'rules_only' } }, workflows: { bills_check: false }, batteryCutoff: 30, showPhoneDetails: true },
+      shoppingBudgetMinor: 200_000,
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });
