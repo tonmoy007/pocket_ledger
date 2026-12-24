@@ -33,7 +33,7 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
 - **GPU-Safe Properties:** Only animate `transform` (`translateX`, `translateY`, `scale`) and `opacity`. Never animate `height`, `width`, or `padding` directly unless handled by Reanimated Layout Animations.
 
 ## 5. Component-Specific Patterns
-- **Swipe from Home to Settings (iOS only, owner's request 2026-12-25):** a right swipe on Home opens Settings from the left, and a left swipe goes back. Android keeps its system Back gesture.
+- **Swipe from Home to Settings (iOS only, owner's request 2026-12-25):** a left swipe on Home opens Settings, from the side its gear is on, and the usual right swipe goes back. Android keeps its system Back gesture.
 - **Chips that can be chosen:** use `SelectChip` (`src/components/select-chip.tsx`), never a Paper `Chip` with `selected`: Paper's tint is too faint in the dark theme.
 - **Dialogs with a text field:** use `FormDialog` (and `FormDialogScroll` when the content is long), so the buttons stay above the keyboard on iOS.
 - **Filters & Time Ranges:** Use Paper's `<SegmentedButtons>` for *Daily / Weekly / Monthly* toggles and horizontal `<Chip mode="outlined">` pills for category filtering.

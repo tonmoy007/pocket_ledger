@@ -19,15 +19,6 @@ import { useAppTheme } from '@/theme/theme';
  */
 const HEADER_OPTIONS = { headerTransparent: false, headerBackButtonDisplayMode: 'minimal' } as const;
 
-/**
- * Settings opened by the swipe on Home (iOS) comes in from the left, and a swipe to the left goes
- * back. Opened from the gear, it behaves like every other screen.
- */
-function settingsOptions(params: unknown) {
-  const swiped = typeof params === 'object' && params !== null && 'via' in params && params.via === 'swipe';
-  return swiped ? ({ animation: 'slide_from_left', animationMatchesGesture: true, fullScreenGestureEnabled: true } as const) : {};
-}
-
 export default function RootLayout() {
   const { paperTheme, navigationTheme, isDark } = useAppTheme();
   const { t } = useTranslation();
@@ -50,7 +41,7 @@ export default function RootLayout() {
               <Stack screenOptions={HEADER_OPTIONS}>
                 {/* The title is never shown. iOS names the back button after it for VoiceOver. */}
                 <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('common.back') }} />
-                <Stack.Screen name="settings/index" options={({ route }) => ({ title: t('settings.title'), ...settingsOptions(route.params) })} />
+                <Stack.Screen name="settings/index" options={{ title: t('settings.title') }} />
                 <Stack.Screen name="settings/categories" options={{ title: t('manage.title') }} />
                 <Stack.Screen name="settings/backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="settings/limits" options={{ title: t('limits.title') }} />
