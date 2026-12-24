@@ -1,6 +1,6 @@
 # PocketLedger — development plan
 
-**Updated:** 2026-12-15 · **Requirements:** [`srs.md`](../srs.md) v1.9 · **Product evolution:** [`product-evolution-plan.md`](./product-evolution-plan.md) · **Phased plan:** [`execution-plan.md`](./execution-plan.md) · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
+**Updated:** 2026-12-24 · **Requirements:** [`srs.md`](../srs.md) v1.9 · **Product evolution:** [`product-evolution-plan.md`](./product-evolution-plan.md) · **Phased plan:** [`execution-plan.md`](./execution-plan.md) · **Rules for agents:** [`AGENTS.md`](../AGENTS.md)
 
 This file holds the plan, the decision log and the open items. Milestone evidence goes in `docs/milestones/`.
 
@@ -12,7 +12,13 @@ This file holds the plan, the decision log and the open items. Milestone evidenc
 - 27 screens were reviewed on the release build in English, Bangla and Bangla at 130%, with the new `npm run e2e:baseline`. The review found 6 defects, 7 UX issues and 9 polish items. The defects are the ৳ colour on Home's hero, content under the status bar, Plan opening as a pushed screen, the cut "Transactions" label, "1 entries", and shadowed cards.
 - The owner confirmed the dependency map on 2026-12-22 with three corrections (D-195).
 
-P1 receipt research and P2 on-device AI/voice research continue in parallel, blocked on the receipts, the reference phone and voice samples. Next: P3 acceptance, starting with the screen-review defects (P3.1).
+P1 receipt research and P2 on-device AI/voice research continue in parallel, blocked on the receipts, the reference phone and voice samples.
+
+**P3 is closed (2026-12-24)** by the owner's decision (D-205), with these checks still open. They are follow-ups, not passes:
+- `e2e:quick-add`, `e2e:home` and `e2e:entry` fail on the OnePlus 8T: the Undo or "saved" message closes before the test reaches it. They pass on the emulator with "Time to take action" at 20 seconds.
+- Restoring a backup by hand on a phone has not been reported done.
+
+Next: changing the currency of a ledger (the rest of D-204's plan) and the shopping list (P5).
 
 The product owner’s sequencing constraints are recorded in [`product-evolution-plan.md`](./product-evolution-plan.md): preserve the existing live scanner and overlap/reconciliation pipeline; research Whisper/LLM resource constraints before voice-agent work; keep grocery recommendations deterministic; reuse current savings foundations; require physical-device validation for camera, OCR, speech, and memory-sensitive release claims. P0–P8 are roadmap labels, not replacements for SRS milestones. Do not begin feature work beyond the accepted MVP scope through this research plan.
 
@@ -395,6 +401,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-202 | 2026-12-23 | The widgets add no permission and no network use, and both opt out of the lock screen (`not_keyguard`, Android 16) | Default (in the plan the owner said to start) |
 | D-203 | 2026-12-23 | A tap on a widget never saves. Quick add shows the first three saved items in their Settings order. Balance, bills and Baki stay off the home screen. iPhone widgets wait for the iOS build | Default (in the plan the owner said to start) |
 | D-204 | 2026-12-23 | The currency symbol is a setting: ৳ (default), Tk, টাকা, BDT or up to 4 letters or currency signs of the user's own, with a no-break space after a word. It only changes how amounts look. The ledger stays in BDT (D-13), CSV keeps the BDT code, and the steps and thresholds stay in taka. Stored as `currency` `{code, symbol}`, no migration. Changing the currency itself, with convert, keep the same numbers or start fresh, waits for the close of P3 | Owner (2026-12-23: symbol now, conversion after P3); details default |
+| D-205 | 2026-12-24 | P3 is closed, and new database migrations and P5 may start. The three phone flows that fail on message timing (`e2e:quick-add`, `e2e:home`, `e2e:entry`) and the restore by hand stay open as follow-ups; they are not recorded as passed | Owner |
 
 ## 4. M0-S report format
 
