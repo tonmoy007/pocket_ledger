@@ -37,7 +37,7 @@ npm ci
 npm run beta:apk            # emulator build: BETA_ABI=x86_64 BETA_ALLOW_DEBUG_KEY=1 npm run beta:apk
 ```
 
-The script stops if the upload key is not set (D-90), then runs `npm run verify`, `expo prebuild --clean`, `./gradlew assembleRelease` for one ABI, copies the APK to `dist/pocketledger-beta-<version>-<abi>.apk`, refuses to finish if the APK declares `INTERNET`, and prints the SHA-256 to send with the file. Each new beta build needs a higher `expo.android.versionCode` in `app.json` (2 for 0.2.0, 3 for 0.2.1, 4 for 0.3.0, 5 for 0.4.0, 6 for 0.4.1, 7 for 0.4.2), or Android refuses the update.
+The script stops if the upload key is not set (D-90), then runs `npm run verify`, `expo prebuild --clean`, `./gradlew assembleRelease` for one ABI, copies the APK to `dist/pocketledger-beta-<version>-<abi>.apk`, refuses to finish if the APK declares `INTERNET`, and prints the SHA-256 to send with the file. Each new beta build needs a higher `expo.android.versionCode` in `app.json` (2 for 0.2.0, 3 for 0.2.1, 4 for 0.3.0, 5 for 0.4.0, 6 for 0.4.1, 7 for 0.4.2, 8 for 0.5.0), or Android refuses the update.
 
 Before sending it out: install it on the emulator, run `npm run e2e:smoke` and `npm run e2e:habit`, and open Home, Pocket Check and Plan in Bangla.
 
