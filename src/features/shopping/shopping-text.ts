@@ -1,5 +1,6 @@
 import { daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { amountDigits, amountNumber, type ItemAmount } from '@/domain/shopping/amount';
+import type { ItemReport } from '@/domain/shopping/item-report';
 import type { Rhythm } from '@/domain/shopping/rhythm';
 import type { Language } from '@/domain/settings/settings';
 import { formatCount } from '@/localization/format';
@@ -19,4 +20,17 @@ export function reasonText(rhythm: Rhythm, today: LocalDate, t: T, language: Lan
   const base = rhythm.own ? 'shopping.suggest.own' : 'shopping.suggest.reason';
   const key = ago === 0 ? (`${base}.today` as const) : ago === 1 ? (`${base}.one` as const) : base;
   return t(key, { every: formatCount(rhythm.everyDays, language), ago: formatCount(ago, language) });
+}
+
+/** "4 times, 20 litres". */
+export function boughtText(report: ItemReport, t: T, language: Language): string {
+  const times = t(report.times === 1 ? 'shopping.report.times.one' : 'shopping.report.times', { n: formatCount(report.times, language) });
+  return [times, ...report.amounts.map((amount) => amountText(amount, t, language))].join(', ');
+}
+
+/** How many of the purchases the money spent stands for. */
+export function coverageText({ times, pricedTimes, spentMinor }: ItemReport, t: T, language: Language): string {
+  if (spentMinor === 0) return t('shopping.report.noPrices');
+  if (pricedTimes === times) return t(times === 1 ? 'shopping.report.priced.one' : 'shopping.report.priced.all', { n: formatCount(times, language) });
+  return t('shopping.report.priced', { n: formatCount(pricedTimes, language), total: formatCount(times, language) });
 }

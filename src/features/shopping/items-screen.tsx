@@ -1,11 +1,13 @@
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 
 import { StateView } from '@/components/state-view';
+import { formatAmount } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
+import type { ItemReportPeriod } from '@/domain/shopping/item-report';
 import { shortDate } from '@/features/bills/bill-text';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
@@ -17,20 +19,22 @@ import { useToastStore } from '@/stores/toast-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { ItemPicture } from './item-picture';
+import { ReportPeriodButtons } from './report-period';
 import { useMergeItems } from './use-merge-items';
 
-/** Every item once, most bought first, with at most one "Are these the same item?" on top (D-217). */
+/** Every item once, most expensive first (D-235), with at most one "Are these the same item?" on top (D-217). */
 export function ItemsScreen() {
-  const { t, language } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   const service = useShoppingService();
   const match = useReceiptMatchService();
   const merge = useMergeItems();
+  const [period, setPeriod] = useState<ItemReportPeriod>('months3');
   const load = useCallback(async () => {
-    const [view, images] = [await service.items(), await service.images()];
+    const [view, images] = [await service.items(period), await service.images()];
     return { view, images, toMatch: await match.countOpen() };
-  }, [service, match]);
+  }, [service, match, period]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
 
@@ -50,7 +54,7 @@ export function ItemsScreen() {
     );
   }
   const { view, images, toMatch } = state.value;
-  const { question, today } = view;
+  const { question, today, groceries } = view;
   const nameOf = (item: ItemView) => itemDisplayName(item, language);
 
   if (view.items.length === 0) {
@@ -83,7 +87,8 @@ export function ItemsScreen() {
         keyExtractor={(entry) => entry.item.id}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
-          question === null && toMatch > 0 ? (
+          <View style={styles.header}>
+            {question === null && toMatch > 0 ? (
             <Surface mode="flat" elevation={0} style={[styles.question, { backgroundColor: theme.colors.secondaryContainer }]} testID="shopping-match-banner">
               <Text variant="titleMedium" style={{ color: theme.colors.onSecondaryContainer }}>
                 {t(toMatch === 1 ? 'shopping.match.banner.one' : 'shopping.match.banner', { n: formatCount(toMatch, language) })}
@@ -119,27 +124,63 @@ export function ItemsScreen() {
                 </Button>
               </View>
             </Surface>
-          )
+          )}
+            <ReportPeriodButtons value={period} onChange={setPeriod} />
+            {groceries.totalMinor > 0 ? (
+              <View testID="shopping-items-groceries">
+                <Text variant="titleMedium" style={styles.tabular}>
+                  {t('shopping.items.groceries', { spent: formatAmount(groceries.explainedMinor, moneyFormat), total: formatAmount(groceries.totalMinor, moneyFormat) })}
+                </Text>
+                {groceries.explainedMinor < groceries.totalMinor ? (
+                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {t('shopping.items.groceries.rest')}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
         }
         renderItem={({ item: entry }) => (
-          <TouchableRipple
-            rippleColor={SUBTLE_RIPPLE}
-            accessibilityRole="button"
-            testID={`shopping-item-${entry.item.id}`}
-            onPress={() => router.push({ pathname: '/shopping/item/[id]', params: { id: entry.item.id } })}>
-            <View style={[styles.row, { borderColor: theme.colors.outlineVariant }]}>
-              <ItemPicture item={entry.item} image={images.get(entry.item.id)} />
-              <View style={styles.flex}>
-                <Text variant="bodyLarge">{nameOf(entry.item)}</Text>
-                <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                  {entry.lastOn === null
-                    ? t('shopping.items.never')
-                    : t(entry.times === 1 ? 'shopping.items.bought.one' : 'shopping.items.bought', { n: formatCount(entry.times, language), date: shortDate(entry.lastOn, language, today) })}
-                </Text>
+          <View style={[styles.row, { borderColor: theme.colors.outlineVariant }]}>
+            <TouchableRipple
+              rippleColor={SUBTLE_RIPPLE}
+              style={styles.flex}
+              accessibilityRole="button"
+              testID={`shopping-item-${entry.item.id}`}
+              onPress={() => router.push({ pathname: '/shopping/item/[id]', params: { id: entry.item.id } })}>
+              <View style={styles.item}>
+                <ItemPicture item={entry.item} image={images.get(entry.item.id)} />
+                <View style={styles.flex}>
+                  <Text variant="bodyLarge">{nameOf(entry.item)}</Text>
+                  <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                    {entry.lastOn === null
+                      ? t('shopping.items.never')
+                      : entry.spentMinor !== null && entry.pricedTimes < entry.times
+                        ? t('shopping.report.priced', { n: formatCount(entry.pricedTimes, language), total: formatCount(entry.times, language) })
+                      : t(entry.times === 0 ? 'shopping.items.earlier' : entry.times === 1 ? 'shopping.items.bought.one' : 'shopping.items.bought', {
+                          n: formatCount(entry.times, language),
+                          date: shortDate(entry.lastOn, language, today),
+                        })}
+                  </Text>
+                </View>
               </View>
-              <Icon source="chevron-right" size={22} color={theme.colors.onSurfaceVariant} />
-            </View>
-          </TouchableRipple>
+            </TouchableRipple>
+            {entry.spentMinor !== null ? (
+              <TouchableRipple
+                rippleColor={SUBTLE_RIPPLE}
+                accessibilityRole="button"
+                accessibilityHint={t('shopping.report.open')}
+                testID={`shopping-item-spent-${entry.item.id}`}
+                onPress={() => router.push({ pathname: '/shopping/report/[id]', params: { id: entry.item.id, period } })}>
+                <View style={styles.spent}>
+                  <Text variant="bodyLarge" style={styles.tabular}>
+                    {formatAmount(entry.spentMinor, moneyFormat)}
+                  </Text>
+                  <Icon source="chart-line" size={18} color={theme.colors.primary} />
+                </View>
+              </TouchableRipple>
+            ) : null}
+          </View>
         )}
       />
     </View>
@@ -149,8 +190,11 @@ export function ItemsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 16 },
-  question: { borderRadius: 16, padding: 16, gap: 6, marginBottom: 12 },
+  question: { borderRadius: 16, padding: 16, gap: 6 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  header: { gap: 12, marginBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8 },
+  spent: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 62, paddingLeft: 8 },
   tabular: { fontVariant: ['tabular-nums'] },
 });

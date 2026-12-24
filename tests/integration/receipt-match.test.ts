@@ -231,4 +231,40 @@ describe('receipt lines and items (P5 step 2)', () => {
     expect(confirmed.rows).toEqual([]);
     expect((await itemBy('onion'))?.times).toBe(2);
   });
+
+  it('reports exactly the receipt lines behind an item, and changes no total (D-232 to D-235)', async () => {
+    await scan('r1', '2026-10-10', [['Potato', 2.5, 20_000], ['Toy car', 1, 5_000]]);
+    await scan('r2', '2026-11-10', [['Potato', 1.25, 11_250], ['Onion', 1, 12_000]], 'Other Shop');
+    await scan('r3', '2026-12-05', [['Potato', 0.5, 5_000], ['Potato', 0.5, 5_000]]);
+    await scan('old', '2026-01-05', [['Potato', 1, 7_000]]);
+    day(8);
+    await shopping.tick((await add('potato 1 kg')).rowId);
+    await transactions.addManual({ id: 'plain', type: 'expense', amountMinor: 30_000, categoryId: 'cat_groceries', transactionDate: '2026-12-01', merchant: null, description: null, notes: null });
+    const spending = () => db.executor.getAll('SELECT category_id, SUM(amount_minor) AS total, count(*) AS n FROM transactions GROUP BY category_id');
+    const before = await spending();
+
+    const potato = (await itemBy('potato'))?.item.id ?? '';
+    const lines = await db.executor.getFirst<{ total: number }>("SELECT SUM(total_minor) AS total FROM receipt_items WHERE name = 'Potato' AND receipt_id <> 'old'");
+    const { report, purchases } = await shopping.report(potato, 'months3');
+    expect(report).toMatchObject({ spentMinor: lines?.total, times: 4, pricedTimes: 3, amounts: [{ base: 5750, unit: 'kg' }] });
+    expect(report.prices).toMatchObject({ unit: 'kg', changeMinor: 2_000, days: [{ priceMinor: 8_000 }, { priceMinor: 9_000 }, { priceMinor: 10_000 }] });
+    expect(purchases.map((purchase) => purchase.receiptId)).toEqual([null, 'r3', 'r3', 'r2', 'r1']);
+    expect((await shopping.report(potato, 'year')).report.spentMinor).toBe(48_250);
+
+    const { items, groceries } = await shopping.items();
+    expect(items.map((entry) => [entry.item.builtinKey, entry.spentMinor, entry.times])).toEqual([['potato', 41_250, 4], ['onion', 12_000, 1]]);
+    // The toy and the entry without a receipt have no item price.
+    expect(groceries).toEqual({ explainedMinor: 53_250, totalMinor: 88_250 });
+    expect(await spending()).toEqual(before);
+    await expect(shopping.report('nope', 'year')).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('leaves out lines that went to an entry of another category', async () => {
+    await scan('r1', '2026-12-05', [['Potato', 1, 9_000], ['Onion', 1, 6_000]]);
+    await db.executor.run("UPDATE receipt_items SET category_id = 'cat_shopping' WHERE name = 'Onion'");
+    expect((await shopping.items()).groceries).toEqual({ explainedMinor: 15_000, totalMinor: 15_000 });
+    await transactions.addManual({ id: 'other', type: 'expense', amountMinor: 6_000, categoryId: 'cat_shopping', transactionDate: '2026-12-05', merchant: null, description: null, notes: null });
+    await db.executor.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, created_at, updated_at) VALUES ('x', 'other', 'r1', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z')");
+    expect((await shopping.items()).groceries).toEqual({ explainedMinor: 9_000, totalMinor: 15_000 });
+  });
 });
