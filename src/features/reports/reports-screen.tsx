@@ -830,7 +830,7 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
           </Text>
         </View>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
+          {t(count === 1 ? 'reports.export.body.one' : 'reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
         </Text>
         <ActionButton
           kind="job"

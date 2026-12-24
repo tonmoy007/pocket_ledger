@@ -352,8 +352,8 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
           tone="ok"
           text={
             status.fileName === null
-              ? t('backup.create.done', { count: formatCount(status.count, language) })
-              : t('backup.save.done', { name: status.fileName, count: formatCount(status.count, language) })
+              ? t(status.count === 1 ? 'backup.create.done.one' : 'backup.create.done', { count: formatCount(status.count, language) })
+              : t(status.count === 1 ? 'backup.save.done.one' : 'backup.save.done', { name: status.fileName, count: formatCount(status.count, language) })
           }
           testID="backup-create-done"
         />
@@ -363,6 +363,10 @@ function BackupCard({ service, highlight }: { service: BackupService; highlight:
       ) : null}
     </Card>
   );
+}
+
+function entriesText(count: number, t: T, language: Lang): string {
+  return t(count === 1 ? 'backup.restore.entries.one' : 'backup.restore.entries', { count: formatCount(count, language) });
 }
 
 function rangeText(summary: Pick<LedgerSummary, 'firstDate' | 'lastDate'>, t: T, language: Lang): string | null {
@@ -389,11 +393,11 @@ function SummaryColumn({ title, summary, writtenAt, testID }: {
       <Text variant="titleLarge">
         {summary.transactionCount === 0
           ? t('backup.restore.empty')
-          : t('backup.restore.entries', { count: formatCount(summary.transactionCount, language) })}
+          : entriesText(summary.transactionCount, t, language)}
       </Text>
       {range !== null ? <Text variant="bodySmall">{range}</Text> : null}
       {summary.receiptCount > 0 ? (
-        <Text variant="bodySmall">{t('backup.restore.receipts', { count: formatCount(summary.receiptCount, language) })}</Text>
+        <Text variant="bodySmall">{t(summary.receiptCount === 1 ? 'backup.restore.receipts.one' : 'backup.restore.receipts', { count: formatCount(summary.receiptCount, language) })}</Text>
       ) : null}
       {written !== null && !Number.isNaN(written.getTime()) ? (
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -482,7 +486,7 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
           {state.step === 'done' ? (
             <Notice
               tone="ok"
-              text={t('backup.restore.done', { count: formatCount(state.backup.transactionCount, language) })}
+              text={t(state.backup.transactionCount === 1 ? 'backup.restore.done.one' : 'backup.restore.done', { count: formatCount(state.backup.transactionCount, language) })}
               testID="backup-restore-done"
             />
           ) : null}
@@ -598,8 +602,8 @@ function RestoreCard({ service, onBackupFirst }: { service: BackupService; onBac
             <Text variant="bodyMedium">
               {state.step === 'ready'
                 ? t('backup.restore.confirm.body', {
-                    current: formatCount(state.current.transactionCount, language),
-                    incoming: formatCount(state.backup.transactionCount, language),
+                    current: entriesText(state.current.transactionCount, t, language),
+                    incoming: entriesText(state.backup.transactionCount, t, language),
                   })
                 : ''}
             </Text>

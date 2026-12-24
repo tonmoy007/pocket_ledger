@@ -45,8 +45,8 @@ export function useCsvExport(service: BackupService, range?: DateRange) {
     status.kind !== 'done'
       ? null
       : status.fileName === null
-        ? t('backup.csv.done', { count: formatCount(status.count, language) })
-        : t('backup.csv.saved', { name: status.fileName, count: formatCount(status.count, language) });
+        ? t(status.count === 1 ? 'backup.csv.done.one' : 'backup.csv.done', { count: formatCount(status.count, language) })
+        : t(status.count === 1 ? 'backup.csv.saved.one' : 'backup.csv.saved', { name: status.fileName, count: formatCount(status.count, language) });
   const errorText = status.kind !== 'failed' ? null : t(status.saving ? 'backup.csv.saveFailed' : 'backup.csv.failed');
 
   return {
