@@ -2,10 +2,11 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
@@ -214,7 +215,7 @@ function EditorForm({
         : t('bills.editor.remind.days', { n: formatCount(form.remindDaysBefore, language) });
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardScreen iosOnly style={styles.fill}>
       <ScrollView
         style={{ backgroundColor: theme.colors.background }}
         contentContainerStyle={styles.content}
@@ -370,7 +371,7 @@ function EditorForm({
           />
         ) : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

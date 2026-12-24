@@ -380,7 +380,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   });
 
   return (
-    <KeyboardScreen style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="entry-screen">
         {locked.size > 0 ? (
           <View style={[styles.lockNote, { backgroundColor: theme.colors.secondaryContainer }]} testID="entry-locked">

@@ -715,7 +715,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   );
 
   return (
-    <KeyboardScreen style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="review-screen">
         {failureKey ? <Notice icon="alert-circle-outline" tone="error" title={t(failureKey)} testID="review-failure" /> : null}
         {target ? <AttachChip target={target} money={money} onClear={startedFromEntry ? null : () => setTarget(null)} /> : null}

@@ -1,10 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Dialog, HelperText, Icon, IconButton, Portal, RadioButton, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
@@ -194,7 +195,7 @@ export function PocketCheckScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardScreen iosOnly style={styles.fill}>
       <ScrollView
         style={{ backgroundColor: theme.colors.background }}
         contentContainerStyle={styles.content}
@@ -355,7 +356,7 @@ export function PocketCheckScreen() {
           </Dialog.Actions>
         </Dialog>
       </Portal>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

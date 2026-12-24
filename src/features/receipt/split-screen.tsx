@@ -107,7 +107,7 @@ function SplitForm({ entry, receipt, categories }: { entry: TransactionDetail; r
   );
 
   return (
-    <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="split-receipt-screen">
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="split-receipt-screen">
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('split.receipt.body', { total: money(total) })}

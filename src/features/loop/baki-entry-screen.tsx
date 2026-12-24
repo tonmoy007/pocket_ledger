@@ -95,7 +95,7 @@ export function BakiEntryScreen() {
       ];
 
   return (
-    <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]}>
+    <KeyboardScreen footerInset={insets.bottom} style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="baki-entry-screen">
         <SegmentedButtons
           value={kind}

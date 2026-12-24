@@ -2,11 +2,12 @@ import { scaleStep } from '@/domain/money/currency';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, HelperText, Icon, IconButton, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { z } from 'zod';
 
+import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
@@ -130,7 +131,7 @@ export function SplitScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardScreen iosOnly style={styles.fill}>
       <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="split-screen">
         <View style={styles.header}>
           <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -275,7 +276,7 @@ export function SplitScreen() {
           {t('split.labelsNote')}
         </Text>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 
