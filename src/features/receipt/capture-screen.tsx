@@ -1,7 +1,7 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions, type CameraCapturedPicture, type CameraPictureOptions } from 'expo-camera';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Image, Linking, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Button, Chip, Icon, IconButton, Text, ThemeProvider } from 'react-native-paper';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MotionView } from '@/components/motion-view';
 import { SkeletonBlock, SkeletonGroup } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
+import { createShutter, type CaptureFailure, type Shutter } from '@/domain/receipt/camera-shutter';
 import {
   INITIAL_LIGHT,
   addLightSample,
@@ -41,6 +42,7 @@ interface CapturedPhoto {
 }
 
 type CaptureMode = 'live' | 'manual';
+type CameraShutter = Shutter<CameraCapturedPicture, CameraPictureOptions>;
 type LivePhase = 'scanning' | 'paused' | 'found' | 'finishing';
 type HintTone = 'normal' | 'warning' | 'success';
 
@@ -53,12 +55,25 @@ const MAX_STEADY_WAIT_MS = 1200;
 const STEADY_POLL_MS = 40;
 /** After the total is found, the review opens this long later unless the user keeps scanning. */
 const AUTO_OPEN_MS = 600;
-const MAX_CAPTURE_FAILURES = 3;
 const LIVE_QUALITY = 0.7;
+/** Time for a camera that just became ready, or came back to the front, to run. */
+const RESUME_MS = 300;
+/** iPhone offers the same named sizes on every model, so the size is known before the camera starts. */
+const IOS_PICTURE_SIZE = '1920x1080';
 const SCRIM = 'rgba(0, 0, 0, 0.55)';
 const ON_SCRIM = '#FFFFFF';
 const AMBER = '#FFB020';
 const CAP = '#FFE600';
+
+const FAILURE_KEYS: Readonly<Record<CaptureFailure, TranslationKey>> = {
+  busy: 'capture.failed.busy',
+  not_ready: 'capture.failed.not_ready',
+  timeout: 'capture.failed.timeout',
+  capture: 'capture.failed.capture',
+  save: 'capture.failed.save',
+  closed: 'capture.failed.not_ready',
+  unknown: 'capture.failed.unknown',
+};
 
 const HINT_KEYS: Readonly<Record<ScanHint, TranslationKey>> = {
   start_at_top: 'capture.live.hint.start_at_top',
@@ -106,14 +121,25 @@ export function ReceiptCaptureScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const flow = useScanFlow();
-  const { ocrAvailable } = useReceiptServices();
+  const { ocrAvailable, images } = useReceiptServices();
   const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
   const asked = useRef(false);
   const cameraRef = useRef<CameraView>(null);
   const [mode, setMode] = useState<CaptureMode>(ocrAvailable ? 'live' : 'manual');
   const [cameraReady, setCameraReady] = useState(false);
-  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
+  // Changing the size makes a running camera start over, and a photo being taken then is lost.
+  const [pictureSize, setPictureSize] = useState<string | undefined>(Platform.OS === 'ios' ? IOS_PICTURE_SIZE : undefined);
+  const [cameraKey, setCameraKey] = useState(0);
+  const [shutter] = useState<CameraShutter>(() =>
+    createShutter({
+      restart: () => {
+        setCameraReady(false);
+        setCameraKey((key) => key + 1);
+      },
+      discard: (photo) => void images.discard([photo.uri]),
+    }),
+  );
   const [torch, setTorch] = useState(false);
   const [mountFailed, setMountFailed] = useState(false);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
@@ -135,13 +161,39 @@ export function ReceiptCaptureScreen() {
     }
   }, [permission, requestPermission]);
 
+  useEffect(() => () => shutter.close(), [shutter]);
+
+  const attachCamera = useCallback(
+    (view: CameraView | null) => {
+      cameraRef.current = view;
+      shutter.attach(view);
+    },
+    [shutter],
+  );
+
+  // The camera stops while another screen is in front, and needs a moment to run again.
+  useEffect(() => {
+    if (!focused) {
+      shutter.setReady(false);
+      return;
+    }
+    if (!cameraReady) return;
+    const timer = setTimeout(() => shutter.setReady(true), RESUME_MS);
+    return () => clearTimeout(timer);
+  }, [focused, cameraReady, shutter]);
+
   const onCameraReady = () => {
-    setCameraReady(true);
-    // A full-size photo takes longer to take, shrink and read than the text needs.
-    cameraRef.current
-      ?.getAvailablePictureSizesAsync()
+    const markReady = () => setCameraReady(true);
+    if (pictureSize !== undefined) {
+      markReady();
+      return;
+    }
+    // A full-size photo takes longer to take, shrink and read than the text needs. The size is
+    // set before the first photo is allowed.
+    void (cameraRef.current?.getAvailablePictureSizesAsync() ?? Promise.resolve([]))
       .then((sizes) => setPictureSize(choosePictureSize(sizes) ?? undefined))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .then(markReady);
   };
 
   const chooseFromGallery = async () => {
@@ -210,7 +262,8 @@ export function ReceiptCaptureScreen() {
   return (
     <View style={styles.screen} testID="capture-screen">
       <CameraView
-        ref={cameraRef}
+        key={cameraKey}
+        ref={attachCamera}
         style={StyleSheet.absoluteFill}
         facing="back"
         mode="picture"
@@ -222,9 +275,9 @@ export function ReceiptCaptureScreen() {
         onMountError={() => setMountFailed(true)}
       />
       {mode === 'live' ? (
-        <LiveCapture cameraRef={cameraRef} camera={camera} onManual={() => setMode('manual')} />
+        <LiveCapture shutter={shutter} camera={camera} onManual={() => setMode('manual')} />
       ) : (
-        <ManualCapture cameraRef={cameraRef} camera={camera} onAuto={ocrAvailable ? () => setMode('live') : null} />
+        <ManualCapture shutter={shutter} camera={camera} onAuto={ocrAvailable ? () => setMode('live') : null} />
       )}
     </View>
   );
@@ -333,19 +386,18 @@ function CameraChrome({ camera, hint, hintIcon, hintTone, overlay, children }: C
 }
 
 interface LiveCaptureProps {
-  readonly cameraRef: RefObject<CameraView | null>;
+  readonly shutter: CameraShutter;
   readonly camera: CameraState;
   readonly onManual: () => void;
 }
 
-function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
+function LiveCapture({ shutter, camera, onManual }: LiveCaptureProps) {
   const { t, language } = useTranslation();
   const focused = useIsFocused();
   const { height: screenHeight } = useWindowDimensions();
   const { review } = useScanFlow();
   const { scanner, images } = useReceiptServices();
   const [scan] = useState(() => scanner.startLive(images));
-  const cameraReady = camera.ready;
   const handedOver = useRef(false);
   const keepScanning = useRef(false);
   const [kept, setKept] = useState(false);
@@ -358,6 +410,7 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
   const [tooFast, setTooFast] = useState(false);
   const [missKey, setMissKey] = useState(0);
   const [problem, setProblem] = useState<TranslationKey | null>(null);
+  const [failure, setFailure] = useState<CaptureFailure>('unknown');
 
   useEffect(
     () => () => {
@@ -386,9 +439,8 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
   }, [phase, focused]);
 
   useEffect(() => {
-    if (phase !== 'scanning' || !focused || !cameraReady) return;
+    if (phase !== 'scanning' || !focused) return;
     let cancelled = false;
-    let failures = 0;
 
     const waitUntilSteady = async () => {
       const watch = motion.current;
@@ -403,27 +455,20 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
 
     const loop = async () => {
       while (!cancelled) {
-        const view = cameraRef.current;
-        if (!view) {
-          await wait(LOOP_YIELD_MS);
-          continue;
-        }
         await waitUntilSteady();
         if (cancelled) return;
-        let picture: { uri: string; exif?: unknown };
-        try {
-          picture = await view.takePictureAsync({ quality: LIVE_QUALITY, shutterSound: false, exif: true });
-          failures = 0;
-        } catch {
-          failures += 1;
-          if (failures >= MAX_CAPTURE_FAILURES && !cancelled) {
-            setProblem('capture.failed');
-            setPhase('paused');
-            return;
-          }
-          await wait(LOOP_YIELD_MS);
-          continue;
+        const taken = await shutter.take({ quality: LIVE_QUALITY, shutterSound: false, exif: true }, () => !cancelled);
+        if (cancelled) {
+          if (taken.ok) void images.discard([taken.photo.uri]);
+          return;
         }
+        if (!taken.ok) {
+          setFailure(taken.reason);
+          setProblem('capture.failed');
+          setPhase('paused');
+          return;
+        }
+        const picture = taken.photo;
         const step = await scan.add(picture.uri);
         const next = step.session;
         setSession(next);
@@ -464,7 +509,7 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
     return () => {
       cancelled = true;
     };
-  }, [phase, focused, cameraReady, cameraRef, scan, t]);
+  }, [phase, focused, images, scan, shutter, t]);
 
   // A short "got it" moment before the review slides in; Keep scanning cancels it.
   useEffect(() => {
@@ -536,7 +581,7 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
   );
 
   return (
-    <CameraChrome camera={camera} hint={t(hintKey, { max })} hintIcon={hintIcon} hintTone={hintTone} overlay={ribbon}>
+    <CameraChrome camera={camera} hint={t(hintKey, { max, reason: t(FAILURE_KEYS[failure]) })} hintIcon={hintIcon} hintTone={hintTone} overlay={ribbon}>
       <View style={styles.status}>
         {finishing ? (
           <SkeletonGroup label={t('capture.live.finishing')}>
@@ -605,12 +650,12 @@ function LiveCapture({ cameraRef, camera, onManual }: LiveCaptureProps) {
 }
 
 interface ManualCaptureProps {
-  readonly cameraRef: RefObject<CameraView | null>;
+  readonly shutter: CameraShutter;
   readonly camera: CameraState;
   readonly onAuto: (() => void) | null;
 }
 
-function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
+function ManualCapture({ shutter, camera, onAuto }: ManualCaptureProps) {
   const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width: previewWidth, height: previewHeight } = useWindowDimensions();
@@ -623,6 +668,8 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
   const [photos, setPhotos] = useState<readonly CapturedPhoto[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<TranslationKey | null>(null);
+  const [failure, setFailure] = useState<CaptureFailure>('unknown');
+  const gone = useRef(false);
 
   useEffect(() => {
     photosRef.current = photos;
@@ -630,6 +677,7 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
 
   useEffect(
     () => () => {
+      gone.current = true;
       // Leaving without scanning: the photos taken so far are not kept.
       if (!handedOver.current) void images.discard(photosRef.current.map((photo) => photo.uri));
     },
@@ -641,20 +689,25 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
   const previous = photos[photos.length - 1];
 
   const takePhoto = async () => {
-    const view = cameraRef.current;
-    if (!view || !ready || busy || full) return;
+    if (!ready || busy || full) return;
     setBusy(true);
     setMessage(null);
-    try {
-      const picture = await view.takePictureAsync({ quality: 0.9, shutterSound: false });
-      const next = [...photosRef.current, { uri: picture.uri, width: picture.width, height: picture.height }];
-      setPhotos(next);
-      if (next.length >= MAX_RECEIPT_PARTS) setMessage('capture.full');
-    } catch {
-      setMessage('capture.failed');
-    } finally {
-      setBusy(false);
+    const taken = await shutter.take({ quality: 0.9, shutterSound: false }, () => !gone.current);
+    if (gone.current) {
+      if (taken.ok) void images.discard([taken.photo.uri]);
+      return;
     }
+    setBusy(false);
+    if (!taken.ok) {
+      setFailure(taken.reason);
+      setMessage('capture.failed');
+      return;
+    }
+    const { uri, width, height } = taken.photo;
+    const next = [...photosRef.current, { uri, width, height }];
+    photosRef.current = next;
+    setPhotos(next);
+    if (next.length >= MAX_RECEIPT_PARTS) setMessage('capture.full');
   };
 
   const removeLast = () => {
@@ -698,7 +751,7 @@ function ManualCapture({ cameraRef, camera, onAuto }: ManualCaptureProps) {
       hintTone="normal"
       overlay={overlay}>
       <Text variant="labelLarge" style={styles.onScrim} accessibilityLiveRegion="polite" testID="capture-count">
-        {message ? t(message, { max }) : t('capture.count', { n: formatCount(photos.length, language), max })}
+        {message ? t(message, { max, reason: t(FAILURE_KEYS[failure]) }) : t('capture.count', { n: formatCount(photos.length, language), max })}
       </Text>
       <View style={styles.controls}>
         <IconButton

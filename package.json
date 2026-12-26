@@ -105,5 +105,15 @@
     "postinstall": "patch-package",
     "e2e:model": "MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true maestro test .maestro/model.yaml"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "buildFromSource": [
+          "^expo-camera$",
+          "^ExpoCamera$"
+        ]
+      }
+    }
+  }
 }

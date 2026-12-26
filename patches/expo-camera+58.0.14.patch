@@ -1,0 +1,193 @@
+diff --git a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
+index 9236b1b..c3eca43 100644
+--- a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
++++ b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
+@@ -29,17 +29,19 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+ 
+   private var photoCaptureOptions: TakePictureOptions?
+   private var photoCapturedContinuation: CheckedContinuation<Any, Error>?
++  // The end of one capture can be reported after the next one has started.
++  private var currentCaptureID: Int64?
+ 
+   init(delegate: CameraPhotoCaptureDelegate) {
+     self.captureDelegate = delegate
+     super.init()
+   }
+ 
+-  func takePictureRef(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput) async throws -> PictureRef {
++  func takePictureRef(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput, sessionQueue: DispatchQueue) async throws -> PictureRef {
+     let optionsCopy = options
+     optionsCopy.pictureRef = true
+ 
+-    let result = try await takePicture(options: optionsCopy, photoOutput: photoOutput)
++    let result = try await takePicture(options: optionsCopy, photoOutput: photoOutput, sessionQueue: sessionQueue)
+     if let ref = result as? PictureRef {
+       return ref
+     }
+@@ -47,11 +49,11 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+     throw CameraImageCaptureException()
+   }
+ 
+-  func takePicturePromise(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput) async throws -> [String: Any] {
++  func takePicturePromise(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput, sessionQueue: DispatchQueue) async throws -> [String: Any] {
+     let optionsCopy = options
+     optionsCopy.pictureRef = false
+ 
+-    let result = try await takePicture(options: optionsCopy, photoOutput: photoOutput)
++    let result = try await takePicture(options: optionsCopy, photoOutput: photoOutput, sessionQueue: sessionQueue)
+ 
+     if optionsCopy.fastMode {
+       return [:]
+@@ -64,53 +66,83 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+     throw CameraImageCaptureException()
+   }
+ 
+-  func takePicture(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput) async throws -> Any {
++  func takePicture(options: TakePictureOptions, photoOutput: AVCapturePhotoOutput, sessionQueue: DispatchQueue) async throws -> Any {
++    // Changes to the session (picture size, start, stop) run on the session queue. Asking for a photo
++    // from another thread while one of them is rebuilding the session raises an exception.
++    return try await withCheckedThrowingContinuation { continuation in
++      sessionQueue.async {
++        self.startCapture(options: options, photoOutput: photoOutput, continuation: continuation)
++      }
++    }
++  }
++
++  private func startCapture(
++    options: TakePictureOptions,
++    photoOutput: AVCapturePhotoOutput,
++    continuation: CheckedContinuation<Any, Error>
++  ) {
+     guard photoCapturedContinuation == nil else {
+-      throw CameraNotReadyException()
++      continuation.resume(throwing: CameraNotReadyException())
++      return
++    }
++    guard let connection = photoOutput.connection(with: .video), connection.isActive, connection.isEnabled else {
++      continuation.resume(throwing: CameraOutputNotReadyException())
++      return
+     }
++    photoCapturedContinuation = continuation
++    photoCaptureOptions = options
+ 
+-    return try await withCheckedThrowingContinuation { continuation in
+-      photoCapturedContinuation = continuation
+-      photoCaptureOptions = options
+-
+-      let connection = photoOutput.connection(with: .video)
+-      connection?.videoOrientation = ExpoCameraUtils.captureOrientation(
+-        responsiveWhenOrientationLocked: captureDelegate?.responsiveWhenOrientationLocked == true,
+-        physicalOrientation: captureDelegate?.physicalOrientation ?? .unknown,
+-        interfaceOrientation: captureDelegate?.deviceOrientation ?? .unknown
+-      )
+-
+-      // options.mirror is deprecated but should continue to work until removed
+-      connection?.isVideoMirrored = captureDelegate?.presetCamera == .front &&
+-        ((captureDelegate?.mirror ?? false) || options.mirror)
+-      var photoSettings = AVCapturePhotoSettings()
+-
+-      if photoOutput.availablePhotoCodecTypes.contains(AVVideoCodecType.hevc) {
+-        photoSettings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+-      }
++    connection.videoOrientation = ExpoCameraUtils.captureOrientation(
++      responsiveWhenOrientationLocked: captureDelegate?.responsiveWhenOrientationLocked == true,
++      physicalOrientation: captureDelegate?.physicalOrientation ?? .unknown,
++      interfaceOrientation: captureDelegate?.deviceOrientation ?? .unknown
++    )
+ 
+-      let requestedFlashMode = captureDelegate?.flashMode.toDeviceFlashMode() ?? .auto
+-      if photoOutput.supportedFlashModes.contains(requestedFlashMode) {
+-        photoSettings.flashMode = requestedFlashMode
+-      }
++    // options.mirror is deprecated but should continue to work until removed
++    connection.isVideoMirrored = captureDelegate?.presetCamera == .front &&
++      ((captureDelegate?.mirror ?? false) || options.mirror)
++    var photoSettings = AVCapturePhotoSettings()
+ 
+-      if #available(iOS 16.0, *) {
+-        photoSettings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
+-      }
++    if photoOutput.availablePhotoCodecTypes.contains(AVVideoCodecType.hevc) {
++      photoSettings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
++    }
+ 
+-      if !photoSettings.availablePreviewPhotoPixelFormatTypes.isEmpty,
+-      let previewFormat = photoSettings.__availablePreviewPhotoPixelFormatTypes.first {
+-        photoSettings.previewPhotoFormat = [kCVPixelBufferPixelFormatTypeKey as String: previewFormat]
+-      }
++    let requestedFlashMode = captureDelegate?.flashMode.toDeviceFlashMode() ?? .auto
++    if photoOutput.supportedFlashModes.contains(requestedFlashMode) {
++      photoSettings.flashMode = requestedFlashMode
++    }
+ 
+-      if photoOutput.isHighResolutionCaptureEnabled {
+-        photoSettings.isHighResolutionPhotoEnabled = true
+-      }
++    if #available(iOS 16.0, *) {
++      photoSettings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
++    }
+ 
+-      photoSettings.photoQualityPrioritization = .balanced
++    if !photoSettings.availablePreviewPhotoPixelFormatTypes.isEmpty,
++    let previewFormat = photoSettings.__availablePreviewPhotoPixelFormatTypes.first {
++      photoSettings.previewPhotoFormat = [kCVPixelBufferPixelFormatTypeKey as String: previewFormat]
++    }
+ 
+-      photoOutput.capturePhoto(with: photoSettings, delegate: self)
++    if photoOutput.isHighResolutionCaptureEnabled {
++      photoSettings.isHighResolutionPhotoEnabled = true
+     }
++
++    photoSettings.photoQualityPrioritization = .balanced
++
++    currentCaptureID = photoSettings.uniqueID
++    photoOutput.capturePhoto(with: photoSettings, delegate: self)
++  }
++
++  // A capture that is cut off, for example by a stopped session, can end here without a photo.
++  func photoOutput(
++    _ output: AVCapturePhotoOutput,
++    didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
++    error: Error?
++  ) {
++    guard resolvedSettings.uniqueID == currentCaptureID, let continuation = photoCapturedContinuation else {
++      return
++    }
++    photoCapturedContinuation = nil
++    photoCaptureOptions = nil
++    continuation.resume(throwing: CameraImageCaptureException())
+   }
+ 
+   func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+@@ -133,7 +165,9 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+     didFinishProcessingPhoto photo: AVCapturePhoto,
+     error: Error?
+     ) {
+-    guard let options = photoCaptureOptions, let continuation = photoCapturedContinuation else {
++    guard photo.resolvedSettings.uniqueID == currentCaptureID,
++      let options = photoCaptureOptions,
++      let continuation = photoCapturedContinuation else {
+       return
+     }
+ 
+diff --git a/node_modules/expo-camera/ios/Current/CameraView.swift b/node_modules/expo-camera/ios/Current/CameraView.swift
+index 4fcefea..7b6666e 100644
+--- a/node_modules/expo-camera/ios/Current/CameraView.swift
++++ b/node_modules/expo-camera/ios/Current/CameraView.swift
+@@ -289,14 +289,14 @@ public class CameraView: ExpoView, EXAppLifecycleListener, EXCameraInterface, Ca
+     guard let photoOutput = sessionManager.currentPhotoOutput else {
+       throw CameraOutputNotReadyException()
+     }
+-    return try await photoCapture.takePictureRef(options: options, photoOutput: photoOutput)
++    return try await photoCapture.takePictureRef(options: options, photoOutput: photoOutput, sessionQueue: sessionQueue)
+   }
+ 
+   func takePicturePromise(options: TakePictureOptions) async throws -> [String: Any] {
+     guard let photoOutput = sessionManager.currentPhotoOutput else {
+       throw CameraOutputNotReadyException()
+     }
+-    return try await photoCapture.takePicturePromise(options: options, photoOutput: photoOutput)
++    return try await photoCapture.takePicturePromise(options: options, photoOutput: photoOutput, sessionQueue: sessionQueue)
+   }
+ 
+   func playShutterAnimation() {
