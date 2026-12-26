@@ -36,6 +36,7 @@ The iPhone cause was found by reading the code and the picker library, not by wa
 - [ ] OnePlus: the same screens with the system dialog; Cancel changes nothing
 - [ ] Reports: jump to a week, month and year; a custom range within a month, across months and across years; swipe both ways; scrolling still works from the figures
 - [ ] The four choices above the report fit in Bangla
+- [ ] The new icon (D-248) on the iPhone in light, dark and tinted, on Android also as a themed icon, and the opening screen
 - [ ] `npm run e2e:reports`, `e2e:filters`, `e2e:h2`, `e2e:baki`, `e2e:bills`
 
 Making an entry repeat ("Repeat this"), repeating income and one-time occasions are not part of this batch.
