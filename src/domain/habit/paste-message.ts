@@ -2,7 +2,7 @@ import { isValidLocalDate, makeLocalDate, type LocalDate } from '@/domain/date/l
 import { parseAmountToMinor, toAsciiDigits } from '@/domain/money/money';
 
 /**
- * Paste-a-Message (SRS §23.5.12), templates version 1. The user copies a bKash, Nagad, Rocket or
+ * Paste-a-Message (SRS §23.5.12), templates version 2. The user copies a bKash, Nagad, Rocket or
  * bank confirmation and presses Paste; these templates read it. Pure and deterministic:
  *
  * - An amount is accepted only if it appears in the pasted text exactly as read (checked again
@@ -12,7 +12,7 @@ import { parseAmountToMinor, toAsciiDigits } from '@/domain/money/money';
  * - A message no template reads returns `unknown`; the user types the entry by hand. A model may
  *   later return character spans for unknown formats (SRS §23.4), behind its helper switch.
  */
-export const PASTE_TEMPLATES_VERSION = 1;
+export const PASTE_TEMPLATES_VERSION = 2;
 /** Longer pastes are not a single confirmation message. */
 export const PASTE_MAX_LENGTH = 1_000;
 
@@ -210,6 +210,37 @@ function readBank(text: string): PastedMessage | null {
   };
 }
 
+const STATEMENT_DATE = /^[0-3]?[0-9][\s-][A-Za-z]{3,9}[\s,-]+20[0-9]{2}$/;
+const STATEMENT_AMOUNT = new RegExp(String.raw`^${AMOUNT}\s+(deposit|withdrawal|withdrawn)\b`, 'im');
+const STATEMENT_BALANCE = new RegExp(String.raw`^${AMOUNT}\s+balance\b`, 'im');
+
+/**
+ * Banks that write the amount before the word, one fact per row:
+ * "07-Mar-2026 / Tk. 300 Deposit / Tk. 1,850 Balance / A/C: 1111***2222". The balance is never
+ * taken for the amount. These messages carry no reference, so the date, amount and balance
+ * together stand in for one: that is what tells the same message pasted twice.
+ */
+function readStatement(text: string): PastedMessage | null {
+  const match = STATEMENT_AMOUNT.exec(text);
+  const raw = match?.[1];
+  if (raw === undefined) return null;
+  const minor = parseAmountToMinor(raw);
+  if (minor === null || minor <= 0) return null;
+  const credit = /deposit/i.test(match?.[2] ?? '');
+  const date = dateIn(text);
+  const balance = amountAt(text, STATEMENT_BALANCE);
+  return {
+    provider: 'bank',
+    kind: credit ? 'bank_credit' : 'bank_debit',
+    amountMinor: minor,
+    amountText: raw,
+    feeMinor: feeIn(text),
+    counterparty: null,
+    date,
+    reference: date === null || balance === null ? null : `bank:${date}:${credit ? 'IN' : 'OUT'}:${minor}:${balance.minor}`,
+  };
+}
+
 /** Reads a pasted confirmation message. Bengali digits are read as Latin ones. */
 export function readPastedMessage(input: string): PasteResult {
   const trimmed = input.trim();
@@ -217,13 +248,58 @@ export function readPastedMessage(input: string): PasteResult {
   if (trimmed.length > PASTE_MAX_LENGTH) return { status: 'too_long' };
   const text = toAsciiDigits(trimmed);
   const provider = providerOf(text);
-  let message: PastedMessage | null = null;
+  let message: PastedMessage | null = readStatement(text);
+  if (message !== null) return { status: 'read', message };
   if (provider === 'nagad') message = readNagad(text) ?? readWallet(text, provider);
   else if (provider === 'bank') message = readBank(text);
   else message = readWallet(text, provider ?? 'bkash') ?? readNagad(text) ?? readBank(text);
   // Guard for every template: the amount must be in the text exactly as read.
   if (message === null || !text.includes(message.amountText)) return { status: 'unknown' };
   return { status: 'read', message };
+}
+
+/**
+ * Splits a paste that holds several of the messages above, each starting with its date on a row of
+ * its own. Any other paste is one message.
+ */
+function splitStatements(text: string): string[] {
+  const before: string[] = [];
+  const blocks: string[][] = [];
+  for (const row of text.split(/\r?\n/)) {
+    if (STATEMENT_DATE.test(toAsciiDigits(row).trim())) blocks.push(blocks.length === 0 ? [...before] : []);
+    (blocks[blocks.length - 1] ?? before).push(row);
+  }
+  return blocks.length > 1 ? blocks.map((block) => block.join('\n')) : [text];
+}
+
+/** More messages than this in one paste are not offered as a list. */
+export const PASTE_MAX_MESSAGES = 10;
+
+export type PasteManyResult =
+  | {
+      readonly status: 'read';
+      /** In the order they were pasted; never empty. */
+      readonly messages: readonly PastedMessage[];
+      /** Messages in the paste that no template could read. */
+      readonly unread: number;
+    }
+  | Exclude<PasteResult, { readonly status: 'read' }>;
+
+/** Reads a paste that may hold one message or several bank messages copied together. */
+export function readPastedMessages(input: string): PasteManyResult {
+  if (input.length > PASTE_MAX_LENGTH * PASTE_MAX_MESSAGES) return { status: 'too_long' };
+  const parts = splitStatements(input.trim());
+  const [only] = parts;
+  if (parts.length > PASTE_MAX_MESSAGES) return { status: 'too_long' };
+  if (parts.length === 1 && only !== undefined) {
+    const result = readPastedMessage(only);
+    return result.status === 'read' ? { status: 'read', messages: [result.message], unread: 0 } : result;
+  }
+  const messages = parts.flatMap((part) => {
+    const result = readPastedMessage(part);
+    return result.status === 'read' ? [result.message] : [];
+  });
+  return messages.length === 0 ? { status: 'unknown' } : { status: 'read', messages, unread: parts.length - messages.length };
 }
 
 /** The entry the form is filled with. A date after `today` is dropped (the form keeps today). */

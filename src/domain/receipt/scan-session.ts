@@ -96,7 +96,11 @@ function progressOf(rows: readonly ReceiptRow[], today: LocalDate): ScanProgress
     rowCount: rows.length,
     itemCount: parsed.items.length,
     totalFound: parsed.totalMinor !== null,
-    ready: parsed.items.length > 0 && check.status === 'matched',
+    // A card slip has no items to add up: its shop and amount are all there is to read.
+    ready:
+      parsed.kind === 'card_slip'
+        ? parsed.totalMinor !== null && parsed.merchant !== null
+        : parsed.items.length > 0 && check.status === 'matched',
   };
 }
 

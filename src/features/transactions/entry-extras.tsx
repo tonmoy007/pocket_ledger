@@ -9,10 +9,11 @@ import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
 import type { LocalDate } from '@/domain/date/local-date';
-import { draftOf, readPastedMessage, type PasteDraft } from '@/domain/habit/paste-message';
+import { draftOf, readPastedMessages, type PasteDraft, type PastedMessage } from '@/domain/habit/paste-message';
+import { formatAmount } from '@/domain/money/money';
 import type { Sphere } from '@/domain/transaction/transaction';
 import { currencyNameKey } from '@/features/currency/currency-labels';
-import { formatDate } from '@/localization/format';
+import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 
 const SHOW = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
@@ -38,15 +39,31 @@ interface PasteButtonProps {
  * The text stays in this function: it is parsed, the reference is hashed, and the text is dropped.
  */
 export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
-  const { t, moneyFormat } = useTranslation();
+  const { t, language, moneyFormat } = useTranslation();
+  const theme = useTheme();
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Several bank messages in one paste: the user picks the one to note. Held only while this screen is open. */
+  const [several, setSeveral] = useState<{ readonly messages: readonly PastedMessage[]; readonly unread: number } | null>(null);
+
+  const fill = async (message: PastedMessage) => {
+    setProblem(null);
+    try {
+      const hash = message.reference === null ? null : await digestStringAsync(CryptoDigestAlgorithm.SHA256, message.reference);
+      const duplicateOf = hash === null ? null : await findPasted(hash);
+      Haptics.selectionAsync().catch(() => undefined);
+      onFill({ draft: draftOf(message, today), hash, duplicateOf: duplicateOf === null ? null : { date: duplicateOf.date } });
+    } catch {
+      setProblem('paste.failed');
+    }
+  };
 
   const paste = async () => {
     setBusy(true);
     setProblem(null);
+    setSeveral(null);
     try {
-      const result = readPastedMessage(await Clipboard.getStringAsync());
+      const result = readPastedMessages(await Clipboard.getStringAsync());
       if (result.status !== 'read') {
         setProblem(result.status === 'empty' ? 'paste.empty' : result.status === 'too_long' ? 'paste.tooLong' : 'paste.unknown');
         return;
@@ -56,11 +73,9 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
         setProblem('paste.otherCurrency');
         return;
       }
-      const draft = draftOf(result.message, today);
-      const hash = result.message.reference === null ? null : await digestStringAsync(CryptoDigestAlgorithm.SHA256, result.message.reference);
-      const duplicateOf = hash === null ? null : await findPasted(hash);
-      Haptics.selectionAsync().catch(() => undefined);
-      onFill({ draft, hash, duplicateOf: duplicateOf === null ? null : { date: duplicateOf.date } });
+      const [first] = result.messages;
+      if (result.messages.length === 1 && result.unread === 0 && first !== undefined) await fill(first);
+      else setSeveral({ messages: result.messages, unread: result.unread });
     } catch {
       setProblem('paste.failed');
     } finally {
@@ -76,6 +91,31 @@ export function PasteButton({ today, findPasted, onFill }: PasteButtonProps) {
           <HelperText type="info" testID="entry-paste-problem">
             {t(problem, { currency: t(currencyNameKey(moneyFormat.currency)) })}
           </HelperText>
+        </MotionView>
+      ) : null}
+      {several !== null ? (
+        <MotionView entering={SHOW} exiting={HIDE} style={[styles.note, { backgroundColor: theme.colors.surfaceVariant }]} testID="entry-paste-several">
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('paste.several')}
+          </Text>
+          <View style={styles.chips}>
+            {several.messages.map((message, index) => {
+              const facts = [
+                t(message.kind === 'bank_credit' ? 'paste.kind.deposit' : 'paste.kind.withdrawal', { amount: formatAmount(message.amountMinor, moneyFormat) }),
+                ...(message.date === null ? [] : [formatDate(message.date, language)]),
+              ];
+              return (
+                <Chip key={`${index}-${message.reference ?? message.amountText}`} compact testID={`entry-paste-pick-${index}`} onPress={() => void fill(message)}>
+                  {facts.join(' · ')}
+                </Chip>
+              );
+            })}
+          </View>
+          {several.unread > 0 ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="entry-paste-several-unread">
+              {t('paste.several.unread', { n: formatCount(several.unread, language) })}
+            </Text>
+          ) : null}
         </MotionView>
       ) : null}
     </View>

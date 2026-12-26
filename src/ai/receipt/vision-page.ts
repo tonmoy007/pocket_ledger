@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { pageAngle } from '@/domain/receipt/page-angle';
+import { pageAngle, withoutSidewaysText } from '@/domain/receipt/page-angle';
 import type { OcrPage } from '@/domain/receipt/types';
 
 const finite = z.number().refine(Number.isFinite);
@@ -24,13 +24,26 @@ function repairThree(text: string): string {
     .join(' ');
 }
 
+/** Cyrillic capitals drawn exactly like Latin ones. */
+const LOOKALIKES: Readonly<Record<string, string>> = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', У: 'Y', Х: 'X' };
+
+/** Vision reads some capitals as Cyrillic letters of the same shape: a short logo, or one letter in a word. */
+function repairLookalikes(text: string): string {
+  return text
+    .split(' ')
+    .map((word) => ([...word].every((letter) => letter in LOOKALIKES || !/\p{Script=Cyrillic}/u.test(letter)) ? [...word].map((letter) => LOOKALIKES[letter] ?? letter).join('') : word))
+    .join(' ');
+}
+
 /** Turns Apple Vision's result into the page the receipt parser reads. Throws on an unexpected shape. */
 export function toOcrPage(result: unknown): OcrPage {
   const page = visionPageSchema.parse(result);
-  const angleDeg = pageAngle(page.lines);
+  // Every line gets the page's one angle below, so sideways text has to go while its own is known.
+  const lines = withoutSidewaysText(page.lines);
+  const angleDeg = pageAngle(lines);
   return {
     width: page.width,
     height: page.height,
-    lines: page.lines.map((line) => ({ ...line, text: repairThree(line.text), angleDeg })),
+    lines: lines.map((line) => ({ ...line, text: repairLookalikes(repairThree(line.text)), angleDeg })),
   };
 }
