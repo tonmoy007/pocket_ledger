@@ -2,10 +2,11 @@ import type { LocalDate } from '@/domain/date/local-date';
 
 import type { ReceiptCandidate } from './build-candidate';
 import { parseReceipt } from './parse-receipt';
+import { FULL_CROP, rowsInCrop, type Crop } from './photo-crop';
 import { MAX_RECEIPT_PARTS } from './receipt-input';
 import { reconcileReceipt } from './reconcile';
 import { groupRows, withPart } from './rows';
-import { MAX_OVERLAP_ROWS, normalizeRowText, stitchRows } from './stitch';
+import { MAX_OVERLAP_ROWS, findAlignment, normalizeRowText, stitchRows } from './stitch';
 import type { OcrPage, ReceiptRow, StitchJoin, StitchJoinStatus } from './types';
 
 const MIN_ROW_CHARS = 4;
@@ -19,6 +20,8 @@ export type ScanHint = 'start_at_top' | 'move_down' | 'go_back_up' | 'hold_stead
 export interface ScanProgress {
   readonly rowCount: number;
   readonly itemCount: number;
+  /** The shop's name was read, so the scan reaches the top of the receipt. */
+  readonly headerFound: boolean;
   readonly totalFound: boolean;
   readonly ready: boolean;
 }
@@ -27,14 +30,27 @@ export interface ScanFrame {
   readonly id: string;
   /** Number given to the frame when it was read; rows carry it as their part until the scan ends. */
   readonly seq: number;
+  /** The rows of the scan this photo shows; `lastRow` is before `firstRow` when nothing was read on it. */
   readonly firstRow: number;
   readonly lastRow: number;
+  readonly reading: FrameReading;
+  /** The user took this photo by hand, so it stays even when the others show the same rows. */
+  readonly pinned: boolean;
+}
+
+/** Everything read on one photo, so its edges can be moved without reading it again. */
+export interface FrameReading {
+  readonly rows: readonly ReceiptRow[];
+  readonly photoHeight: number;
+  readonly crop: Crop;
 }
 
 export interface PendingFrame {
   readonly id: string;
   readonly seq: number;
+  /** The rows inside the crop. */
   readonly rows: readonly ReceiptRow[];
+  readonly reading: FrameReading;
 }
 
 export interface ScanSessionState {
@@ -52,7 +68,7 @@ export interface ScanSessionState {
   readonly progress: ScanProgress;
 }
 
-const NO_PROGRESS: ScanProgress = { rowCount: 0, itemCount: 0, totalFound: false, ready: false };
+const NO_PROGRESS: ScanProgress = { rowCount: 0, itemCount: 0, headerFound: false, totalFound: false, ready: false };
 
 export function startScanSession(today: LocalDate, maxParts: number = MAX_RECEIPT_PARTS): ScanSessionState {
   return {
@@ -95,6 +111,7 @@ function progressOf(rows: readonly ReceiptRow[], today: LocalDate): ScanProgress
   return {
     rowCount: rows.length,
     itemCount: parsed.items.length,
+    headerFound: parsed.merchant !== null,
     totalFound: parsed.totalMinor !== null,
     // A card slip has no items to add up: its shop and amount are all there is to read.
     ready:
@@ -117,7 +134,8 @@ function coverOf(frames: readonly ScanFrame[], rowCount: number): ScanFrame[] {
     cover.push(best);
     covered = best.lastRow;
   }
-  return cover;
+  // Photos taken by hand stay in their place among the ones the cover needs.
+  return frames.filter((frame) => frame.pinned || cover.includes(frame));
 }
 
 function grow(
@@ -149,19 +167,30 @@ function stay(state: ScanSessionState): ScanSessionState {
   return { ...state, pending: null, misses: 0, verdict: 'nothing_new', hint: state.progress.ready ? 'ready' : 'move_down' };
 }
 
-export function addFrame(current: ScanSessionState, frameId: string, page: OcrPage): ScanSessionState {
+function read(page: OcrPage, seq: number, crop: Crop): FrameReading {
+  return { rows: groupRows(page, seq), photoHeight: page.height, crop };
+}
+
+const rowsOf = (reading: FrameReading) => rowsInCrop(reading.rows, reading.crop, reading.photoHeight);
+
+function isReadable(rows: readonly ReceiptRow[]): boolean {
+  return rows.filter((row) => normalizeRowText(row.text).length >= MIN_ROW_CHARS).length >= MIN_READABLE_ROWS;
+}
+
+export function addFrame(current: ScanSessionState, frameId: string, page: OcrPage, crop: Crop = FULL_CROP): ScanSessionState {
   if (current.verdict === 'full') return current;
 
   const seq = current.framesRead;
   const state = { ...current, framesRead: seq + 1 };
-  const frameRows = groupRows(page, seq);
-  const readable = frameRows.filter((row) => normalizeRowText(row.text).length >= MIN_ROW_CHARS).length;
-  if (readable < MIN_READABLE_ROWS) {
+  const reading = read(page, seq, crop);
+  const frameRows = rowsOf(reading);
+  const placed = { id: frameId, seq, reading, pinned: false };
+  if (!isReadable(frameRows)) {
     return { ...state, verdict: 'unreadable', hint: state.rows.length === 0 ? 'start_at_top' : 'hold_steady' };
   }
 
   if (state.rows.length === 0) {
-    return grow(state, { id: frameId, seq, firstRow: 0, lastRow: frameRows.length - 1 }, frameRows, state.gapRows, 'started');
+    return grow(state, { ...placed, firstRow: 0, lastRow: frameRows.length - 1 }, frameRows, state.gapRows, 'started');
   }
 
   const segmentStart = state.gapRows[state.gapRows.length - 1] ?? 0;
@@ -170,7 +199,7 @@ export function addFrame(current: ScanSessionState, frameId: string, page: OcrPa
   if (status === 'matched') {
     const rows = [...state.rows.slice(0, segmentStart), ...stitched.rows];
     if (rows.length <= state.rows.length) return stay(state);
-    const frame = { id: frameId, seq, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
+    const frame = { ...placed, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
     return grow(state, frame, rows, state.gapRows, 'extended');
   }
   if (status === 'contained' || overlapsScannedRows(state.rows, frameRows)) return stay(state);
@@ -178,7 +207,7 @@ export function addFrame(current: ScanSessionState, frameId: string, page: OcrPa
   const misses = state.misses + 1;
   return {
     ...state,
-    pending: { id: frameId, seq, rows: frameRows },
+    pending: { id: frameId, seq, rows: frameRows, reading },
     misses,
     verdict: 'gap',
     hint: misses >= MISSES_BEFORE_GO_BACK ? 'go_back_up' : 'hold_steady',
@@ -190,7 +219,168 @@ export function acceptGap(state: ScanSessionState): ScanSessionState {
   if (pending === null || state.verdict === 'full') return state;
   const firstRow = state.rows.length;
   const rows = [...state.rows, ...pending.rows];
-  return grow(state, { id: pending.id, seq: pending.seq, firstRow, lastRow: rows.length - 1 }, rows, [...state.gapRows, firstRow], 'extended');
+  return grow(state, { id: pending.id, seq: pending.seq, reading: pending.reading, pinned: false, firstRow, lastRow: rows.length - 1 }, rows, [...state.gapRows, firstRow], 'extended');
+}
+
+/* ---------- Changing one photo ---------- */
+
+/** A photo on its way back into the scan. `old` is its place before the change, null when it is new or changed. */
+interface FrameToPlace extends Pick<ScanFrame, 'id' | 'seq' | 'reading' | 'pinned'> {
+  readonly old: { readonly firstRow: number; readonly lastRow: number } | null;
+}
+
+const unchanged = (frame: ScanFrame): FrameToPlace => ({ ...frame, old: frame });
+
+/**
+ * Joins the photos again, top to bottom, after one was added, replaced, removed or cropped.
+ * Photos that were joined before and still follow each other keep that join, because it may have
+ * come from a photo that is no longer kept. Every other pair is joined by the rows it shares, and
+ * is a gap when it shares none.
+ */
+function placeAgain(state: ScanSessionState, frames: readonly FrameToPlace[]): ScanSessionState {
+  let rows: readonly ReceiptRow[] = [];
+  let placed: ScanFrame[] = [];
+  const gapRows: number[] = [];
+  let segmentStart = 0;
+  /** The old place of the photo that now ends the scan. */
+  let endOld: FrameToPlace['old'] = null;
+
+  for (const { old, ...frame } of frames) {
+    const own = rowsOf(frame.reading);
+    const place = (firstRow: number) => {
+      placed.push({ ...frame, firstRow, lastRow: firstRow + own.length - 1 });
+    };
+    if (own.length === 0) {
+      place(rows.length);
+      continue;
+    }
+    if (rows.length === 0) {
+      rows = own;
+      place(0);
+      endOld = old;
+      continue;
+    }
+
+    const segment = rows.slice(segmentStart);
+    let overlap: number | null = null;
+    if (endOld !== null && old !== null && !state.gapRows.includes(old.firstRow)) {
+      const shared = endOld.lastRow - old.firstRow + 1;
+      if (shared >= 0 && shared <= segment.length) overlap = shared;
+    }
+    if (overlap === null) {
+      const alignment = findAlignment(segment, own);
+      if (alignment) overlap = segment.length - alignment.start;
+    }
+
+    if (overlap === null) {
+      const inside = findAlignment(own, segment);
+      if (inside && own.length - inside.start >= segment.length) {
+        // The photo shows all of this part and more, above it as well.
+        const from = segmentStart;
+        placed = placed.map((other) =>
+          other.firstRow < from ? other : { ...other, firstRow: other.firstRow + inside.start, lastRow: other.lastRow + inside.start },
+        );
+        rows = [...rows.slice(0, from), ...own];
+        place(from);
+      } else {
+        segmentStart = rows.length;
+        gapRows.push(segmentStart);
+        rows = [...rows, ...own];
+        place(segmentStart);
+      }
+      endOld = old;
+      continue;
+    }
+
+    const firstRow = rows.length - overlap;
+    place(firstRow);
+    if (own.length <= overlap) continue;
+    // As in `stitchRows`: rows near a photo's edge are read worst, so each photo gives the half away from its edge.
+    const fromUpper = Math.ceil(overlap / 2);
+    rows = [...rows.slice(0, firstRow + fromUpper), ...own.slice(fromUpper)];
+    endOld = old;
+  }
+
+  const progress = progressOf(rows, state.today);
+  return {
+    ...state,
+    rows,
+    frames: placed,
+    gapRows,
+    pending: null,
+    misses: 0,
+    verdict: null,
+    hint: rows.length === 0 ? 'start_at_top' : progress.ready ? 'ready' : 'move_down',
+    progress,
+  };
+}
+
+/** Where a photo taken by hand goes: before the photo at `index`, or in place of photo `replace`. */
+export type PhotoPlace = { readonly index: number } | { readonly replace: string };
+
+/**
+ * Adds a photo the user took by hand. A photo for the end of the scan is always kept, so a receipt
+ * that cannot be read can still be saved with its photo. A photo meant to fill or replace a part
+ * must be readable, or the scan stays as it was.
+ */
+export function placePhoto(current: ScanSessionState, frameId: string, page: OcrPage, crop: Crop, place: PhotoPlace): ScanSessionState {
+  const seq = current.framesRead;
+  const state = { ...current, framesRead: seq + 1 };
+  const reading = read(page, seq, crop);
+  const isReadablePhoto = isReadable(rowsOf(reading));
+  const replaced = 'replace' in place ? state.frames.findIndex((frame) => frame.id === place.replace) : -1;
+  const index = replaced >= 0 ? replaced : 'index' in place ? Math.min(Math.max(0, place.index), state.frames.length) : state.frames.length;
+
+  if (!isReadablePhoto && (replaced >= 0 || index < state.frames.length)) return { ...state, verdict: 'unreadable' };
+  if (replaced < 0 && state.frames.length >= state.maxParts) return { ...state, pending: null, misses: 0, verdict: 'full', hint: 'full' };
+
+  const frames = state.frames.map(unchanged);
+  frames.splice(index, replaced >= 0 ? 1 : 0, { id: frameId, seq, reading, pinned: true, old: null });
+  const next = placeAgain(state, frames);
+  return { ...next, verdict: !isReadablePhoto ? 'unreadable' : state.rows.length === 0 ? 'started' : 'extended' };
+}
+
+export function removePhoto(state: ScanSessionState, frameId: string): ScanSessionState {
+  if (!state.frames.some((frame) => frame.id === frameId)) return state;
+  return placeAgain(state, state.frames.filter((frame) => frame.id !== frameId).map(unchanged));
+}
+
+/** Moves the top and bottom edges of one photo. Rows outside them leave the scan; they come back when the edges do. */
+export function cropPhoto(state: ScanSessionState, frameId: string, crop: Crop): ScanSessionState {
+  if (!state.frames.some((frame) => frame.id === frameId)) return state;
+  return placeAgain(
+    state,
+    state.frames.map((frame) => (frame.id === frameId ? { ...frame, reading: { ...frame.reading, crop }, old: null } : unchanged(frame))),
+  );
+}
+
+/* ---------- What the camera screen shows ---------- */
+
+export interface StripPhoto {
+  readonly id: string;
+  readonly crop: Crop;
+  /** Rows are missing between this photo and the one above it. */
+  readonly gapAbove: boolean;
+  /** How many printed rows were read inside its edges. */
+  readonly rowCount: number;
+}
+
+/** The kept photos, top to bottom, with the places where a part of the receipt is missing. */
+export function photoStrip(state: ScanSessionState): StripPhoto[] {
+  return state.frames.map((frame) => {
+    const rowCount = frame.lastRow - frame.firstRow + 1;
+    return { id: frame.id, crop: frame.reading.crop, gapAbove: rowCount > 0 && state.gapRows.includes(frame.firstRow), rowCount };
+  });
+}
+
+const LAST_ROWS_SHOWN = 2;
+
+/** The last printed lines read, so the user sees where to go on. */
+export function lastLinesRead(state: ScanSessionState): string[] {
+  return state.rows
+    .map((row) => row.text)
+    .filter((text) => normalizeRowText(text).length >= MIN_ROW_CHARS)
+    .slice(-LAST_ROWS_SHOWN);
 }
 
 export function keptFrameIds(state: ScanSessionState): string[] {
@@ -207,12 +397,12 @@ export function toCandidate(state: ScanSessionState): ReceiptCandidate {
   state.frames.forEach((frame, index) => {
     const upper = state.frames[index - 1];
     if (!upper) return;
-    const forced = state.gapRows.includes(frame.firstRow);
+    const apart = state.gapRows.includes(frame.firstRow) || frame.lastRow < frame.firstRow;
     joins.push({
       upperPart: index,
       lowerPart: index + 1,
-      status: forced ? 'no_overlap' : 'matched',
-      overlapRows: forced ? 0 : Math.max(0, upper.lastRow - frame.firstRow + 1),
+      status: apart ? 'no_overlap' : frame.lastRow <= upper.lastRow ? 'contained' : 'matched',
+      overlapRows: apart ? 0 : Math.max(0, upper.lastRow - frame.firstRow + 1),
     });
   });
   // Rows carry the number of the frame they were read from; turn it into the kept photo's

@@ -880,9 +880,9 @@ Supershop receipts are routinely too long for one photo: held far enough away to
 
 Live scan (default where text can be read on the device):
 
-- Scanning starts as soon as the camera is ready, from the Scan tab, the Home tile or the launcher shortcut "Scan receipt"; there is no Start button (D-64). The user points at the top of the receipt and moves the phone slowly down. Photos are taken and read automatically, one at a time; the user does not press a shutter.
+- The camera opens from the Scan tab, the Home tile or the launcher shortcut "Scan receipt" and first only aims. Scanning starts when the user taps **Start**, or by itself once the phone has been held still over readable text for one second (D-252). Without a gyroscope only Start begins it. The user then moves the phone slowly down the receipt. Photos are taken and read automatically, one at a time; the user does not press a shutter.
 - A photo is taken only when the phone has been steady for a moment (gyroscope; up to 1.2 s wait), at a size picked for reading rather than the camera's full resolution (short side 1080 to 1600 pixels) (D-65).
-- The screen shows one hint at a time: hold the top in view, move down, slow down, hold steady, go back up (lines were skipped), photo limit reached. A calm hint changes only after it has held for two frames or 0.8 s, so the text does not flicker; urgent hints show at once. A ribbon grows down the side of the screen as rows are read, with notches where lines were skipped and a mark when the total is found. A short vibration confirms each joined photo and warns on a skip. Screen readers hear the important changes, at most every 3 seconds.
+- The screen shows one hint at a time: hold the top in view, move down, slow down, hold steady, go back up (lines were skipped), photo limit reached. A calm hint changes only after it has held for two frames or 0.8 s, so the text does not flicker; urgent hints show at once. A short vibration confirms each joined photo and warns on a skip. Screen readers hear the important changes, at most every 3 seconds.
 - A photo the camera could not take is tried again without the user noticing, at first with the same camera and then with a restarted one. Only when that fails too does the screen say so, with a short reason, and offer to try again. This applies to manual capture as well (D-249).
 - When the light is too low for three frames in a row and the torch is off, the screen offers to turn it on.
 - A frame that shares no trusted rows with what was read is not added. After two such frames in a row the user is asked to move back up. "Continue anyway" adds the last such frame as a reported gap (see "When joining fails").
@@ -894,7 +894,17 @@ Manual capture (where text cannot be read on the device yet, or when the user ch
 
 - The user photographs the receipt in parts, from top to bottom, without leaving the camera screen. Up to 8 photos.
 - Each photo after the first must begin with the last 2 to 3 printed lines of the photo before it. The camera screen says so and shows the end of the previous photo as a guide.
-- The last photo can be removed and retaken.
+- The photo after a gap is kept at once and the gap is marked; the user can fill it at any time.
+- A photo on which nothing could be read is kept, so a receipt can still be typed in and saved with its photo.
+
+Both ways (D-252, D-253):
+
+- **Frame.** Two lines across the camera show what will be read; the area outside them is dimmed and its text is ignored. The user drags the lines, and the app remembers them on this phone. Until then they follow what the screen's own buttons leave free.
+- **What is scanned.** The photos taken so far are shown as a strip in receipt order, with the last line read under it, so the user knows where to go on. The shop, the items and the total each get a tick once they are read.
+- **What is missing.** The strip shows a marked place wherever two photos do not join, and at the top when no shop name was read. Tapping it takes one photo for that place. If that photo joins both neighbours the mark goes away. The app cannot know how long a receipt is, so without a total it only says that the total was not found yet.
+- **One photo.** Tapping a photo in the strip shows it large. The user can move its two lines, take it again, or remove it. The text is joined again at once. A new photo on which nothing can be read does not replace the old one. The photo itself is never cut, so the lines can always be moved back.
+- **Scan again** removes every photo, after asking, and starts from the beginning. The review screen offers **Retake photos**, which does the same and keeps the entry the receipt was being added to.
+- After a photo was changed the live scan waits; the user taps Resume or Done.
 
 Gallery:
 
@@ -2426,6 +2436,7 @@ The owner asked for research on making receipt scanning smoother, then chose to 
 
 | Section | Change | Decided by |
 |---|---|---|
+| §8.7 | Scanning no longer starts at once: Start, or one second of holding still. Movable frame, photo strip with missing parts, retake, remove and crop for one photo, Scan again (2026-12-27, D-252, D-253) | Owner; details default |
 | §3 constraint 4 | Only the Latin and Devanagari recognizers are bundled; the Play-services document scanner is switched off | Owner (session pick); default (detail) |
 | §8.7 | Scanning starts by itself; steadiness gate and capture size; hint hold, ribbon, haptics, throttled announcements; light prompt; 0.6 s before the review opens, with Keep scanning; launcher shortcut | Owner (session pick); default (detail) |
 | §8.4 | Ready state and one-tap save; needs-a-look list with the photo strip; quick fixes on tap with undo; date chips and picker; category chips; inline duplicate notice; save with Undo instead of leaving for the list | Owner (session pick); default (detail) |

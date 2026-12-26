@@ -43,7 +43,7 @@ export function rowSimilarity(a: string, b: string): number {
   return 1 - editDistance(left, right) / longest;
 }
 
-interface Alignment {
+export interface Alignment {
   /** Index in the upper part that the first row of the lower part lines up with. */
   readonly start: number;
   readonly overlap: number;
@@ -51,7 +51,8 @@ interface Alignment {
   readonly ratio: number;
 }
 
-function findAlignment(upper: readonly ReceiptRow[], lower: readonly ReceiptRow[]): Alignment | null {
+/** Finds where `lower` repeats the end of `upper`, or null when they share nothing that can be trusted. */
+export function findAlignment(upper: readonly ReceiptRow[], lower: readonly ReceiptRow[]): Alignment | null {
   let best: Alignment | null = null;
   const firstStart = Math.max(0, upper.length - MAX_OVERLAP_ROWS);
   for (let start = firstStart; start < upper.length; start++) {

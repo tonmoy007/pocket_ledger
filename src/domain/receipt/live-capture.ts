@@ -56,6 +56,9 @@ export const STEADY_FOR_MS = 150;
 /** Moving for this long without a steady moment shows "Moving too fast". */
 export const TOO_FAST_AFTER_MS = 1500;
 
+/** Held still this long over a receipt, the scan starts by itself (D-252). */
+export const START_STEADY_MS = 1000;
+
 export interface MotionState {
   /** When the phone last became steady, or null while it is moving. */
   readonly steadySince: number | null;
@@ -77,6 +80,14 @@ export function addMotionSample(state: MotionState, sample: { x: number; y: numb
 
 export function isSteady(state: MotionState, now: number): boolean {
   return state.steadySince !== null && now - state.steadySince >= STEADY_FOR_MS;
+}
+
+/**
+ * True when the phone has been still long enough to start the scan without a tap. `since` is when
+ * the wait began: opening the camera, or the last photo that showed nothing readable.
+ */
+export function isAimed(state: MotionState, since: number, now: number): boolean {
+  return state.steadySince !== null && now - Math.max(state.steadySince, since) >= START_STEADY_MS;
 }
 
 export function isMovingTooFast(state: MotionState, now: number): boolean {
