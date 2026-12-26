@@ -580,6 +580,20 @@ function isTableHeader(text: string): boolean {
   return TABLE_HEADER_COLUMNS.filter((column) => column.test(text)).length >= 2;
 }
 
+/**
+ * Corrects a line that lost its amount, so the number before it was taken instead: the unit price
+ * ("0.355 145.00" over "MRP= 145.00") or the discount ("2.0000 35.00 0.00"). The amount becomes
+ * quantity × the printed retail price. It is always marked, as is any amount of zero.
+ */
+function correctShiftedAmount(item: ParsedItem, retailMinor: number | null): ParsedItem {
+  const isPrice = retailMinor !== null && item.totalMinor === retailMinor && item.quantity !== 1 && item.unitPriceMinor !== retailMinor;
+  if (item.totalMinor !== 0 && !isPrice) return item;
+  const price = retailMinor ?? item.unitPriceMinor;
+  if (item.quantity === null || price === null || price <= 0) return { ...item, needsReview: true };
+  const scaled = Math.round(item.quantity * QUANTITY_SCALE);
+  return { ...item, unitPriceMinor: price, totalMinor: Math.round((scaled * price) / QUANTITY_SCALE), needsReview: true, totalSuggested: true };
+}
+
 /** A row that holds only column names, above the row that was recognised as the table header. */
 function isHeaderPart(text: string): boolean {
   if (/\d/.test(text) || text.trim().length === 0) return false;
@@ -661,7 +675,8 @@ function findMerchant(rows: readonly ReceiptRow[], limit: number): string | null
   // used only when it is clearly the same name.
   for (const row of rows.slice(limit)) {
     const thanked = shopNameOf(THANKED_SHOP.exec(row.text)?.[1] ?? '');
-    if (thanked !== null && similar(thanked, read)) return thanked;
+    // The bottom can be damaged as well: it must end in a word that shops' names end in.
+    if (thanked !== null && LOGO_SECOND_ROW.test(thanked) && similar(thanked, read)) return thanked;
   }
   return read;
 }
@@ -882,7 +897,12 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
   const unreadRows: string[] = [];
   const unreadRowIndexes: number[] = [];
   let otherScriptRows = 0;
-  const pushItem = (item: ParsedItem, from: number[]) => {
+  /** A numbers row whose amount was read on the next row, by that next row's index. */
+  const joinedTo = new Map<number, number>();
+  const pushItem = (read: ParsedItem, rowsRead: number[]) => {
+    const from = rowsRead.flatMap((row) => [...(joinedTo.has(row) ? [joinedTo.get(row) ?? row] : []), row]);
+    const below = rows[(from[from.length - 1] ?? 0) + 1]?.text ?? '';
+    const item = correctShiftedAmount(read, MRP_REFERENCE.test(below) ? lastAmount(splitTail(below)) : null);
     if (looksLikeOtherScript(item.name)) {
       otherScriptRows += 1;
       items.push({ ...item, needsReview: true });
@@ -899,6 +919,16 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     const nextTail = index + 1 < itemsEnd ? tails[index + 1] : undefined;
     const nextIsNumbers = nextTail !== undefined && isNumbersOnly(nextTail) && nextTail.numbers.length >= 2;
     const named = hasLetters(row.text);
+
+    if (tail.suggested && nextTail && isNumbersOnly(nextTail) && nextTail.numbers.length === 1 && endsInDecimalAmount(nextTail)) {
+      // The amount was not missing: it landed on a row of its own just below.
+      const whole = splitTail(`${row.text} ${rows[index + 1]?.text ?? ''}`);
+      if (hasCertainColumns(whole.numbers.map((entry) => entry.value), hasDiscountColumn)) {
+        tails[index + 1] = whole;
+        joinedTo.set(index + 1, index);
+        continue;
+      }
+    }
 
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {
       // Two-line layout: the name on one row, quantity, price and amount on the next.
@@ -1058,11 +1088,16 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     totalMinor = labels.some((label) => AMOUNT_LABEL_ROW.test(label)) ? subtotalMinor : null;
   }
 
+  // No line costs more than everything together. Where no unit price confirms such an amount, a
+  // product code may have been taken for it.
+  const most = Math.max(subtotalMinor ?? 0, totalMinor ?? 0);
+  const checkedItems = items.map((item) => (most > 0 && item.unitPriceMinor === null && item.totalMinor > most + LINE_PRODUCT_TOLERANCE_MINOR ? { ...item, needsReview: true } : item));
+
   return {
     kind: 'receipt',
     merchant: findMerchant(rows, headerIndex >= 0 ? headerTop : itemsStart),
     receiptDate: findDate(rows, options.today),
-    items,
+    items: checkedItems,
     subtotalMinor,
     taxMinor,
     discountMinor,
