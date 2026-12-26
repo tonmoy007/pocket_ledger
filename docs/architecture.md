@@ -58,12 +58,12 @@ ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
         ├─ rowsInCrop     photo-crop.ts    only what lies between the user's two lines
         ├─ placePhoto, removePhoto, cropPhoto   change one photo and join again
         ├─ verdict + hint                  started / extended / nothing_new / gap / unreadable / full
-        ├─ cover                           fewest frames (≤ 8) that show every row
+        ├─ cover                           fewest frames (≤ 12) that show every row
         └─ ready                           total read and reconcile says the numbers add up
         │  ScanOutcome (candidate + covering photos), held in memory only
         ▼
 
-gallery selection (1 to 8 photos)
+gallery selection (1 to 12 photos)
         │  photo URIs
         ▼
 ReceiptScanner.scan

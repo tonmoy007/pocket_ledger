@@ -4,7 +4,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { MIN_CROP_HEIGHT, moveCropEdge, type Crop, type CropEdge } from '@/domain/receipt/photo-crop';
+import { FULL_CROP, MIN_CROP_HEIGHT, moveCropEdge, type Crop, type CropEdge } from '@/domain/receipt/photo-crop';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { withAlpha } from '@/theme/color';
@@ -23,6 +23,8 @@ export interface CropFrameProps {
   /** Height of the area the frame lies over, in points. */
   readonly height: number;
   readonly disabled?: boolean;
+  /** How far the edges can go, so that neither ends up under a button. */
+  readonly limits?: Crop;
   /** Called when an edge is let go. */
   readonly onChange: (crop: Crop) => void;
   readonly testID: string;
@@ -32,7 +34,7 @@ export interface CropFrameProps {
  * Two edges to drag over the camera or a photo. What lies outside them is dimmed and is not read.
  * Fills its parent, which must be `height` tall. Touches between the handles go through.
  */
-export function CropFrame({ crop, height, disabled = false, onChange, testID }: CropFrameProps) {
+export function CropFrame({ crop, height, disabled = false, limits = FULL_CROP, onChange, testID }: CropFrameProps) {
   const colors = useAppColors();
   const reduceMotion = useReducedMotion();
   const top = useSharedValue(crop.top * height);
@@ -53,8 +55,8 @@ export function CropFrame({ crop, height, disabled = false, onChange, testID }: 
     <View style={styles.area} pointerEvents="box-none" testID={testID}>
       <Animated.View style={[styles.dim, dim, topDim]} pointerEvents="none" />
       <Animated.View style={[styles.dim, dim, bottomDim]} pointerEvents="none" />
-      <Edge edge="top" own={top} other={bottom} crop={crop} height={height} disabled={disabled} onChange={onChange} testID={`${testID}-top`} />
-      <Edge edge="bottom" own={bottom} other={top} crop={crop} height={height} disabled={disabled} onChange={onChange} testID={`${testID}-bottom`} />
+      <Edge edge="top" own={top} other={bottom} crop={crop} height={height} limits={limits} disabled={disabled} onChange={onChange} testID={`${testID}-top`} />
+      <Edge edge="bottom" own={bottom} other={top} crop={crop} height={height} limits={limits} disabled={disabled} onChange={onChange} testID={`${testID}-bottom`} />
     </View>
   );
 }
@@ -66,14 +68,16 @@ interface EdgeProps extends Required<CropFrameProps> {
   readonly other: SharedValue<number>;
 }
 
-function Edge({ edge, own, other, crop, height, disabled, onChange, testID }: EdgeProps) {
+function Edge({ edge, own, other, crop, height, limits, disabled, onChange, testID }: EdgeProps) {
   const { t, language } = useTranslation();
   const colors = useAppColors();
   const from = useSharedValue(0);
   const apart = MIN_CROP_HEIGHT * height;
+  const highest = limits.top * height;
+  const lowest = limits.bottom * height;
   const isTop = edge === 'top';
 
-  const letGo = (to: number) => onChange(moveCropEdge(crop, edge, to / height));
+  const letGo = (to: number) => onChange(moveCropEdge(crop, edge, to / height, limits));
 
   const pan = usePanGesture({
     enabled: !disabled,
@@ -84,7 +88,7 @@ function Edge({ edge, own, other, crop, height, disabled, onChange, testID }: Ed
     onUpdate: (event) => {
       'worklet';
       const to = from.get() + event.translationY;
-      own.set(isTop ? Math.max(0, Math.min(to, other.get() - apart)) : Math.min(height, Math.max(to, other.get() + apart)));
+      own.set(isTop ? Math.max(highest, Math.min(to, other.get() - apart)) : Math.min(lowest, Math.max(to, other.get() + apart)));
     },
     onDeactivate: () => {
       'worklet';
@@ -109,7 +113,7 @@ function Edge({ edge, own, other, crop, height, disabled, onChange, testID }: Ed
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={({ nativeEvent }) => {
             if (disabled) return;
-            onChange(moveCropEdge(crop, edge, crop[edge] + (nativeEvent.actionName === 'increment' ? STEP : -STEP)));
+            onChange(moveCropEdge(crop, edge, crop[edge] + (nativeEvent.actionName === 'increment' ? STEP : -STEP), limits));
           }}
           testID={testID}>
           <View style={[styles.grip, { backgroundColor: colors.primary }]} />

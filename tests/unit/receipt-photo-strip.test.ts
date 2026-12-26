@@ -1,5 +1,6 @@
 import { START_STEADY_MS, isAimed } from '@/domain/receipt/live-capture';
 import { FULL_CROP, MIN_CROP_HEIGHT, cropOnPhoto, cropSchema, defaultCameraCrop, moveCropEdge, rowsInCrop } from '@/domain/receipt/photo-crop';
+import { MAX_RECEIPT_PARTS } from '@/domain/receipt/receipt-input';
 import { groupRows } from '@/domain/receipt/rows';
 import {
   addFrame,
@@ -84,14 +85,14 @@ describe('photos taken by hand', () => {
     expect(gaps(wide)).toEqual([false, false, false]);
   });
 
-  it('refuses a ninth photo', () => {
-    const eight = Array.from({ length: 8 }, (_, index) => index).reduce(
+  it('refuses a photo over the limit', () => {
+    const full = Array.from({ length: MAX_RECEIPT_PARTS }, (_, index) => index).reduce(
       (state, index) => atEnd(state, `p${index}`, page(index * 4, index * 4 + 8)),
       startScanSession(TODAY),
     );
-    const ninth = atEnd(eight, 'ninth', page(32, 40));
-    expect(ninth.verdict).toBe('full');
-    expect(keptFrameIds(ninth)).toHaveLength(8);
+    const over = atEnd(full, 'over', page(48, 56));
+    expect(over.verdict).toBe('full');
+    expect(keptFrameIds(over)).toHaveLength(MAX_RECEIPT_PARTS);
   });
 });
 
@@ -163,6 +164,8 @@ describe('the edges', () => {
     expect(moveCropEdge(FULL_CROP, 'top', 0.3)).toEqual({ top: 0.3, bottom: 1 });
     expect(moveCropEdge(FULL_CROP, 'top', 2).top).toBeCloseTo(1 - MIN_CROP_HEIGHT);
     expect(moveCropEdge({ top: 0.5, bottom: 0.9 }, 'bottom', 0).bottom).toBeCloseTo(0.5 + MIN_CROP_HEIGHT);
+    expect(moveCropEdge({ top: 0.2, bottom: 0.6 }, 'bottom', 0.95, { top: 0.1, bottom: 0.7 }).bottom).toBe(0.7);
+    expect(moveCropEdge({ top: 0.2, bottom: 0.6 }, 'top', 0, { top: 0.1, bottom: 0.7 }).top).toBe(0.1);
     expect(moveCropEdge(FULL_CROP, 'bottom', Number.NaN)).toEqual(FULL_CROP);
     for (const to of [-1, 0.33, 0.8, 5]) {
       expect(cropSchema.safeParse(moveCropEdge({ top: 0.1, bottom: 0.9 }, 'top', to)).success).toBe(true);

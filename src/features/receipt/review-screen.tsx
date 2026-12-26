@@ -51,6 +51,7 @@ import {
   type ReviewForm,
 } from '@/domain/receipt/review-form';
 import { splitUnreadRow } from '@/domain/receipt/parse-receipt';
+import { MAX_SOURCE_PART } from '@/domain/receipt/receipt-input';
 import { dateOptions, itemsNeedingAttention, newLineTotal, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
 import type { RowOrigin } from '@/domain/receipt/types';
 import type { AttachCandidate } from '@/domain/receipt-link/candidates';
@@ -1767,7 +1768,7 @@ function sourceFields(
   images: readonly PreparedImage[],
 ): { sourcePart: number | null; sourceBox: ReceiptSourceBox | null } {
   const image = origin ? images[origin.part] : undefined;
-  if (!origin || !image || image.width <= 0 || image.height <= 0) return { sourcePart: null, sourceBox: null };
+  if (!origin || !image || image.width <= 0 || image.height <= 0 || origin.part >= MAX_SOURCE_PART) return { sourcePart: null, sourceBox: null };
   const fraction = (value: number, size: number) => Math.min(1, Math.max(0, Math.round((value / size) * 10_000) / 10_000));
   const box = {
     left: fraction(origin.box.left, image.width),

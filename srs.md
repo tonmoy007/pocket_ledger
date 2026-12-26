@@ -887,12 +887,12 @@ Live scan (default where text can be read on the device):
 - When the light is too low for three frames in a row and the torch is off, the screen offers to turn it on.
 - A frame that shares no trusted rows with what was read is not added. After two such frames in a row the user is asked to move back up. "Continue anyway" adds the last such frame as a reported gap (see "When joining fails").
 - When the total has been read and the numbers add up, the screen says so and the review opens by itself after 0.6 s unless the user taps "Keep scanning". Done opens it at any time once something was read. Scanning can be paused and resumed.
-- Only the fewest photos that together show every row are kept, up to 8. If a ninth would be needed, scanning stops and the user is asked to tap Done.
+- Only the fewest photos that together show every row are kept, up to 12 (D-252). If one more would be needed, scanning stops and the user is asked to tap Done.
 - A scan started below the top of the receipt misses the header; the review shows those fields as missing.
 
 Manual capture (where text cannot be read on the device yet, or when the user chooses it):
 
-- The user photographs the receipt in parts, from top to bottom, without leaving the camera screen. Up to 8 photos.
+- The user photographs the receipt in parts, from top to bottom, without leaving the camera screen. Up to 12 photos.
 - Each photo after the first must begin with the last 2 to 3 printed lines of the photo before it. The camera screen says so and shows the end of the previous photo as a guide.
 - The photo after a gap is kept at once and the gap is marked; the user can fill it at any time.
 - A photo on which nothing could be read is kept, so a receipt can still be typed in and saved with its photo.

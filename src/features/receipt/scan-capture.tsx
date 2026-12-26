@@ -61,7 +61,9 @@ interface Hint {
 }
 
 /** Height of the camera screen's own controls, above and below, without the safe area. */
-const COVERED = { top: 104, bottom: 268 };
+const COVERED = { top: 124, bottom: 276 };
+/** Height of the close and light buttons alone. */
+const TOP_BUTTONS = 56;
 /** Share of the screen that shows the end of the photo above as a guide. */
 const OVERLAP_GUIDE = 0.12;
 /** A short breath between frames, so the camera and the screen keep up. */
@@ -145,7 +147,10 @@ export function ScanCapture({ shutter, camera, mode, onMode }: ScanCaptureProps)
   const [askRestart, setAskRestart] = useState(false);
 
   const savedCrop = useSettingsStore((state) => state.cameraCrop);
-  const crop: Crop = savedCrop ?? defaultCameraCrop(view.height, { top: insets.top + COVERED.top, bottom: insets.bottom + COVERED.bottom });
+  const clearCrop = defaultCameraCrop(view.height, { top: insets.top + COVERED.top, bottom: insets.bottom + COVERED.bottom });
+  const crop: Crop = savedCrop ?? clearCrop;
+  // The top edge may go behind the hint, but not behind the buttons.
+  const limits: Crop = { top: Math.min(clearCrop.top, (insets.top + TOP_BUTTONS) / view.height), bottom: clearCrop.bottom };
   const frame = useRef<CameraFrame>({ crop, view });
   useEffect(() => {
     frame.current = { crop, view };
@@ -438,6 +443,7 @@ export function ScanCapture({ shutter, camera, mode, onMode }: ScanCaptureProps)
       <CropFrame
         crop={crop}
         height={view.height}
+        limits={limits}
         disabled={finishing}
         onChange={(next) => void settings.setCameraCrop(next).catch(() => undefined)}
         testID="capture-frame"

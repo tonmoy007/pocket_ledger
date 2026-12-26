@@ -34,12 +34,12 @@ export const cropSchema = z
   .strict()
   .refine((crop) => crop.bottom - crop.top >= MIN_CROP_HEIGHT - 1e-6, 'Edges too close');
 
-/** Moves one edge, keeping it on the photo and the two edges apart. */
-export function moveCropEdge(crop: Crop, edge: CropEdge, to: number): Crop {
+/** Moves one edge, keeping it inside `limits` and the two edges apart. */
+export function moveCropEdge(crop: Crop, edge: CropEdge, to: number, limits: Crop = FULL_CROP): Crop {
   if (!Number.isFinite(to)) return crop;
   return edge === 'top'
-    ? { ...crop, top: Math.max(0, Math.min(to, crop.bottom - MIN_CROP_HEIGHT)) }
-    : { ...crop, bottom: Math.min(1, Math.max(to, crop.top + MIN_CROP_HEIGHT)) };
+    ? { ...crop, top: Math.max(limits.top, Math.min(to, crop.bottom - MIN_CROP_HEIGHT)) }
+    : { ...crop, bottom: Math.min(limits.bottom, Math.max(to, crop.top + MIN_CROP_HEIGHT)) };
 }
 
 /**
