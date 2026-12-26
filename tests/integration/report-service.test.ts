@@ -28,7 +28,7 @@ describe('report service', () => {
     return entry.id;
   }
 
-  const load = (overrides: Partial<ReportRequest> = {}) =>
+  const load = (overrides: Partial<Extract<ReportRequest, { anchor: unknown }>> = {}) =>
     createReportService(db.executor, clock).load({ period: 'month', anchor: null, weekStart: 0, ...overrides });
 
   beforeEach(async () => {
@@ -156,6 +156,46 @@ describe('report service', () => {
 
     it('refuses an anchor that is not a calendar date', async () => {
       await expect(load({ anchor: '2026-02-30' })).rejects.toThrow(RangeError);
+    });
+
+    describe('a custom range', () => {
+      const custom = (from: string, to: string) => createReportService(db.executor, clock).load({ period: 'custom', range: { from, to }, weekStart: 0 });
+
+      it('adds only the days picked, both ends included', async () => {
+        const report = await custom('2026-11-20', '2026-12-02');
+        expect(report.range).toEqual({ from: '2026-11-20', to: '2026-12-02' });
+        expect(report.totals).toEqual({ count: 4, incomeMinor: 14_000_000, expenseMinor: 1_250_049 });
+        expect(report.unit).toBe('day');
+        expect(report.buckets).toHaveLength(13);
+        expect(report.trend).toEqual([]);
+        // 7 to 19 November: nothing was recorded.
+        expect(report.comparison.previous).toEqual({ from: '2026-11-07', to: '2026-11-19' });
+        expect(report.comparison.previousTotals.count).toBe(0);
+      });
+
+      it('gives month bars that add up to the total when the range starts mid-month', async () => {
+        const report = await custom('2026-11-10', '2026-12-31');
+        expect(report.unit).toBe('month');
+        expect(report.buckets.map((bucket) => bucket.range)).toEqual([
+          { from: '2026-11-10', to: '2026-11-30' },
+          { from: '2026-12-01', to: '2026-12-31' },
+        ]);
+        // The 3 November expense is before the range.
+        expect(report.buckets[0]?.expenseMinor).toBe(999_999);
+        expect(report.buckets.reduce((sum, bucket) => sum + bucket.expenseMinor, 0)).toBe(report.totals.expenseMinor);
+      });
+
+      it('keeps two ranges with the same first day apart in the cache', async () => {
+        const short = await custom('2026-11-01', '2026-11-05');
+        const long = await custom('2026-11-01', '2026-11-30');
+        expect(short.totals.expenseMinor).toBe(100_000);
+        expect(long.totals.expenseMinor).toBe(1_099_999);
+      });
+
+      it('refuses a reversed range and a date that does not exist', async () => {
+        await expect(custom('2026-12-02', '2026-12-01')).rejects.toThrow(RangeError);
+        await expect(custom('2026-02-30', '2026-12-01')).rejects.toThrow(RangeError);
+      });
     });
 
     it('shows a new entry at once although the report is cached', async () => {

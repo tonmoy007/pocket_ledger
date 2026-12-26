@@ -1,6 +1,6 @@
+import { DatePicker } from '@/components/date-picker';
 import { SelectChip } from '@/components/select-chip';
 import { scaleStep } from '@/domain/money/currency';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput as NativeTextInput, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -27,7 +27,7 @@ import { normalizeCategoryName, type Category } from '@/domain/category/category
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
-import { addDays, isValidLocalDate, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
   ENTRY_TEXT_LIMITS,
@@ -363,12 +363,6 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const categoryError = showErrors && evaluation.errors.has('category');
   const dateInvalid = evaluation.errors.has('date');
   const pickedDate = isValidLocalDate(form.date) ? form.date : today;
-  const onPickDate = (event: DateTimePickerEvent, picked?: Date) => {
-    setPickingDate(false);
-    if (event.type !== 'set' || picked === undefined) return;
-    const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
-    if (date !== null) set({ date });
-  };
   const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   // Live limit meters (D-115). An edited entry on the same day and category is not counted twice.
   const sameAsSaved =
@@ -562,13 +556,15 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             onPress={() => setPickingDate(true)}>
             {formatDate(form.date, language)}
           </Button>
-          {pickingDate ? (
-            <DateTimePicker
-              value={new Date(`${pickedDate}T12:00:00`)}
-              mode="date"
-              onChange={onPickDate}
-            />
-          ) : null}
+          <DatePicker
+            visible={pickingDate}
+            value={pickedDate}
+            onDismiss={() => setPickingDate(false)}
+            onPick={(date) => {
+              setPickingDate(false);
+              set({ date });
+            }}
+          />
           {dateInvalid ? (
             <HelperText type="error" testID="entry-date-error">
               {t('entry.date.invalid')}

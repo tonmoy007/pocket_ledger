@@ -1,28 +1,18 @@
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, Menu, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
+import { Chip, Menu, Searchbar, useTheme } from 'react-native-paper';
 
-import { FormDialog } from '@/components/form-dialog';
+import { DateRangeDialog } from '@/components/date-range-dialog';
 import { SelectChip } from '@/components/select-chip';
 import type { Category } from '@/domain/category/category';
-import { addDays, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { categoriesFor } from '@/domain/transaction/manual-entry';
-import {
-  FILTER_SOURCES,
-  PERIOD_PRESETS,
-  customRangeFilter,
-  isFiltered,
-  type DateRange,
-  type TransactionFilter,
-} from '@/domain/transaction/transaction-query';
+import { FILTER_SOURCES, PERIOD_PRESETS, customRangeFilter, isFiltered, type TransactionFilter } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
-import { formatDate, formatDateRange } from '@/localization/format';
+import { formatDateRange } from '@/localization/format';
 import { SPHERES } from '@/domain/transaction/transaction';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useTranslation } from '@/localization/i18n';
-import { systemClock } from '@/utils/clock';
 
 import { SOURCE_ICON } from './detail-screen';
 
@@ -254,7 +244,8 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
           </Chip>
         ) : null}
       </View>
-      <CustomRangeDialog
+      <DateRangeDialog
+        testID="transactions-range"
         visible={rangeOpen}
         initial={filter.customRange}
         onDismiss={() => setRangeOpen(false)}
@@ -264,72 +255,6 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
         }}
       />
     </View>
-  );
-}
-
-/** Picks the first and last day of a custom period. A reversed pick is swapped, not refused. */
-function CustomRangeDialog({
-  visible,
-  initial,
-  onDismiss,
-  onApply,
-}: {
-  visible: boolean;
-  initial: DateRange | null;
-  onDismiss: () => void;
-  onApply: (range: DateRange) => void;
-}) {
-  const { t, language } = useTranslation();
-  const today = toLocalDate(systemClock());
-  const fallback: DateRange = { from: addDays(today, -29), to: today };
-  const [draft, setDraft] = useState<DateRange>(initial ?? fallback);
-  const [picking, setPicking] = useState<'from' | 'to' | null>(null);
-  const [shownFor, setShownFor] = useState(false);
-
-  // Start from the current choice each time the dialog opens.
-  if (visible !== shownFor) {
-    setShownFor(visible);
-    if (visible) setDraft(initial ?? fallback);
-  }
-
-  const onPick = (event: DateTimePickerEvent, picked?: Date) => {
-    const end = picking;
-    setPicking(null);
-    if (event.type !== 'set' || !picked || end === null) return;
-    const date: LocalDate | null = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
-    if (date !== null) setDraft((current) => ({ ...current, [end]: date }));
-  };
-
-  const ordered = draft.from <= draft.to ? draft : { from: draft.to, to: draft.from };
-
-  return (
-    <Portal>
-      <FormDialog visible={visible} onDismiss={onDismiss} testID="transactions-range-dialog">
-        <Dialog.Title>{t('transactions.range.title')}</Dialog.Title>
-        <Dialog.Content style={styles.rangeContent}>
-          <Button mode="outlined" icon="calendar-start" contentStyle={styles.rangeButton} testID="transactions-range-from" onPress={() => setPicking('from')}>
-            {t('transactions.range.from', { date: formatDate(draft.from, language) })}
-          </Button>
-          <Button mode="outlined" icon="calendar-end" contentStyle={styles.rangeButton} testID="transactions-range-to" onPress={() => setPicking('to')}>
-            {t('transactions.range.to', { date: formatDate(draft.to, language) })}
-          </Button>
-          <Text variant="bodySmall" testID="transactions-range-summary">
-            {formatDateRange(ordered, language)}
-          </Text>
-        </Dialog.Content>
-        <Dialog.Actions>
-          <Button onPress={onDismiss} testID="transactions-range-cancel">
-            {t('common.cancel')}
-          </Button>
-          <Button onPress={() => onApply(ordered)} testID="transactions-range-apply">
-            {t('transactions.range.apply')}
-          </Button>
-        </Dialog.Actions>
-      </FormDialog>
-      {picking !== null ? (
-        <DateTimePicker value={new Date(`${draft[picking]}T12:00:00`)} mode="date" onChange={onPick} />
-      ) : null}
-    </Portal>
   );
 }
 
@@ -345,12 +270,6 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     minHeight: 0,
-  },
-  rangeContent: {
-    gap: 12,
-  },
-  rangeButton: {
-    justifyContent: 'flex-start',
   },
   chips: {
     flexDirection: 'row',

@@ -35,6 +35,8 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
 ## 5. Component-Specific Patterns
 - **Swipe from Home to Settings (iOS only, owner's request 2026-12-25):** a left swipe on Home opens Settings, from the side its gear is on, and the usual right swipe goes back. Android keeps its system Back gesture.
 - **Chips that can be chosen:** use `SelectChip` (`src/components/select-chip.tsx`), never a Paper `Chip` with `selected`: Paper's tint is too faint in the dark theme.
+- **Dates (D-245):** use `DatePicker` (`src/components/date-picker.tsx`), and `DateRangeDialog` for a first and last day. Never a typed date, never the system picker directly. Render it beside a dialog's `Portal`, or after the dialog inside it, so it opens on top. Pass `shortcuts={false}` where neither today nor yesterday is a likely answer.
+- **Bottom sheets with a system wheel or calendar:** pass `dragToClose={false}` to `BottomSheet`, or its drag takes the wheel's.
 - **Dialogs with a text field:** use `FormDialog` (and `FormDialogScroll` when the content is long), so the buttons stay above the keyboard on iOS.
 - **Filters & Time Ranges:** Use Paper's `<SegmentedButtons>` for *Daily / Weekly / Monthly* toggles and horizontal `<Chip mode="outlined">` pills for category filtering.
 - **Quick-Add Expense Sheet:** Render inside a `<Portal>` with a custom Reanimated bottom sheet (`translateY` + backdrop `opacity`), paired with a custom numeric keypad and `expo-haptics` (`ImpactFeedbackStyle.Light`). Animate digit entry with a subtle vertical slide (`translateY: 6 -> 0`, `opacity: 0 -> 1`, `120ms`).
