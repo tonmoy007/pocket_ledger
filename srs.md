@@ -507,6 +507,7 @@ Provide:
 - Category-wise spending.
 - Spending trends.
 - Month-over-month comparisons.
+- A jump to any week, month or year, and a custom range of days compared with the same number of days before it.
 - Exportable reports.
 
 All calculations must use integer minor currency units.

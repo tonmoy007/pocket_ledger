@@ -11,6 +11,9 @@ import type { TransactionListItem } from '@/domain/transaction/transaction';
 export const REPORT_PERIODS = ['week', 'month', 'year'] as const;
 export type ReportPeriod = (typeof REPORT_PERIODS)[number];
 
+/** What a report shows: a calendar period, or any first and last day the user picked (D-246). */
+export type ReportSpan = ReportPeriod | 'custom';
+
 /** How many periods the trend shows, the selected one last. */
 export const TREND_LENGTH: Readonly<Record<ReportPeriod, number>> = { week: 8, month: 6, year: 4 };
 
@@ -51,8 +54,11 @@ export function reportRange(period: ReportPeriod, anchor: LocalDate, weekStart: 
   return currentPeriod(period, anchor, weekStart);
 }
 
-/** The period `steps` periods after (negative: before) the one starting at `range.from`. */
-export function shiftRange(period: ReportPeriod, range: DateRange, steps: number, weekStart: Weekday): DateRange {
+/**
+ * The period `steps` periods after (negative: before) the one starting at `range.from`. A custom
+ * range moves by its own number of days.
+ */
+export function shiftRange(period: ReportSpan, range: DateRange, steps: number, weekStart: Weekday): DateRange {
   if (!Number.isInteger(steps)) throw new RangeError('Shift by whole periods only');
   switch (period) {
     case 'week':
@@ -61,6 +67,10 @@ export function shiftRange(period: ReportPeriod, range: DateRange, steps: number
       return reportRange('month', firstOfMonth(yearOf(range.from), monthOf(range.from) + steps), weekStart);
     case 'year':
       return yearRange(yearOf(range.from) + steps);
+    case 'custom': {
+      const days = steps * (daysBetween(range.from, range.to) + 1);
+      return { from: addDays(range.from, days), to: addDays(range.to, days) };
+    }
     default: {
       const unknown: never = period;
       throw new RangeError(`Unknown period ${String(unknown)}`);
@@ -88,7 +98,7 @@ export interface ReportComparison {
   readonly partial: boolean;
 }
 
-export function reportComparison(period: ReportPeriod, range: DateRange, today: LocalDate, weekStart: Weekday): ReportComparison {
+export function reportComparison(period: ReportSpan, range: DateRange, today: LocalDate, weekStart: Weekday): ReportComparison {
   const previous = shiftRange(period, range, -1, weekStart);
   if (!contains(range, today)) return { current: range, previous, partial: false };
   const end = addDays(previous.from, daysBetween(range.from, today));
@@ -123,7 +133,11 @@ export interface KeyedTotals {
   readonly expenseMinor: number;
 }
 
-export type BucketUnit = 'day' | 'month';
+export type BucketUnit = 'day' | 'month' | 'year';
+
+/** A custom range draws no more day bars than a month has, and no more month bars than two years. */
+const CUSTOM_DAY_BARS = 31;
+const CUSTOM_MONTH_BARS = 24;
 
 export interface Bucket {
   /** First and last date the bar covers. */
@@ -132,37 +146,54 @@ export interface Bucket {
   readonly expenseMinor: number;
 }
 
-export function bucketUnit(period: ReportPeriod): BucketUnit {
-  return period === 'year' ? 'month' : 'day';
+export function bucketUnit(period: ReportSpan, range: DateRange): BucketUnit {
+  if (period !== 'custom') return period === 'year' ? 'month' : 'day';
+  if (daysBetween(range.from, range.to) < CUSTOM_DAY_BARS) return 'day';
+  const months = (yearOf(range.to) - yearOf(range.from)) * 12 + monthOf(range.to) - monthOf(range.from) + 1;
+  return months <= CUSTOM_MONTH_BARS ? 'month' : 'year';
 }
 
 function lookup(rows: readonly KeyedTotals[]): Map<string, KeyedTotals> {
   return new Map(rows.map((row) => [row.key, row]));
 }
 
-/** One bar per day (week, month) or per month (year), every bar present even when it is zero. */
-export function buckets(period: ReportPeriod, range: DateRange, rows: readonly KeyedTotals[]): Bucket[] {
-  const byKey = lookup(rows);
+/**
+ * One bar per day, month or year (`bucketUnit`), every bar present even when it is zero. A bar at
+ * either end covers only the part of its month or year inside the range, like the rows it is given.
+ */
+export function buckets(period: ReportSpan, range: DateRange, rows: readonly KeyedTotals[]): Bucket[] {
+  const unit = bucketUnit(period, range);
   const result: Bucket[] = [];
-  if (bucketUnit(period) === 'day') {
+  if (unit === 'day') {
+    const byKey = lookup(rows);
     for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
       const row = byKey.get(date);
       result.push({ range: { from: date, to: date }, incomeMinor: row?.incomeMinor ?? 0, expenseMinor: row?.expenseMinor ?? 0 });
     }
     return result;
   }
-  for (let month = 1; month <= 12; month++) {
-    const from = firstOfMonth(yearOf(range.from), month);
-    const to = addDays(firstOfMonth(yearOf(range.from), month + 1), -1);
-    if (to < range.from || from > range.to) continue;
-    const row = byKey.get(from.slice(0, 7));
-    result.push({ range: { from, to }, incomeMinor: row?.incomeMinor ?? 0, expenseMinor: row?.expenseMinor ?? 0 });
+  const spans: DateRange[] = [];
+  for (let from = range.from; from <= range.to; ) {
+    const next = unit === 'month' ? firstOfMonth(yearOf(from), monthOf(from) + 1) : firstOfMonth(yearOf(from) + 1, 1);
+    const last = addDays(next, -1);
+    spans.push({ from, to: last < range.to ? last : range.to });
+    from = next;
   }
-  return result;
+  // The key of a monthly row is the month's first day, which can lie before a range that starts mid-month.
+  const width = unit === 'month' ? 7 : 4;
+  return spans.map((span) => {
+    const inside = rows.filter((row) => row.key.slice(0, width) === span.from.slice(0, width));
+    return {
+      range: span,
+      incomeMinor: safe(inside.reduce((sum, row) => sum + row.incomeMinor, 0)),
+      expenseMinor: safe(inside.reduce((sum, row) => sum + row.expenseMinor, 0)),
+    };
+  });
 }
 
-/** The trend's periods, oldest first, ending with the selected one. */
-export function trendRanges(period: ReportPeriod, range: DateRange, weekStart: Weekday): DateRange[] {
+/** The trend's periods, oldest first, ending with the selected one. A custom range has no trend. */
+export function trendRanges(period: ReportSpan, range: DateRange, weekStart: Weekday): DateRange[] {
+  if (period === 'custom') return [];
   const count = TREND_LENGTH[period];
   return Array.from({ length: count }, (_, index) => shiftRange(period, range, index - (count - 1), weekStart));
 }
@@ -192,7 +223,7 @@ export function totalsFor(ranges: readonly DateRange[], rows: readonly KeyedTota
 }
 
 export interface ReportSnapshot {
-  readonly period: ReportPeriod;
+  readonly period: ReportSpan;
   readonly range: DateRange;
   readonly today: LocalDate;
   /** True when the range holds today. */
@@ -205,6 +236,7 @@ export interface ReportSnapshot {
   };
   readonly unit: BucketUnit;
   readonly buckets: readonly Bucket[];
+  /** Empty for a custom range. */
   readonly trend: readonly Bucket[];
   readonly categories: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
   /** Expenses by parent group (D-107), largest first; categories with no group come last as `null`. */

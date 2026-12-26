@@ -3,11 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, Chip, HelperText, SegmentedButtons, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
+import { DatePicker } from '@/components/date-picker';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { HAND_IOU_KINDS, IOU_NOTE_MAX, PARTY_NAME_MAX, type HandIouKind } from '@/domain/habit/baki';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
@@ -50,6 +51,7 @@ export function BakiEntryScreen() {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState(() => one(params.amount));
   const [date, setDate] = useState(today);
+  const [picking, setPicking] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -171,10 +173,26 @@ export function BakiEntryScreen() {
               {option.label}
             </SelectChip>
           ))}
-          <Text variant="bodySmall" style={[styles.date, { color: theme.colors.onSurfaceVariant }]}>
-            {formatDate(date, language)}
-          </Text>
         </View>
+        <Button
+          mode="outlined"
+          icon="calendar"
+          contentStyle={styles.dateButton}
+          accessibilityLabel={`${t('entry.date')}: ${formatDate(date, language)}`}
+          testID="baki-entry-date"
+          onPress={() => setPicking(true)}>
+          {formatDate(date, language)}
+        </Button>
+        <DatePicker
+          visible={picking}
+          value={date}
+          max={today}
+          onDismiss={() => setPicking(false)}
+          onPick={(value) => {
+            setPicking(false);
+            setDate(value);
+          }}
+        />
 
         <TextInput mode="outlined" dense label={t('baki.entry.note')} value={note} maxLength={IOU_NOTE_MAX} testID="baki-entry-note" onChangeText={setNote} />
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -209,7 +227,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 16 },
   section: { gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  date: { marginLeft: 4 },
+  dateButton: { justifyContent: 'flex-start' },
   footer: { paddingHorizontal: 16, paddingTop: 12 },
   save: { minHeight: 52 },
 });

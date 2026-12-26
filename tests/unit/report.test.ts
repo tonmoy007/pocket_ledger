@@ -1,5 +1,6 @@
 import {
   averagePerDay,
+  bucketUnit,
   buckets,
   canGoForward,
   daysCounted,
@@ -10,6 +11,7 @@ import {
   trendRanges,
   TREND_LENGTH,
 } from '@/domain/report/report';
+import { monthChoices, YEARS_PER_PAGE, yearChoices, yearPageStart } from '@/domain/report/period-choice';
 
 describe('report periods', () => {
   it('finds the week, month and year around a date', () => {
@@ -154,5 +156,89 @@ describe('report trend', () => {
         { key: '2026-12-02', incomeMinor: big, expenseMinor: 0 },
       ]),
     ).toThrow(RangeError);
+  });
+});
+
+describe('a custom range', () => {
+  const range = { from: '2026-11-20', to: '2026-12-03' };
+
+  it('moves by its own number of days', () => {
+    expect(shiftRange('custom', range, -1, 0)).toEqual({ from: '2026-11-06', to: '2026-11-19' });
+    expect(shiftRange('custom', range, 1, 0)).toEqual({ from: '2026-12-04', to: '2026-12-17' });
+    expect(shiftRange('custom', { from: '2026-12-09', to: '2026-12-09' }, -1, 0)).toEqual({ from: '2026-12-08', to: '2026-12-08' });
+  });
+
+  it('is compared with the same number of days before, up to today while it runs', () => {
+    expect(reportComparison('custom', range, '2026-12-09', 0)).toEqual({
+      current: range,
+      previous: { from: '2026-11-06', to: '2026-11-19' },
+      partial: false,
+    });
+    expect(reportComparison('custom', range, '2026-11-22', 0)).toEqual({
+      current: { from: '2026-11-20', to: '2026-11-22' },
+      previous: { from: '2026-11-06', to: '2026-11-08' },
+      partial: true,
+    });
+  });
+
+  it('has no trend', () => {
+    expect(trendRanges('custom', range, 0)).toEqual([]);
+  });
+
+  it('draws days up to a month, then months up to two years, then years', () => {
+    expect(bucketUnit('custom', { from: '2026-12-01', to: '2026-12-31' })).toBe('day');
+    expect(bucketUnit('custom', { from: '2026-12-01', to: '2027-01-01' })).toBe('month');
+    expect(bucketUnit('custom', { from: '2025-01-15', to: '2026-12-31' })).toBe('month');
+    expect(bucketUnit('custom', { from: '2024-12-31', to: '2026-12-31' })).toBe('year');
+  });
+
+  it('gives every day across a month end a bar', () => {
+    const result = buckets('custom', range, [{ key: '2026-12-01', incomeMinor: 5, expenseMinor: 7 }]);
+    expect(result).toHaveLength(14);
+    expect(result[11]).toEqual({ range: { from: '2026-12-01', to: '2026-12-01' }, incomeMinor: 5, expenseMinor: 7 });
+  });
+
+  it('cuts the first and last month to the range, across a year end', () => {
+    const rows = [
+      { key: '2026-11', incomeMinor: 1, expenseMinor: 2 },
+      { key: '2027-01', incomeMinor: 3, expenseMinor: 4 },
+    ];
+    expect(buckets('custom', { from: '2026-11-20', to: '2027-01-05' }, rows)).toEqual([
+      { range: { from: '2026-11-20', to: '2026-11-30' }, incomeMinor: 1, expenseMinor: 2 },
+      { range: { from: '2026-12-01', to: '2026-12-31' }, incomeMinor: 0, expenseMinor: 0 },
+      { range: { from: '2027-01-01', to: '2027-01-05' }, incomeMinor: 3, expenseMinor: 4 },
+    ]);
+  });
+
+  it('adds the months of each year in a long range', () => {
+    const rows = [
+      { key: '2024-06', incomeMinor: 1, expenseMinor: 10 },
+      { key: '2025-01', incomeMinor: 2, expenseMinor: 20 },
+      { key: '2025-12', incomeMinor: 4, expenseMinor: 40 },
+    ];
+    expect(buckets('custom', { from: '2024-06-15', to: '2026-12-09' }, rows)).toEqual([
+      { range: { from: '2024-06-15', to: '2024-12-31' }, incomeMinor: 1, expenseMinor: 10 },
+      { range: { from: '2025-01-01', to: '2025-12-31' }, incomeMinor: 6, expenseMinor: 60 },
+      { range: { from: '2026-01-01', to: '2026-12-09' }, incomeMinor: 0, expenseMinor: 0 },
+    ]);
+  });
+});
+
+describe('period choices', () => {
+  it('offers twelve months, the ones after today switched off', () => {
+    const months = monthChoices(2026, '2026-10-09');
+    expect(months).toHaveLength(12);
+    expect(months[9]).toEqual({ from: '2026-10-01', enabled: true });
+    expect(months[10]).toEqual({ from: '2026-11-01', enabled: false });
+  });
+
+  it('pages years so that this year is last on the newest page', () => {
+    expect(yearPageStart(2026, 2026)).toBe(2015);
+    expect(yearPageStart(2015, 2026)).toBe(2015);
+    expect(yearPageStart(2014, 2026)).toBe(2003);
+    expect(yearPageStart(2030, 2026)).toBe(2015);
+    const years = yearChoices(2015, '2026-10-09');
+    expect(years).toHaveLength(YEARS_PER_PAGE);
+    expect(years[11]).toEqual({ from: '2026-01-01', enabled: true });
   });
 });

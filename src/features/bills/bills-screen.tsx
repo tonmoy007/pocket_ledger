@@ -1,4 +1,3 @@
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -6,10 +5,11 @@ import { Button, Card, Chip, FAB, Icon, List, Text, TouchableRipple, useTheme } 
 import { FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DatePicker } from '@/components/date-picker';
 import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
-import { makeLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { type LocalDate } from '@/domain/date/local-date';
 import type { IncomeCycle } from '@/domain/income/income-cycle';
 import { formatAmount } from '@/domain/money/money';
 import type { BillCandidate } from '@/domain/recurring/detection';
@@ -267,13 +267,6 @@ function IncomeCard({ cycle, today }: { cycle: IncomeCycle; today: LocalDate }) 
     title = t('bills.income.none');
   }
 
-  const onPick = (event: DateTimePickerEvent, picked?: Date) => {
-    setPicking(false);
-    if (event.type !== 'set' || !picked) return;
-    const value = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
-    if (value !== null && value >= today) settings.setNextIncomeDate(value).catch(() => undefined);
-  };
-
   return (
     <Card mode="contained" testID="bills-income">
       <Card.Content style={styles.incomeContent}>
@@ -301,14 +294,18 @@ function IncomeCard({ cycle, today }: { cycle: IncomeCycle; today: LocalDate }) 
             </Button>
           ) : null}
         </View>
-        {picking ? (
-          <DateTimePicker
-            value={new Date(`${cycle.kind === 'not_enough_data' ? today : cycle.nextDate < today ? today : cycle.nextDate}T12:00:00`)}
-            minimumDate={new Date(`${today}T00:00:00`)}
-            mode="date"
-            onChange={onPick}
-          />
-        ) : null}
+        <DatePicker
+          visible={picking}
+          value={cycle.kind === 'not_enough_data' ? today : cycle.nextDate}
+          min={today}
+          title={t('bills.income.title')}
+          shortcuts={false}
+          onDismiss={() => setPicking(false)}
+          onPick={(value) => {
+            setPicking(false);
+            settings.setNextIncomeDate(value).catch(() => undefined);
+          }}
+        />
       </Card.Content>
     </Card>
   );

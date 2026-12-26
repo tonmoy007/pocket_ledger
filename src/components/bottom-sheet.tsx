@@ -26,12 +26,15 @@ export function BottomSheet({
   children,
   testID,
   accessibilityLabel,
+  dragToClose = true,
 }: {
   visible: boolean;
   onDismiss: () => void;
   children: ReactNode;
   testID?: string;
   accessibilityLabel?: string;
+  /** False when the content needs vertical drags itself (a system wheel); the sheet then has no handle. */
+  dragToClose?: boolean;
 }) {
   const colors = useAppColors();
   const insets = useSafeAreaInsets();
@@ -69,6 +72,7 @@ export function BottomSheet({
   }, [visible, onDismiss]);
 
   const pan = usePanGesture({
+    enabled: dragToClose,
     activeOffsetY: 8,
     failOffsetX: [-16, 16],
     onUpdate: (event) => {
@@ -104,7 +108,7 @@ export function BottomSheet({
               sheetStyle,
             ]}
             testID={testID}>
-            <View style={[styles.handle, { backgroundColor: colors.outlineVariant }]} />
+            {dragToClose ? <View style={[styles.handle, { backgroundColor: colors.outlineVariant }]} /> : <View style={styles.noHandle} />}
             {children}
           </Animated.View>
         </GestureDetector>
@@ -132,5 +136,8 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     marginBottom: 12,
+  },
+  noHandle: {
+    height: 12,
   },
 });
