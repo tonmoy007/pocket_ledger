@@ -781,6 +781,10 @@ Extract where available:
 - Rounding adjustment.
 - Grand total.
 
+### Card machine slips (D-250)
+
+A slip from a card machine shows a payment and no items. It is recognised by its own printed marks (terminal, batch, approval and similar), of which at least three must be found. The shop, date and amount are read; the bank's name is never taken as the shop, and text printed sideways along the edge is ignored. An amount without a readable label, or with a damaged decimal point, is shown for the user to check and stops the receipt from being called ready to save.
+
 ## 8.3 Validation
 
 Check:
@@ -806,6 +810,10 @@ Two checks are made and reported separately:
 - **Total against the rest.** The printed total must follow from the subtotal (or the items sum), tax, discount and rounding by one of the rules above.
 
 A line whose quantity × unit price does not equal its printed line total is marked for the user to check. The printed line total is kept as read. A whole quantity must match exactly; a weighed quantity may differ by one poisha.
+
+A weight printed to two decimals is itself rounded, so its line may differ by up to half a hundredth of the unit price.
+
+When the printed amount of a line cannot be read but its quantity and unit price can, the line shows quantity × unit price, says that the amount was worked out, and is marked for the user to check (D-250). The grand total is never worked out this way.
 
 A mismatch never blocks saving: receipts are sometimes printed wrong. A missing total does.
 
@@ -837,6 +845,8 @@ The review is built for a busy day (D-66):
 - The top shows the total, whether the numbers add up, the shop, the date and the category. When everything adds up, the date was read and nothing needs a look, the save button says "Looks right, save"; the user can save without opening anything else.
 - Lines that need a look are listed first, with the count. Each one opens with the strip of the photo it was read from, and "Next to check" moves to the following one. The full item list is folded away on long receipts.
 - When the items do not match the subtotal, the review offers fixes it can prove from the numbers: remove a line that is repeated or whose amount equals the difference, add a line for the difference, or use quantity × unit price where that closes the gap. A fix is applied only when the user taps it, and can be undone. Nothing is changed by the app on its own.
+- A row with an amount that could not be read as an item is shown with its strip of the photo. "Add" opens it as a new line with the name and the numbers in their own fields (D-250).
+- When the user changes a line's quantity or unit price, the new line total is offered, not filled in (D-250).
 - The date is chosen from chips (the date read, today, yesterday) or a date picker; the review says when the date was not read.
 - Categories are shown as chips with the suggestion first and its reason. A high-confidence suggestion is preselected until the user taps another chip.
 - The duplicate warning is shown inline in the review, not only as a dialog on save. From version 1.7 it becomes the "Already logged this?" card of §8.8.
@@ -2217,7 +2227,7 @@ Money for family and for giving gets its own protected label.
 A pasted bKash, Nagad or bank confirmation fills in the entry.
 
 - **Moment:** a Paste button on the entry form, pressed by the user after copying the message.
-- **Computation:** provider templates extract amount, counterparty, fee, date and kind (payment, send money, cash out, received). The amount must appear in the pasted text exactly as extracted. The result is a draft on the normal review form.
+- **Computation:** provider templates extract amount, counterparty, fee, date and kind (payment, send money, cash out, received). The amount must appear in the pasted text exactly as extracted. Bank messages that write the amount before the word ("Tk. 300 Deposit") are read too; the balance is never taken for the amount, and a printed fee is offered. When up to ten such messages are pasted together, the user picks which one fills the form (D-251). The result is a draft on the normal review form.
 - **Model:** only for a format no template matches, returning positions in the text (§23.4).
 - **Guardrails:** no SMS permission, no reading of the inbox, no clipboard access except on the button press. The pasted text is discarded after parsing and never logged. The transaction reference is stored only as a hash, to warn about the same message pasted twice. Templates change with app releases.
 - **Data:** `transactions.source = paste`, `transactions.external_ref_hash`.

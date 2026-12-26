@@ -40,6 +40,7 @@ import { lineKey } from '@/domain/lines/normalize';
 import { makeLocalDate, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput } from '@/domain/money/money';
 import {
+  draftFromUnread,
   emptyItemDraft,
   evaluateForm,
   formFromParsed,
@@ -49,7 +50,8 @@ import {
   type ItemDraft,
   type ReviewForm,
 } from '@/domain/receipt/review-form';
-import { dateOptions, itemsNeedingAttention, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
+import { splitUnreadRow } from '@/domain/receipt/parse-receipt';
+import { dateOptions, itemsNeedingAttention, newLineTotal, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
 import type { RowOrigin } from '@/domain/receipt/types';
 import type { AttachCandidate } from '@/domain/receipt-link/candidates';
 import type { AttachChoice } from '@/domain/receipt-link/compare';
@@ -87,7 +89,25 @@ const PREFERRED_CATEGORY = 'cat_groceries';
 /** Up to this many lines are shown open; longer receipts fold the lines that read cleanly. */
 const OPEN_ITEM_LIMIT = 8;
 const SUGGEST_DELAY_MS = 300;
+/** Screen margins, the gap and the Add button beside an unread row. */
+const UNREAD_SIDE_SPACE = 136;
 const UNDO_MS = 6000;
+
+/** The place on the photo that covers all of a line's rows, or its first row when they are on two photos. */
+function joinedOrigin(origins: readonly RowOrigin[]): RowOrigin | null {
+  const first = origins[0];
+  const last = origins[origins.length - 1];
+  if (!first || !last || first.part !== last.part) return first ?? null;
+  return {
+    part: first.part,
+    box: {
+      left: Math.min(first.box.left, last.box.left),
+      top: Math.min(first.box.top, last.box.top),
+      right: Math.max(first.box.right, last.box.right),
+      bottom: Math.max(first.box.bottom, last.box.bottom),
+    },
+  };
+}
 
 /**
  * Review of a scanned receipt. Shows progress while the photos are read, then the form.
@@ -176,30 +196,18 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   }));
   const [form, setForm] = useState<ReviewForm>(() => formFromParsed(parsed, { today, categoryId: null, newId }));
   // Where each read line sits on its photo, by item id. Lines added by hand have none.
-  const [sources] = useState(() => {
+  const [sources, setSources] = useState<ReadonlyMap<string, RowOrigin>>(() => {
     const rows = outcome.candidate.rows;
     const map = new Map<string, RowOrigin>();
     form.items.forEach((item, index) => {
-      const rowIndexes = parsed.itemRows[index] ?? [];
-      const origins = rowIndexes.flatMap((row) => rows[row]?.origin ?? []);
-      const first = origins[0];
-      const last = origins[origins.length - 1];
-      if (!first || !last || first.part !== last.part) {
-        if (first) map.set(item.id, first);
-        return;
-      }
-      map.set(item.id, {
-        part: first.part,
-        box: {
-          left: Math.min(first.box.left, last.box.left),
-          top: Math.min(first.box.top, last.box.top),
-          right: Math.max(first.box.right, last.box.right),
-          bottom: Math.max(first.box.bottom, last.box.bottom),
-        },
-      });
+      const origin = joinedOrigin((parsed.itemRows[index] ?? []).flatMap((row) => rows[row]?.origin ?? []));
+      if (origin) map.set(item.id, origin);
     });
     return map;
   });
+  const [totalChecked, setTotalChecked] = useState(false);
+  /** Unread rows the user turned into a line: the row's index by the new line's id. */
+  const [addedRows, setAddedRows] = useState<ReadonlyMap<string, number>>(new Map());
   const [categories, setCategories] = useState<readonly Category[]>([]);
   const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
   const [categoryTouched, setCategoryTouched] = useState(false);
@@ -233,7 +241,14 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const attention = useMemo(() => itemsNeedingAttention(form, evaluation), [form, evaluation]);
   const otherMark = useMemo(() => foreignCurrencyMark(outcome.candidate.rawText, moneyFormat.currency), [outcome.candidate.rawText, moneyFormat.currency]);
   const dateWasRead = parsed.receiptDate !== null && form.date === parsed.receiptDate;
-  const readiness = readyToSave(form, evaluation, { dateWasRead: parsed.receiptDate !== null });
+  // A total read from a damaged card slip stays marked until the user changes or confirms it.
+  const totalUnsure = parsed.totalNeedsReview && !totalChecked;
+  // A card machine's slip lists no items, so there is nothing for its total to add up with.
+  const isSlip = parsed.kind === 'card_slip' && form.items.length === 0;
+  const readiness = readyToSave(form, evaluation, {
+    dateWasRead: parsed.receiptDate !== null,
+    totalNeedsReview: totalUnsure,
+  });
   const fixes = useMemo(() => suggestFixes(evaluation, tolerance), [evaluation, tolerance]);
   const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const count = (value: number) => formatCount(value, language);
@@ -576,7 +591,8 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   };
 
   const commitItem = (draft: ItemDraft, isNew: boolean): ReviewForm => {
-    const reviewed = { ...draft, needsReview: false };
+    const { totalSuggested: _checked, ...values } = draft;
+    const reviewed: ItemDraft = { ...values, needsReview: false };
     const items = isNew ? [...form.items, reviewed] : form.items.map((item) => (item.id === draft.id ? reviewed : item));
     const next = { ...form, items };
     set({ items });
@@ -649,6 +665,17 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   ];
   const cleanCount = form.items.length - attention.length;
   const imageFor = (origin: RowOrigin | undefined) => (origin ? outcome.images[origin.part] : undefined);
+  const addedIndexes = new Set(form.items.flatMap((item) => addedRows.get(item.id) ?? []));
+  const unread = parsed.unreadRows
+    .map((text, index) => ({ text, index, origin: outcome.candidate.rows[parsed.unreadRowIndexes[index] ?? -1]?.origin }))
+    .filter(({ index }) => !addedIndexes.has(index));
+  const unreadCropWidth = screenWidth - UNREAD_SIDE_SPACE;
+  const addUnread = (index: number, text: string, origin: RowOrigin | undefined) => {
+    const id = newId();
+    if (origin) setSources((current) => new Map(current).set(id, origin));
+    setAddedRows((current) => new Map(current).set(id, index));
+    setEditing({ draft: draftFromUnread(splitUnreadRow(text), id), isNew: true });
+  };
   const editingSource = editing ? sources.get(editing.draft.id) : undefined;
   const editingImage = imageFor(editingSource);
   const saveHint: TranslationKey | null =
@@ -730,9 +757,28 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               value={form.total}
               evaluation={evaluation}
               prominent
-              onChange={(total) => set({ total })}
+              onChange={(total) => {
+                setTotalChecked(true);
+                set({ total });
+              }}
             />
-            {failureKey ? null : <ReconcileLine evaluation={evaluation} money={money} ready={readiness.ready} />}
+            {totalUnsure ? (
+              <View style={styles.totalCheck} testID="review-total-check">
+                <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.error }]}>
+                  {t('review.total.unsure')}
+                </Text>
+                <Button compact testID="review-total-confirm" onPress={() => setTotalChecked(true)}>
+                  {t('review.total.confirm')}
+                </Button>
+              </View>
+            ) : null}
+            {isSlip && evaluation.totalMinor !== null ? (
+              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="review-card-slip">
+                {t('review.cardSlip')}
+              </Text>
+            ) : failureKey ? null : (
+              <ReconcileLine evaluation={evaluation} money={money} ready={readiness.ready} />
+            )}
 
             <TextInput
               mode="outlined"
@@ -968,25 +1014,27 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           ) : null}
         </View>
 
-        {parsed.unreadRows.length > 0 ? (
+        {unread.length > 0 ? (
           <View style={styles.section}>
             <Text variant="titleSmall" testID="review-unread">
-              {t('review.unread', { n: count(parsed.unreadRows.length) })}
+              {t('review.unread', { n: count(unread.length) })}
             </Text>
-            {parsed.unreadRows.map((row, index) => (
-              <View key={`${index}-${row}`} style={styles.unreadRow}>
-                <Text variant="bodySmall" style={[styles.mono, styles.flex]} selectable>
-                  {row}
-                </Text>
-                <Button
-                  compact
-                  icon="plus"
-                  testID={`review-unread-add-${index}`}
-                  onPress={() => setEditing({ draft: { ...emptyItemDraft(newId()), name: row }, isNew: true })}>
-                  {t('review.unread.add')}
-                </Button>
-              </View>
-            ))}
+            {unread.map(({ text, index, origin }) => {
+              const image = imageFor(origin);
+              return (
+                <View key={`${index}-${text}`} style={styles.unreadRow}>
+                  <View style={styles.unreadText}>
+                    {image && origin ? <RowCrop image={image} box={origin.box} width={unreadCropWidth} outline={theme.colors.primary} /> : null}
+                    <Text variant="bodySmall" style={styles.mono} selectable>
+                      {text}
+                    </Text>
+                  </View>
+                  <Button compact icon="plus" testID={`review-unread-add-${index}`} onPress={() => addUnread(index, text, origin)}>
+                    {t('review.unread.add')}
+                  </Button>
+                </View>
+              );
+            })}
           </View>
         ) : null}
 
@@ -1254,7 +1302,7 @@ function ItemRow({
       : values && values.quantity !== null
         ? `× ${item.quantity}`
         : null;
-  const flag = invalid ? t('review.item.incomplete') : item.needsReview ? t('review.item.check') : null;
+  const flag = invalid ? t('review.item.incomplete') : item.needsReview ? t(item.totalSuggested ? 'review.item.suggested' : 'review.item.check') : null;
   const amount = values ? money(values.totalMinor) : item.total;
 
   return (
@@ -1366,6 +1414,7 @@ function ItemSheet({
   const [draft, setDraft] = useState(initial);
   const [showError, setShowError] = useState(false);
   const valid = readItemDraft(draft) !== null;
+  const offered = newLineTotal(initial, draft);
   const submit = (then: (value: ItemDraft) => void) => (valid ? then(draft) : setShowError(true));
 
   return (
@@ -1431,6 +1480,22 @@ function ItemSheet({
         testID="item-total"
         onChangeText={(total) => setDraft({ ...draft, total })}
       />
+      {draft.totalSuggested && draft.total === initial.total ? (
+        <HelperText type="info" testID="item-total-suggested">
+          {t('review.item.suggested.body')}
+        </HelperText>
+      ) : null}
+      {offered !== null ? (
+        <Button
+          compact
+          mode="text"
+          icon="calculator-variant-outline"
+          style={styles.offer}
+          testID="item-use-product"
+          onPress={() => setDraft({ ...draft, total: formatAmountForInput(offered) })}>
+          {t('review.item.useProduct', { amount: formatAmount(offered, moneyFormat, { alwaysShowFraction: true }) })}
+        </Button>
+      ) : null}
       <HelperText type="error" visible={showError && !valid}>
         {t('review.item.invalid')}
       </HelperText>
@@ -1583,6 +1648,18 @@ const styles = StyleSheet.create({
   },
   addItem: {
     alignSelf: 'flex-start',
+  },
+  offer: {
+    alignSelf: 'flex-start',
+  },
+  unreadText: {
+    flex: 1,
+    gap: 4,
+  },
+  totalCheck: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   unreadRow: {
     flexDirection: 'row',

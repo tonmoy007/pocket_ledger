@@ -32,7 +32,7 @@ export const MAX_HEADER_CHIPS = 3;
 const GREETING = /^\W*(welcome(\s+to)?|bismillah\w*|thank\s*you\w*|thanks|assalamu\s*alaikum|cash\s*memo|tax\s*invoice|invoice|retail\s*invoice|bill)\b\W*/i;
 const PREFIX = /^\W*(m\s*\/\s*s\.?|messrs\.?|prop(rietor)?\.?\s*:?|shop\s*name\s*:?|store\s*:?)\s*/i;
 const META =
-  /\b(bin|vat|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|e-mail|road|rd|house|floor|level|plot|block|sector|avenue|branch|outlet|date|time|invoice|cashier|counter|terminal|token|www|dhaka|chattogram|chittagong|sylhet|khulna|rajshahi|barishal|rangpur|mymensingh|bangladesh)\b|\.com|@|\d{3,}/i;
+  /\b(bin|vat|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|e-mail|road|rd|house(?=\W*(?:no\b|#|\d))|floor|level|plot|block|sector|avenue|branch|outlet|date|time|invoice|cashier|counter|terminal|token|www|dhaka|chattogram|chittagong|sylhet|khulna|rajshahi|barishal|rangpur|mymensingh|bangladesh)\b|\.com|@|\d{3,}/i;
 
 export function readShopIds(lines: readonly string[]): ShopIds {
   let bin: string | null = null;

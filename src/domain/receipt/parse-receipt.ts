@@ -1,6 +1,7 @@
 import type { LocalDate } from '@/domain/date/local-date';
 import { toAsciiDigits } from '@/domain/money/money';
 
+import { readCardSlip, type CardSlip } from './card-slip';
 import { findReceiptDate } from './parse-date';
 import { reconcileReceipt } from './reconcile';
 import type { ParsedItem, ParsedReceipt, ReceiptRow } from './types';
@@ -24,6 +25,8 @@ const COUNT_ROW =
   /\b(total|no\.?|nos\.?|number)\s*(of\s*)?(items?|qty|quantity|pcs|pieces|lines?|sku|products?)\b|\bitems?\s*(count|sold|purchased)\b/i;
 const PAYMENT_ROW =
   /\b(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master\s*card|amex|return(ed)?|points?|loyalty|you\s*saved?|savings?)\b/i;
+/** "Amount : 1,650.00" in the totals block is the sum before discount and tax. */
+const AMOUNT_LABEL_ROW = /^\W*amount\s*:/i;
 const SUBTOTAL_ROW = /\bsub\s*[-.]?\s*total\b|\bgross\s*(total|amount)\b|\bitems?\s*total\b/i;
 /** Payment lines that follow the totals. Only these, at the start of a row, end the item list. */
 const PAYMENT_START = /^\W*(cash|change|card|paid|payment|tender(ed)?|received|bkash|nagad|rocket|upay|visa|master|amex|return(ed)?|points?)\b/i;
@@ -42,9 +45,10 @@ const TABLE_HEADER_COLUMNS: readonly RegExp[] = [
   /\b(amount|amt|total|value)\b/i,
 ];
 const UNIT_WORD = /^(kg|kgs|g|gm|gms|pc|pcs|pkt|ltr|lt|l|ml|ea|nos|units?|dz|doz|pack|box|btl)\.?$/i;
-const SERIAL_COLUMN = /^\W*(sl|s\.?\s*n|sr|no|#)\b/i;
-/** "Act. MRP= 25.00" under an item: the printed retail price, repeated for reference. */
-const MRP_REFERENCE = /^\W*(act(ual)?\.?\s*)?m\.?r\.?p\.?\s*[=:]/i;
+/** "Sl.", also read as "SI" or "SIN". */
+const SERIAL_COLUMN = /^\W*(s[il1|]n?|s\.?\s*n|sr|no|#)(?![a-z0-9])/i;
+/** "Act. MRP= 25.00" under an item: the printed retail price, repeated for reference. "Act" is often damaged. */
+const MRP_REFERENCE = /^\W*(?:[a-z0-9]{1,6}\W{0,3})?m\W?r\W?p\W{0,2}[=:≈]/i;
 /** A serial number ("1", "2.") or a product code ("A151891206", "2814737") printed before the numbers. */
 const SERIAL_TOKEN = /^\d{1,3}[.)]?$/;
 const CODE_TOKEN = /^[A-Za-z]{0,3}-?\d{4,}[A-Za-z]?$/;
@@ -53,15 +57,15 @@ const ARTICLE_CODE_TOKEN = /^[A-Z]{3,}[A-Z0-9]*\d{3,}$/;
 const ARTICLE_COLUMN = /\b(article|code|sku|barcode)\b/i;
 /** A unit column ("UM", "Unit") printed after the name: "... 500gm EA". */
 const UNIT_COLUMN = /\b(um|uom)\b/i;
-const GLUED_UNIT = /^(.*\d)EA$/;
-/** A currency word printed after an amount as its own word: "310.00 Tk." */
-const CURRENCY_TOKEN = /^(tk\.?|taka|৳|rs\.?|[$€£₹¥]|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|rm|sgd|cad|aud|jpy|\/-)$/i;
+const GLUED_UNIT = /^(.*\d[a-z]{0,3})EA$/;
+/** A currency word printed after an amount as its own word: "310.00 Tk.", also misread as "T." or "TR." */
+const CURRENCY_TOKEN = /^(t[krx]?\.?|taka|৳|rs\.?|[$€£₹¥]|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|rm|sgd|cad|aud|jpy|\/-)$/i;
 /** The same, written against the digits: "৳310.00", "$4.50", "310.00tk". */
 const MARK_BEFORE = /^((?:us|s|c|a)?\$|[৳€£₹¥]|(?:tk|rs)\.?|rm|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|sgd|cad|aud|jpy)/i;
 const MARK_AFTER = /(tk\.?|[৳€£₹¥]|bdt|inr|pkr|npr|usd|eur|gbp|sar|aed|qar|myr|sgd|cad|aud|jpy|\/[-=])$/i;
 
 const META_ROW =
-  /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
+  /\b(invoice|inv|bill|receipt|memo|order|token|date|time|cashier|counter|terminal|pos|served|customer|member|bin|mushak|tin|tel|phone|mobile|cell|hotline|helpline|fax|email|address|road|rd|house(?=\W*(?:no\b|#|\d))|floor|level|plot|block|sector|avenue|outlet|branch)\b|www\.|\.com|@|#/i;
 
 /** Within this, quantity × unit price and the line total are the same line with one digit misread. */
 const LINE_PRODUCT_TOLERANCE_MINOR = 100;
@@ -83,7 +87,7 @@ interface NumberToken {
 }
 
 /** A decimal number in which the engine read a zero as "O" or a one as "l", "I" or "|". */
-const DECIMAL_WITH_LETTERS = /^[-(−]?[\dOoIl|,]*\d[\dOoIl|,]*\.[\dOoIl|]{1,3}\)?-?$/;
+const DECIMAL_WITH_LETTERS = /^[-(−]?[\dOoIl|,]*\d[\dOoIl|,]*\.[\dOoIl|]{1,4}\)?-?$/;
 
 /**
  * Repairs the ways OCR breaks a printed amount apart: "2,250. 00", "2,250 .00" and
@@ -93,9 +97,20 @@ function joinSplitNumbers(text: string): string {
   return text
     // "90.00 0 00 56.70": a lost decimal point between two amounts ("0.00"). Repeated for runs.
     .replace(/(\d\.\d{2}\s+)(\d{1,6}) (\d{2})(?=\s+[\d,]*\d\.\d{2}(?:\s|$))/g, '$1$2.$3')
+    // "5,550 00" at the end of a row: nothing is printed as "00" by itself.
+    .replace(/(\d) 00$/, '$1.00')
     .replace(/(\d),\s+(\d{3})(?!\d)/g, '$1,$2')
     .replace(/(\d)\s*\.\s+(\d{2})(?![\d.])/g, '$1.$2')
     .replace(/(\d)\s+\.(\d{2})(?![\d.])/g, '$1.$2');
+}
+
+/**
+ * Undoes a separator read as another one, where the digits around it leave one reading only:
+ * "320,00" is 320.00 (a thousands group has three digits), "1/427.00" and "1.427.00" are 1,427.00.
+ */
+function repairSeparators(text: string): string {
+  if (/^\d{1,3}(?:[./]\d{3})+\.\d{2}$/.test(text)) return `${text.slice(0, -3).replace(/[./]/g, ',')}${text.slice(-3)}`;
+  return text.replace(/^(\d{1,3}(?:,\d{2,3})*,\d{3}|\d+),(\d{2})$/, '$1.$2');
 }
 
 function readNumber(token: string): NumberToken | null {
@@ -115,6 +130,7 @@ function readNumber(token: string): NumberToken | null {
     negative = true;
     text = text.slice(0, -1);
   }
+  text = repairSeparators(text);
   const match = /^(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,4}))?$/.exec(text);
   if (!match) return null;
   const whole = (match[1] ?? '').replace(/,/g, '');
@@ -141,6 +157,8 @@ interface RowTail {
   readonly tokens: readonly string[];
   /** Trailing numbers of the row, left to right. */
   readonly numbers: readonly PositionedNumber[];
+  /** The last number is quantity × unit price, because the printed amount could not be read. */
+  readonly suggested?: true;
 }
 
 const MULTIPLY_SIGN = /^[xX×*@]$/;
@@ -218,13 +236,23 @@ function looksLikeQuantity(token: NumberToken): boolean {
   return token.decimals >= 3 || (token.decimals === 0 && token.scaled <= MAX_QUANTITY_SCALED);
 }
 
+/**
+ * How far quantity × unit price may be from the amount without a misread. A scale's weight printed
+ * to two decimals ("0.51" for 0.505 kg) is itself rounded, by up to half a hundredth of the price.
+ */
+function weighedRounding(quantity: NumberToken, unitPrice: NumberToken): number {
+  if (quantity.scaled % QUANTITY_SCALE === 0) return 0;
+  if (quantity.decimals !== 2) return WEIGHED_ROUNDING_MINOR;
+  return Math.ceil(Math.abs(unitPrice.minor ?? 0) / 200) + WEIGHED_ROUNDING_MINOR;
+}
+
 type ProductMatch = 'exact' | 'close' | 'none';
 
 /** Compares quantity × unit price with the line total, in integers. */
 function matchProduct(quantity: NumberToken, unitPrice: NumberToken, total: NumberToken): ProductMatch {
   if (unitPrice.minor === null || total.minor === null || quantity.negative) return 'none';
   const difference = Math.abs(Math.round((quantity.scaled * Math.abs(unitPrice.minor)) / QUANTITY_SCALE) - Math.abs(total.minor));
-  const allowed = quantity.scaled % QUANTITY_SCALE === 0 ? 0 : WEIGHED_ROUNDING_MINOR;
+  const allowed = weighedRounding(quantity, unitPrice);
   if (difference <= allowed) return 'exact';
   return difference <= LINE_PRODUCT_TOLERANCE_MINOR ? 'close' : 'none';
 }
@@ -245,6 +273,22 @@ function cleanName(tokens: readonly string[]): string {
     .trim();
 }
 
+/**
+ * A name's tokens without the serial and article code printed before it, and without the unit
+ * column after it. The codes are recognised by their own shape, because the header that names the
+ * columns is often misread. "7 Up" keeps its number: only a code after it makes it a serial.
+ */
+function withoutCodes(tokens: readonly string[]): readonly string[] {
+  const isCode = (token: string | undefined): boolean =>
+    token !== undefined && (ARTICLE_CODE_TOKEN.test(token) || (CODE_TOKEN.test(token) && (/^[A-Za-z]/.test(token) || token.replace(/\D/g, '').length >= 5)));
+  const start = isCode(tokens[0]) ? 1 : SERIAL_TOKEN.test(tokens[0] ?? '') && isCode(tokens[1]) ? 2 : 0;
+  const rest = tokens.slice(start);
+  if (start === 0 || !hasLetters(rest.join(' '))) return tokens;
+  const last = rest[rest.length - 1] ?? '';
+  if (rest.length > 1 && last === 'EA') return rest.slice(0, -1);
+  return GLUED_UNIT.test(last) ? [...rest.slice(0, -1), last.replace(GLUED_UNIT, '$1')] : rest;
+}
+
 interface ItemNumbers {
   readonly consumed: number;
   readonly quantity: number | null;
@@ -261,6 +305,10 @@ function readPair(candidate: NumberToken, totalMinor: number): ItemNumbers {
       needsReview: false,
     };
   }
+  if (candidate.minor === 0 && totalMinor !== 0) {
+    // "0.00" beside an amount is an empty discount column; nothing costs nothing.
+    return { consumed: 2, quantity: null, unitPriceMinor: null, needsReview: true };
+  }
   if (candidate.minor !== null) {
     return {
       consumed: 2,
@@ -272,7 +320,21 @@ function readPair(candidate: NumberToken, totalMinor: number): ItemNumbers {
   return { consumed: 1, quantity: null, unitPriceMinor: null, needsReview: false };
 }
 
-function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemNumbers {
+/**
+ * Quantity, price, discount and amount in the last four numbers, told by their shape alone: three
+ * or four decimals can only be a quantity. "1.00" is one too under a header that names the discount.
+ */
+function hasCertainColumns(numbers: readonly NumberToken[], hasDiscountColumn: boolean): boolean {
+  const [quantity, price, discount, amount] = numbers.slice(-4);
+  return (
+    amount !== undefined &&
+    quantity !== undefined && quantity.decimals >= (hasDiscountColumn ? 2 : 3) && quantity.scaled > 0 && quantity.scaled <= MAX_QUANTITY_SCALED && !quantity.negative &&
+    price !== undefined && price.minor !== null && price.minor > 0 &&
+    discount !== undefined && discount.minor !== null && discount.minor >= 0 && discount.decimals === 2
+  );
+}
+
+function readColumns(numbers: readonly NumberToken[], totalMinor: number, hasDiscountColumn: boolean): ItemNumbers {
   const total = numbers[numbers.length - 1];
   const middle = numbers[numbers.length - 2];
   const outer = numbers[numbers.length - 3];
@@ -292,12 +354,17 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
     middle.minor >= 0 &&
     middle.decimals === 2 &&
     total.minor !== null &&
-    [total.minor, total.minor + middle.minor].includes(Math.round((first.scaled * outer.minor) / QUANTITY_SCALE))
+    [total.minor, total.minor + middle.minor].some(
+      (amount) => Math.abs(amount - Math.round((first.scaled * (outer.minor ?? 0)) / QUANTITY_SCALE)) <= (first.decimals === 2 ? weighedRounding(first, outer) : 0),
+    )
   ) {
     return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false };
   }
 
-  if (productMatches(outer, middle, total) || productMatches(middle, outer, total)) {
+  const multiplies = productMatches(outer, middle, total) || productMatches(middle, outer, total);
+  // No receipt prints six columns of numbers: decimal points were read as spaces.
+  if (!multiplies && numbers.length >= 6) return { consumed: numbers.length, quantity: null, unitPriceMinor: null, needsReview: true };
+  if (multiplies) {
     const quantityFirst = looksLikeQuantity(outer) || !looksLikeQuantity(middle) || outer.minor === null;
     const quantityToken = quantityFirst ? outer : middle;
     const priceToken = quantityFirst ? middle : outer;
@@ -309,6 +376,11 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
       needsReview: matchProduct(quantityToken, priceToken, total) !== 'exact',
     };
   }
+  // The same four columns when they do not work out: one number was misread, so the line is kept
+  // and marked.
+  if (first && hasCertainColumns(numbers, hasDiscountColumn)) {
+    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: true };
+  }
   if (looksLikeQuantity(outer) && middle.minor !== null && middle.decimals === 2) {
     // Three columns are present but do not multiply out: one of them was misread.
     return { consumed: 3, quantity: quantityValue(outer), unitPriceMinor: Math.abs(middle.minor), needsReview: true };
@@ -317,34 +389,107 @@ function readColumns(numbers: readonly NumberToken[], totalMinor: number): ItemN
 }
 
 /** Reads one row as a purchased item. Returns null when the row does not end in an amount. */
-function readItem(tail: RowTail, nameOverride?: readonly string[], dropSerial = false): ParsedItem | null {
+function readItem(tail: RowTail, hasDiscountColumn: boolean, nameOverride?: readonly string[], dropSerial = false): ParsedItem | null {
   const values = tail.numbers.map((entry) => entry.value);
   const totalMinor = values[values.length - 1]?.minor;
   if (totalMinor === null || totalMinor === undefined) return null;
 
-  const columns = readColumns(values, totalMinor);
+  const columns = readColumns(values, totalMinor, hasDiscountColumn);
   let nameTokens = nameOverride ?? tokensBefore(tail, columns.consumed);
   if (dropSerial && nameTokens.length > 1 && /^\d{1,3}[.)]?$/.test(nameTokens[0] ?? '')) {
     nameTokens = nameTokens.slice(1);
   }
-  const name = cleanName(nameTokens);
+  const name = cleanName(withoutCodes(nameTokens));
   if (!hasLetters(name)) return null;
+  // More digits than letters: numbers of a damaged line ended up in the name.
+  const digitsInName = (name.match(/\d/g) ?? []).length > (name.match(/\p{L}/gu) ?? []).length;
   return {
     name,
     quantity: columns.quantity,
     unitPriceMinor: columns.unitPriceMinor,
     totalMinor,
-    needsReview: columns.needsReview,
+    needsReview: columns.needsReview || digitsInName || tail.suggested === true,
+    ...(tail.suggested ? { totalSuggested: true as const } : {}),
   };
 }
 
+/** What can be made out in a row that was not read as an item, for the user to complete. */
+export interface UnreadRowParts {
+  readonly name: string;
+  readonly quantity: number | null;
+  readonly unitPriceMinor: number | null;
+  /** The last amount in the row, or null when none could be read. */
+  readonly totalMinor: number | null;
+}
+
+/** Separates the name from the numbers of an unread row. The numbers are a starting point only. */
+export function splitUnreadRow(text: string): UnreadRowParts {
+  const tail = splitTail(text);
+  const item = readItem(tail, false);
+  if (item) return { name: item.name, quantity: item.quantity, unitPriceMinor: item.unitPriceMinor, totalMinor: item.totalMinor };
+  const name = cleanName(withoutCodes(tail.tokens.filter((token) => readNumber(token) === null)));
+  return { name: hasLetters(name) ? name : '', quantity: null, unitPriceMinor: null, totalMinor: lastAmount(tail) };
+}
+
+/** An amount too damaged to read: "61?.00", "750 00", ",12.0l". It has digits and is no number. */
+function looksLikeDamagedAmount(tokens: readonly string[]): boolean {
+  const text = tokens.join('');
+  return tokens.length <= 2 && text.length <= 12 && (text.match(/\d/g) ?? []).length >= 1 && !UNIT_WORD.test(text);
+}
+
+/**
+ * The row of a weighed or counted line whose amount could not be read, with quantity × unit price
+ * in its place: "1.0000 612.00 0.00 6l?.00", or the same with nothing after the discount. The same
+ * for an amount that lost its decimal point ("61200"), when the product says exactly that. Only for
+ * a quantity printed with three or four decimals followed by a price and a discount, where the
+ * columns cannot be mistaken. Null when the row is anything else.
+ */
+function suggestAmount(tail: RowTail, hasDiscountColumn: boolean): RowTail | null {
+  const start = tail.tokens.findIndex((token, index) => {
+    const values = tail.tokens.slice(index, index + 3).map(readNumber);
+    const [quantity, price, discount] = values;
+    return (
+      values.length === 3 &&
+      !!quantity && quantity.decimals >= 3 && quantity.scaled > 0 && !quantity.negative &&
+      !!price && price.decimals === 2 && (price.minor ?? 0) > 0 &&
+      !!discount && discount.decimals === 2 && (discount.minor ?? -1) >= 0
+    );
+  });
+  if (start < 0) return null;
+  const rest = tail.tokens.slice(start + 3);
+  const numbers = tail.tokens.slice(start, start + 3).flatMap((token, offset) => {
+    const value = readNumber(token);
+    return value ? [{ value, tokenIndex: start + offset }] : [];
+  });
+  const [quantity, price, discount] = numbers;
+  if (!quantity || !discount || price?.value.minor === null || price?.value.minor === undefined) return null;
+  // Without a discount column the third number is the amount itself, perhaps misread.
+  if (!hasDiscountColumn && (discount.value.minor !== 0 || rest.length === 0)) return null;
+  const minor = Math.round((quantity.value.scaled * price.value.minor) / QUANTITY_SCALE);
+  const [only] = rest;
+  const read = rest.length === 1 && only !== undefined ? readNumber(only) : null;
+  const lostPoint = read !== null && read.decimals === 0 && read.scaled === minor * QUANTITY_SCALE;
+  if (rest.length > 0 && !lostPoint && (rest.every((token) => readNumber(token) !== null) || !looksLikeDamagedAmount(rest))) return null;
+  const amount: PositionedNumber = { value: { minor, scaled: minor * (QUANTITY_SCALE / 100), decimals: 2, negative: false }, tokenIndex: start + 3 };
+  return { tokens: [...tail.tokens.slice(0, start + 3), ''], numbers: [...numbers, amount], suggested: true };
+}
+
+/**
+ * True when a name plainly goes on in the next row: it stops at a joining word or sign
+ * ("REGISTRATION FOR", "Ink Stick >"), or the next row is only a size ("5ml").
+ */
+function continuesName(name: string, next: string): boolean {
+  if (/^\d+(?:\.\d+)?\s*(?:ml|l|ltr|g|gm|kg|pcs?|pack)$/i.test(next.trim())) return true;
+  return /(?:\b(?:for|of|and|with|the)|[&>+,(/])$/i.test(name) && hasLetters(next);
+}
+
 /** True when only a serial number or product code stands before the row's numbers. */
-function hasOnlyCodeBeforeNumbers(tail: RowTail): boolean {
+function hasOnlyCodeBeforeNumbers(tail: RowTail, hasDiscountColumn: boolean): boolean {
   const values = tail.numbers.map((entry) => entry.value);
   const totalMinor = values[values.length - 1]?.minor;
   if (totalMinor === null || totalMinor === undefined || values.length < 2) return false;
-  const before = tokensBefore(tail, readColumns(values, totalMinor).consumed);
-  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token));
+  const before = tokensBefore(tail, readColumns(values, totalMinor, hasDiscountColumn).consumed);
+  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token.replace(/^\W+/, '')));
 }
 
 function hasMatchingColumns(tail: RowTail): boolean {
@@ -421,7 +566,7 @@ function classify(text: string, tail: RowTail): RowKind {
   if (COUNT_ROW.test(text)) return 'count';
   if (TOTAL_EXPLICIT.test(text) || TOTAL_INCLUDING_TAX.test(text)) return 'total_strong';
   if (PAYMENT_ROW.test(text)) return 'payment';
-  if (SUBTOTAL_ROW.test(text)) return 'subtotal';
+  if (SUBTOTAL_ROW.test(text) || AMOUNT_LABEL_ROW.test(text)) return 'subtotal';
   if (ROUNDING_ROW.test(text)) return 'rounding';
   if (DISCOUNT_ROW.test(text)) return 'discount';
   if (TAX_ROW.test(text)) return 'tax';
@@ -433,6 +578,12 @@ function classify(text: string, tail: RowTail): RowKind {
 function isTableHeader(text: string): boolean {
   if (/\d/.test(text) || COUNT_ROW.test(text)) return false;
   return TABLE_HEADER_COLUMNS.filter((column) => column.test(text)).length >= 2;
+}
+
+/** A row that holds only column names, above the row that was recognised as the table header. */
+function isHeaderPart(text: string): boolean {
+  if (/\d/.test(text) || text.trim().length === 0) return false;
+  return SERIAL_COLUMN.test(text) || text.split(/\s+/).every((word) => /^\W*(article|code|description|particulars?|items?|um|uom|unit|name|product)\W*$/i.test(word));
 }
 
 function lastAmount(tail: RowTail): number | null {
@@ -469,17 +620,50 @@ function hasNameBeforeNumbers(tail: RowTail): boolean {
   return tokensBefore(tail, tail.numbers.length).some(hasLetters);
 }
 
+/** A row's text as a shop name, or null when it is an address, a code or another meta line. */
+function shopNameOf(text: string): string | null {
+  const name = cleanName([text]);
+  const letters = (name.match(/\p{L}/gu) ?? []).length;
+  const alphanumeric = (name.match(/[\p{L}\p{N}]/gu) ?? []).length;
+  return letters >= 3 && !META_ROW.test(name) && letters / alphanumeric >= 0.5 ? name : null;
+}
+
+/** "Tulip Bazar Cash Memo": the shop's own title over the bill. */
+const TITLED_SHOP = /^(.{3,60}?)\s+(?:cash\s*memo|tax\s*invoice|sales?\s*(?:receipt|invoice))\b[\s\W]*$/i;
+/** "Thank you for shopping at TULIP MART". */
+const THANKED_SHOP = /\bshopping\s+(?:at|with|in)\s+(.{3,60})$/i;
+/** What the second row of a two-row logo is made of: "TULIP" over "FAMILY MART". */
+const LOGO_SECOND_ROW = /\b(mart|bazaa?r|stores?|shop|shopping|super\s*(?:shop|market|store)|market|foods?|bakery|pharmacy|fashion|mall)\W*$/i;
+
+function similar(a: string, b: string): boolean {
+  const [left, right] = [a, b].map((text) => text.toLowerCase().replace(/[^a-z0-9]/g, '')) as [string, string];
+  return editDistance(left, right) <= Math.max(left.length, right.length) / 3;
+}
+
 function findMerchant(rows: readonly ReceiptRow[], limit: number): string | null {
-  let fallback: string | null = null;
-  for (const row of rows.slice(0, limit)) {
-    const name = cleanName([row.text]);
-    const letters = (name.match(/\p{L}/gu) ?? []).length;
-    if (letters < 3) continue;
-    fallback ??= name;
-    const alphanumeric = (name.match(/[\p{L}\p{N}]/gu) ?? []).length;
-    if (!META_ROW.test(name) && letters / alphanumeric >= 0.5) return name;
+  const header = rows.slice(0, limit);
+  for (const row of header) {
+    const title = shopNameOf(TITLED_SHOP.exec(row.text)?.[1] ?? '');
+    if (title !== null) return title;
   }
-  return fallback;
+  const at = header.findIndex((row) => shopNameOf(row.text) !== null);
+  if (at < 0) {
+    const wordy = header.map((row) => cleanName([row.text])).find((name) => (name.match(/\p{L}/gu) ?? []).length >= 3);
+    return wordy ?? null;
+  }
+  const first = shopNameOf(header[at]?.text ?? '') ?? '';
+  const below = shopNameOf(header[at + 1]?.text ?? '');
+  const isLogo = !/\s/.test(first) && below !== null && !LOGO_SECOND_ROW.test(first) && LOGO_SECOND_ROW.test(below);
+  const nextText = cleanName([header[at + 1]?.text ?? '']);
+  const isJoined = /&$/.test(first) || /^&/.test((header[at + 1]?.text ?? '').trim());
+  const read = isLogo ? `${first} ${below}` : isJoined && nextText.length > 0 ? `${first} ${nextText}` : first;
+  // The name printed again at the bottom is plain type where the top is often a drawn logo. It is
+  // used only when it is clearly the same name.
+  for (const row of rows.slice(limit)) {
+    const thanked = shopNameOf(THANKED_SHOP.exec(row.text)?.[1] ?? '');
+    if (thanked !== null && similar(thanked, read)) return thanked;
+  }
+  return read;
 }
 
 function findDate(rows: readonly ReceiptRow[], today: LocalDate): string | null {
@@ -522,6 +706,7 @@ const SUMMARY_KINDS: ReadonlySet<RowKind> = new Set(['count', 'subtotal', 'round
 
 /** How far a damaged "Sub-Total" label may be from the word and still be taken for it. */
 const DAMAGED_SUBTOTAL_DISTANCE = 3;
+const DAMAGED_SUM_LABEL_DISTANCE = 5;
 
 /**
  * The row of a subtotal whose label is badly printed ("Sub T tal: 3,440.25") and was therefore
@@ -535,20 +720,95 @@ function findDamagedSubtotal(parsed: ParsedReceipt): number | null {
   if (parsed.subtotalMinor !== null || parsed.totalMinor === null) return null;
   if (item.quantity !== null || item.unitPriceMinor !== null) return null;
   const label = item.name.toLowerCase().replace(/[^a-z]/g, '');
-  if (editDistance(label, 'subtotal') > DAMAGED_SUBTOTAL_DISTANCE) return null;
+  // An amount that is also the sum of the lines above it needs less of its label to be read.
+  const above = parsed.items.slice(0, -1).reduce((sum, line) => sum + line.totalMinor, 0);
+  const isSum = Math.abs(above - item.totalMinor) <= LINE_PRODUCT_TOLERANCE_MINOR;
+  if (editDistance(label, 'subtotal') > (isSum ? DAMAGED_SUM_LABEL_DISTANCE : DAMAGED_SUBTOTAL_DISTANCE)) return null;
   const check = reconcileReceipt({ ...parsed, itemTotalsMinor: [], subtotalMinor: item.totalMinor });
   return check.total.status === 'matched' ? (from[0] ?? null) : null;
 }
 
+/**
+ * On curved paper every amount at the right edge can land one row above its label, the subtotal's
+ * even on the last "Act. MRP" row. The labels and the amounts are then still in the same order.
+ * They are paired that way only when the result adds up and the reading row by row does not.
+ */
+function pairTotalsInOrder(rows: readonly ReceiptRow[], parsed: ParsedReceipt): ParsedReceipt {
+  const check = (values: Pick<ParsedReceipt, 'subtotalMinor' | 'taxMinor' | 'discountMinor' | 'roundingMinor' | 'totalMinor'>) =>
+    reconcileReceipt({ ...values, itemTotalsMinor: [] }).total.status === 'matched';
+  if (check(parsed)) return parsed;
+  const labels = rows.map((row) => repairLabel(row.text));
+  const start = labels.findIndex((label) => SUBTOTAL_ROW.test(label));
+  const above = rows[start - 1]?.text ?? '';
+  const aboveTail = splitTail(above);
+  const startsAbove = MRP_REFERENCE.test(above) ? aboveTail.numbers.length >= 1 && above.includes(' ') : isNumbersOnly(aboveTail) && aboveTail.numbers.length === 1;
+  if (start < 1 || !startsAbove || !endsInDecimalAmount(aboveTail)) return parsed;
+
+  const kinds: RowKind[] = [];
+  const amounts: number[] = [lastAmount(aboveTail) ?? 0];
+  for (let index = start; index < rows.length; index++) {
+    const tail = splitTail(rows[index]?.text ?? '');
+    const kind = classify(labels[index] ?? '', tail);
+    if (kind !== 'other') kinds.push(kind);
+    const amount = lastAmount(tail);
+    if (amount !== null) amounts.push(amount);
+    if (kind === 'total_strong') break;
+  }
+  const valueOf = (kind: RowKind): number | null => {
+    const at = kinds.indexOf(kind);
+    return at < 0 ? null : (amounts[at] ?? null);
+  };
+  const paired = {
+    subtotalMinor: valueOf('subtotal'),
+    discountMinor: valueOf('discount'),
+    taxMinor: valueOf('tax'),
+    roundingMinor: valueOf('rounding'),
+    totalMinor: valueOf('total_strong'),
+  };
+  if (!check(paired)) return parsed;
+  const unread = parsed.unreadRowIndexes.flatMap((row, index) => (row === start - 1 ? [] : [index]));
+  return {
+    ...parsed,
+    ...paired,
+    unreadRows: unread.map((index) => parsed.unreadRows[index] ?? ''),
+    unreadRowIndexes: unread.map((index) => parsed.unreadRowIndexes[index] ?? 0),
+  };
+}
+
+function fromCardSlip(slip: CardSlip, receiptDate: string | null): ParsedReceipt {
+  return {
+    kind: 'card_slip',
+    merchant: slip.merchant,
+    receiptDate,
+    items: [],
+    subtotalMinor: null,
+    taxMinor: null,
+    discountMinor: null,
+    roundingMinor: null,
+    totalMinor: slip.amount?.minor ?? null,
+    totalNeedsReview: slip.amount !== null && !slip.amount.certain,
+    unreadRows: [],
+    unreadRowIndexes: [],
+    itemRows: [],
+    otherScriptRows: 0,
+  };
+}
+
 export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
+  const slip = rows.some((row) => isTableHeader(row.text)) ? null : readCardSlip(rows, (row) => shopNameOf(row.text));
+  if (slip) return fromCardSlip(slip, findDate(rows, options.today));
   const parsed = readReceipt(rows, options, null);
   const subtotalRow = findDamagedSubtotal(parsed);
-  return subtotalRow === null ? parsed : readReceipt(rows, options, subtotalRow);
+  return pairTotalsInOrder(rows, subtotalRow === null ? parsed : readReceipt(rows, options, subtotalRow));
 }
 
 /** `subtotalRow`: a row known to be the subtotal although its label does not say so. */
 function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, subtotalRow: number | null): ParsedReceipt {
-  const tails = rows.map((row) => splitTail(row.text));
+  const hasDiscountColumn = rows.some((row) => isTableHeader(row.text) && /\bdis(c(ount)?)?\b/i.test(row.text));
+  const tails = rows.map((row) => {
+    const tail = splitTail(row.text);
+    return suggestAmount(tail, hasDiscountColumn) ?? tail;
+  });
   const labels = rows.map((row) => repairLabel(row.text));
   const kinds = rows.map((_, index) =>
     index === subtotalRow ? 'subtotal' : classify(labels[index] ?? '', tails[index] ?? EMPTY_TAIL),
@@ -564,7 +824,9 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
 
   const headerIndex = rows.findIndex((row) => isTableHeader(row.text));
   // A header printed on two rows ("Sl. Article Description UM" over "Quantity Unit Price …").
-  const aboveHeader = headerIndex > 0 ? (rows[headerIndex - 1]?.text ?? '') : '';
+  let headerTop = headerIndex;
+  while (headerTop > 0 && headerIndex - headerTop < 2 && isHeaderPart(rows[headerTop - 1]?.text ?? '')) headerTop -= 1;
+  const aboveHeader = headerIndex > 0 ? rows.slice(Math.min(headerTop, headerIndex - 1), headerIndex).map((row) => row.text).join(' ') : '';
   const headerText =
     headerIndex < 0 ? '' : `${/\d/.test(aboveHeader) ? '' : aboveHeader} ${rows[headerIndex]?.text ?? ''}`.trim();
   const stripSerial =
@@ -618,6 +880,7 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
   const items: ParsedItem[] = [];
   const itemRows: number[][] = [];
   const unreadRows: string[] = [];
+  const unreadRowIndexes: number[] = [];
   let otherScriptRows = 0;
   const pushItem = (item: ParsedItem, from: number[]) => {
     if (looksLikeOtherScript(item.name)) {
@@ -639,7 +902,7 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
 
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {
       // Two-line layout: the name on one row, quantity, price and amount on the next.
-      const combined = readItem(nextTail, nameColumn(row.text, true));
+      const combined = readItem(nextTail, hasDiscountColumn, nameColumn(row.text, true));
       if (combined) {
         pushItem(combined, [index, index + 1]);
         index += 1;
@@ -653,15 +916,15 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     if (
       nextRow &&
       nextTail &&
-      endsInDecimalAmount(tail) &&
-      hasOnlyCodeBeforeNumbers(tail) &&
+      (endsInDecimalAmount(tail) || hasCertainColumns(tail.numbers.map((entry) => entry.value), hasDiscountColumn)) &&
+      hasOnlyCodeBeforeNumbers(tail, hasDiscountColumn) &&
       hasLetters(nextRow.text) &&
       !endsInDecimalAmount(nextTail) &&
       !MRP_REFERENCE.test(nextRow.text)
     ) {
       // Numbers first, name below: "1 A151891206 1.0000 25.00 0.00 25.00", then the name.
       // The serial is on the numbers row, so a leading number in the name ("7 Up") is kept.
-      const combined = readItem(tail, nameColumn(nextRow.text, false));
+      const combined = readItem(tail, hasDiscountColumn, nameColumn(nextRow.text, false));
       if (combined) {
         pushItem(combined, [index, index + 1]);
         index += 1;
@@ -669,7 +932,12 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
       }
     }
 
-    const item = readItem(tail, undefined, stripSerial);
+    const item = readItem(tail, hasDiscountColumn, undefined, stripSerial);
+    if (item && nextRow && nextTail && kinds[index] !== 'discount' && !endsInDecimalAmount(nextTail) && continuesName(item.name, nextRow.text)) {
+      pushItem({ ...item, name: cleanName([item.name, nextRow.text]) }, [index, index + 1]);
+      index += 1;
+      continue;
+    }
     if (item) {
       if (kinds[index] === 'discount') {
         pushItem({ ...item, totalMinor: -Math.abs(item.totalMinor), quantity: null, unitPriceMinor: null, needsReview: true }, [index]);
@@ -681,6 +949,7 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     // A row with a printed amount that could not be read as an item may be a missed purchase.
     if (tail.tokens.some(isDecimalAmount)) {
       unreadRows.push(row.text);
+      unreadRowIndexes.push(index);
     }
   }
 
@@ -693,6 +962,8 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
   let strongTotal: number | null = null;
   const bareTotals: number[] = [];
 
+  /** The last row whose amount already belongs to a label. */
+  let usedRow = itemRows[itemRows.length - 1]?.at(-1) ?? -1;
   const isSumLine = (index: number) => /\btotal\b/i.test(labels[index] ?? '');
 
   for (let index = itemsEnd; index < rows.length; index++) {
@@ -702,13 +973,27 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     if (!tail) continue;
     const labelled = kind !== 'other' && kind !== 'count' && kind !== 'payment';
     let amount = (labelled ? spacedAmount(tail) : null) ?? lastAmount(tail);
+    const above = index - 1 > usedRow ? tails[index - 1] : undefined;
+    const orphan = above && isNumbersOnly(above) && above.numbers.length === 1 && endsInDecimalAmount(above) ? lastAmount(above) : null;
+    const itemsSum = items.reduce((sum, item) => sum + item.totalMinor, 0);
+    const nextTail = tails[index + 1];
+    const nextIsAmount = nextTail !== undefined && isNumbersOnly(nextTail) && nextTail.numbers.length === 1;
+    if (amount === null && labelled && orphan !== null && (!nextIsAmount || (kind === 'subtotal' && Math.abs(orphan - itemsSum) <= LINE_PRODUCT_TOLERANCE_MINOR))) {
+      // On curved paper the amount at the right edge can land a row above its label.
+      amount = orphan;
+      const listed = unreadRowIndexes.indexOf(index - 1);
+      if (listed >= 0) {
+        unreadRowIndexes.splice(listed, 1);
+        unreadRows.splice(listed, 1);
+      }
+    }
     if (amount === null && labelled) {
-      const nextTail = tails[index + 1];
       if (nextTail && isNumbersOnly(nextTail) && nextTail.numbers.length === 1) {
         amount = lastAmount(nextTail);
         if (amount !== null) index += 1;
       }
     }
+    if (amount !== null) usedRow = index;
 
     if (kind !== 'tax' && taxMinor !== null) taxClosed = true;
     if (kind !== 'discount' && discountMinor !== null) discountClosed = true;
@@ -768,8 +1053,14 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     subtotalMinor = firstBare;
   }
 
+  // "Amount : 1,650.00" with no other total is the amount to pay.
+  if (totalMinor === null && subtotalMinor !== null && !labels.some((label) => SUBTOTAL_ROW.test(label))) {
+    totalMinor = labels.some((label) => AMOUNT_LABEL_ROW.test(label)) ? subtotalMinor : null;
+  }
+
   return {
-    merchant: findMerchant(rows, headerIndex >= 0 ? headerIndex : itemsStart),
+    kind: 'receipt',
+    merchant: findMerchant(rows, headerIndex >= 0 ? headerTop : itemsStart),
     receiptDate: findDate(rows, options.today),
     items,
     subtotalMinor,
@@ -777,7 +1068,9 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     discountMinor,
     roundingMinor,
     totalMinor,
+    totalNeedsReview: false,
     unreadRows,
+    unreadRowIndexes,
     itemRows,
     otherScriptRows,
   };

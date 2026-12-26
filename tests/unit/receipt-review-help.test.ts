@@ -1,5 +1,6 @@
-import { evaluateForm, type ItemDraft, type ReviewForm } from '@/domain/receipt/review-form';
-import { dateOptions, itemsNeedingAttention, readyToSave, suggestFixes } from '@/domain/receipt/review-help';
+import { splitUnreadRow } from '@/domain/receipt/parse-receipt';
+import { draftFromUnread, evaluateForm, type ItemDraft, type ReviewForm } from '@/domain/receipt/review-form';
+import { dateOptions, itemsNeedingAttention, newLineTotal, readyToSave, suggestFixes } from '@/domain/receipt/review-help';
 
 const TODAY = '2026-12-08';
 
@@ -106,4 +107,44 @@ describe('date chips', () => {
       { date: '2026-12-07', kind: 'yesterday' },
     ]);
   });
+});
+
+describe('newLineTotal', () => {
+  const line = item('a', 'Rice', '100.00', { quantity: '2', unitPrice: '50.00' });
+
+  it('offers quantity × price once either is changed, and not before', () => {
+    expect(newLineTotal(line, line)).toBeNull();
+    expect(newLineTotal(line, { ...line, quantity: '3' })).toBe(15000);
+    expect(newLineTotal(line, { ...line, quantity: '0.505', unitPrice: '650' })).toBe(32825);
+  });
+
+  it('offers nothing when the total already says so, or a number is missing or not valid', () => {
+    expect(newLineTotal(line, { ...line, quantity: '3', total: '150' })).toBeNull();
+    expect(newLineTotal(line, { ...line, unitPrice: '' })).toBeNull();
+    expect(newLineTotal(line, { ...line, quantity: 'x' })).toBeNull();
+  });
+
+  it('works while the name and the total are still empty', () => {
+    expect(newLineTotal(item('b', '', ''), item('b', '', '', { quantity: '2', unitPrice: '10' }))).toBe(2000);
+  });
+});
+
+describe('a line made from an unread row', () => {
+  const draft = (text: string) => draftFromUnread(splitUnreadRow(text), 'new');
+
+  it('fills the name and the numbers in separately', () => {
+    expect(draft('Green Tea 2 60.00 120.00')).toMatchObject({ name: 'Green Tea', quantity: '2', unitPrice: '60.00', total: '120.00' });
+  });
+
+  it('leaves the name empty for a row of numbers and the amount empty for a row without one', () => {
+    expect(draft('0.00 187.00')).toMatchObject({ name: '', total: '187.00' });
+    expect(draft('Green Tea 61?.00')).toMatchObject({ total: '' });
+  });
+});
+
+it('is not ready while the total of a damaged slip is unchecked', () => {
+  const value = form([item('a', 'Rice', '100')], { subtotal: '100', total: '100' });
+  const evaluation = evaluateForm(value, TODAY);
+  expect(readyToSave(value, evaluation, { dateWasRead: true }).ready).toBe(true);
+  expect(readyToSave(value, evaluation, { dateWasRead: true, totalNeedsReview: true }).ready).toBe(false);
 });

@@ -149,3 +149,18 @@ describe('the native recognizer', () => {
     expect(swift).toContain('request.minimumTextHeight = 0');
   });
 });
+
+describe('letters and lines that are not part of the receipt text', () => {
+  const at = (text: string, top: number, angleDeg = 0) => line(text, 100, top, 400, 30, angleDeg);
+
+  it('reads Cyrillic capitals of the same shape as Latin ones, and leaves real Cyrillic words alone', () => {
+    // The first word is Cyrillic; the A in the second is too.
+    const page = toOcrPage(page(at('\u0422\u041E\u0420', 100), at('M\u0410P', 200), at('\u0416\u0423\u041A', 300)));
+    expect(page.lines.map((line) => line.text)).toEqual(['TOP', 'MAP', '\u0416\u0423\u041A']);
+  });
+
+  it('drops text printed sideways along the edge', () => {
+    const page = toOcrPage(page(at('AMOUNT TK 340.00', 100), at('TULIP SWEETS', 200), at('SAMPLE BANK PLC', 100, -90)));
+    expect(page.lines.map((line) => line.text)).toEqual(['AMOUNT TK 340.00', 'TULIP SWEETS']);
+  });
+});
