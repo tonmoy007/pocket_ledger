@@ -16,15 +16,15 @@ export type TransactionEditInput = z.infer<typeof transactionEditInputSchema>;
 
 /**
  * Fields the user may not change for an entry from this source. A receipt entry keeps the
- * total, date and type that were confirmed on the receipt (SRS §8: totals are never changed
- * silently); category, paid to, description and notes stay editable.
+ * total and type that were confirmed on the receipt (SRS §8: totals are never changed silently).
+ * Its date can be misread or left on today, so it stays editable (D-269).
  */
-export type LockableField = 'type' | 'amount' | 'date';
+export type LockableField = 'type' | 'amount';
 
 export function lockedFields(source: TransactionSource): ReadonlySet<LockableField> {
   switch (source) {
     case 'receipt':
-      return new Set<LockableField>(['type', 'amount', 'date']);
+      return new Set<LockableField>(['type', 'amount']);
     case 'recurring':
       // A bill payment stays an expense; the amount and date may be corrected like a typed entry.
       return new Set<LockableField>(['type']);

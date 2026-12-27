@@ -65,8 +65,8 @@ describe('transaction edit', () => {
     expect(hasEntryChanged({ ...form, categoryId: 'cat_transport' }, form)).toBe(true);
   });
 
-  it('locks the total, date and type of a receipt entry only', () => {
-    expect([...lockedFields('receipt')].sort()).toEqual(['amount', 'date', 'type']);
+  it('locks the total and type of a receipt entry, not its date', () => {
+    expect([...lockedFields('receipt')].sort()).toEqual(['amount', 'type']);
     expect(lockedFields('manual').size).toBe(0);
     expect(lockedFields('voice').size).toBe(0);
   });

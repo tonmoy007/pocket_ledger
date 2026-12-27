@@ -257,7 +257,8 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
             now,
           );
 
-          // "Which is right?" (D-95): a scanned entry keeps its locked amount and date.
+          // "Which is right?" (D-95): a scanned entry keeps its locked amount, and its date, which the
+          // sheet does not ask about; the user can still change that date by editing the entry (D-269).
           const comparison = compareAttach({
             entryAmountMinor: entry.amountMinor,
             entryDate: entry.transactionDate,
@@ -271,7 +272,7 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
           const changes = {
             ...changesOf(entry),
             ...(proposed.amountMinor !== undefined && !locked.has('amount') ? { amountMinor: proposed.amountMinor } : {}),
-            ...(proposed.transactionDate !== undefined && !locked.has('date') ? { transactionDate: proposed.transactionDate } : {}),
+            ...(proposed.transactionDate !== undefined && entry.source !== 'receipt' ? { transactionDate: proposed.transactionDate } : {}),
             ...(receipt.merchant !== null && (entry.merchant === null || receipt.useReceiptMerchant) ? { merchant: receipt.merchant } : {}),
           };
           if (changes.amountMinor > MAX_AMOUNT_MINOR) throw new ReceiptLinkError('OVER_TOTAL');

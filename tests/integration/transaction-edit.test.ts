@@ -5,6 +5,8 @@ import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
 import type { TransactionEditInput } from '@/domain/transaction/transaction-edit';
 import { NO_FILTER } from '@/domain/transaction/transaction-query';
 import { createLedgerService, type LedgerService } from '@/services/ledger-service';
+import { createReceiptLinkService } from '@/services/receipt-link-service';
+import { createReceiptMatchService } from '@/services/receipt-match-service';
 import { createReceiptService, type ReceiptImageStore } from '@/services/receipt-service';
 import { createTransactionService, TransactionSaveError, UndoError, type TransactionService } from '@/services/transaction-service';
 
@@ -324,11 +326,11 @@ describe('transaction service: edit, delete and undo', () => {
       expect(detail?.receiptCount).toBe(1);
     });
 
-    it('lets category, merchant, description and notes change, but never the total, date or type', async () => {
+    it('lets category, merchant, description and notes change, but never the total or type', async () => {
       await expect(service.update(await receiptEdit({ categoryId: 'cat_food', notes: 'weekly shop' }))).resolves.toMatchObject({
         status: 'updated',
       });
-      for (const locked of [{ amountMinor: 49000 }, { transactionDate: '2026-12-06' }, { type: 'income' as const, categoryId: 'cat_salary' }]) {
+      for (const locked of [{ amountMinor: 49000 }, { type: 'income' as const, categoryId: 'cat_salary' }]) {
         await expect(service.update(await receiptEdit({ categoryId: 'cat_food', ...locked }))).rejects.toMatchObject({
           code: 'LOCKED_FIELD',
         });
@@ -336,6 +338,56 @@ describe('transaction service: edit, delete and undo', () => {
       expect(await row('t-r')).toMatchObject({ amount_minor: 49500, transaction_date: '2026-12-05', category_id: 'cat_food' });
       const receipt = await db.executor.getFirst<{ total_minor: number }>("SELECT total_minor FROM receipts WHERE id = 'r-1'");
       expect(receipt?.total_minor).toBe(49500);
+    });
+
+    describe('correcting the date (D-269)', () => {
+      const receiptDate = async () =>
+        (await db.executor.getFirst<{ receipt_date: string }>("SELECT receipt_date FROM receipts WHERE id = 'r-1'"))?.receipt_date;
+      const purchases = () => db.executor.getAll<{ bought_on: string }>('SELECT bought_on FROM item_purchases ORDER BY rowid');
+
+      it('moves the entry, its receipt and the item purchases together, and undo puts all back', async () => {
+        await createReceiptMatchService({ db: db.executor, newId: () => `match-${++ids}`, clock }).matchSure('r-1');
+        const before = await purchases();
+        expect(before.length).toBeGreaterThan(0);
+        expect(new Set(before.map((purchase) => purchase.bought_on))).toEqual(new Set(['2026-12-05']));
+
+        const result = await service.update(await receiptEdit({ transactionDate: '2026-11-28' }));
+        if (result.status !== 'updated') throw new Error('not updated');
+        expect(await row('t-r')).toMatchObject({ transaction_date: '2026-11-28', amount_minor: 49500, source: 'receipt', receipt_id: 'r-1' });
+        expect(await receiptDate()).toBe('2026-11-28');
+        expect(new Set((await purchases()).map((purchase) => purchase.bought_on))).toEqual(new Set(['2026-11-28']));
+        expect((await ledger.getTransaction('t-r'))?.receipts[0]?.items).toHaveLength(2);
+
+        await service.undo(result.undoId);
+        expect(await row('t-r')).toMatchObject({ transaction_date: '2026-12-05' });
+        expect(await receiptDate()).toBe('2026-12-05');
+        expect(await purchases()).toEqual(before);
+      });
+
+      it('leaves the receipt alone when its own date already differed, also on undo', async () => {
+        await db.executor.run("UPDATE receipts SET receipt_date = '2026-11-28' WHERE id = 'r-1'");
+        const result = await service.update(await receiptEdit({ transactionDate: '2026-11-28' }));
+        if (result.status !== 'updated') throw new Error('not updated');
+        await service.undo(result.undoId);
+        expect(await receiptDate()).toBe('2026-11-28');
+      });
+
+      it('changes only the edited entry when the receipt was split', async () => {
+        const links = createReceiptLinkService({ db: db.executor, newId: () => `split-${++ids}`, clock });
+        await links.split({
+          receiptId: 'r-1',
+          entryId: 't-r',
+          expectedUpdatedAt: await version('t-r'),
+          parts: [
+            { categoryId: 'cat_groceries', amountMinor: 42000, existingEntryId: null },
+            { categoryId: 'cat_food', amountMinor: 7500, existingEntryId: null },
+          ],
+        });
+        await service.update(await receiptEdit({ amountMinor: 42000, transactionDate: '2026-11-28' }));
+        const dates = await db.executor.getAll<{ transaction_date: string }>("SELECT transaction_date FROM transactions WHERE receipt_id = 'r-1' ORDER BY rowid");
+        expect(dates.map((entry) => entry.transaction_date)).toEqual(['2026-11-28', '2026-12-05']);
+        expect(await receiptDate()).toBe('2026-12-05');
+      });
     });
 
     it('deletes and restores the receipt together with its expense', async () => {

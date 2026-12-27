@@ -52,6 +52,8 @@ export interface ReceiptRepository {
   insert(receipt: NewReceipt, now: string): Promise<void>;
   /** The receipt's figures and item lines in printed order, deleted or not. Null when missing. */
   findDetail(id: string): Promise<ReceiptDetail | null>;
+  /** Writes the date the user corrected on the receipt's entry (D-269). */
+  setDate(id: string, receiptDate: string, now: string): Promise<void>;
   /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt. */
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
   /** Total, date and delete state of any receipt. Null when missing. */
@@ -158,6 +160,10 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
             updatedAt: row.updated_at,
             deletedAt: row.deleted_at,
           };
+    },
+
+    async setDate(id, receiptDate, now) {
+      await db.run('UPDATE receipts SET receipt_date = ?, updated_at = ? WHERE id = ?', [receiptDate, now, id]);
     },
 
     async setDeleted(id, deletedAt, now) {
