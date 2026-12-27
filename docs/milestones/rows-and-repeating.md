@@ -24,8 +24,8 @@ Second batch from the owner's iPhone feedback of 2026-12-26: "swap to delete and
 
 ## First emulator run (2026-12-27, API 36, beta 0.5.4)
 
-- `e2e:rows` stopped at the long swipe: the row only opened. The flow was wrong, not the app. Maestro swiped 40% of the screen, and only a swipe past 60% of the row deletes. The flow now starts at the amount. Not run again yet.
-- A swipe by hand across the full width ended on Home. The app has no page swipe on Entries. On Android with gesture navigation, a swipe that starts at the very edge is the system's Back, and Back from Entries is Home; that is the likely cause, not confirmed. The row itself starts 16 dp in, and a swipe from the amount stays clear of the edge.
+- `e2e:rows` stopped at the long swipe: the row only opened. The flow was wrong, not the app. Maestro swiped 40% of the screen, and only a swipe past 60% of the row deletes. The flow now starts at the amount, and passes.
+- A swipe by hand across the full width ended on Home. The app has no page swipe on Entries. On Android with gesture navigation, a swipe that starts at the very edge is the system's Back, and Back from Entries is Home. Confirmed: a swipe from 99% of the width went Home, one from 85% deleted the entry and offered Undo.
 
 ## To check on the phones
 
