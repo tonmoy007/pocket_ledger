@@ -4,6 +4,7 @@ import { toAsciiDigits } from '@/domain/money/money';
 import { readCardSlip, type CardSlip } from './card-slip';
 import { findReceiptDate } from './parse-date';
 import { reconcileReceipt } from './reconcile';
+import { misreadLetters } from './stitch';
 import type { ParsedItem, ParsedReceipt, ReceiptRow } from './types';
 
 /**
@@ -334,7 +335,26 @@ function hasCertainColumns(numbers: readonly NumberToken[], hasDiscountColumn: b
   );
 }
 
-function readColumns(numbers: readonly NumberToken[], totalMinor: number, hasDiscountColumn: boolean): ItemNumbers {
+/**
+ * A quantity printed with four decimals whose point was not read: "10000" for 1.0000. Taken as one
+ * only when quantity × the price after it is exactly the amount; otherwise null.
+ */
+function quantityWithLostPoint(numbers: readonly NumberToken[], fromEnd: 3 | 4): NumberToken | null {
+  const quantity = numbers[numbers.length - fromEnd];
+  const price = numbers[numbers.length - fromEnd + 1];
+  const amount = numbers[numbers.length - 1];
+  if (!quantity || quantity.negative || quantity.decimals !== 0 || quantity.scaled < 10_000 * QUANTITY_SCALE) return null;
+  if (!price || price.minor === null || price.minor <= 0 || price.decimals !== 2 || !amount || amount.minor === null) return null;
+  const repaired: NumberToken = { minor: null, scaled: quantity.scaled / QUANTITY_SCALE, decimals: 4, negative: false };
+  return Math.round((repaired.scaled * price.minor) / QUANTITY_SCALE) === amount.minor ? repaired : null;
+}
+
+function readColumns(read: readonly NumberToken[], totalMinor: number, hasDiscountColumn: boolean): ItemNumbers {
+  const four = quantityWithLostPoint(read, 4);
+  const three = four === null ? quantityWithLostPoint(read, 3) : null;
+  const at = read.length - (four ? 4 : 3);
+  const repaired = four ?? three;
+  const numbers = repaired === null ? read : read.map((value, index) => (index === at ? repaired : value));
   const total = numbers[numbers.length - 1];
   const middle = numbers[numbers.length - 2];
   const outer = numbers[numbers.length - 3];
@@ -700,6 +720,8 @@ const LATIN_LETTERS = /[a-z]/gi;
 const VOWELS = /[aeiouy]/gi;
 /** A word that mixes letters with symbols inside it ("S/IG", "ar|T"), as Latin OCR does with other scripts. */
 const BROKEN_WORD = /[a-z][^a-z0-9\s.,'&()-]+[a-z]/i;
+/** This many letters that no receipt prints, and no fewer than its plain ones, make a name unreadable. */
+const MIN_MISREAD_LETTERS = 2;
 const MIN_LETTERS_TO_JUDGE = 6;
 const MAX_VOWEL_SHARE = 0.12;
 
@@ -711,6 +733,7 @@ const MAX_VOWEL_SHARE = 0.12;
 export function looksLikeOtherScript(name: string): boolean {
   if (BENGALI_SCRIPT.test(name)) return true;
   const letters = (name.match(LATIN_LETTERS) ?? []).length;
+  if (misreadLetters(name) >= Math.max(MIN_MISREAD_LETTERS, letters)) return true;
   if (letters < MIN_LETTERS_TO_JUDGE) return false;
   const vowels = (name.match(VOWELS) ?? []).length;
   if (vowels / letters < MAX_VOWEL_SHARE) return true;

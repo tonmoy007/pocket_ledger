@@ -888,6 +888,7 @@ Live scan (default where text can be read on the device):
 - A frame that shares no trusted rows with what was read is not added. After two such frames in a row the user is asked to move back up. "Continue anyway" adds the last such frame as a reported gap (see "When joining fails").
 - When the total has been read and the numbers add up, the screen says so and the review opens by itself after 0.6 s unless the user taps "Keep scanning". Done opens it at any time once something was read. Scanning can be paused and resumed.
 - Only the fewest photos that together show every row are kept, up to 12 (D-252). If one more would be needed, scanning stops and the user is asked to tap Done.
+- Every row read keeps its place on one of the kept photos, so the review can show the print behind each line. When a row was read more than once, a clean reading replaces a garbled one (D-254).
 - A scan started below the top of the receipt misses the header; the review shows those fields as missing.
 
 Manual capture (where text cannot be read on the device yet, or when the user chooses it):
@@ -2437,6 +2438,7 @@ The owner asked for research on making receipt scanning smoother, then chose to 
 | Section | Change | Decided by |
 |---|---|---|
 | §8.7 | Scanning no longer starts at once: Start, or one second of holding still. Movable frame, photo strip with missing parts, retake, remove and crop for one photo, Scan again (2026-12-27, D-252, D-253) | Owner; details default |
+| §8.7 | Every line keeps a place on a saved photo; a clean reading of a row replaces a garbled one (2026-12-27, D-254) | Owner; details default |
 | §3 constraint 4 | Only the Latin and Devanagari recognizers are bundled; the Play-services document scanner is switched off | Owner (session pick); default (detail) |
 | §8.7 | Scanning starts by itself; steadiness gate and capture size; hint hold, ribbon, haptics, throttled announcements; light prompt; 0.6 s before the review opens, with Keep scanning; launcher shortcut | Owner (session pick); default (detail) |
 | §8.4 | Ready state and one-tap save; needs-a-look list with the photo strip; quick fixes on tap with undo; date chips and picker; category chips; inline duplicate notice; save with Undo instead of leaving for the list | Owner (session pick); default (detail) |

@@ -6,7 +6,7 @@ import { FULL_CROP, rowsInCrop, type Crop } from './photo-crop';
 import { MAX_RECEIPT_PARTS } from './receipt-input';
 import { reconcileReceipt } from './reconcile';
 import { groupRows, withPart } from './rows';
-import { MAX_OVERLAP_ROWS, findAlignment, normalizeRowText, stitchRows } from './stitch';
+import { MAX_OVERLAP_ROWS, cleanerRow, findAlignment, mergeSharedRows, misreadLetters, normalizeRowText, rowSimilarity, stitchRows } from './stitch';
 import type { OcrPage, ReceiptRow, StitchJoin, StitchJoinStatus } from './types';
 
 const MIN_ROW_CHARS = 4;
@@ -167,6 +167,17 @@ function stay(state: ScanSessionState): ScanSessionState {
   return { ...state, pending: null, misses: 0, verdict: 'nothing_new', hint: state.progress.ready ? 'ready' : 'move_down' };
 }
 
+/** A photo that adds no rows can still show a garbled one clearly. Only such rows are replaced. */
+function readAgain(state: ScanSessionState, segmentStart: number, frameRows: readonly ReceiptRow[]): ScanSessionState {
+  const segment = state.rows.slice(segmentStart);
+  const alignment = segment.some((row) => misreadLetters(row.text) > 0) ? findAlignment(segment, frameRows) : null;
+  if (!alignment) return state;
+  const first = segmentStart + alignment.start;
+  const rows = state.rows.map((row, index) => (index < first ? row : cleanerRow(row, frameRows[index - first])));
+  if (rows.every((row, index) => row === state.rows[index])) return state;
+  return { ...state, rows, progress: progressOf(rows, state.today) };
+}
+
 function read(page: OcrPage, seq: number, crop: Crop): FrameReading {
   return { rows: groupRows(page, seq), photoHeight: page.height, crop };
 }
@@ -198,11 +209,12 @@ export function addFrame(current: ScanSessionState, frameId: string, page: OcrPa
   const status = stitched.joins[0]?.status;
   if (status === 'matched') {
     const rows = [...state.rows.slice(0, segmentStart), ...stitched.rows];
-    if (rows.length <= state.rows.length) return stay(state);
+    if (rows.length <= state.rows.length) return stay(readAgain(state, segmentStart, frameRows));
     const frame = { ...placed, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
     return grow(state, frame, rows, state.gapRows, 'extended');
   }
-  if (status === 'contained' || overlapsScannedRows(state.rows, frameRows)) return stay(state);
+  if (status === 'contained') return stay(readAgain(state, segmentStart, frameRows));
+  if (overlapsScannedRows(state.rows, frameRows)) return stay(state);
 
   const misses = state.misses + 1;
   return {
@@ -295,9 +307,7 @@ function placeAgain(state: ScanSessionState, frames: readonly FrameToPlace[]): S
     const firstRow = rows.length - overlap;
     place(firstRow);
     if (own.length <= overlap) continue;
-    // As in `stitchRows`: rows near a photo's edge are read worst, so each photo gives the half away from its edge.
-    const fromUpper = Math.ceil(overlap / 2);
-    rows = [...rows.slice(0, firstRow + fromUpper), ...own.slice(fromUpper)];
+    rows = [...rows.slice(0, firstRow), ...mergeSharedRows(rows.slice(firstRow), own.slice(0, overlap)), ...own.slice(overlap)];
     endOld = old;
   }
 
@@ -392,6 +402,34 @@ export function framesInUse(state: ScanSessionState): string[] {
   return state.pending === null ? kept : [...kept, state.pending.id];
 }
 
+/** How far a kept photo's rows may be off by one when a printed row was read as two. */
+const ROW_SLIP = 1;
+
+/**
+ * The same printed row as read on a kept photo that shows it, for a row that came from a photo that
+ * was not kept. Without it the review could not show the user the print behind that row.
+ */
+function onKeptPhoto(state: ScanSessionState, row: ReceiptRow, index: number): ReceiptRow {
+  let best: { readonly row: ReceiptRow; readonly part: number; readonly likeness: number } | null = null;
+  state.frames.forEach((frame, part) => {
+    if (index < frame.firstRow || index > frame.lastRow) return;
+    const own = rowsOf(frame.reading);
+    const at = index - frame.firstRow;
+    for (let from = Math.max(0, at - ROW_SLIP); from <= Math.min(own.length - 1, at + ROW_SLIP); from++) {
+      const candidate = own[from];
+      if (!candidate?.origin) continue;
+      // The row in the expected place wins unless a neighbour is clearly the better match.
+      const likeness = rowSimilarity(row.text, candidate.text) + (from === at ? 0.2 : 0);
+      if (best === null || likeness > best.likeness) best = { row: candidate, part, likeness };
+    }
+  });
+  const found = best as { readonly row: ReceiptRow; readonly part: number } | null;
+  if (found === null) return { cells: row.cells, text: row.text };
+  const text = cleanerRow(row, found.row);
+  const origin = found.row.origin;
+  return { cells: text.cells, text: text.text, ...(origin ? { origin: { ...origin, part: found.part } } : {}) };
+}
+
 export function toCandidate(state: ScanSessionState): ReceiptCandidate {
   const joins: StitchJoin[] = [];
   state.frames.forEach((frame, index) => {
@@ -406,12 +444,12 @@ export function toCandidate(state: ScanSessionState): ReceiptCandidate {
     });
   });
   // Rows carry the number of the frame they were read from; turn it into the kept photo's
-  // position. A row read from a frame that was not kept loses its place on a photo.
+  // position. A row read from a frame that was not kept is looked up on one that was.
   const position = new Map(state.frames.map((frame, index) => [frame.seq, index]));
-  const rows = state.rows.map((row) => {
+  const rows = state.rows.map((row, index) => {
     if (!row.origin) return row;
     const part = position.get(row.origin.part);
-    if (part === undefined) return { cells: row.cells, text: row.text };
+    if (part === undefined) return onKeptPhoto(state, row, index);
     return withPart([row], part)[0] ?? row;
   });
   return {
