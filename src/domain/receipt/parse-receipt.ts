@@ -565,7 +565,8 @@ function hasOnlyCodeBeforeNumbers(tail: RowTail, hasDiscountColumn: boolean): bo
   const totalMinor = values[values.length - 1]?.minor;
   if (totalMinor === null || totalMinor === undefined || values.length < 2) return false;
   const before = tokensBefore(tail, readColumns(values, totalMinor, hasDiscountColumn).consumed);
-  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token.replace(/^\W+/, '')));
+  // A serial number too faint to read is only a mark: "_ 30002 0.1900 148.00 0.00 28.12".
+  return before.every((token) => !/[\p{L}\p{N}]/u.test(token) || SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token.replace(/^\W+/, '')));
 }
 
 function hasMatchingColumns(tail: RowTail): boolean {
@@ -1007,6 +1008,13 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
         joinedTo.set(index + 1, index);
         continue;
       }
+    }
+
+    if (tail.suggested && rows[index + 1] && index + 1 < itemsEnd && /^\d[\d.,\s]{1,11}$/.test((rows[index + 1]?.text ?? '').trim())) {
+      // The other photo's reading of the same faint amount, on a row of its own above the name.
+      tails[index + 1] = tail;
+      joinedTo.set(index + 1, index);
+      continue;
     }
 
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {

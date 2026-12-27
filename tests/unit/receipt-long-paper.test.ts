@@ -119,6 +119,17 @@ describe('a line whose amount is faded', () => {
     expect(parsed.unreadRows).toEqual([]);
   });
 
+  it.each(['154 00', '154 90', '15400'])('is suggested once when the other photo left it on a row of its own: %s', (stray) => {
+    const parsed = parseReceipt(toRows(['EXAMPLE MART', 'Sl Description Qty MRP Dis Amt Amount', '7 30014 0.7000 220.00 0.00 1 5 90', stray, 'XYZ Carrot', 'Act. MRP= 220.00', 'Sub-Total: 154.00', 'Net Amount: 154.00']), { today: TODAY });
+    expect(parsed.items).toMatchObject([{ name: 'XYZ Carrot', quantity: 0.7, totalMinor: 15_400, totalSuggested: true }]);
+    expect(parsed.unreadRows).toEqual([]);
+  });
+
+  it('is an item although its serial number was read as a mark', () => {
+    const parsed = parseReceipt(toRows(['EXAMPLE MART', 'Sl Description Qty MRP Dis Amt Amount', '_ 30014 0.7000 220.00 0.00 154.00', 'XYZ Carrot', 'Act. MRP= 220.00', 'Net Amount: 154.00']), { today: TODAY });
+    expect(parsed.items).toMatchObject([{ name: 'XYZ Carrot', quantity: 0.7, totalMinor: 15_400, needsReview: false }]);
+  });
+
   it('is read when only decimal points are missing and the product confirms it', () => {
     expect(line('1.0000 750.00 40 00 750 00').items).toEqual([{ name: 'XYZ Carrot', quantity: 1, unitPriceMinor: 75_000, totalMinor: 75_000, needsReview: false }]);
     expect(line('1.0000 750.00 40 00 710 00').items[0]).toMatchObject({ totalMinor: 71_000 });
