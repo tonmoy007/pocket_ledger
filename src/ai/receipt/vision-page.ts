@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { pageAngle, withoutSidewaysText } from '@/domain/receipt/page-angle';
+import { withTilt, withoutSidewaysText } from '@/domain/receipt/page-angle';
 import type { OcrPage } from '@/domain/receipt/types';
 
 const finite = z.number().refine(Number.isFinite);
@@ -35,15 +35,26 @@ function repairLookalikes(text: string): string {
     .join(' ');
 }
 
+/** "0.00" read from the wrong side: "00'0", "00°0", "00 0". */
+const TURNED_ZERO = /^[0Oo]{2}\D{0,2}[0Oo]$/;
+
+/**
+ * Vision reads some short numbers upside down. An empty discount can be turned back safely, and it
+ * holds the columns of its row together. Other digits cannot ("06" is as likely 90 as 06), so those
+ * pieces are left out with the sideways text and the line is marked for the user to check.
+ */
+function turnZeros<Line extends { readonly text: string; readonly angleDeg: number }>(lines: readonly Line[]): Line[] {
+  return lines.map((line) => (Math.abs(line.angleDeg) > 90 && TURNED_ZERO.test(line.text.trim()) ? { ...line, text: '0.00', angleDeg: 0 } : line));
+}
+
 /** Turns Apple Vision's result into the page the receipt parser reads. Throws on an unexpected shape. */
 export function toOcrPage(result: unknown): OcrPage {
   const page = visionPageSchema.parse(result);
-  // Every line gets the page's one angle below, so sideways text has to go while its own is known.
-  const lines = withoutSidewaysText(page.lines);
-  const angleDeg = pageAngle(lines);
+  // Every line gets the tilt of the paper below, so sideways text has to go while its own is known.
+  const lines = withTilt(withoutSidewaysText(turnZeros(page.lines)), page.width);
   return {
     width: page.width,
     height: page.height,
-    lines: lines.map((line) => ({ ...line, text: repairLookalikes(repairThree(line.text)), angleDeg })),
+    lines: lines.map((line) => ({ ...line, text: repairLookalikes(repairThree(line.text)) })),
   };
 }

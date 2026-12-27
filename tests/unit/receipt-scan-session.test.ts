@@ -151,12 +151,16 @@ describe('scan session: panning down a long receipt', () => {
     expect(above.rows).toBe(scanned.rows);
   });
 
-  it('knows a frame above the starting point is already scanned', () => {
+  it('adds the top of the receipt when the scan was started below it', () => {
     const started = addFrame(startScanSession(TODAY), 'a', photograph(printed, { from: 10, to: 30 }));
     const above = addFrame(started, 'b', photograph(printed, { from: 0, to: 18 }));
 
-    expect(above).toMatchObject({ verdict: 'nothing_new', hint: 'move_down' });
-    expect(texts(above)).toEqual(all.slice(10, 30));
+    expect(above).toMatchObject({ verdict: 'extended', hint: 'move_down' });
+    expect(texts(above)).toEqual(all.slice(0, 30));
+    expect(above.frames.map(({ id, firstRow, lastRow }) => ({ id, firstRow, lastRow }))).toEqual([
+      { id: 'b', firstRow: 0, lastRow: 17 },
+      { id: 'a', firstRow: 10, lastRow: 29 },
+    ]);
   });
 
   it('ignores frames with too little text and keeps what it has', () => {

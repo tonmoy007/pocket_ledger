@@ -18,7 +18,6 @@ describe('a line with one damaged number', () => {
     ['wrong digit in the quantity', '1.2800 58.00 0.00 72.50', 7250],
     ['wrong digit in the price', '1.2500 53.00 0.00 72.50', 7250],
     ['wrong digit in the amount', '1.2500 58.00 0.00 12.50', 1250],
-    ['lost decimal point and a wrong digit', '1.2500 58.00 0.00 7260', 726_000],
   ])('keeps it as read: %s', (_, numbers, totalMinor) => {
     const parsed = line(numbers);
     expect(parsed.items).toHaveLength(1);
@@ -30,6 +29,8 @@ describe('a line with one damaged number', () => {
   it.each([
     ['amount not read', '1.2500 58.00 0.00'],
     ['lost decimal point in the amount', '1.2500 58.00 0.00 7250'],
+    ['lost decimal point and a wrong digit', '1.2500 58.00 0.00 7260'],
+    ['amount in three pieces', '1.2500 58.00 0.00 7 2 50'],
     ['amount with a stray mark', '1.2500 58.00 0.00 7?.50'],
     ['amount with a stray dot', '1.2500 58.00 0.00 72.50.'],
     ['amount with a comma for the point', '1.2500 58.00 0.00 72,5U'],

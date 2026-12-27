@@ -148,6 +148,51 @@ function readNumber(token: string): NumberToken | null {
   };
 }
 
+/** A quantity with its decimal comma or a stray point: "0,7000" and "0.2.000" are 0.7000 and 0.2000. */
+function repairedQuantity(token: string): string | null {
+  const parts = /^(\d{1,3})[.,](\d{0,4})[.,]?(\d{0,4})$/.exec(token);
+  if (!parts) return null;
+  const decimals = `${parts[2] ?? ''}${parts[3] ?? ''}`;
+  return decimals.length === 4 ? `${parts[1] ?? ''}.${decimals}` : null;
+}
+
+/**
+ * A row of numbers whose columns are certain, a quantity with four decimals and then a price, with
+ * the decimal points put back that were not read: "0,7000 220.00 0 00 154 00". An amount is put
+ * together only when quantity × price confirms it, before or after the discount; "3 90" for 303.96
+ * stays as it was read.
+ */
+function repairCountedRow(text: string): string {
+  const tokens = text.split(/\s+/).filter((token) => token.length > 0);
+  const at = tokens.findIndex((token, index) => repairedQuantity(token) !== null && isDecimalAmount(tokens[index + 1] ?? ''));
+  const quantity = readNumber(repairedQuantity(tokens[at] ?? '') ?? '');
+  const price = readNumber(tokens[at + 1] ?? '');
+  if (at < 0 || !quantity || !price || price.minor === null) return text;
+  const product = Math.round((quantity.scaled * price.minor) / QUANTITY_SCALE);
+
+  const rest = tokens.slice(at + 2);
+  const isPair = (index: number) => /^\d{1,6}$/.test(rest[index] ?? '') && /^\d{2}$/.test(rest[index + 1] ?? '');
+  const columns: string[] = [];
+  let index = 0;
+  let discount = 0;
+  if (rest.length > 2 && isPair(0)) {
+    columns.push(`${rest[0] ?? ''}.${rest[1] ?? ''}`);
+    index = 2;
+  } else if (isDecimalAmount(rest[0] ?? '')) {
+    columns.push(rest[0] ?? '');
+    index = 1;
+  }
+  discount = readNumber(columns[0] ?? '')?.minor ?? 0;
+  if (rest.length === index + 2 && isPair(index)) {
+    const amount = readNumber(`${rest[index] ?? ''}.${rest[index + 1] ?? ''}`)?.minor ?? null;
+    const isConfirmed = amount === product || amount === product - discount;
+    // Otherwise digits are missing between the two; "?" keeps them from being taken for an amount.
+    columns.push(`${rest[index] ?? ''}${isConfirmed ? '.' : '?'}${rest[index + 1] ?? ''}`);
+    index += 2;
+  }
+  return [...tokens.slice(0, at), repairedQuantity(tokens[at] ?? '') ?? '', tokens[at + 1] ?? '', ...columns, ...rest.slice(index)].join(' ');
+}
+
 interface PositionedNumber {
   readonly value: NumberToken;
   /** Index of the token this number came from. */
@@ -382,6 +427,10 @@ function readColumns(read: readonly NumberToken[], totalMinor: number, hasDiscou
   }
 
   const multiplies = productMatches(outer, middle, total) || productMatches(middle, outer, total);
+  // A serial number and a code before the columns are numbers too, so this comes before counting them.
+  if (!multiplies && first && hasCertainColumns(numbers, false)) {
+    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: true };
+  }
   // No receipt prints six columns of numbers: decimal points were read as spaces.
   if (!multiplies && numbers.length >= 6) return { consumed: numbers.length, quantity: null, unitPriceMinor: null, needsReview: true };
   if (multiplies) {
@@ -444,16 +493,22 @@ export interface UnreadRowParts {
 
 /** Separates the name from the numbers of an unread row. The numbers are a starting point only. */
 export function splitUnreadRow(text: string): UnreadRowParts {
-  const tail = splitTail(text);
+  const tail = splitTail(repairCountedRow(text));
   const item = readItem(tail, false);
   if (item) return { name: item.name, quantity: item.quantity, unitPriceMinor: item.unitPriceMinor, totalMinor: item.totalMinor };
   const name = cleanName(withoutCodes(tail.tokens.filter((token) => readNumber(token) === null)));
   return { name: hasLetters(name) ? name : '', quantity: null, unitPriceMinor: null, totalMinor: lastAmount(tail) };
 }
 
-/** An amount too damaged to read: "61?.00", "750 00", ",12.0l". It has digits and is no number. */
+/** An amount too damaged to read: "61?.00", "135 6", ",12.0l", "$4.00", "SI >". */
 function looksLikeDamagedAmount(tokens: readonly string[]): boolean {
   const text = tokens.join('');
+  // Whole numbers only: the amount is printed with two decimals, so its point and perhaps a digit was lost.
+  if (tokens.length >= 1 && tokens.length <= 3 && tokens.every((token) => /^\d{1,6}$/.test(token))) return true;
+  if (tokens.length === 1 && /^\$[\d.,]+$/.test(text)) return true;
+  if (tokens.every((token) => readNumber(token) !== null)) return false;
+  // So faint that no digit was read: a few marks, not a word.
+  if (tokens.length <= 2 && text.length <= 4 && !/\d/.test(text) && !UNIT_WORD.test(text)) return true;
   return tokens.length <= 2 && text.length <= 12 && (text.match(/\d/g) ?? []).length >= 1 && !UNIT_WORD.test(text);
 }
 
@@ -488,8 +543,9 @@ function suggestAmount(tail: RowTail, hasDiscountColumn: boolean): RowTail | nul
   const minor = Math.round((quantity.value.scaled * price.value.minor) / QUANTITY_SCALE);
   const [only] = rest;
   const read = rest.length === 1 && only !== undefined ? readNumber(only) : null;
-  const lostPoint = read !== null && read.decimals === 0 && read.scaled === minor * QUANTITY_SCALE;
-  if (rest.length > 0 && !lostPoint && (rest.every((token) => readNumber(token) !== null) || !looksLikeDamagedAmount(rest))) return null;
+  // A shop that prints whole amounts: "50" for 50.00 is read, not damaged.
+  if (read !== null && read.minor === minor) return null;
+  if (rest.length > 0 && !looksLikeDamagedAmount(rest)) return null;
   const amount: PositionedNumber = { value: { minor, scaled: minor * (QUANTITY_SCALE / 100), decimals: 2, negative: false }, tokenIndex: start + 3 };
   return { tokens: [...tail.tokens.slice(0, start + 3), ''], numbers: [...numbers, amount], suggested: true };
 }
@@ -509,7 +565,8 @@ function hasOnlyCodeBeforeNumbers(tail: RowTail, hasDiscountColumn: boolean): bo
   const totalMinor = values[values.length - 1]?.minor;
   if (totalMinor === null || totalMinor === undefined || values.length < 2) return false;
   const before = tokensBefore(tail, readColumns(values, totalMinor, hasDiscountColumn).consumed);
-  return before.every((token) => SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token.replace(/^\W+/, '')));
+  // A serial number too faint to read is only a mark: "_ 30002 0.1900 148.00 0.00 28.12".
+  return before.every((token) => !/[\p{L}\p{N}]/u.test(token) || SERIAL_TOKEN.test(token) || CODE_TOKEN.test(token.replace(/^\W+/, '')));
 }
 
 function hasMatchingColumns(tail: RowTail): boolean {
@@ -844,7 +901,7 @@ export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptO
 function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, subtotalRow: number | null): ParsedReceipt {
   const hasDiscountColumn = rows.some((row) => isTableHeader(row.text) && /\bdis(c(ount)?)?\b/i.test(row.text));
   const tails = rows.map((row) => {
-    const tail = splitTail(row.text);
+    const tail = splitTail(repairCountedRow(row.text));
     return suggestAmount(tail, hasDiscountColumn) ?? tail;
   });
   const labels = rows.map((row) => repairLabel(row.text));
@@ -951,6 +1008,13 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
         joinedTo.set(index + 1, index);
         continue;
       }
+    }
+
+    if (tail.suggested && rows[index + 1] && index + 1 < itemsEnd && /^\d[\d.,\s]{1,11}$/.test((rows[index + 1]?.text ?? '').trim())) {
+      // The other photo's reading of the same faint amount, on a row of its own above the name.
+      tails[index + 1] = tail;
+      joinedTo.set(index + 1, index);
+      continue;
     }
 
     if (named && nextIsNumbers && nextTail && !endsInDecimalAmount(tail)) {

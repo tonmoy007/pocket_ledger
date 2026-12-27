@@ -77,6 +77,23 @@ describe('a row that resembles nothing on the kept photos', () => {
   });
 });
 
+describe('two readings whose numbers differ', () => {
+  const good = 'Berry Hand Wash 1.0000 380.00 0.00 380.00';
+  const bad = 'Berry Hand Wash 1.0000 380.00 0.00 360.00';
+  const above = ['Rice Miniket 5kg 1.0000 420.00 0.00 420.00', 'Fresh Milk 1L 2.0000 95.00 0.00 190.00'];
+  const below = ['Red Lentil 1kg 1.0000 135.00 0.00 135.00', 'Farm Eggs 12pcs 1.0000 150.00 0.00 150.00'];
+
+  it.each([[bad, good], [good, bad], ['Berry Hand Wash 1.0000 380.00 0.00', good]])('keeps the one that quantity × price proves: %s and %s', (first, second) => {
+    const { rows } = stitchRows([asRows([...above, first, ...below]), asRows([...above, second, ...below, 'Total 1,275.00'])]);
+    expect(rows.map((row) => row.text)).toEqual([...above, good, ...below, 'Total 1,275.00']);
+  });
+
+  it('keeps a discounted amount as proven', () => {
+    const { rows } = stitchRows([asRows([...above, 'Atta 2kg 2.0000 75.00 14.00 136.00']), asRows([...above, 'Atta 2kg 2.0000 75.00 14.00 186.00', ...below])]);
+    expect(rows[2]?.text).toBe('Atta 2kg 2.0000 75.00 14.00 136.00');
+  });
+});
+
 describe('lines with a garbled name', () => {
   const read = (line: string) =>
     parseReceipt(asRows(['GREEN BASKET', 'Item Qty Price Disc Amount', 'Fresh Tea 400gm 1.0000 250.00 0.00 250.00', line, 'Sub Total: 530.00', 'Net Payable: 530.00']), { today: TODAY }).items[1];
