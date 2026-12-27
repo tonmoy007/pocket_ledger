@@ -22,6 +22,11 @@ Second batch from the owner's iPhone feedback of 2026-12-26: "swap to delete and
 | `expo export --platform ios` | The app's JavaScript bundles |
 | Entry rows, short and long swipe with a mouse, the menu and an income reminder, drawn in a browser at 360 dp, English light and Bangla dark | Looked at. The other rows and the repeat form were not drawn |
 
+## First emulator run (2026-12-27, API 36, beta 0.5.4)
+
+- `e2e:rows` stopped at the long swipe: the row only opened. The flow was wrong, not the app. Maestro swiped 40% of the screen, and only a swipe past 60% of the row deletes. The flow now starts at the amount. Not run again yet.
+- A swipe by hand across the full width ended on Home. The app has no page swipe on Entries. On Android with gesture navigation, a swipe that starts at the very edge is the system's Back, and Back from Entries is Home; that is the likely cause, not confirmed. The row itself starts 16 dp in, and a swipe from the amount stays clear of the edge.
+
 ## To check on the phones
 
 - [ ] iPhone, over the installed app (it holds real data): the name under the icon is "Pocket Ledger" and the entries are all there
