@@ -36,7 +36,7 @@ export function perLabel(frequency: Frequency, intervalDays: number | null, t: T
   return frequency === 'custom' ? t('bills.per.custom', { n: formatCount(intervalDays ?? 0, language) }) : t(`bills.per.${frequency}`);
 }
 
-/** The words that differ between a bill and income that repeats (D-255). */
+/** The words that differ between a bill and income that repeats (D-256). */
 const TEXT = {
   expense: {
     namePlaceholder: 'bills.editor.name.placeholder',

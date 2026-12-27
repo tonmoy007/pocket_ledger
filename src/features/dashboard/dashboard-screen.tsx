@@ -136,7 +136,7 @@ export function DashboardScreen() {
   const billActions = useBillActions(afterBillAction);
 
   const money: Money = (minor) => (hidden ? `${moneyFormat.symbol} ••••` : formatAmount(minor, moneyFormat, { alwaysShowFraction: true }));
-  // The long-tap menu only: a left swipe on Home opens Settings on iPhone (D-254). A deleted
+  // The long-tap menu only: a left swipe on Home opens Settings on iPhone (D-255). A deleted
   // entry may have paid a bill, so the bills reload too.
   const entries = useEntryActions({ onChanged: afterBillAction, onRemoved: afterBillAction, money });
   useUndone(afterBillAction);

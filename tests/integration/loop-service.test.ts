@@ -68,7 +68,7 @@ describe('loop service (H3 and H2, SRS §23)', () => {
       expect((await loop.party(partyId)).balance.owesMe.openMinor).toBe(10_000);
     });
 
-    it('deletes one record with Undo, but not a loan that was partly paid back (D-254)', async () => {
+    it('deletes one record with Undo, but not a loan that was partly paid back (D-255)', async () => {
       await loop.recordIou({ id: 'i1', kind: 'lent', partyId: null, partyName: 'Rahim', amountMinor: 10_000, date: '2026-12-01', note: null });
       const partyId = (await loop.baki()).balances[0]?.party.id ?? '';
       await loop.recordIou({ id: 'i2', kind: 'repaid_to_me', partyId, partyName: null, amountMinor: 4_000, date: '2026-12-05', note: null });

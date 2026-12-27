@@ -39,7 +39,7 @@ export type IncomeCycle =
       readonly lastDate: LocalDate;
       readonly late: boolean;
     }
-  /** Income the user said repeats (D-255): its own next date, before anything guessed from history. */
+  /** Income the user said repeats (D-256): its own next date, before anything guessed from history. */
   | {
       readonly kind: 'repeating';
       readonly nextDate: LocalDate;

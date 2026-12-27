@@ -46,7 +46,7 @@ Any failure renders a localized error screen with retry. There is no plaintext f
 ## Receipt scanning
 
 ```text
-live scan: camera captures by itself while the phone moves down the receipt
+camera, by itself while the phone moves down the receipt or photo by photo
         │  one photo URI at a time
         ▼
 ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
@@ -55,13 +55,15 @@ ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
   └─ ScanSession (src/domain/receipt/scan-session.ts, pure)
         ├─ groupRows      rows.ts          fragments → printed rows, tilt corrected
         ├─ stitchRows     stitch.ts        join each frame to the rows so far
+        ├─ rowsInCrop     photo-crop.ts    only what lies between the user's two lines
+        ├─ placePhoto, removePhoto, cropPhoto   change one photo and join again
         ├─ verdict + hint                  started / extended / nothing_new / gap / unreadable / full
-        ├─ cover                           fewest frames (≤ 8) that show every row
+        ├─ cover                           fewest frames (≤ 12) that show every row
         └─ ready                           total read and reconcile says the numbers add up
         │  ScanOutcome (candidate + covering photos), held in memory only
         ▼
 
-manual capture (1 to 8 photos) or gallery selection
+gallery selection (1 to 12 photos)
         │  photo URIs
         ▼
 ReceiptScanner.scan
@@ -82,7 +84,7 @@ ReceiptService.save (src/services/receipt-service.ts)
 
 - Everything under `src/domain/receipt` is pure and tested without a device. The three adapters (OCR, image preparation, image storage) are the only device-specific parts.
 - A long receipt is joined as **text**, not as images: each photo is read on its own and consecutive photos are matched on the printed rows they share. See SRS §8.7 for the rules.
-- The live scan is the default where text can be read (Android). The camera screen (`src/features/receipt/capture-screen.tsx`) captures about once a second after the user taps Start; `LiveScan` reads one photo at a time and the pure `ScanSession` decides what each frame adds. A frame that does not join is never appended silently: the hint asks the user to go back up, and "Continue anyway" appends it as a reported gap. The review opens by itself once the total is read and the numbers add up; Done opens it at any time. Manual capture remains for iOS (no engine yet) and on request.
+- `src/features/receipt/capture-screen.tsx` owns the camera view, `scan-capture.tsx` the scan. The live scan is the default where text can be read; it starts on Start or after a second of holding still. `LiveScan` reads one photo at a time and the pure `ScanSession` decides what each frame adds. In the live scan a frame that does not join is never appended silently: the hint asks the user to go back up, and "Skip it for now" appends it as a reported gap. Photos taken by hand go through the same session (`LiveScan.place`) and are always kept in their place. Each kept photo keeps everything read on it, so moving its lines needs no new reading. The review opens by itself once the total is read and the numbers add up; Done opens it at any time.
 - `LiveScan` owns the photos it is given: originals are deleted once prepared, frames that are no longer needed as soon as the session drops them, and everything on abandon. Only the covering photos are handed to the review.
 - The parser reads English receipts only. It never fills in a value it did not read: unread fields stay empty and rows with an amount that it could not read as an item are listed for the user.
 - The scan lives in `useReceiptScanStore` (memory only). A session number makes a late result of an abandoned scan harmless. Nothing is written to the database before the user saves.

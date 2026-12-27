@@ -6,7 +6,9 @@ import { ITEM_KINDS } from '@/domain/lines/item-kinds';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 
 /** A long receipt is photographed in parts; more than this is almost certainly a mistake. */
-export const MAX_RECEIPT_PARTS = 8;
+export const MAX_RECEIPT_PARTS = 12;
+/** `receipt_items.source_part` holds 1 to 8 (migration 009). Lines from later photos are saved without their place. */
+export const MAX_SOURCE_PART = 8;
 export const MAX_RECEIPT_ITEMS = 500;
 
 const id = z.string().min(1).max(64);
@@ -29,7 +31,7 @@ export const receiptItemInputSchema = z.object({
   /** As printed or as edited by the user; negative for a line discount. */
   totalMinor: signedAmount,
   /** Photo the line was read from, 1 = top, and where on it in fractions (D-100). Absent when typed. */
-  sourcePart: z.number().int().min(1).max(MAX_RECEIPT_PARTS).nullable().optional(),
+  sourcePart: z.number().int().min(1).max(MAX_SOURCE_PART).nullable().optional(),
   sourceBox: z
     .object({ left: fraction, top: fraction, right: fraction, bottom: fraction })
     .refine((box) => box.left < box.right && box.top < box.bottom, 'Empty box')

@@ -257,7 +257,7 @@ describe('recurring service (M4a, SRS §23.5.15)', () => {
     expect((await bills.overview(null)).candidates).toEqual([]);
   });
 
-  describe('income that repeats (D-255)', () => {
+  describe('income that repeats (D-256)', () => {
     const salary = { ...internet, id: 'inc', type: 'income', name: 'Salary', amountMinor: 5_000_000, categoryId: 'cat_salary', merchant: 'Acme Ltd' };
 
     it('takes only a category that fits, and a bill still takes no income category', async () => {

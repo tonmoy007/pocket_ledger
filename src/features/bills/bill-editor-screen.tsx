@@ -56,7 +56,7 @@ type Loaded =
 const ENTER = FadeInDown.duration(260).reduceMotion(ReduceMotion.System);
 
 /**
- * Add or change a bill or income that repeats (SRS §6.5, D-255). Opened empty, from a suggestion or
+ * Add or change a bill or income that repeats (SRS §6.5, D-256). Opened empty, from a suggestion or
  * an entry (prefilled), or for one already tracked.
  */
 export function BillEditorScreen() {

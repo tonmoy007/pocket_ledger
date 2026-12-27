@@ -22,6 +22,8 @@ interface ScanFlow {
   review(outcome: ScanOutcome): void;
   /** Drops the scan in progress or under review, with its temporary photos. */
   abandon(): void;
+  /** Like `abandon`, but the review then opens the camera again for the same entry. */
+  retake(): void;
 }
 
 export function useScanFlow(): ScanFlow {
@@ -81,12 +83,17 @@ export function useScanFlow(): ScanFlow {
     [router],
   );
 
-  const abandon = useCallback(() => {
-    const store = useReceiptScanStore.getState();
-    const temporary = store.outcome?.images.map((image) => image.uri) ?? [];
-    store.reset();
-    void images.discard(temporary);
-  }, [images]);
+  const end = useCallback(
+    (how: 'reset' | 'retake') => {
+      const store = useReceiptScanStore.getState();
+      const temporary = store.outcome?.images.map((image) => image.uri) ?? [];
+      store[how]();
+      void images.discard(temporary);
+    },
+    [images],
+  );
+  const abandon = useCallback(() => end('reset'), [end]);
+  const retake = useCallback(() => end('retake'), [end]);
 
-  return { start, pickFromGallery, review, abandon };
+  return { start, pickFromGallery, review, abandon, retake };
 }

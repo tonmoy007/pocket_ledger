@@ -201,7 +201,7 @@ export async function reopenForDeletedEntry(tx: SqlExecutor, transactionId: stri
 }
 
 /**
- * The income the user said repeats, for the next income date (D-255): the one worth most over a
+ * The income the user said repeats, for the next income date (D-256): the one worth most over a
  * year, so a small rent never stands in for the salary. Null when none is tracked.
  */
 export async function readPlannedIncome(repo: RecurringRepository, today: LocalDate): Promise<PlannedIncome | null> {

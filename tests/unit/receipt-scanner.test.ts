@@ -194,6 +194,69 @@ describe('live receipt scan', () => {
     expect(live.session.pending).toBeNull();
   });
 
+  it('puts photos taken by hand where they belong and deletes the ones they replace', async () => {
+    const pages = {
+      'top.jpg': photograph(printed, { from: 0, to: 16 }),
+      'end.jpg': photograph(printed, { from: 28 }),
+      'middle.jpg': photograph(printed, { from: 12, to: 32 }),
+      'top2.jpg': photograph(printed, { from: 0, to: 17 }),
+    };
+    const { provider, files } = harness(pages);
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+
+    await live.place('top.jpg', { index: 0 });
+    expect((await live.place('end.jpg', { index: 1 })).session.gapRows).toHaveLength(1);
+    expect((await live.place('middle.jpg', { index: 1 })).session.gapRows).toEqual([]);
+    await live.place('top2.jpg', { replace: 'top.jpg.prepared' });
+    expect(files.discarded).toContain('top.jpg.prepared');
+    expect(live.photo('top.jpg.prepared')).toBeNull();
+    expect(live.photo('middle.jpg.prepared')).toMatchObject({ uri: 'middle.jpg.prepared' });
+
+    const cut = await live.crop('end.jpg.prepared', { top: 0, bottom: 0.5 });
+    expect(cut.progress.totalFound).toBe(false);
+    await live.crop('end.jpg.prepared', { top: 0, bottom: 1 });
+
+    const outcome = await live.finish();
+    expect(outcome.images.map((image) => image.uri)).toEqual(['top2.jpg.prepared', 'middle.jpg.prepared', 'end.jpg.prepared']);
+    expect(outcome.candidate.parsed.items).toHaveLength(30);
+    expect(outcome.candidate.parsed.totalMinor).toBe(receipt.totalMinor);
+  });
+
+  it('starts over with no photos left behind', async () => {
+    const { provider, files } = harness(byName(panPages));
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+    await live.add('p1.jpg');
+    await live.remove('p1.jpg.prepared');
+    expect(files.discarded).toContain('p1.jpg.prepared');
+
+    await live.add('p2.jpg');
+    const fresh = await live.restart();
+    expect(fresh).toMatchObject({ rows: [], frames: [], hint: 'start_at_top' });
+    expect(files.discarded).toContain('p2.jpg.prepared');
+    expect((await live.add('p1.jpg')).session.verdict).toBe('started');
+  });
+
+  it('reads only the text inside the camera frame', async () => {
+    const { provider, files } = harness(byName(panPages));
+    const live = createReceiptScanner({ ocr: provider, preparer, clock }).startLive(files);
+    const all = (await live.add('p1.jpg')).session.rows.length;
+    await live.restart();
+    const framed = await live.add('p1.jpg', { crop: { top: 0.2, bottom: 0.6 }, view: { width: 400, height: 800 } });
+    expect(framed.session.rows.length).toBeGreaterThan(0);
+    expect(framed.session.rows.length).toBeLessThan(all);
+  });
+
+  it('keeps photos taken by hand where text cannot be read, for a receipt typed in', async () => {
+    const { files } = harness({});
+    const recognize = jest.fn();
+    const live = createReceiptScanner({ ocr: { id: 'none', available: false, recognize }, preparer, clock }).startLive(files);
+    expect((await live.place('a.jpg', { index: 0 })).failure).toBe('unavailable');
+    const outcome = await live.finish();
+    expect(outcome.failure).toBe('unavailable');
+    expect(outcome.images.map((image) => image.uri)).toEqual(['a.jpg.prepared']);
+    expect(recognize).not.toHaveBeenCalled();
+  });
+
   it('skips a photo that cannot be prepared or read, and keeps going', async () => {
     const pages = { 'a.jpg': photograph(printed, { from: 0, to: 20 }), 'c.jpg': photograph(printed, { from: 15, to: 35 }) };
     const { provider, files } = harness(pages);

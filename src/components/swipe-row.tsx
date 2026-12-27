@@ -25,7 +25,7 @@ export interface SwipeAction {
 let closeOpenRow: (() => void) | null = null;
 
 /**
- * A list row that swipes left (D-254): a short swipe shows one action, a long one does it at once.
+ * A list row that swipes left (D-255): a short swipe shows one action, a long one does it at once.
  * The caller offers Undo, so nothing is asked first. A swipe cannot be reached with a screen
  * reader, so every row that uses this also names the same action with `rowActionProps`.
  */

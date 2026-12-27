@@ -42,7 +42,7 @@ export const PRESS_SCALE = 0.96;
 export const GESTURE_SPRING = { damping: 22, stiffness: 300, mass: 0.8 } as const;
 
 /**
- * A row swiped left (D-254): it starts to follow after `start` px, shows `open` px of its action,
+ * A row swiped left (D-255): it starts to follow after `start` px, shows `open` px of its action,
  * and acts by itself past `runShare` of its width. A flick back (px a second) closes it.
  */
 export const SWIPE = { start: 16, open: 88, runShare: 0.6, flick: 1200 } as const;

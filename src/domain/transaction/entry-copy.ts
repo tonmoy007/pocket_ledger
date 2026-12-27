@@ -5,7 +5,7 @@ import { amountInputText } from './manual-entry';
 import type { TransactionDetail, TransactionListItem } from './transaction';
 
 /**
- * Whether an entry can be made again or repeated (D-254, D-255). What a Pocket Check recorded is
+ * Whether an entry can be made again or repeated (D-255, D-256). What a Pocket Check recorded is
  * money nobody could name, so there is nothing to repeat.
  */
 export function canCopyEntry(entry: Pick<TransactionListItem, 'source'>): boolean {

@@ -43,7 +43,34 @@ export function rowSimilarity(a: string, b: string): number {
   return 1 - editDistance(left, right) / longest;
 }
 
-interface Alignment {
+/**
+ * Letters no receipt we read prints ("šęŘŚ"). Text recognition returns them for a printed row that
+ * was cut at the edge of a photo or blurred. A few are legitimate ("Nescafé"), so they only decide
+ * between two readings of one row, or mark a line that is full of them.
+ */
+export function misreadLetters(text: string): number {
+  return (text.match(/(?!\p{Script=Bengali})(?![A-Za-z])\p{L}/gu) ?? []).length;
+}
+
+/** The row to keep of two readings of the same printed row: `usual`, unless the other is clearly cleaner. */
+export function cleanerRow(usual: ReceiptRow, other: ReceiptRow | undefined): ReceiptRow {
+  return other !== undefined && misreadLetters(other.text) < misreadLetters(usual.text) ? other : usual;
+}
+
+/**
+ * One reading of the rows two photos share. Rows near the edge of a photo are the most likely to be
+ * cut or blurred, so each photo gives the half away from its edge, unless that reading is garbled
+ * and the other is not.
+ */
+export function mergeSharedRows(upper: readonly ReceiptRow[], lower: readonly ReceiptRow[]): ReceiptRow[] {
+  const fromUpper = Math.ceil(upper.length / 2);
+  return upper.map((row, index) => {
+    const twin = lower[index];
+    return index < fromUpper || twin === undefined ? cleanerRow(row, twin) : cleanerRow(twin, row);
+  });
+}
+
+export interface Alignment {
   /** Index in the upper part that the first row of the lower part lines up with. */
   readonly start: number;
   readonly overlap: number;
@@ -51,7 +78,8 @@ interface Alignment {
   readonly ratio: number;
 }
 
-function findAlignment(upper: readonly ReceiptRow[], lower: readonly ReceiptRow[]): Alignment | null {
+/** Finds where `lower` repeats the end of `upper`, or null when they share nothing that can be trusted. */
+export function findAlignment(upper: readonly ReceiptRow[], lower: readonly ReceiptRow[]): Alignment | null {
   let best: Alignment | null = null;
   const firstStart = Math.max(0, upper.length - MAX_OVERLAP_ROWS);
   for (let start = firstStart; start < upper.length; start++) {
@@ -155,12 +183,12 @@ export function stitchRows(parts: readonly (readonly ReceiptRow[])[]): StitchRes
       joins.push({ upperPart, lowerPart, status: 'contained', overlapRows: alignment.overlap });
       return;
     }
-    // Rows near a photo edge are the most likely to be cut or blurred, so the shared rows
-    // are taken half from each side: the upper photo's away from its bottom edge, the
-    // lower photo's away from its top edge.
-    const fromUpper = Math.ceil(alignment.overlap / 2);
     joins.push({ upperPart, lowerPart, status: 'matched', overlapRows: alignment.overlap });
-    rows = [...rows.slice(0, alignment.start + fromUpper), ...part.slice(fromUpper)];
+    rows = [
+      ...rows.slice(0, alignment.start),
+      ...mergeSharedRows(rows.slice(alignment.start), part.slice(0, alignment.overlap)),
+      ...part.slice(alignment.overlap),
+    ];
   });
 
   return { rows, joins };

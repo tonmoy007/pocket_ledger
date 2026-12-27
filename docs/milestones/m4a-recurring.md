@@ -24,7 +24,7 @@ Session 3 of the batched order (D-62): manual bills with one row per due date (D
 | Home | After the quick actions: at most one bill card (the most urgent due date from its lead time to 3 days late), then Upcoming (bills due in the next 14 days) and "N possible bills found · Review". Nothing is shown until there is a bill or a suggestion. A Paid on Home reloads the balance | `src/features/bills/home-bills.tsx`, `src/features/dashboard/dashboard-screen.tsx` |
 | Essentials flag | The category editor has "Kind of spending": Essential / Everyday / Optional (neutral / discretionary in the database), for expense categories. The category list marks essentials. Saved like a pin, outside the undo log (D-85) | `src/features/categories/category-editor.tsx`, `CategoryService.setSpendClass` |
 | Settings | Settings → Bills and subscriptions | `src/features/settings/settings-screen.tsx` |
-| Transactions | Source "Bill paid" ("Repeating" since D-255) in the list, the detail and the source filter; CSV labels | `TransactionSource` |
+| Transactions | Source "Bill paid" ("Repeating" since D-256) in the list, the detail and the source filter; CSV labels | `TransactionSource` |
 
 Motion: cards slide in, leave with a short fade when paid or skipped, and the list closes the gap smoothly; the "Looks paid?" question cross-fades to the buttons. Every animation follows the system reduce-motion setting. Paid gives a success haptic. Overdue wording is plain ("3 days since it was due"): no red, no "missed" (AGENTS.md invariant 11). Colours come from the theme's tertiary container, so no hex-alpha string is built.
 

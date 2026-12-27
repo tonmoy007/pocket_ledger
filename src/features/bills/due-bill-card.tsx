@@ -34,7 +34,7 @@ interface DueBillCardProps {
  * Bill Diyechi? (SRS §23.5.15): one card per due date with Paid, Paid with a different amount,
  * and Not this time. When an entry already looks like the payment it asks first, and links only
  * on Yes. Overdue wording is plain: no red, no "missed". Income that repeats uses the same card
- * with Received (D-255).
+ * with Received (D-256).
  */
 export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPaidDifferent, onSkip, onLink, onOpen }: DueBillCardProps) {
   const { t, language, moneyFormat } = useTranslation();

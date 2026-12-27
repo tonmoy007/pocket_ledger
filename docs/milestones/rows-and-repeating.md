@@ -1,6 +1,6 @@
 # Swipe, long tap and repeating entries (2026-12-27)
 
-Second batch from the owner's iPhone feedback of 2026-12-26: "swap to delete and long tap menu" and the recurring part of "plan date picker and recurring". Also the space in the app's name. Decisions D-254 to D-256. No schema change, no migration, no new permission or library.
+Second batch from the owner's iPhone feedback of 2026-12-26: "swap to delete and long tap menu" and the recurring part of "plan date picker and recurring". Also the space in the app's name. Decisions D-255 to D-257. No schema change, no migration, no new permission or library.
 
 **Status: built, not accepted. Not run on an iPhone, an Android phone or an emulator.**
 

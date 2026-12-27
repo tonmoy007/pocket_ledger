@@ -1,12 +1,17 @@
 import { toLocalDate } from '@/domain/date/local-date';
 import { buildReceiptCandidate, type ReceiptCandidate } from '@/domain/receipt/build-candidate';
+import { FULL_CROP, cropOnPhoto, type CameraFrame, type Crop } from '@/domain/receipt/photo-crop';
 import {
   acceptGap,
   addFrame,
+  cropPhoto,
   framesInUse,
   keptFrameIds,
+  placePhoto,
+  removePhoto,
   startScanSession,
   toCandidate,
+  type PhotoPlace,
   type ScanSessionState,
 } from '@/domain/receipt/scan-session';
 import type { OcrPage } from '@/domain/receipt/types';
@@ -67,7 +72,16 @@ export interface LiveScanStep {
 
 export interface LiveScan {
   readonly session: ScanSessionState;
-  add(photoUri: string): Promise<LiveScanStep>;
+  /** The prepared photo behind a frame id, for showing it. */
+  photo(id: string): PreparedImage | null;
+  /** Reads a photo the camera took by itself. Only the text inside `frame` counts. */
+  add(photoUri: string, frame?: CameraFrame): Promise<LiveScanStep>;
+  /** Reads a photo the user took for one place in the receipt. Kept without text where no engine exists. */
+  place(photoUri: string, place: PhotoPlace, frame?: CameraFrame): Promise<LiveScanStep>;
+  remove(id: string): Promise<ScanSessionState>;
+  crop(id: string, crop: Crop): Promise<ScanSessionState>;
+  /** Drops every photo and starts from nothing. */
+  restart(): Promise<ScanSessionState>;
   continuePastGap(): Promise<ScanSessionState>;
   finish(): Promise<ScanOutcome>;
   abandon(): Promise<void>;
@@ -145,6 +159,34 @@ export function createReceiptScanner(deps: ReceiptScannerDeps): ReceiptScanner {
         await drop(unused);
       };
 
+      const prepare = async (photoUri: string): Promise<PreparedImage | null> => {
+        try {
+          const image = await deps.preparer.prepare(photoUri);
+          if (image.uri !== photoUri) await drop([photoUri]);
+          return image;
+        } catch {
+          await drop([photoUri]);
+          return null;
+        }
+      };
+
+      const recognize = async (image: PreparedImage): Promise<OcrPage | null> => {
+        try {
+          return await deps.ocr.recognize(image);
+        } catch {
+          await drop([image.uri]);
+          return null;
+        }
+      };
+
+      const change = (next: () => ScanSessionState): Promise<ScanSessionState> =>
+        run(async () => {
+          if (closed) return session;
+          session = next();
+          await release();
+          return session;
+        });
+
       const step = (failure: LiveFailure): LiveScanStep => ({ failure, session });
 
       return {
@@ -152,7 +194,9 @@ export function createReceiptScanner(deps: ReceiptScannerDeps): ReceiptScanner {
           return session;
         },
 
-        add: (photoUri) =>
+        photo: (id) => images.get(id) ?? null,
+
+        add: (photoUri, frame) =>
           run(async () => {
             if (closed) {
               await drop([photoUri]);
@@ -162,34 +206,36 @@ export function createReceiptScanner(deps: ReceiptScannerDeps): ReceiptScanner {
               await drop([photoUri]);
               return step('unavailable');
             }
-            let image: PreparedImage;
-            try {
-              image = await deps.preparer.prepare(photoUri);
-            } catch {
-              await drop([photoUri]);
-              return step('error');
-            }
-            if (image.uri !== photoUri) await drop([photoUri]);
-            let page: OcrPage;
-            try {
-              page = await deps.ocr.recognize(image);
-            } catch {
-              await drop([image.uri]);
-              return step('error');
-            }
+            const image = await prepare(photoUri);
+            const page = image && (await recognize(image));
+            if (!page) return step('error');
             images.set(image.uri, image);
-            session = addFrame(session, image.uri, page);
+            session = addFrame(session, image.uri, page, frame ? cropOnPhoto(frame, image) : FULL_CROP);
             await release();
             return step('none');
           }),
 
-        continuePastGap: () =>
+        place: (photoUri, place, frame) =>
           run(async () => {
-            if (closed) return session;
-            session = acceptGap(session);
+            if (closed) {
+              await drop([photoUri]);
+              return step('closed');
+            }
+            const image = await prepare(photoUri);
+            if (!image) return step('error');
+            // Without text the photo can still be kept, to go with details the user types.
+            let page: OcrPage = { width: image.width, height: image.height, lines: [] };
+            if (deps.ocr.available) page = await deps.ocr.recognize(image).catch(() => page);
+            images.set(image.uri, image);
+            session = placePhoto(session, image.uri, page, frame ? cropOnPhoto(frame, image) : FULL_CROP, place);
             await release();
-            return session;
+            return step(deps.ocr.available ? 'none' : 'unavailable');
           }),
+
+        remove: (id) => change(() => removePhoto(session, id)),
+        crop: (id, crop) => change(() => cropPhoto(session, id, crop)),
+        restart: () => change(() => startScanSession(session.today, session.maxParts)),
+        continuePastGap: () => change(() => acceptGap(session)),
 
         finish: () =>
           run(async () => {

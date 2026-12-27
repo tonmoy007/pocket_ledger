@@ -9,7 +9,7 @@ import { medianInt, spreadsMoreThan, within } from './stats';
 
 /**
  * Something that repeats, created or confirmed by the user (SRS §6.5, §23.5.15): a bill or other
- * regular payment, or income such as a salary (D-255). `type` never changes after it is saved.
+ * regular payment, or income such as a salary (D-256). `type` never changes after it is saved.
  */
 export interface Bill {
   readonly id: string;

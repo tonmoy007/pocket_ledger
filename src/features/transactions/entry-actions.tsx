@@ -35,7 +35,7 @@ export interface EntryActions {
 }
 
 /**
- * What a list row offers for one entry (D-254): edit, add again today, repeat, change category,
+ * What a list row offers for one entry (D-255): edit, add again today, repeat, change category,
  * attach a receipt, delete. Each reads the entry again first, so a row drawn a while ago never
  * overwrites a newer change. Deleting and changing the category save at once and offer Undo.
  */

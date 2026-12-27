@@ -51,6 +51,7 @@ import {
   type ReviewForm,
 } from '@/domain/receipt/review-form';
 import { splitUnreadRow } from '@/domain/receipt/parse-receipt';
+import { MAX_SOURCE_PART } from '@/domain/receipt/receipt-input';
 import { dateOptions, itemsNeedingAttention, newLineTotal, readyToSave, suggestFixes, type QuickFix } from '@/domain/receipt/review-help';
 import type { RowOrigin } from '@/domain/receipt/types';
 import type { AttachCandidate } from '@/domain/receipt-link/candidates';
@@ -137,6 +138,7 @@ export function ReceiptReviewScreen() {
     // "Split into N" (D-109): the receipt is saved; its split screen takes this screen's place.
     const split = useReceiptScanStore.getState().consumePendingSplit();
     if (split) router.replace({ pathname: '/receipt/split', params: { receiptId: split.receiptId, entryId: split.entryId } });
+    else if (useReceiptScanStore.getState().consumeRetake()) router.replace('/receipt/capture');
     else if (router.canGoBack()) router.back();
     else router.replace('/scan');
   }, [phase, router]);
@@ -217,6 +219,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [showAllItems, setShowAllItems] = useState(form.items.length <= OPEN_ITEM_LIMIT);
   const [showAmounts, setShowAmounts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmRetake, setConfirmRetake] = useState(false);
   const [undo, setUndo] = useState<UndoOffer | null>(null);
   const undoSeq = useRef(0);
   const [saving, setSaving] = useState(false);
@@ -1047,6 +1050,9 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                 </TouchableRipple>
               ))}
             </ScrollView>
+            <Button mode="outlined" icon="camera-retake" style={styles.retake} disabled={saving} testID="review-retake-photos" onPress={() => setConfirmRetake(true)}>
+              {t('review.retake')}
+            </Button>
           </View>
         ) : null}
 
@@ -1064,9 +1070,17 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           {saveError ? t(saveError) : saveHint ? t(saveHint) : ''}
         </HelperText>
         <View style={styles.footerActions}>
-          <Button mode="text" disabled={saving} testID="review-retake" onPress={() => setConfirmDiscard(true)}>
+          <Button mode="text" disabled={saving} testID="review-discard" onPress={() => setConfirmDiscard(true)}>
             {t('review.discard')}
           </Button>
+          <IconButton
+            hitSlop={8}
+            icon="camera-retake"
+            disabled={saving}
+            accessibilityLabel={t('review.retake')}
+            testID="review-retake"
+            onPress={() => setConfirmRetake(true)}
+          />
           <ActionButton
             kind="leave"
             mode="contained"
@@ -1106,6 +1120,24 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
             <Button onPress={() => setConfirmDiscard(false)}>{t('review.discard.keep')}</Button>
             <Button textColor={theme.colors.error} testID="review-discard-confirm" onPress={discard}>
               {t('review.discard')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog visible={confirmRetake} onDismiss={() => setConfirmRetake(false)}>
+          <Dialog.Title>{t('review.retake.title')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">{t('review.discard.body')}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirmRetake(false)}>{t('review.discard.keep')}</Button>
+            <Button
+              testID="review-retake-confirm"
+              onPress={() => {
+                setConfirmRetake(false);
+                flow.retake();
+              }}>
+              {t('review.retake')}
             </Button>
           </Dialog.Actions>
         </Dialog>
@@ -1566,6 +1598,7 @@ function PhotoViewer({ image, onClose }: { image: PreparedImage | null; onClose:
 }
 
 const styles = StyleSheet.create({
+  retake: { alignSelf: 'flex-start' },
   screen: {
     flex: 1,
   },
@@ -1735,7 +1768,7 @@ function sourceFields(
   images: readonly PreparedImage[],
 ): { sourcePart: number | null; sourceBox: ReceiptSourceBox | null } {
   const image = origin ? images[origin.part] : undefined;
-  if (!origin || !image || image.width <= 0 || image.height <= 0) return { sourcePart: null, sourceBox: null };
+  if (!origin || !image || image.width <= 0 || image.height <= 0 || origin.part >= MAX_SOURCE_PART) return { sourcePart: null, sourceBox: null };
   const fraction = (value: number, size: number) => Math.min(1, Math.max(0, Math.round((value / size) * 10_000) / 10_000));
   const box = {
     left: fraction(origin.box.left, image.width),

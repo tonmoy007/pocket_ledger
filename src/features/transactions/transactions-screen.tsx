@@ -431,7 +431,7 @@ export function TransactionRow({
   /** For a screen whose content already has 16 dp side padding (Home, Reports, Working, Ask). */
   flush?: boolean;
   onOpen: () => void;
-  /** The long-tap menu (D-254), also offered to screen readers as named actions. */
+  /** The long-tap menu (D-255), also offered to screen readers as named actions. */
   menuItems?: () => readonly RowMenuItem[];
   onMenu?: () => void;
   /** Only where nothing else uses a sideways swipe: not on Home or Reports. */

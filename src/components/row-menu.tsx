@@ -24,7 +24,7 @@ export interface RowMenuContent {
   readonly items: readonly RowMenuItem[];
 }
 
-/** The long-tap menu of a list row (D-254): what the row is, then what can be done with it. Null is closed. */
+/** The long-tap menu of a list row (D-255): what the row is, then what can be done with it. Null is closed. */
 export function RowMenu({ menu, onDismiss, testID }: { menu: RowMenuContent | null; onDismiss: () => void; testID: string }) {
   const { t } = useTranslation();
   const colors = useAppColors();

@@ -74,7 +74,7 @@ export function toEditInput(
   return input === null ? null : { ...input, expectedUpdatedAt: transaction.updatedAt };
 }
 
-/** The edit that changes only the category, from the row's menu (D-254). */
+/** The edit that changes only the category, from the row's menu (D-255). */
 export function categoryEdit(transaction: TransactionDetail, categoryId: string): TransactionEditInput {
   return {
     id: transaction.id,

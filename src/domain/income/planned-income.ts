@@ -2,7 +2,7 @@ import { addDays, type LocalDate } from '@/domain/date/local-date';
 import { OVERDUE_CARD_DAYS, scheduleOf, type Bill } from '@/domain/recurring/bill';
 import { nextDueOnOrAfter, timesPerYear } from '@/domain/recurring/schedule';
 
-/** Income the user said repeats (D-255), as the next income date reads it. */
+/** Income the user said repeats (D-256), as the next income date reads it. */
 export interface PlannedIncome {
   readonly name: string;
   readonly nextDate: LocalDate;

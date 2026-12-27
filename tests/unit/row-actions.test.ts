@@ -10,7 +10,7 @@ import { parsePrefill } from '@/features/bills/candidate-params';
 
 const read = (file: string) => readFileSync(join(__dirname, '../../src', file), 'utf8');
 
-describe('a row let go after a swipe (D-254)', () => {
+describe('a row let go after a swipe (D-255)', () => {
   it('shows the action after a short swipe and runs it only after a long one', () => {
     expect(swipeRelease(-20, 0, 328)).toBe('closed');
     expect(swipeRelease(-60, 0, 328)).toBe('open');
@@ -25,7 +25,7 @@ describe('a row let go after a swipe (D-254)', () => {
   });
 });
 
-describe('row gestures on the screens (D-254)', () => {
+describe('row gestures on the screens (D-255)', () => {
   it('keeps the sideways swipe of Home (Settings) and Reports (periods): only the menu is offered there', () => {
     for (const file of ['features/dashboard/dashboard-screen.tsx', 'features/reports/reports-screen.tsx']) {
       const source = read(file);
@@ -44,7 +44,7 @@ describe('row gestures on the screens (D-254)', () => {
   });
 });
 
-describe('making an entry again, or repeating it (D-254, D-255)', () => {
+describe('making an entry again, or repeating it (D-255, D-256)', () => {
   const entry = {
     type: 'expense',
     amountMinor: 120_050,
@@ -92,7 +92,7 @@ describe('making an entry again, or repeating it (D-254, D-255)', () => {
   });
 });
 
-describe('the next income from income that repeats (D-255)', () => {
+describe('the next income from income that repeats (D-256)', () => {
   const salary = { name: 'Salary', frequency: 'monthly', intervalDays: null, anchorDate: '2026-11-25' } as const;
 
   it('waits three days for "Received", then looks to the next date', () => {
@@ -117,7 +117,7 @@ describe('the next income from income that repeats (D-255)', () => {
   });
 });
 
-describe('deleting a Baki Khata record (D-254)', () => {
+describe('deleting a Baki Khata record (D-255)', () => {
   const record = (id: string, kind: IouRecord['kind'], amountMinor: number, transactionId: string | null = null): IouRecord => ({
     id,
     partyId: 'p',
