@@ -257,9 +257,9 @@ export interface ShoppingRepository {
   purchases(itemId: string): Promise<ShownPurchase[]>;
   /** Purchases of every item in a period, oldest first. */
   purchasesBetween(range: DateRange): Promise<ShownPurchase[]>;
-  /** Expense entries of a category in a period, with the live receipts they are linked to. */
+  /** What each expense entry counts under a category in a period (D-270), with the live receipts it is linked to. */
   categoryEntries(categoryId: string, range: DateRange): Promise<GroceryEntry[]>;
-  /** Item prices on each live receipt, without the lines that another entry of that receipt was split off for. */
+  /** Item prices on each live receipt, without the lines that count under another category. */
   pricedByReceipt(categoryId: string): Promise<ReadonlyMap<string, number>>;
   /** Every purchase of an item, also those of deleted receipts. */
   allPurchaseIds(itemId: string): Promise<string[]>;
@@ -521,12 +521,12 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async categoryEntries(categoryId, { from, to }) {
       const rows = await db.getAll<{ id: string; amount_minor: number; receipt_id: string | null }>(
-        `SELECT t.id, t.amount_minor, r.id AS receipt_id
-           FROM transactions t
-           LEFT JOIN transaction_receipts l ON l.transaction_id = t.id AND l.deleted_at IS NULL
+        `SELECT t.transaction_id AS id, t.amount_minor, r.id AS receipt_id
+           FROM category_spending t
+           LEFT JOIN transaction_receipts l ON l.transaction_id = t.transaction_id AND l.deleted_at IS NULL
            LEFT JOIN receipts r ON r.id = l.receipt_id AND r.deleted_at IS NULL
           WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.category_id = ? AND t.transaction_date BETWEEN ? AND ?
-          ORDER BY t.transaction_date, t.id, l.created_at, r.id`,
+          ORDER BY t.transaction_date, t.transaction_id, l.created_at, r.id`,
         [categoryId, from, to],
       );
       const entries = new Map<string, { amountMinor: number; receiptIds: string[] }>();
@@ -548,9 +548,13 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
             AND NOT EXISTS (
               SELECT 1 FROM transaction_receipts x JOIN transactions t ON t.id = x.transaction_id
                WHERE x.receipt_id = l.receipt_id AND x.deleted_at IS NULL AND t.deleted_at IS NULL
-                 AND t.type = 'expense' AND t.category_id = l.category_id AND t.category_id <> ?)
+                 AND t.type = 'expense'
+                 -- The same rule as the entry's category amounts: a line still to check counts under the entry.
+                 AND CASE WHEN EXISTS (SELECT 1 FROM entry_categories e WHERE e.transaction_id = t.id)
+                          THEN CASE WHEN l.category_id IS NULL OR l.category_band IS 'unsure' THEN t.category_id ELSE l.category_id END <> ?
+                          ELSE t.category_id = l.category_id AND t.category_id <> ? END)
           GROUP BY l.receipt_id`,
-        [categoryId],
+        [categoryId, categoryId],
       );
       return new Map(rows.map((row) => [row.receipt_id, row.total]));
     },

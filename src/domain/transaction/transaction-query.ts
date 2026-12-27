@@ -215,7 +215,7 @@ export interface DaySection {
   readonly data: readonly TransactionListItem[];
 }
 
-/** One section per calendar date, in the order the rows arrive (newest first), with that day's totals. */
+/** One section per calendar date, in the order the rows arrive (newest first), with what they count that day. */
 export function groupByDay(items: readonly TransactionListItem[]): DaySection[] {
   const sections: { date: LocalDate; data: TransactionListItem[] }[] = [];
   for (const item of items) {
@@ -226,8 +226,8 @@ export function groupByDay(items: readonly TransactionListItem[]): DaySection[] 
   return sections.map((section) => ({
     date: section.date,
     data: section.data,
-    expenseMinor: sumMinor(section.data.filter((item) => item.type === 'expense').map((item) => item.amountMinor)),
-    incomeMinor: sumMinor(section.data.filter((item) => item.type === 'income').map((item) => item.amountMinor)),
+    expenseMinor: sumMinor(section.data.filter((item) => item.type === 'expense').map((item) => item.partMinor)),
+    incomeMinor: sumMinor(section.data.filter((item) => item.type === 'income').map((item) => item.partMinor)),
   }));
 }
 

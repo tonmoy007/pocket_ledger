@@ -62,12 +62,6 @@ export function insightEvidence(insight: Insight, { t, language }: Pick<CopyCont
   return t('insights.evidence.entries', { count: formatCount(insight.evidence.entryCount, language), range: formatDateRange(insight.evidence.range, language) });
 }
 
-function joinTwo(names: readonly string[], t: Translate): string {
-  const [a, b] = names;
-  if (a === undefined) return '';
-  return b === undefined ? a : t('ideas.and', { a, b });
-}
-
 export function ideaText(idea: Idea, context: CopyContext): string {
   const { t, money, language } = context;
   switch (idea.type) {
@@ -75,12 +69,6 @@ export function ideaText(idea: Idea, context: CopyContext): string {
       return t('ideas.pace', { name: groupName(idea.groupId, context), current: money(idea.currentMinor), usual: money(idea.usualMinor), day: formatCount(idea.day, language) });
     case 'budget':
       return t('ideas.budget', { name: categoryName(idea.categoryId, context), usual: money(idea.usualMinor), suggested: money(idea.suggestedMinor) });
-    case 'hidden':
-      return t('ideas.hidden', {
-        inside: joinTwo(idea.insideCategoryIds.map((id) => categoryName(id, context)), t),
-        name: categoryName(idea.categoryId, context),
-        amount: money(idea.insideMinor),
-      });
     case 'kind':
       return t('ideas.kind', { kind: t(`ideas.kind.${idea.kind}` as TranslationKey), current: money(idea.currentMinor), usual: money(idea.usualMinor) });
     default: {

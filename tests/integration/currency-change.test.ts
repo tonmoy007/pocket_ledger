@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AMOUNT_COLUMN_LIST, CURRENCY_COLUMN_TABLES } from '@/db/amount-columns';
+import { AMOUNT_COLUMN_LIST, CURRENCY_COLUMN_TABLES, DERIVED_AMOUNT_COLUMNS } from '@/db/amount-columns';
 import { restoreBackup, writeEncryptedBackup, type BackupFiles } from '@/db/backup';
 import { BACKED_UP_TABLES, DEVICE_ONLY_SETTING_KEYS } from '@/db/backup-tables';
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
@@ -40,7 +40,7 @@ describe('amount columns', () => {
       `SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, 2`,
     );
     const inSchema = rows.filter((row) => row.c.endsWith('_minor')).map((row) => `${row.t}.${row.c}`);
-    expect(AMOUNT_COLUMN_LIST.map(([table, column]) => `${table}.${column}`).sort()).toEqual(inSchema.sort());
+    expect([...AMOUNT_COLUMN_LIST.map(([table, column]) => `${table}.${column}`), ...DERIVED_AMOUNT_COLUMNS].sort()).toEqual(inSchema.sort());
     expect(rows.filter((row) => row.c === 'currency').map((row) => row.t).sort()).toEqual([...CURRENCY_COLUMN_TABLES].sort());
     db.close();
   });

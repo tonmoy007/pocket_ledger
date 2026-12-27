@@ -4,6 +4,7 @@ import { createCategoryRepository } from '@/db/repositories/category-repository'
 import { createLimitRepository, type LimitTarget } from '@/db/repositories/limit-repository';
 import { createLineCategoryRepository } from '@/db/repositories/line-category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
+import type { CategoryAmount } from '@/domain/lines/category-parts';
 import { currentPeriod, type Weekday } from '@/domain/dashboard/dashboard';
 import { toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { USUAL_PERIODS } from '@/domain/limits/alert-levels';
@@ -86,12 +87,8 @@ export interface LimitService {
   save(input: unknown): Promise<{ readonly limitId: string }>;
   remove(id: string): Promise<{ readonly undoId: string }>;
   undoRemove(undoId: string): Promise<void>;
-  /**
-   * The meters an expense of `amountMinor` on `categoryId`, dated `date`, would move: a limit on
-   * the category and one on its group, month before week. `excludeMinor` is the entry's own
-   * saved amount when editing, so it is not counted twice.
-   */
-  meters(request: { readonly categoryId: string; readonly date: LocalDate; readonly amountMinor: number; readonly excludeMinor?: number; readonly weekStart: Weekday }): Promise<LimitMeter[]>;
+  /** The meters an expense counting `parts`, dated `date`, would move: limits on its categories, then on their groups, month before week. */
+  meters(request: MeterRequest): Promise<LimitMeter[]>;
   /**
    * Records levels newly reached this period (each fires once per limit per period, D-116) and
    * returns the one card to show on Home: the strongest fired level not yet put away.
@@ -99,6 +96,15 @@ export interface LimitService {
   homeCard(weekStart: Weekday): Promise<LimitCard | null>;
   /** "Keep it" or "Hide till next period": puts away this period's card for the limit. */
   putAway(limitId: string, periodFrom: LocalDate): Promise<void>;
+}
+
+export interface MeterRequest {
+  readonly date: LocalDate;
+  /** What it counts under each category (D-270); one part for an entry that counts whole. */
+  readonly parts: readonly CategoryAmount[];
+  /** What it counts as saved, when editing, so it is not counted twice. */
+  readonly saved?: { readonly date: LocalDate; readonly parts: readonly CategoryAmount[] };
+  readonly weekStart: Weekday;
 }
 
 export interface LimitServiceDeps {
@@ -225,22 +231,27 @@ export function createLimitService(deps: LimitServiceDeps): LimitService {
       });
     },
 
-    async meters({ categoryId, date, amountMinor, excludeMinor = 0, weekStart }) {
+    async meters({ date, parts, saved, weekStart }) {
       const repository = createLimitRepository(deps.db);
       const limits = await repository.listLive();
       if (limits.length === 0) return [];
-      const groupId = (await createLineCategoryRepository(deps.db).categoryGroups()).get(categoryId) ?? null;
-      const counts = (limit: Limit) =>
-        (limit.scope === 'category' && (limit.targetId === categoryId || (limit.targetId === 'cat_other' && categoryId === 'cat_untracked'))) ||
-        (limit.scope === 'group' && limit.targetId === groupId);
+      const groups = await createLineCategoryRepository(deps.db).categoryGroups();
+      const counted = (limit: Limit, amounts: readonly CategoryAmount[]) =>
+        amounts.filter(({ categoryId }) =>
+          limit.scope === 'group'
+            ? limit.targetId === groups.get(categoryId)
+            : limit.targetId === categoryId || (limit.targetId === 'cat_other' && categoryId === 'cat_untracked'),
+        );
+      const sum = (amounts: readonly CategoryAmount[]) => amounts.reduce((total, part) => total + part.amountMinor, 0);
       const matching = limits
-        .filter(counts)
+        .filter((limit) => counted(limit, parts).length > 0)
         .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === 'category' ? -1 : 1) || (a.period === b.period ? 0 : a.period === 'month' ? -1 : 1));
       const meters: LimitMeter[] = [];
       for (const limit of matching) {
         const range = currentPeriod(limit.period, date, weekStart);
-        const spent = Math.max(0, (await repository.spent(targetOf(limit), range.from, range.to)) - excludeMinor);
-        meters.push({ ...meterPreview(limit.amountMinor, spent, amountMinor), limit, range });
+        const already = saved !== undefined && saved.date >= range.from && saved.date <= range.to ? sum(counted(limit, saved.parts)) : 0;
+        const spent = Math.max(0, (await repository.spent(targetOf(limit), range.from, range.to)) - already);
+        meters.push({ ...meterPreview(limit.amountMinor, spent, sum(counted(limit, parts))), limit, range });
       }
       return meters;
     },

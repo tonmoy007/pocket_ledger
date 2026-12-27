@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { createActionLogRepository, type ActionLogRepository } from '@/db/repositories/action-log-repository';
-import { createCategoryRepository } from '@/db/repositories/category-repository';
+import { createLoopRepository } from '@/db/repositories/loop-repository';
 import {
   createReceiptLinkRepository,
   type LinkCandidateRow,
@@ -9,10 +9,12 @@ import {
   type ShopMonthRow,
 } from '@/db/repositories/receipt-link-repository';
 import { createReceiptRepository, type ReceiptFacts } from '@/db/repositories/receipt-repository';
+import { createRecurringRepository } from '@/db/repositories/recurring-repository';
 import { createShoppingRepository } from '@/db/repositories/shopping-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { addDays, isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import { candidateWindow, rankCandidates, type AttachCandidate } from '@/domain/receipt-link/candidates';
 import {
@@ -29,7 +31,7 @@ import {
   type ReceiptLinkSnapshot,
 } from '@/domain/receipt-link/link-snapshot';
 import { changesOf, transactionSnapshotSchema, type TransactionSnapshot } from '@/domain/transaction/transaction-edit';
-import type { LinkedReceipt, NewTransaction, ReceiptDetail } from '@/domain/transaction/transaction';
+import type { LinkedReceipt, ReceiptDetail } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 export type ReceiptLinkErrorCode =
@@ -49,11 +51,8 @@ export type ReceiptLinkErrorCode =
   | 'OVER_TOTAL'
   /** An old receipt without a total can only belong to one entry. */
   | 'NO_TOTAL'
-  /** Split parts do not add up to the total, or a part is invalid (D-96). */
-  | 'SPLIT_INVALID'
-  /** Only a receipt held by this one entry can be split. */
-  | 'SHARED_RECEIPT'
-  | 'CATEGORY_NOT_FOUND'
+  /** The entries of this receipt are not untouched parts of an earlier split (D-270). */
+  | 'NOT_SPLIT'
   /** Something happened after this action, or the group is unreadable. Nothing was changed. */
   | 'CANNOT_UNDO';
 
@@ -80,39 +79,11 @@ export const linkReceiptInputSchema = z
   })
   .strict();
 
-export const splitReceiptInputSchema = z
-  .object({
-    receiptId: id,
-    /** The entry being split. It becomes the first part and keeps its id (D-96). */
-    entryId: id,
-    expectedUpdatedAt: z.string().min(1).max(40),
-    parts: z
-      .array(
-        z
-          .object({
-            categoryId: id,
-            amountMinor: linkAmountSchema,
-            /** Point this part at an entry already logged instead of making a new one. */
-            existingEntryId: id.nullable(),
-          })
-          .strict(),
-      )
-      .min(2)
-      .max(MAX_ENTRIES_PER_RECEIPT),
-  })
-  .strict();
-
 export type LinkReceiptInput = z.infer<typeof linkReceiptInputSchema>;
-export type SplitReceiptInput = z.infer<typeof splitReceiptInputSchema>;
 
 export interface ReceiptLinkResult {
   /** Pass to `undo` within the Undo window (D-97). */
   readonly undoGroupId: string;
-}
-
-export interface SplitReceiptResult extends ReceiptLinkResult {
-  /** Entry ids of the parts, in the order given; the first is the split entry. */
-  readonly entryIds: readonly string[];
 }
 
 /** One entry holding a receipt, for the receipt screen and the "Link" sheet. */
@@ -169,9 +140,9 @@ export interface ReceiptLinkService {
   link(input: unknown): Promise<ReceiptLinkResult>;
   /** Removes a link; the receipt is deleted only when its last link goes (D-97). */
   unlink(linkId: string, expectedUpdatedAt: string): Promise<ReceiptLinkResult>;
-  /** Splits a receipt held by one entry into entries per category (D-96). */
-  split(input: unknown): Promise<SplitReceiptResult>;
-  /** Undoes a link, unlink, attach or split while nothing touched its rows since (D-48, D-97). */
+  /** Puts the parts of an earlier split back as one entry for what they add up to (D-270). Grouped undo. */
+  join(receiptId: string): Promise<ReceiptLinkResult & { readonly entryId: string }>;
+  /** Undoes a link, unlink, attach or join while nothing touched its rows since (D-48, D-97). */
   undo(groupId: string): Promise<void>;
 }
 
@@ -199,9 +170,51 @@ export async function loadLinkedReceipts(db: SqlExecutor, transactionId: string)
       coveredMinor: coveredMinor(link, detail.totalMinor),
       sharedWith: holders.filter((holder) => holder.transactionId !== transactionId).length,
       origin: origin === link.receiptId,
+      splitParts: holders.length > 1 ? ((await splitParts(db, link.receiptId))?.length ?? 0) : 0,
     });
   }
   return result;
+}
+
+interface SplitPart {
+  readonly entry: TransactionSnapshot;
+  readonly link: ReceiptLinkSnapshot;
+}
+
+/**
+ * The entries an earlier version split one receipt into, oldest first; null for anything else. Joining
+ * them must not lose or move money, so each must still be what the split wrote: scanned from this
+ * receipt, holding only it, for its whole amount, and paid on one day from one wallet.
+ */
+async function splitParts(db: SqlExecutor, receiptId: string): Promise<SplitPart[] | null> {
+  const links = createReceiptLinkRepository(db);
+  const transactions = createTransactionRepository(db);
+  const recurring = createRecurringRepository(db);
+  const loop = createLoopRepository(db);
+  const parts: SplitPart[] = [];
+  for (const link of await links.listForReceipt(receiptId)) {
+    const entry = await transactions.findSnapshot(link.transactionId);
+    if (entry === null || entry.deletedAt !== null || entry.receiptId !== receiptId || entry.amountMinor !== link.amountMinor) return null;
+    if ((await links.listForTransaction(entry.id)).length !== 1) return null;
+    if ((await recurring.findOccurrenceByTransaction(entry.id)) !== null || (await loop.iousOfTransaction(entry.id)).length > 0) return null;
+    parts.push({ entry, link });
+  }
+  const [first] = parts;
+  if (first === undefined || parts.length < 2) return null;
+  const same = parts.every(
+    ({ entry }) =>
+      entry.transactionDate === first.entry.transactionDate && (entry.moneyPlaceId ?? null) === (first.entry.moneyPlaceId ?? null) && entry.sphere === first.entry.sphere,
+  );
+  return same ? parts : null;
+}
+
+/** Everything the user wrote on the parts, on the one entry that stays, as far as a note is long. */
+function joinNotes(entries: readonly TransactionSnapshot[]): string | null {
+  const [first, ...rest] = entries;
+  const texts = [first?.notes ?? null, ...rest.flatMap((entry) => [entry.description, entry.notes])].filter((text): text is string => text !== null);
+  const kept: string[] = [];
+  for (const text of new Set(texts)) if ([...kept, text].join('\n').length <= ENTRY_TEXT_LIMITS.notes) kept.push(text);
+  return kept.length === 0 ? null : kept.join('\n');
 }
 
 /** Writes a link with its grouped log entry. */
@@ -558,90 +571,33 @@ export function createReceiptLinkService(deps: ReceiptLinkServiceDeps): ReceiptL
       });
     },
 
-    async split(input) {
-      const parsed = splitReceiptInputSchema.safeParse(input);
-      if (!parsed.success) throw new ReceiptLinkError('INVALID_INPUT');
-      const request = parsed.data;
+    async join(receiptId) {
       const now = toUtcTimestamp(clock());
       return deps.db.transaction(async (tx) => {
+        const parts = await splitParts(tx, receiptId);
+        const [first, ...rest] = parts ?? [];
+        if (first === undefined) throw new ReceiptLinkError('NOT_SPLIT');
         const transactions = createTransactionRepository(tx);
-        const links = createReceiptLinkRepository(tx);
         const logs = createActionLogRepository(tx);
-        const categories = createCategoryRepository(tx);
-
-        const entry = await transactions.findSnapshot(request.entryId);
-        if (entry === null || entry.deletedAt !== null) throw new ReceiptLinkError('NOT_FOUND');
-        if (entry.updatedAt !== request.expectedUpdatedAt) throw new ReceiptLinkError('CHANGED_ELSEWHERE');
-        if (!canTakeReceipt(entry)) throw new ReceiptLinkError('CANNOT_TAKE_RECEIPT');
-        const receipt = await liveReceipt(tx, request.receiptId);
-        if (receipt.totalMinor === null) throw new ReceiptLinkError('NO_TOTAL');
-        const holders = await links.listForReceipt(receipt.id);
-        const own = holders.find((holder) => holder.transactionId === entry.id);
-        if (own === undefined) throw new ReceiptLinkError('NOT_FOUND');
-        if (holders.length > 1) throw new ReceiptLinkError('SHARED_RECEIPT');
-
-        const [first, ...rest] = request.parts;
-        if (first === undefined || first.existingEntryId !== null) throw new ReceiptLinkError('SPLIT_INVALID');
-        const sum = request.parts.reduce((total, part) => total + part.amountMinor, 0);
-        if (sum !== receipt.totalMinor) throw new ReceiptLinkError('SPLIT_INVALID');
-        const pointed = rest.map((part) => part.existingEntryId).filter((value): value is string => value !== null);
-        if (new Set(pointed).size !== pointed.length || pointed.includes(entry.id)) throw new ReceiptLinkError('SPLIT_INVALID');
-        for (const part of request.parts) {
-          const category = await categories.findActiveById(part.categoryId);
-          if (!category || category.type === 'income') throw new ReceiptLinkError('CATEGORY_NOT_FOUND');
-        }
-
         const groupId = deps.newId();
-        // The split entry becomes the first part: its amount and category, same id (D-96).
-        const changes = { ...changesOf(entry), amountMinor: first.amountMinor, categoryId: first.categoryId };
-        await transactions.update(entry.id, changes, now);
+        for (const { entry, link } of rest) {
+          await removeLink(tx, link, groupId, deps.newId, now);
+          await transactions.setDeleted(entry.id, now, now);
+          await logs.insert(
+            { id: deps.newId(), entityType: 'transaction', entityId: entry.id, actionType: 'delete', previous: entry, next: { ...entry, updatedAt: now, deletedAt: now }, groupId },
+            now,
+          );
+        }
+        const amountMinor = [first, ...rest].reduce((sum, part) => sum + part.entry.amountMinor, 0);
+        const changes = { ...changesOf(first.entry), amountMinor, notes: joinNotes([first.entry, ...rest.map((part) => part.entry)]) };
+        await transactions.update(first.entry.id, changes, now);
         await logs.insert(
-          {
-            id: deps.newId(),
-            entityType: 'transaction',
-            entityId: entry.id,
-            actionType: 'update',
-            previous: entry,
-            next: { ...entry, ...changes, updatedAt: now },
-            groupId,
-          },
+          { id: deps.newId(), entityType: 'transaction', entityId: first.entry.id, actionType: 'update', previous: first.entry, next: { ...first.entry, ...changes, updatedAt: now }, groupId },
           now,
         );
-        await links.setAmount(own.id, first.amountMinor, now);
-        await logLinkAmount(logs, own, first.amountMinor, groupId, deps.newId(), now);
-
-        const entryIds = [entry.id];
-        for (const part of rest) {
-          let partId: string;
-          if (part.existingEntryId !== null) {
-            await checkEntryTakes(tx, part.existingEntryId, null, receipt.id);
-            partId = part.existingEntryId;
-          } else {
-            partId = deps.newId();
-            const created: NewTransaction = {
-              id: partId,
-              type: 'expense',
-              amountMinor: part.amountMinor,
-              categoryId: part.categoryId,
-              merchant: entry.merchant ?? receipt.merchant,
-              description: null,
-              notes: null,
-              transactionDate: entry.transactionDate,
-              source: 'receipt',
-              receiptId: receipt.id,
-              // The parts of one receipt were paid together.
-              moneyPlaceId: entry.moneyPlaceId ?? null,
-            };
-            await transactions.insert(created, now);
-            await logs.insert(
-              { id: deps.newId(), entityType: 'transaction', entityId: partId, actionType: 'create', previous: null, next: { ...created, updatedAt: now, deletedAt: null }, groupId },
-              now,
-            );
-          }
-          await insertLink(tx, { id: deps.newId(), transactionId: partId, receiptId: receipt.id, amountMinor: part.amountMinor }, groupId, deps.newId(), now);
-          entryIds.push(partId);
-        }
-        return { undoGroupId: groupId, entryIds };
+        await createReceiptLinkRepository(tx).setAmount(first.link.id, amountMinor, now);
+        await logLinkAmount(logs, first.link, amountMinor, groupId, deps.newId(), now);
+        return { undoGroupId: groupId, entryId: first.entry.id };
       });
     },
 
@@ -687,6 +643,8 @@ export function createReceiptLinkService(deps: ReceiptLinkServiceDeps): ReceiptL
               if (!after.success || current === null || current.updatedAt !== after.data.updatedAt) throw new ReceiptLinkError('CANNOT_UNDO');
               if (entry.actionType === 'create') {
                 await transactions.setDeleted(current.id, now, now);
+              } else if (entry.actionType === 'delete') {
+                await transactions.setDeleted(current.id, null, now);
               } else if (entry.actionType === 'update') {
                 const before = transactionSnapshotSchema.safeParse(entry.previous);
                 if (!before.success) throw new ReceiptLinkError('CANNOT_UNDO');

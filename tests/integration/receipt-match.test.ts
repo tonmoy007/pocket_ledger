@@ -267,10 +267,10 @@ describe('receipt lines and items (P5 step 2)', () => {
     await expect(shopping.report('nope', 'year')).rejects.toThrow('NOT_FOUND');
   });
 
-  it('leaves out lines that went to an entry of another category', async () => {
+  it('compares grocery lines with what counts as groceries: item by item, or the whole entry once the receipt is shared', async () => {
     await scan('r1', '2026-12-05', [['Potato', 1, 9_000], ['Onion', 1, 6_000]]);
     await db.executor.run("UPDATE receipt_items SET category_id = 'cat_shopping' WHERE name = 'Onion'");
-    expect((await shopping.items()).groceries).toEqual({ explainedMinor: 15_000, totalMinor: 15_000 });
+    expect((await shopping.items()).groceries).toEqual({ explainedMinor: 9_000, totalMinor: 9_000 });
     await transactions.addManual({ id: 'other', type: 'expense', amountMinor: 6_000, categoryId: 'cat_shopping', transactionDate: '2026-12-05', merchant: null, description: null, notes: null });
     await db.executor.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, created_at, updated_at) VALUES ('x', 'other', 'r1', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z')");
     expect((await shopping.items()).groceries).toEqual({ explainedMinor: 9_000, totalMinor: 15_000 });

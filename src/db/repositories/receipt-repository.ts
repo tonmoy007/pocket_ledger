@@ -1,3 +1,4 @@
+import { isItemKind, type ItemKind } from '@/domain/lines/item-kinds';
 import type { ReceiptStateSnapshot } from '@/domain/receipt-link/link-snapshot';
 import type { ReceiptDetail, ReceiptSourceBox } from '@/domain/transaction/transaction';
 
@@ -52,6 +53,16 @@ export interface ReceiptRepository {
   insert(receipt: NewReceipt, now: string): Promise<void>;
   /** The receipt's figures and item lines in printed order, deleted or not. Null when missing. */
   findDetail(id: string): Promise<ReceiptDetail | null>;
+  /** A line of a live receipt. */
+  findLine(lineId: string): Promise<{ readonly id: string; readonly name: string; readonly itemKind: ItemKind | null } | null>;
+  /** Files a line under a category the user picked. */
+  setLineCategory(lineId: string, categoryId: string): Promise<void>;
+  /** Lines under `categoryId` on the receipts only this entry holds. */
+  linesOfEntry(transactionId: string, categoryId: string): Promise<string[]>;
+  /** Every line under a category, on deleted receipts too. */
+  linesInCategory(categoryId: string): Promise<string[]>;
+  /** Files the given lines under `to`, only where they are still under `from`. */
+  moveLines(lineIds: readonly string[], from: string, to: string): Promise<void>;
   /** Writes the date the user corrected on the receipt's entry (D-269). */
   setDate(id: string, receiptDate: string, now: string): Promise<void>;
   /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt. */
@@ -84,6 +95,7 @@ interface ReceiptLineRow {
   id: string;
   name: string;
   category_id: string | null;
+  category_band: 'sure' | 'unsure' | null;
   source_part: number | null;
   source_box: string | null;
   quantity: number | null;
@@ -107,7 +119,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       );
       if (row === null) return null;
       const lines = await db.getAll<ReceiptLineRow>(
-        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, source_part, source_box
+        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, category_band, source_part, source_box
            FROM receipt_items WHERE receipt_id = ? ORDER BY line_no`,
         [id],
       );
@@ -132,6 +144,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           unitPriceMinor: line.unit_price_minor,
           totalMinor: line.total_minor,
           categoryId: line.category_id,
+          categoryBand: line.category_band,
           sourcePart: line.source_part,
           sourceBox: parseBox(line.source_box),
         })),
@@ -139,6 +152,44 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         createdAt: row.created_at,
         deletedAt: row.deleted_at,
       };
+    },
+
+    async findLine(lineId) {
+      const row = await db.getFirst<{ id: string; name: string; item_kind: string | null }>(
+        `SELECT i.id, i.name, i.item_kind FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+          WHERE i.id = ? AND r.deleted_at IS NULL`,
+        [lineId],
+      );
+      return row === null ? null : { id: row.id, name: row.name, itemKind: row.item_kind !== null && isItemKind(row.item_kind) ? row.item_kind : null };
+    },
+
+    async setLineCategory(lineId, categoryId) {
+      await db.run("UPDATE receipt_items SET category_id = ?, category_source = 'user', category_band = 'sure' WHERE id = ?", [categoryId, lineId]);
+    },
+
+    async linesOfEntry(transactionId, categoryId) {
+      const rows = await db.getAll<{ id: string }>(
+        `SELECT i.id FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+          WHERE l.transaction_id = ? AND l.deleted_at IS NULL AND i.category_id = ?
+            AND NOT EXISTS (SELECT 1 FROM transaction_receipts o
+                             WHERE o.receipt_id = l.receipt_id AND o.transaction_id <> l.transaction_id AND o.deleted_at IS NULL)
+          ORDER BY i.rowid`,
+        [transactionId, categoryId],
+      );
+      return rows.map((row) => row.id);
+    },
+
+    async linesInCategory(categoryId) {
+      return (await db.getAll<{ id: string }>('SELECT id FROM receipt_items WHERE category_id = ? ORDER BY rowid', [categoryId])).map((row) => row.id);
+    },
+
+    async moveLines(lineIds, from, to) {
+      if (lineIds.length === 0) return;
+      await db.run('UPDATE receipt_items SET category_id = ? WHERE category_id = ? AND id IN (SELECT value FROM json_each(?))', [
+        to,
+        from,
+        JSON.stringify(lineIds),
+      ]);
     },
 
     async findFacts(id) {

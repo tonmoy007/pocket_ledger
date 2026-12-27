@@ -65,7 +65,7 @@ The habit principle, added in version 1.4: **the app earns its place by changing
 | Data management | Passphrase-encrypted backup and restore, CSV export (§16.4) | P0 |
 | Localization | Bangla and English UI | P0 |
 | Privacy | Local-only storage, offline operation, no network permission in Android release builds | P0 |
-| Receipts and entries, line categories | A receipt can be attached to any expense and split by category; each receipt line gets a category on the phone; categories sit in parent groups (§8.8, §8.9, version 1.7) | P1 |
+| Receipts and entries, line categories | A receipt can be attached to any expense; each receipt line gets a category on the phone; categories sit in parent groups (§8.8, §8.9, version 1.7) | P1 |
 | Local models | Settings → AI on this phone: optional local LLM, the phone's built-in model or one the user imports after a device check and confirmation (`docs/models.md`) | P1 |
 | Home screen widgets | Android and iPhone: Quick add (opens the keypad, the scanner or a saved item) and Today (spent today, and a bar of this month's spending against income). Amounts hidden until turned on; a tap never saves (version 1.9, D-198 to D-203; iPhone in version 1.11, D-267, D-268) | P1 |
 
@@ -365,7 +365,7 @@ Suggested default categories:
 
 A receipt row is written only when the user confirms (§8.1). Phase 1 stores no drafts. `completed` means OCR produced the data the user reviewed. `failed` means OCR failed and the user typed the receipt in. `pending` is reserved and not written in Phase 1.
 
-A scanned receipt creates one expense transaction with one category, unless the user splits it. Since version 1.7 receipts and entries are linked many to many (§8.8): an entry can hold several receipts and a receipt can be split across several entries. `transactions.receipt_id` keeps meaning "made by scanning this receipt"; which receipts an entry holds is read from the `transaction_receipts` links. Category totals everywhere (dashboard, reports, budgets, insights, queries) are computed from `transactions.category_id` only. The item categories in §5.4 describe items and are never added to category totals.
+A scanned receipt creates one expense transaction. It has one main category, and counts under the categories of its items (D-270, §8.9). Since version 1.7 receipts and entries are linked many to many (§8.8): an entry can hold several receipts and a receipt can be split across several entries. `transactions.receipt_id` keeps meaning "made by scanning this receipt"; which receipts an entry holds is read from the `transaction_receipts` links. Category totals everywhere (dashboard, reports, budgets, insights, queries) are computed from `transactions.category_id` only. The item categories in §5.4 describe items and are never added to category totals.
 
 ## 5.4 Receipt Items
 
@@ -547,7 +547,7 @@ Reminders before a bill is due and one-tap recording when it is paid are specifi
 Phase 1 (M4b) lets the user set a limit on an expense category or a parent group (§8.9), monthly or weekly, and shows the amount left. Version 1.7 (proposed D-113 to D-118, D-142) widens the original monthly per-category budget.
 
 - A limit exists only if the user created it. Never imply one. The set-limit screen starts at the user's usual (median of the last 3 months, rounded up to ৳500); none is suggested for essentials.
-- Left = limit − confirmed expenses in that category or group for the current period, by entry date. A split receipt counts per part; Untracked counts only toward an Other limit.
+- Left = limit − confirmed expenses in that category or group for the current period, by entry date. A receipt with items of several categories counts per category (D-270); Untracked counts only toward an Other limit.
 - The amount left is not a cash balance and must not be labelled as one. No rollover.
 - Alert levels (proposed, not yet confirmed by the owner): Close at 80% and Reached at 100% on, Halfway at 50% off, Pace from day 7 of a month (day 3 of a week) when the projection ends 10% or more above, at most once a week. Each fires once per period per limit.
 - Where: a live meter on the entry screen and the scan and voice reviews ("After this: ৳400 left for 21 days"), one Home card in the Spending Memory slot (§23.6), ticks in Reports. Checks run on save and app open only. Phone notifications wait for the library decision (§23.7) and never carry an amount or category.
@@ -941,10 +941,10 @@ Nothing is guessed in any of these cases. The user corrects the items or retakes
 
 Added from the 2026-12-10 design (decisions D-91 to D-102 in `docs/plan.md`, proposed unless marked). Milestone M3b.
 
-- **Many to many.** An expense can hold up to 10 receipts and a receipt can feed up to 10 entries, through `transaction_receipts` links that each carry the amount of the receipt the entry covers (null only while the receipt has one link). Links never add money: totals still come from entries only (§5.3, D-23). Live link amounts of a receipt never add up to more than its total; a split equals it exactly. Income and Pocket Check entries take no receipts.
+- **Many to many.** An expense can hold up to 10 receipts and a receipt can feed up to 10 entries, through `transaction_receipts` links that each carry the amount of the receipt the entry covers (null only while the receipt has one link). Links never add money: totals still come from entries only (§5.3). Live link amounts of a receipt never add up to more than its total. Income and Pocket Check entries take no receipts.
 - **Ways in.** "Add the receipt" on the entry's detail screen, "+ Add another receipt", and the scan review's **"Already logged this?"** card: up to 3 expenses within 2 days of the receipt date and within 15% of its total, or at the same shop. It replaces the old inline duplicate notice and "Save anyway" dialog. Attaching reuses the live capture and review screens in attach mode: an "Attaching to" chip, the entry's category kept, no duplicate warning, "Attach receipt". The adds-up check of §8.3 still gates first.
 - **When totals differ.** One "Which is right?" sheet with the receipts pre-selected and the limit meter (§6.6) for each choice. The date is asked only for an entry's first receipt. A typed shop name is kept; "Receipt says X · Use it" offers the read one.
-- **Split by category.** Parts start from the items' categories (§8.9); VAT, discount, rounding and unsorted lines go to the largest part, shown on it. The original entry becomes the first part; the others are new receipt entries on the same receipt, locked like scanned entries (amount and type; the date of any receipt entry can be corrected, D-269). Every step is one grouped, undoable action (D-48).
+- **Counted by items (D-270).** A receipt stays one entry. Reports by category and group, Home, limits, pots, spending rules, Ask Your Money, insights, the list's category filter and the CSV count each category's share of it; balances, wallets and daily or monthly totals count the entry. The shares add up to the entry's amount exactly: discount, VAT and rounding are shared by size, and money no item explains counts under the entry's own category. The entry's screen lists the items under each category with that category's amount, lets the user change an item's category, and can count all of it as one category. Splitting by category (D-96) was removed; entries split earlier can be put back as one, with undo.
 - **Delete.** Deleting an entry removes its links; a receipt is hidden only when its last link goes. Undo brings both back.
 - **Receipt screen.** A long receipt's photos shown as one tall paper with thin seams, tap a line to see what it was read as; Items; Categories (item categories, labelled as such, never in totals); a Shop sheet with this month, visits, a 6-month chart and what you buy there.
 - **Backup and CSV.** Links are backed up; photos are not (§8.6). CSV gains a receipts (count) column.
@@ -955,7 +955,7 @@ Added from the 2026-12-10 design (decisions D-103 to D-123). Milestone M3b, with
 
 - **Parent groups.** Seven expense groups (owner-approved): Food & bazaar (Groceries, Food), Home & bills (Housing, Utilities, Household), Health & care (Healthcare, Personal care), Getting around (Transportation, Eating out), Family & learning (Family, Education), Lifestyle (Shopping, Entertainment), Other (Other, Untracked); and Earnings for income. Household, Personal care and Eating out are new default categories; Food keeps its name. Groups are display only: a group total is the sum of its categories. Users can rename, reorder and move categories, up to 12 groups.
 - **Line categories.** Every receipt line gets a category on the phone, trying in order: the user's own memory of that item, a built-in Bangladesh brand and word list (English, Banglish, Bangla), the shop's type, a small learned model trained on the user's fixes, an optional local model tie-break (§24), then the entry's category. Each line shows its reason; unsure lines show "? Check" but never block saving. A fix is remembered with Undo.
-- **Entry category and split offer.** The suggested entry category is the one with the largest item share. When two or more categories each have at least ৳100 and 15%, the review offers "Keep as one" (the default, owner) or "Split into N" (§8.8).
+- **Entry category.** The suggested entry category is the one with the largest item share. It gives the entry its icon, and counts the items still to check until the user places them (D-270).
 - **Shop reader.** Memory by BIN / VAT number, phone or name; a built-in list of Bangladeshi chains with their type; the header parser; an optional model that points at one of the header lines; then header chips to tap. Invoice category: items, the user's usual at that shop, shop type, optional model, the user.
 - **Money stays honest.** Item-level figures appear only on cards labelled "inside your receipts", never in totals, limits, Home or Aaj Koto?.
 - **Data from real receipts.** The curated lists and the accuracy targets (at least 3 in 4 lines right on first scan, 9 in 10 after a month of fixes, at most 1 in 5 unsure) are set from the owner's real receipts. They are targets to measure, not acceptance promises, until measured.
@@ -1628,14 +1628,14 @@ Acceptance:
 Tasks:
 
 - Migration 009: `transaction_receipts` with the backfill of scanned entries; line positions on `receipt_items` (§8.8).
-- Attach, unlink and split with grouped undo; "Already logged this?"; attach mode of the review; receipts on the detail screen; the receipt screen and Shop sheet.
+- Attach and unlink with grouped undo (split was built and later removed, D-270); "Already logged this?"; attach mode of the review; receipts on the detail screen; the receipt screen and Shop sheet.
 - Migration 010: parent groups, the three new categories, item kinds, line category source, `item_aliases`, `merchant_aliases`, `budgets` rebuilt for limits (§8.9, §6.6).
 - Normaliser, built-in list (starter first, curated from real receipts later), detector layers, shop reader rules path, review grouping and learning.
 
 Acceptance:
 
 - No total, limit or Home figure changes because of a link or an item category.
-- Every attach, unlink and split undoes as a whole; a changed entry is refused.
+- Every attach and unlink undoes as a whole; a changed entry is refused.
 - Migrations upgrade from version 8 and from an old backup; new tables are covered by the backup test.
 - Line categories run under 50 ms for a 40-line receipt without a model, and work with every model switch off.
 - The line-category targets of §8.9 are measured on the owner's real receipts (Phase B) and reported.
@@ -2438,7 +2438,8 @@ Three designs of 2026-12-10 joined to the plan: receipts and entries, auto categ
 | §2.1, §3, §17 M6, §23.10 | "Settings → AI models" becomes "Settings › AI on this phone"; startup queue target added to §3 | Proposed (D-133, D-137) |
 | §5.3, §5.4, §5.6 | Receipts and entries many to many; new line columns; budgets widened; new tables | Owner asked for many-to-many; detail proposed (D-91, D-100, D-105, D-106, D-142) |
 | §6.6 | Budgets become category or group limits, monthly or weekly, with calm alerts; levels not yet confirmed | Proposed (D-113 to D-118) |
-| §8.4, §8.8 | "Already logged this?", attach, split, receipt screen | Proposed (D-91 to D-102) |
+| §8.4, §8.8 | "Already logged this?", attach, receipt screen | Proposed (D-91 to D-102) |
+| §8.8, §8.9 | One receipt is one entry, counted by its items; split removed | Owner (D-270) |
 | §8.9 | Seven parent groups, three new categories, line categories, shop reader | Owner (groups, categories, keep as one); rest proposed (D-103 to D-123) |
 | §17 M3b, M4b; §22 | New milestone M3b; M4b gains limits, category ideas and the helper foundation; phased order with receipt-dependent work after the receipts | Proposed (D-140) |
 | §23.4, §23.9 | Model calls become helpers; `item_aliases` moves to migration 010 | Proposed (D-124, D-141) |
@@ -2535,7 +2536,7 @@ Changes from the review of version 1.0. "Owner" means the product owner chose it
 | §2.2 | Excluded: multi-currency, cash-flow forecast, CSV import, network requests by the app | Owner (forecast, network); default (rest) |
 | §3 | OCR engine per platform; constraints 8 to 11; non-functional targets | Owner (network block); default (targets) |
 | §5.1 | `notes` and `merchant_key` added; merchant key rule | Default |
-| §5.3, §5.4 | No receipt drafts; one source for category totals; line total never recomputed | Default |
+| §5.3, §5.4 | No receipt drafts; one source for category totals (since D-270 the view `category_spending`); line total never recomputed | Default |
 | §5.6 | Additional tables listed | Default |
 | §5 requirements | Encrypted database; cross-source duplicate warning | Default |
 | §6.1 | Balance defined | Owner |

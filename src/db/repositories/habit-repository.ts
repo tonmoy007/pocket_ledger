@@ -352,8 +352,8 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
 
     async todayExpenses(today) {
       const rows = await db.getAll<{ id: string; amount_minor: number; created_at: string; source: string; spend_class: string | null }>(
-        `SELECT t.id, t.amount_minor, t.created_at, t.source, c.spend_class
-           FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        `SELECT t.transaction_id AS id, t.amount_minor, t.created_at, t.source, c.spend_class
+           FROM category_spending t LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.sphere = 'household' AND t.transaction_date = ?`,
         [today],
       );
@@ -363,7 +363,7 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
     async dailyEverydaySpend(from, to) {
       const rows = await db.getAll<{ date: string; total: number }>(
         `SELECT t.transaction_date AS date, SUM(t.amount_minor) AS total
-           FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+           FROM category_spending t LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.source NOT IN ('reconcile', 'recurring') AND t.sphere = 'household'
             AND (c.spend_class IS NULL OR c.spend_class <> 'essential')
             AND t.transaction_date >= ? AND t.transaction_date <= ?
@@ -502,8 +502,8 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
     async potSpending(from, to) {
       const rows = await db.getAll<{ pot_id: string; total: number }>(
         `SELECT COALESCE(bill_link.pot_id, cat_link.pot_id) AS pot_id, SUM(t.amount_minor) AS total
-           FROM transactions t
-           LEFT JOIN recurring_occurrences o ON o.transaction_id = t.id AND o.state = 'paid'
+           FROM category_spending t
+           LEFT JOIN recurring_occurrences o ON o.transaction_id = t.transaction_id AND o.state = 'paid'
            LEFT JOIN pot_links bill_link ON bill_link.recurring_id = o.recurring_id
            LEFT JOIN pot_links cat_link ON cat_link.category_id = t.category_id
           WHERE t.deleted_at IS NULL AND t.type = 'expense'

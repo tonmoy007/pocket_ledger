@@ -2,6 +2,7 @@ import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository, type CategoryRepository } from '@/db/repositories/category-repository';
 import { createLineCategoryRepository } from '@/db/repositories/line-category-repository';
+import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import {
   SPEND_CLASSES,
@@ -311,12 +312,16 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
 
         const ids = await categories.listTransactionIds(fromId);
         const movedCount = await categories.moveTransactions(ids, fromId, toId, at);
+        const receipts = createReceiptRepository(tx);
+        const lineIds = await receipts.linesInCategory(fromId);
+        await receipts.moveLines(lineIds, fromId, toId);
         await categories.setDeleted(fromId, at, at);
 
         const result: CategoryActionResult = {
           category: { ...from, updatedAt: at, deletedAt: at },
           mergedInto: toId,
           movedTransactionIds: ids,
+          movedLineIds: lineIds,
         };
         const undoId = deps.newId();
         await createActionLogRepository(tx).insert(
@@ -355,10 +360,11 @@ export function createCategoryService(deps: CategoryServiceDeps): CategoryServic
           undone = 'update';
         } else {
           await categories.setDeleted(current.id, null, at);
-          const { mergedInto, movedTransactionIds } = after.data;
+          const { mergedInto, movedTransactionIds, movedLineIds } = after.data;
           if (mergedInto !== undefined) {
             // Entries the user moved again since the merge stay where they are.
             await categories.moveTransactions(movedTransactionIds ?? [], mergedInto, current.id, at);
+            await createReceiptRepository(tx).moveLines(movedLineIds ?? [], mergedInto, current.id);
             undone = 'merge';
           } else {
             undone = 'hide';

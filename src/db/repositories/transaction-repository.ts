@@ -44,6 +44,8 @@ interface ListRow {
   receipt_id: string | null;
   receipt_item_count: number;
   receipt_count: number;
+  other_category_count: number;
+  part_minor: number;
   created_at: string;
 }
 
@@ -63,6 +65,7 @@ interface KeyedRow {
 }
 
 interface DetailRow extends ListRow {
+  one_category: number;
   sphere: Sphere;
   place_id: string | null;
   place_name: string | null;
@@ -108,7 +111,7 @@ export interface TransactionRepository {
   listPage(query: TransactionQuery, cursor: TransactionCursor | null, limit: number): Promise<TransactionPage>;
   /** Count and integer totals of every live transaction matching the query. */
   summarize(query: TransactionQuery): Promise<TransactionSummary>;
-  /** Live expenses dated inside the range, summed per category (`transactions.category_id` only, D-23). */
+  /** Live expenses dated inside the range, summed per category (a receipt's items under their own categories, D-270). */
   expenseByCategory(range: DateRange): Promise<CategoryTotal[]>;
   /** Live entries of one type dated inside the range, summed per category. */
   totalsByCategory(range: DateRange, type: TransactionType): Promise<CategoryTotal[]>;
@@ -126,6 +129,8 @@ export interface TransactionRepository {
   findSnapshot(id: string): Promise<TransactionSnapshot | null>;
   /** Writes the editable fields and the merchant key. Call inside a transaction. */
   update(id: string, changes: TransactionChanges, now: string): Promise<void>;
+  /** Counts the entry whole under its category, or by its receipt items again (D-270). */
+  setOneCategory(id: string, oneCategory: boolean, now: string): Promise<void>;
   /** Soft-deletes (`deletedAt` set) or restores (`null`) a transaction. */
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
   /** Live transactions with the same date, amount and type: possible duplicates of a new entry. */
@@ -137,15 +142,47 @@ export interface TransactionRepository {
   listWorking(working: Working, limit: number): Promise<{ items: TransactionListItem[]; count: number; totalMinor: number }>;
 }
 
+/** Parts of a query over `transactions t`; `part` goes in the select list, so its parameters come first. */
+interface Where {
+  readonly sql: string;
+  readonly params: SqlValue[];
+  /** What an entry counts: its amount, or only its items in the categories asked for (D-270). */
+  readonly part: { readonly sql: string; readonly params: SqlValue[] };
+}
+
+const RECEIPT_COUNTS = `
+                 (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
+                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
+                 (SELECT count(*) FROM transaction_receipts l
+                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count,
+                 (SELECT count(*) FROM entry_categories e
+                   WHERE e.transaction_id = t.id AND e.category_id <> t.category_id) AS other_category_count`;
+
+const placeholders = (count: number) => Array(count).fill('?').join(', ');
+
+/** Entries with something under one of `count` categories. Takes the ids twice. */
+function inCategories(count: number): string {
+  return `(EXISTS (SELECT 1 FROM entry_categories e WHERE e.transaction_id = t.id AND e.category_id IN (${placeholders(count)}))
+           OR (t.category_id IN (${placeholders(count)}) AND NOT EXISTS (SELECT 1 FROM entry_categories e WHERE e.transaction_id = t.id)))`;
+}
+
+function partOf(categoryIds: readonly string[]): Where['part'] {
+  if (categoryIds.length === 0) return { sql: 't.amount_minor', params: [] };
+  return {
+    sql: `COALESCE((SELECT SUM(e.amount_minor) FROM entry_categories e WHERE e.transaction_id = t.id AND e.category_id IN (${placeholders(categoryIds.length)})), t.amount_minor)`,
+    params: [...categoryIds],
+  };
+}
+
 /** Fixed SQL for a `Working`; lists of ids become one placeholder each, every value a parameter. */
-function workingWhere(working: Working): { sql: string; params: SqlValue[] } {
+function workingWhere(working: Working): Where {
   const clauses = ['t.deleted_at IS NULL', "t.source <> 'reconcile'", 't.type = ?', 't.transaction_date >= ?', 't.transaction_date <= ?'];
   const params: SqlValue[] = [working.type, working.from, working.to];
   if (working.categoryIds !== null) {
     if (working.categoryIds.length === 0) clauses.push('0');
     else {
-      clauses.push(`t.category_id IN (${working.categoryIds.map(() => '?').join(', ')})`);
-      params.push(...working.categoryIds);
+      clauses.push(inCategories(working.categoryIds.length));
+      params.push(...working.categoryIds, ...working.categoryIds);
     }
   }
   if (working.merchantKey !== null) {
@@ -159,7 +196,7 @@ function workingWhere(working: Working): { sql: string; params: SqlValue[] } {
       params.push(...working.transactionIds);
     }
   }
-  return { sql: clauses.join(' AND '), params };
+  return { sql: clauses.join(' AND '), params, part: partOf(working.categoryIds ?? []) };
 }
 
 /** Makes `%`, `_` and `\` in the user's text match themselves in a LIKE pattern with ESCAPE '\'. */
@@ -168,7 +205,7 @@ export function escapeLike(text: string): string {
 }
 
 /** Fixed SQL fragments chosen by the query's fields; every value is a parameter. */
-function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } {
+function whereFor(query: TransactionQuery): Where {
   const clauses = ['t.deleted_at IS NULL'];
   const params: SqlValue[] = [];
   if (query.type !== null) {
@@ -176,8 +213,8 @@ function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } 
     params.push(query.type);
   }
   if (query.categoryId !== null) {
-    clauses.push('t.category_id = ?');
-    params.push(query.categoryId);
+    clauses.push(inCategories(1));
+    params.push(query.categoryId, query.categoryId);
   }
   if (query.from !== null) {
     clauses.push('t.transaction_date >= ?');
@@ -206,7 +243,17 @@ function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } 
     clauses.push("(t.merchant LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\')");
     params.push(pattern, pattern);
   }
-  return { sql: clauses.join(' AND '), params };
+  return { sql: clauses.join(' AND '), params, part: partOf(query.categoryId === null ? [] : [query.categoryId]) };
+}
+
+/** The rows of every entry list. `part` is what each entry counts under the categories asked for (D-270). */
+function listRows(part: string): string {
+  return `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
+                 t.source, t.receipt_id, t.created_at, ${part} AS part_minor,
+                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+                 c.is_default AS category_is_default, ${RECEIPT_COUNTS}
+            FROM transactions t
+            LEFT JOIN categories c ON c.id = t.category_id`;
 }
 
 function toListItem(row: ListRow): TransactionListItem {
@@ -226,6 +273,8 @@ function toListItem(row: ListRow): TransactionListItem {
     receiptId: row.receipt_id,
     receiptItemCount: row.receipt_item_count,
     receiptCount: row.receipt_count,
+    otherCategoryCount: row.other_category_count,
+    partMinor: row.part_minor,
     createdAt: row.created_at,
   };
 }
@@ -299,7 +348,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async listPage(query, cursor, limit) {
       const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)));
       const where = whereFor(query);
-      const params = [...where.params];
+      const params = [...where.part.params, ...where.params];
       let after = '';
       if (cursor !== null) {
         after = ` AND (t.transaction_date < ?
@@ -308,16 +357,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       }
       params.push(size + 1);
       const rows = await db.getAll<ListRow>(
-        `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
-                t.source, t.receipt_id, t.created_at,
-                c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
-                c.is_default AS category_is_default,
-                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
-                (SELECT count(*) FROM transaction_receipts l
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
-           FROM transactions t
-           LEFT JOIN categories c ON c.id = t.category_id
+        `${listRows(where.part.sql)}
           WHERE ${where.sql}${after}
           ORDER BY t.transaction_date DESC, t.created_at DESC, t.id DESC
           LIMIT ?`,
@@ -337,24 +377,15 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)));
       const [rows, totals] = await Promise.all([
         db.getAll<ListRow>(
-          `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
-                  t.source, t.receipt_id, t.created_at,
-                  c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
-                  c.is_default AS category_is_default,
-                  (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
-                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
-                  (SELECT count(*) FROM transaction_receipts l
-                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
-             FROM transactions t
-             LEFT JOIN categories c ON c.id = t.category_id
+          `${listRows(where.part.sql)}
             WHERE ${where.sql}
             ORDER BY t.transaction_date DESC, t.created_at DESC, t.id DESC
             LIMIT ?`,
-          [...where.params, size],
+          [...where.part.params, ...where.params, size],
         ),
         db.getFirst<{ n: number; total: number }>(
-          `SELECT count(*) AS n, COALESCE(SUM(t.amount_minor), 0) AS total FROM transactions t WHERE ${where.sql}`,
-          where.params,
+          `SELECT count(*) AS n, COALESCE(SUM(${where.part.sql}), 0) AS total FROM transactions t WHERE ${where.sql}`,
+          [...where.part.params, ...where.params],
         ),
       ]);
       return { items: rows.map(toListItem), count: totals?.n ?? 0, totalMinor: safeTotal(totals?.total ?? 0) };
@@ -364,11 +395,10 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       const where = whereFor(query);
       const row = await db.getFirst<SummaryRow>(
         `SELECT count(*) AS n,
-                COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount_minor END), 0) AS expense,
-                COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount_minor END), 0) AS income
-           FROM transactions t
-          WHERE ${where.sql}`,
-        where.params,
+                COALESCE(SUM(CASE WHEN type = 'expense' THEN part END), 0) AS expense,
+                COALESCE(SUM(CASE WHEN type = 'income' THEN part END), 0) AS income
+           FROM (SELECT t.type, ${where.part.sql} AS part FROM transactions t WHERE ${where.sql})`,
+        [...where.part.params, ...where.params],
       );
       return {
         count: row?.n ?? 0,
@@ -382,7 +412,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async totalsByCategory(range, type) {
       const rows = await db.getAll<CategoryTotalRow>(
         `SELECT t.category_id, c.name, c.icon, c.color, c.is_default, SUM(t.amount_minor) AS total
-           FROM transactions t
+           FROM category_spending t
            LEFT JOIN categories c ON c.id = t.category_id
           WHERE t.deleted_at IS NULL AND t.type = ?
             AND t.transaction_date >= ? AND t.transaction_date <= ?
@@ -431,16 +461,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async largest(range, type, limit) {
       const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)));
       const rows = await db.getAll<ListRow>(
-        `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.transaction_date,
-                t.source, t.receipt_id, t.created_at,
-                c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
-                c.is_default AS category_is_default,
-                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
-                (SELECT count(*) FROM transaction_receipts l
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
-           FROM transactions t
-           LEFT JOIN categories c ON c.id = t.category_id
+        `${listRows('t.amount_minor')}
           WHERE t.deleted_at IS NULL AND t.type = ? AND t.transaction_date >= ? AND t.transaction_date <= ?
           ORDER BY t.amount_minor DESC, t.transaction_date DESC, t.id
           LIMIT ?`,
@@ -461,19 +482,31 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
                 p.id AS place_id, p.name AS place_name, p.kind AS place_kind,
                 EXISTS (SELECT 1 FROM iou_entries i WHERE i.transaction_id = t.id AND i.deleted_at IS NULL) AS on_credit,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
-                c.is_default AS category_is_default,
-                (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
-                (SELECT count(*) FROM transaction_receipts l
-                  WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
+                c.is_default AS category_is_default, t.one_category, t.amount_minor AS part_minor, ${RECEIPT_COUNTS}
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
            LEFT JOIN money_places p ON p.id = t.money_place_id
           WHERE t.id = ? AND t.deleted_at IS NULL`,
         [id],
       );
-      return row === null ? null : {
+      if (row === null) return null;
+      const parts = await db.getAll<{ category_id: string; name: string; icon: string; color: string; is_default: number; amount_minor: number }>(
+        `SELECT e.category_id, c.name, c.icon, c.color, c.is_default, e.amount_minor
+           FROM entry_categories e JOIN categories c ON c.id = e.category_id
+          WHERE e.transaction_id = ? ORDER BY e.amount_minor DESC, e.category_id`,
+        [id],
+      );
+      return {
             ...toListItem(row),
+            oneCategory: row.one_category === 1,
+            categoryParts: parts.map((part) => ({
+              categoryId: part.category_id,
+              name: part.name,
+              icon: part.icon,
+              color: part.color,
+              isDefault: part.is_default === 1,
+              amountMinor: part.amount_minor,
+            })),
             sphere: row.sphere,
             notes: row.notes,
             updatedAt: row.updated_at,
@@ -515,6 +548,10 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
           id,
         ],
       );
+    },
+
+    async setOneCategory(id, oneCategory, now) {
+      await db.run('UPDATE transactions SET one_category = ?, updated_at = ? WHERE id = ?', [oneCategory ? 1 : 0, now, id]);
     },
 
     async setDeleted(id, deletedAt, now) {

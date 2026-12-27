@@ -1,5 +1,5 @@
 
-import type { ExpenseRow } from '@/domain/insights/spending-memory';
+import { categoryRows, type ExpenseRow } from '@/domain/insights/spending-memory';
 import type { Working } from '@/domain/insights/working';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
@@ -55,7 +55,7 @@ export function totalWorking(spec: AskSpec): Working | null {
 export function largestIncrease(rows: readonly ExpenseRow[], range: DateRange, previous: DateRange): Omit<Extract<AskResult, { kind: 'increase' }>, 'kind' | 'working'> {
   const now = new Map<string, number>();
   const before = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of categoryRows(rows)) {
     if (row.categoryId === null) continue;
     if (row.date >= range.from && row.date <= range.to) now.set(row.categoryId, (now.get(row.categoryId) ?? 0) + row.amountMinor);
     else if (row.date >= previous.from && row.date <= previous.to) before.set(row.categoryId, (before.get(row.categoryId) ?? 0) + row.amountMinor);

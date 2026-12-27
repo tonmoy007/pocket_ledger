@@ -6,7 +6,6 @@ import {
   detectLine,
   detectLines,
   invoiceCategory,
-  splitOffer,
   userLineCategory,
   type DetectContext,
   type DetectLine,
@@ -142,7 +141,7 @@ describe('line detector (D-105, D-106)', () => {
   });
 });
 
-describe('shares, split offer and invoice category (D-107, D-109, D-120)', () => {
+describe('shares and invoice category (D-107, D-120)', () => {
   const lines = [line('a', 'rice', 60_000), line('b', 'shampoo', 30_000), line('c', 'tissue', 5_000)];
   const placed = new Map([
     ['a', { categoryId: 'cat_groceries', band: 'sure' as const }],
@@ -157,14 +156,6 @@ describe('shares, split offer and invoice category (D-107, D-109, D-120)', () =>
       ['cat_personal_care', 30_000, 31],
       ['cat_household', 5_000, 5],
     ]);
-  });
-
-  it('offers a split only when two parts each pass ৳100 and 15%', () => {
-    expect(splitOffer(categoryShares(lines, placed), 'BDT').map((share) => share.categoryId)).toEqual(['cat_groceries', 'cat_personal_care']);
-    const small = [line('a', 'rice', 60_000), line('b', 'shampoo', 9_000)];
-    expect(splitOffer(categoryShares(small, placed), 'BDT')).toEqual([]);
-    const oneCategory = new Map([['a', { categoryId: 'cat_groceries', band: 'sure' as const }]]);
-    expect(splitOffer(categoryShares([lines[0] as DetectLine], oneCategory), 'BDT')).toEqual([]);
   });
 
   it('chooses the invoice category: items, then usual, then shop type, then nothing', () => {

@@ -24,6 +24,9 @@ export const AMOUNT_COLUMNS = {
   wishes: ['amount_minor'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
+/** Amounts that triggers work out again whenever the ones above change (D-270). Never converted or emptied by hand. */
+export const DERIVED_AMOUNT_COLUMNS = ['entry_categories.amount_minor'] as const;
+
 export type AmountTable = keyof typeof AMOUNT_COLUMNS;
 
 /** Tables whose rows name their currency. */

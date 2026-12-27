@@ -18,6 +18,8 @@ export interface ExportSourceRow {
   /** Live receipts linked to the entry (D-99). */
   readonly receiptCount: number;
   readonly walletName: string | null;
+  /** What its receipt items count under each category (D-270), largest first; empty when it counts whole. */
+  readonly parts: readonly { readonly category: ExportSourceRow['category']; readonly amountMinor: number }[];
 }
 
 interface Row {
@@ -62,6 +64,21 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
           ORDER BY t.transaction_date, t.created_at, t.id`,
         [range?.from ?? null, range?.from ?? null, range?.to ?? null, range?.to ?? null],
       );
+      const parts = new Map<string, ExportSourceRow['parts'][number][]>();
+      for (const part of await db.getAll<{ transaction_id: string; category_id: string; name: string; is_default: number; amount_minor: number }>(
+        `SELECT e.transaction_id, e.category_id, c.name, c.is_default, e.amount_minor
+           FROM entry_categories e
+           JOIN transactions t ON t.id = e.transaction_id
+           JOIN categories c ON c.id = e.category_id
+          WHERE t.deleted_at IS NULL
+            AND (? IS NULL OR t.transaction_date >= ?) AND (? IS NULL OR t.transaction_date <= ?)
+          ORDER BY e.transaction_id, e.amount_minor DESC, e.category_id`,
+        [range?.from ?? null, range?.from ?? null, range?.to ?? null, range?.to ?? null],
+      )) {
+        const of = parts.get(part.transaction_id) ?? [];
+        of.push({ category: { id: part.category_id, name: part.name, isDefault: part.is_default === 1 }, amountMinor: part.amount_minor });
+        parts.set(part.transaction_id, of);
+      }
       return rows.map((row) => ({
         id: row.id,
         transactionDate: row.transaction_date,
@@ -75,6 +92,7 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
         source: row.source,
         receiptCount: row.receipt_count,
         walletName: row.wallet_name,
+        parts: parts.get(row.id) ?? [],
       }));
     },
   };

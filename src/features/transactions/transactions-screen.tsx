@@ -470,7 +470,10 @@ export function TransactionRow({
   const amount = money(item.amountMinor);
   const sourceLabel = t(`transactions.source.${item.source}`);
   // The full line stays in the screen-reader label; the row itself shows the source icon and a category badge.
-  const details = [sourceLabel, category];
+  const others = item.otherCategoryCount;
+  const details = [sourceLabel, others === 0 ? category : `${category}, ${t(others === 1 ? 'transactions.categories.more.one' : 'transactions.categories.more', { n: formatCount(others, language) })}`];
+  // In a list of some categories only a part of a receipt may count; the row shows it beside the full amount (D-270).
+  const counted = item.partMinor < item.amountMinor ? t('transactions.part', { amount: money(item.partMinor) }) : null;
   const extras: string[] = [];
   if (item.receiptItemCount > 0) {
     const label = t('transactions.items', { n: formatCount(item.receiptItemCount, language) });
@@ -500,7 +503,7 @@ export function TransactionRow({
         <TouchableRipple
           style={[styles.ripple, first ? styles.rowFirst : null, last ? styles.rowLast : null]}
           accessibilityRole="button"
-          accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
+          accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${counted === null ? '' : `${counted}, `}${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
           accessibilityHint={t('detail.open')}
           testID={`transaction-${item.source}`}
           {...(menuItems !== undefined && onMenu !== undefined ? rowActionProps(menuItems, onMenu) : null)}
@@ -521,6 +524,11 @@ export function TransactionRow({
                     {category}
                   </Text>
                 </View>
+                {others > 0 ? (
+                  <Text variant="labelSmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]} testID="transaction-more-categories">
+                    {`+${formatCount(others, language)}`}
+                  </Text>
+                ) : null}
                 {extras.length > 0 ? (
                   <Text variant="bodySmall" numberOfLines={2} style={[styles.extras, { color: theme.colors.onSurfaceVariant }]}>
                     {extras.join(' · ')}
@@ -532,6 +540,11 @@ export function TransactionRow({
               <Text variant="titleMedium" testID="transaction-amount" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
                 {amount}
               </Text>
+              {counted === null ? null : (
+                <Text variant="labelSmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]} testID="transaction-part">
+                  {counted}
+                </Text>
+              )}
               <View style={styles.type}>
                 <Icon source={expense ? 'arrow-top-right' : 'arrow-bottom-left'} size={12} color={theme.colors.onSurfaceVariant} />
                 <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>

@@ -5,7 +5,7 @@ import { createTransactionRepository } from '@/db/repositories/transaction-repos
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { Weekday } from '@/domain/dashboard/dashboard';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
-import { HIDDEN_DAYS, IDEA_SNOOZE_DAYS, MAX_IDEAS, findIdeas, ideaKey, monthBack, type Idea } from '@/domain/insights/ideas';
+import { IDEA_SNOOZE_DAYS, MAX_IDEAS, findIdeas, ideaKey, monthBack, type Idea } from '@/domain/insights/ideas';
 import { MEMORY_LOOKBACK_DAYS, computeMemory, homeInsight, insightKey, type Insight, type MemorySnapshot } from '@/domain/insights/spending-memory';
 import { workingForIdea, workingForInsight, workingSchema, type Working } from '@/domain/insights/working';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
@@ -78,8 +78,7 @@ export function createInsightService(
       repository.categoryFacts(),
       limits.listLive(),
     ]);
-    const linesFrom = [monthBack(today, 2).from, addDays(today, -HIDDEN_DAYS)].sort()[0] ?? today;
-    const receiptLines = await repository.receiptLines(linesFrom, today);
+    const receiptLines = await repository.receiptLines(monthBack(today, 2).from, today);
     const currency = await readLedgerCurrency(db);
     const memory = computeMemory({ currency, today, weekStart, expenses, firstExpenseDate, categories });
     const ideas = findIdeas({

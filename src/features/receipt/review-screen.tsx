@@ -35,7 +35,8 @@ import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import type { CategoryGroup } from '@/domain/category/groups';
-import { categoryShares, invoiceCategory, splitOffer, userLineCategory, type DetectLine, type LineCategory } from '@/domain/lines/detector';
+import { categoryPartsOf } from '@/domain/lines/category-parts';
+import { categoryShares, invoiceCategory, userLineCategory, type DetectLine, type LineCategory } from '@/domain/lines/detector';
 import { lineKey } from '@/domain/lines/normalize';
 import { toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput } from '@/domain/money/money';
@@ -137,10 +138,7 @@ export function ReceiptReviewScreen() {
 
   useEffect(() => {
     if (phase !== 'idle') return;
-    // "Split into N" (D-109): the receipt is saved; its split screen takes this screen's place.
-    const split = useReceiptScanStore.getState().consumePendingSplit();
-    if (split) router.replace({ pathname: '/receipt/split', params: { receiptId: split.receiptId, entryId: split.entryId } });
-    else if (useReceiptScanStore.getState().consumeRetake()) router.replace('/receipt/capture');
+    if (useReceiptScanStore.getState().consumeRetake()) router.replace('/receipt/capture');
     else if (router.canGoBack()) router.back();
     else router.replace('/scan');
   }, [phase, router]);
@@ -240,8 +238,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [learnToast, setLearnToast] = useState<{ readonly lineId: string; readonly previous: LineCategory | undefined; readonly key: string; readonly categoryId: string } | null>(null);
   const [printedName, setPrintedName] = useState<string | null>(null);
   const merchantTouched = useRef(false);
-  /** "Split into N" was tapped: save, then open the split screen (D-109). */
-  const splitRequested = useRef(false);
 
   const evaluation = useMemo(() => evaluateForm(form, today, tolerance), [form, today, tolerance]);
   const attention = useMemo(() => itemsNeedingAttention(form, evaluation), [form, evaluation]);
@@ -321,7 +317,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     return merged;
   }, [detected, picks]);
   const shares = useMemo(() => categoryShares(detectLines, placed), [detectLines, placed]);
-  const splitParts = useMemo(() => splitOffer(shares, moneyFormat.currency), [shares, moneyFormat.currency]);
 
   // Category from how this shop was filed before (and the words in its name), as on the entry form.
   useEffect(() => {
@@ -356,12 +351,23 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         });
   const receiptCategoryId = categoryTouched ? form.categoryId : (invoice?.categoryId ?? form.categoryId);
 
-  const meterRequest = {
-    categoryId: target === null ? receiptCategoryId : null,
+  // What this receipt will count under each category once saved (D-270).
+  const { meters, labelOf } = useLimitMeters({
     date: evaluation.errors.has('date') ? null : form.date,
-    amountMinor: evaluation.totalMinor,
-  };
-  const { meters, labelOf } = useLimitMeters(meterRequest);
+    parts:
+      target !== null || receiptCategoryId === null || evaluation.totalMinor === null
+        ? null
+        : categoryPartsOf(evaluation.totalMinor, receiptCategoryId, {
+            lines: detectLines.map((line) => {
+              const place = placed.get(line.id);
+              return { categoryId: place?.categoryId ?? null, band: place?.band ?? null, totalMinor: line.totalMinor };
+            }),
+            taxMinor: evaluation.taxMinor,
+            discountMinor: evaluation.discountMinor,
+            roundingMinor: evaluation.roundingMinor,
+            totalMinor: evaluation.totalMinor,
+          }),
+  });
 
   const pickLine = (lineId: string, categoryId: string) => {
     const previous = picks.get(lineId);
@@ -519,7 +525,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     else void attach(to, { amount: 'receipts', date: 'receipt' }, false);
   };
 
-  const attach = async (to: AttachTarget, choice: AttachChoice, useReceiptMerchant: boolean, splitAfter = splitRequested.current) => {
+  const attach = async (to: AttachTarget, choice: AttachChoice, useReceiptMerchant: boolean) => {
     setAsking(null);
     if (evaluation.totalMinor === null) return;
     setSaving(true);
@@ -533,7 +539,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         useReceiptMerchant,
       });
       learnAfterSave();
-      if (splitAfter) useReceiptScanStore.getState().setPendingSplit({ receiptId: ids.receiptId, entryId: to.transactionId });
       useReceiptScanStore
         .getState()
         .finishAttached(result.undoGroupId === null ? null : { transactionId: to.transactionId, title: to.title, undoGroupId: result.undoGroupId });
@@ -550,8 +555,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     }
   };
 
-  const save = async (duplicateAccepted: boolean, split = false) => {
-    splitRequested.current = split;
+  const save = async (duplicateAccepted: boolean) => {
     setExactMatch(null);
     if (target !== null) {
       startAttach(target);
@@ -580,9 +584,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         moneyPlaceId: wallets.value,
       });
       learnAfterSave();
-      if (splitRequested.current && result.savedAt !== null) {
-        useReceiptScanStore.getState().setPendingSplit({ receiptId: ids.receiptId, entryId: result.transactionId });
-      }
       // Only now is the expense on the ledger. Ending the scan closes this screen; the screen
       // underneath offers Undo.
       useReceiptScanStore
@@ -891,11 +892,9 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
           categories={categories}
           groups={groups}
           groupOf={groupOf}
-          splitParts={splitParts}
           money={money}
           onPick={pickLine}
           onConfirm={confirmLine}
-          onSplit={() => void save(false, true)}
         />
 
         <LimitMeters meters={meters} labelOf={labelOf} money={money} />

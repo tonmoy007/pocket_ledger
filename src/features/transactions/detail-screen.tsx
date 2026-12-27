@@ -25,6 +25,7 @@ import { systemClock } from '@/utils/clock';
 
 import { canHaveWallet } from '@/domain/habit/wallets';
 import { WALLET_ICON } from '@/features/wallets/wallet-icon';
+import { ItemsSection } from './items-section';
 import { ReceiptsSection } from './receipts-section';
 import { useUndone } from './undo-snackbar';
 
@@ -254,6 +255,8 @@ export function TransactionDetailScreen() {
             </Button>
           </MotionView>
         ) : null}
+
+        <ItemsSection transaction={transaction} money={money} onChanged={load} />
 
         <ReceiptsSection transaction={transaction} title={title} money={money} onChanged={load} />
       </ScrollView>

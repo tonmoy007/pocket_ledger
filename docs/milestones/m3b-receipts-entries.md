@@ -1,5 +1,7 @@
 # M3b session 5 — receipts and entries (2026-12-10)
 
+> Split by category, described below, was removed on 2026-12-27: a receipt stays one entry and counts by its items (D-270).
+
 Session 5 of the phased order (D-140): receipts and entries linked many to many, so a receipt can be attached to an expense already logged, shared by several expenses, or split into one expense per category; the scanner's duplicate warning becomes "Already logged this?"; the detail screen shows an entry's receipts; and a receipt screen shows the stitched scanned copy, its lines, what the lines were by category and the shop. Decisions D-91 to D-102 in [`plan.md`](../plan.md), design on the [attach canvas](https://claude.ai/artifact/5GSwG7928qU4F5VuXmPuxi).
 
 **Status: built and tested off-device. Not yet run on an emulator or a phone.** Session 5 is done when `e2e:attach` has passed on the emulator and the screens have been looked at in both languages (execution plan §5).

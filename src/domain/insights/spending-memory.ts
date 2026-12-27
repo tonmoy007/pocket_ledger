@@ -22,6 +22,18 @@ export interface ExpenseRow {
   readonly categoryId: string | null;
   readonly merchantKey: string | null;
   readonly merchant: string | null;
+  /** What its receipt items count under each category (D-270), adding up to the amount; absent when it counts whole. */
+  readonly parts?: readonly CategoryPart[];
+}
+
+export interface CategoryPart {
+  readonly categoryId: string;
+  readonly amountMinor: number;
+}
+
+/** One row per entry and category, for every figure about a category. Figures about entries or shops read the entries. */
+export function categoryRows(expenses: readonly ExpenseRow[]): ExpenseRow[] {
+  return expenses.flatMap((row) => (row.parts === undefined ? [row] : row.parts.map((part) => ({ ...row, ...part, parts: undefined }))));
 }
 
 export interface CategoryFacts {
@@ -173,11 +185,12 @@ export function computePatterns(input: MemoryInput): Patterns {
   const byCategory = new Map<string, { count: number; totalMinor: number }>();
   const byWeekday = [0, 0, 0, 0, 0, 0, 0];
   const byMerchant = new Map<string, { name: string; count: number; totalMinor: number }>();
+  for (const row of categoryRows(expenses)) {
+    if (row.categoryId === null) continue;
+    const entry = byCategory.get(row.categoryId) ?? { count: 0, totalMinor: 0 };
+    byCategory.set(row.categoryId, { count: entry.count + 1, totalMinor: entry.totalMinor + row.amountMinor });
+  }
   for (const row of expenses) {
-    if (row.categoryId !== null) {
-      const entry = byCategory.get(row.categoryId) ?? { count: 0, totalMinor: 0 };
-      byCategory.set(row.categoryId, { count: entry.count + 1, totalMinor: entry.totalMinor + row.amountMinor });
-    }
     const weekday = dayOfWeek(row.date);
     byWeekday[weekday] = (byWeekday[weekday] ?? 0) + 1;
     if (row.merchantKey !== null && row.merchantKey !== '') {
@@ -274,17 +287,18 @@ export function weeklySpending(input: MemoryInput): Insight | null {
 export function categoryChanges(input: MemoryInput): Insight[] {
   const windows = weekWindows(input.today, input.weekStart, input.firstExpenseDate);
   if (windows.earlier.length < WEEKLY_MIN_WEEKS) return [];
-  const ids = new Set(input.expenses.map((row) => row.categoryId).filter((id): id is string => id !== null));
+  const expenses = categoryRows(input.expenses);
+  const ids = new Set(expenses.map((row) => row.categoryId).filter((id): id is string => id !== null));
   const found: Insight[] = [];
   for (const categoryId of ids) {
     if (isEssential(input.categories, categoryId)) continue;
     const inCategory = (row: ExpenseRow) => row.categoryId === categoryId;
-    const currentMinor = totalIn(input.expenses, windows.current, inCategory);
-    const baselineMinor = Math.floor(sum(windows.earlier.map((range) => totalIn(input.expenses, range, inCategory))) / windows.earlier.length);
+    const currentMinor = totalIn(expenses, windows.current, inCategory);
+    const baselineMinor = Math.floor(sum(windows.earlier.map((range) => totalIn(expenses, range, inCategory))) / windows.earlier.length);
     const changePercent = percentChange(currentMinor, baselineMinor);
     if (baselineMinor < scaleStep(CATEGORY_BASELINE_MIN_MINOR, input.currency) || changePercent === null) continue;
     if (changePercent < CATEGORY_CHANGE_PERCENT || currentMinor - baselineMinor < scaleStep(CATEGORY_CHANGE_MIN_MINOR, input.currency)) continue;
-    const rows = input.expenses.filter(inCategory);
+    const rows = expenses.filter(inCategory);
     found.push({ type: 'category_up', categoryId, currentMinor, baselineMinor, changePercent, week: windows.current, evidence: evidenceFor(rows, windows) });
   }
   return found.sort((a, b) => excess(b) - excess(a) || (a.type === 'category_up' && b.type === 'category_up' ? a.categoryId.localeCompare(b.categoryId) : 0)).slice(0, 2);
@@ -303,26 +317,31 @@ export function madInt(values: readonly number[]): number {
 /**
  * Entries of the last 7 days far above the usual entry in their category: above the median plus
  * three times the spread (at least a tenth of the median), at least twice the median and at least
- * ৳500, against at least 8 entries of the 90 days before. Essentials are left out.
+ * ৳500, against at least 8 entries of the 90 days before. Essentials are left out. A receipt's items
+ * are held against their own categories; an entry is named once, for its largest unusual part.
  */
 export function unusualExpenses(input: MemoryInput): Insight[] {
   const recentFrom = addDays(input.today, -(ANOMALY_RECENT_DAYS - 1));
   const baseline: DateRange = { from: addDays(recentFrom, -ANOMALY_BASELINE_DAYS), to: addDays(recentFrom, -1) };
   const found: Insight[] = [];
+  const expenses = categoryRows(input.expenses);
   const byCategory = new Map<string, number[]>();
-  for (const row of input.expenses) {
+  for (const row of expenses) {
     if (row.categoryId === null || row.date < baseline.from || row.date > baseline.to) continue;
     const list = byCategory.get(row.categoryId) ?? [];
     list.push(row.amountMinor);
     byCategory.set(row.categoryId, list);
   }
-  for (const row of input.expenses) {
+  const named = new Set<string>();
+  for (const row of [...expenses].sort((a, b) => b.amountMinor - a.amountMinor)) {
+    if (named.has(row.id)) continue;
     if (row.date < recentFrom || row.categoryId === null || isEssential(input.categories, row.categoryId)) continue;
     const history = byCategory.get(row.categoryId);
     if (history === undefined || history.length < ANOMALY_MIN_ENTRIES) continue;
     const median = medianInt(history);
     const spread = Math.max(madInt(history), Math.floor(median / 10));
     if (row.amountMinor < scaleStep(ANOMALY_MIN_MINOR, input.currency) || row.amountMinor < 2 * median || row.amountMinor <= median + 3 * spread) continue;
+    named.add(row.id);
     found.push({
       type: 'unusual_expense',
       transactionId: row.id,

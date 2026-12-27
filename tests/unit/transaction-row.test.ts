@@ -27,7 +27,7 @@ describe('transaction row', () => {
     expect(row).toContain('{category}');
     expect(row).not.toContain('{details.join(\' · \')}');
     expect(row).not.toMatch(/details\.join\(' · '\)/);
-    expect(row).toContain("const details = [sourceLabel, category];");
+    expect(row).toContain('const details = [sourceLabel, others === 0 ? category :');
     expect(row).toContain("details.join(', ')");
     expect(row).toContain("{extras.join(' · ')}");
   });

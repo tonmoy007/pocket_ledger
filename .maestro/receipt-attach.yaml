@@ -1,7 +1,7 @@
 # Attaches a scanned receipt to an expense already logged (session 5, D-94 to D-97): adds a
 # typed expense, opens it, adds the receipt from three gallery photos, answers "Which is
 # right?", checks the receipts bar, opens the receipt screen (scanned copy, a line found on
-# it, categories, shop sheet), splits nothing, removes the receipt and undoes that.
+# it, categories, shop sheet), removes the receipt and undoes that.
 #
 # Needs: an Android 13+ emulator or device, a release build installed, and the test photos
 # pushed with scripts/push-test-receipts.sh (they must be the three newest photos).
