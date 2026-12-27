@@ -1,6 +1,7 @@
 import { daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { amountDigits, amountNumber, type ItemAmount } from '@/domain/shopping/amount';
 import type { ItemReport } from '@/domain/shopping/item-report';
+import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import type { Rhythm } from '@/domain/shopping/rhythm';
 import type { Language } from '@/domain/settings/settings';
 import { formatCount } from '@/localization/format';
@@ -20,6 +21,19 @@ export function reasonText(rhythm: Rhythm, today: LocalDate, t: T, language: Lan
   const base = rhythm.own ? 'shopping.suggest.own' : 'shopping.suggest.reason';
   const key = ago === 0 ? (`${base}.today` as const) : ago === 1 ? (`${base}.one` as const) : base;
   return t(key, { every: formatCount(rhythm.everyDays, language), ago: formatCount(ago, language) });
+}
+
+const NAMES_IN_SUMMARY = 4;
+
+/** What an entry says was bought: "Rice, eggs, oil and 2 more", short enough for its description. */
+export function tripSummary(names: readonly string[], t: T, language: Language): string {
+  let shown = names.length <= NAMES_IN_SUMMARY ? names.length : NAMES_IN_SUMMARY - 1;
+  for (;;) {
+    const list = names.slice(0, shown).join(', ');
+    const text = shown === names.length ? list : t('shopping.home.more', { names: list, n: formatCount(names.length - shown, language) });
+    if (shown <= 1 || text.length <= ENTRY_TEXT_LIMITS.description) return text;
+    shown--;
+  }
 }
 
 /** "4 times, 20 litres". */

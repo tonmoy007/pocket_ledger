@@ -9,11 +9,12 @@ import {
   type ListRow,
   type ShownPurchase,
   type SkipState,
+  type TickFacts,
   type ShoppingRepository,
 } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import type { DefaultCategoryId } from '@/domain/category/default-categories';
-import { addDays, daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, daysBetween, isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import { contains } from '@/domain/report/report';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
@@ -22,9 +23,10 @@ import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemRepor
 import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
-import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
+import { MAX_ITEMS_AT_ONCE, parseItemInput, resolveAmount, splitItems } from '@/domain/shopping/parse-input';
 import { hideUntil, isOften, MAX_SKIPS, overdueDays, quietReason, rhythmOf, suggestState, tripLead, type BoughtOn, type Quiet, type Rhythm } from '@/domain/shopping/rhythm';
 import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
+import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
@@ -37,7 +39,7 @@ import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 export { ShoppingError } from '@/services/shopping-items';
 
 /** An item as the screens show it. Name and icon are resolved with the app language there. */
-export type ItemView = Pick<ItemRecord, 'id' | 'builtinKey' | 'name' | 'icon' | 'usualUnit' | 'suggest' | 'buyEveryDays'>;
+export type ItemView = Pick<ItemRecord, 'id' | 'builtinKey' | 'name' | 'icon' | 'itemKind' | 'usualUnit' | 'suggest' | 'buyEveryDays'>;
 
 export interface RowView extends ListRow {
   readonly item: ItemView;
@@ -52,6 +54,23 @@ export type AddResult =
   | { readonly status: 'added'; readonly rowId: string; readonly item: ItemView }
   /** An open row for this item exists. `more` is what "Add … " would raise it by, if they can be added up. */
   | { readonly status: 'on_list'; readonly row: RowView; readonly more: ItemAmount | null };
+
+export interface AddManyResult {
+  readonly addedRowIds: readonly string[];
+  readonly alreadyOnList: readonly ItemView[];
+}
+
+/** One shopping trip: the day and the shop, if the user named one. */
+export interface ShoppingTrip {
+  /** Null keeps the day each item was ticked. */
+  readonly boughtOn: LocalDate | null;
+  readonly merchant: string | null;
+}
+
+export interface FinishedTrip {
+  readonly rowIds: readonly string[];
+  readonly before: readonly TickFacts[];
+}
 
 /** A name offered while typing: an item in use, or a bundled one not used yet. */
 export interface ItemOffer {
@@ -123,8 +142,8 @@ export interface SuggestionsView {
   readonly today: LocalDate;
   /** Probably due, most overdue first. */
   readonly due: readonly Suggestion[];
-  /** Bought about every day: quick buttons, with nothing said about timing. */
-  readonly often: readonly ItemView[];
+  /** What the user usually buys and has not on the list: quick buttons, with nothing said about timing. */
+  readonly usual: readonly ItemView[];
 }
 
 export interface BasketView {
@@ -147,6 +166,10 @@ export interface ShoppingService {
   basket(): Promise<BasketView>;
   offers(text: string): Promise<ItemOffer[]>;
   add(text: string): Promise<AddResult>;
+  /** Adds several items typed in one go. An item already on the list stays as it is. */
+  addMany(text: string): Promise<AddManyResult>;
+  /** Undo of `addMany`: takes the rows off again, except what was ticked since. */
+  removeMany(rowIds: readonly string[]): Promise<void>;
   /** Adds an offered name, with an amount typed after it if there is one. */
   addOffer(offer: Pick<ItemOffer, 'itemId' | 'builtinKey'>, text: string): Promise<AddResult>;
   raise(rowId: string, by: unknown): Promise<void>;
@@ -156,9 +179,14 @@ export interface ShoppingService {
   untick(rowId: string): Promise<void>;
   remove(rowId: string): Promise<void>;
   restore(rowId: string): Promise<void>;
-  /** Clears the ticked rows. The purchases stay. Returns the cleared row ids, for Undo. */
-  finish(): Promise<readonly string[]>;
-  unfinish(rowIds: readonly string[]): Promise<void>;
+  /**
+   * Clears the ticked rows. The purchases stay, and take the day and shop of the trip when they are
+   * given. Returns what Undo needs.
+   */
+  finish(trip?: ShoppingTrip): Promise<FinishedTrip>;
+  unfinish(finished: FinishedTrip): Promise<void>;
+  /** The day of the latest tick, and where groceries were bought lately. */
+  finishDefaults(): Promise<{ readonly boughtOn: LocalDate; readonly shops: readonly string[] }>;
 
   items(period?: ItemReportPeriod): Promise<ItemsView>;
   images(): Promise<ReadonlyMap<string, string>>;
@@ -181,6 +209,10 @@ export interface ShoppingServiceDeps {
 }
 
 const MAX_OFFERS = 5;
+const MAX_USUAL = 8;
+/** Bought on this many days, an item is one of the usual ones. */
+const USUAL_TIMES = 2;
+const MAX_SHOPS = 6;
 const GROCERIES: DefaultCategoryId = 'cat_groceries';
 /** Base64 of a 40 KB photo. */
 export const MAX_IMAGE_BASE64 = 55_000;
@@ -189,6 +221,15 @@ const amountSchema = z.object({ base: z.number().int().min(1).max(MAX_AMOUNT_BAS
 /** Up to a year, like the column. */
 export const MAX_EVERY_DAYS = 365;
 const suggestingSchema = z.object({ suggest: z.boolean(), buyEveryDays: z.number().int().min(1).max(MAX_EVERY_DAYS).nullable() });
+const tripSchema = z.object({
+  boughtOn: z.string().refine(isValidLocalDate, 'Not a calendar date').nullable(),
+  merchant: z
+    .string()
+    .trim()
+    .max(ENTRY_TEXT_LIMITS.merchant)
+    .transform((text) => (text.length === 0 ? null : text))
+    .nullable(),
+});
 const rowInputSchema = z.object({
   amount: amountSchema.nullable(),
   brand: z
@@ -308,23 +349,24 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const leadDays = tripLead(days.map((day) => day.boughtOn));
       const now = today();
       const due: Suggestion[] = [];
-      const often: { readonly item: ItemView; readonly times: number }[] = [];
+      const usual: { readonly item: ItemView; readonly times: number }[] = [];
       for (const item of items) {
         const purchases = byItem.get(item.id) ?? [];
         if (!item.suggest || onList.has(item.id)) continue;
         const rhythm = rhythmOf(purchases, item.buyEveryDays);
-        if (rhythm === null) continue;
         const { hiddenUntil, skips } = skipped.get(item.id) ?? { hiddenUntil: null, skips: 0 };
-        const state = suggestState({ rhythm, today: now, leadDays, hiddenUntil, skips });
-        if (state === 'due') due.push({ item, rhythm, amount: purchases.findLast((purchase) => purchase.amount !== null)?.amount ?? null });
-        else if (state === 'often') often.push({ item, times: purchases.length });
+        const state = rhythm === null ? 'no' : suggestState({ rhythm, today: now, leadDays, hiddenUntil, skips });
+        const times = new Set(purchases.map((purchase) => purchase.boughtOn)).size;
+        if (rhythm !== null && state === 'due') due.push({ item, rhythm, amount: purchases.findLast((purchase) => purchase.amount !== null)?.amount ?? null });
+        // "Not now" also means not as a button.
+        else if (state === 'often' || (times >= USUAL_TIMES && skips === 0)) usual.push({ item, times });
       }
       return {
         today: now,
         due: due.sort((a, b) => overdueDays(b.rhythm, now) - overdueDays(a.rhythm, now)),
-        often: often
+        usual: usual
           .sort((a, b) => b.times - a.times)
-          .slice(0, MAX_OFFERS)
+          .slice(0, MAX_USUAL)
           .map((entry) => entry.item),
       };
     },
@@ -398,6 +440,32 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       });
     },
 
+    addMany(text) {
+      return write(async (repo, now) => {
+        const parts = splitItems(text);
+        if (parts.length === 0 || parts.length > MAX_ITEMS_AT_ONCE) throw new ShoppingError('INVALID_INPUT');
+        const addedRowIds: string[] = [];
+        const alreadyOnList: ItemView[] = [];
+        for (const part of parts) {
+          const input = await readInput(repo, part);
+          const item = await resolveItem(repo, input.name, now);
+          const result = await putOnList(repo, item, resolveAmount(input.amount, item.usualUnit), now);
+          if (result.status === 'added') addedRowIds.push(result.rowId);
+          else if (!alreadyOnList.some((known) => known.id === item.id)) alreadyOnList.push(item);
+        }
+        return { addedRowIds, alreadyOnList };
+      });
+    },
+
+    removeMany(rowIds) {
+      return write(async (repo, now) => {
+        for (const id of rowIds) {
+          const row = await repo.findRow(id);
+          if (row?.state === 'open') await repo.setRowState(id, 'removed', now);
+        }
+      });
+    },
+
     addOffer(offer, text) {
       return write(async (repo, now) => {
         const builtin = offer.builtinKey === null ? null : builtinItem(offer.builtinKey);
@@ -466,21 +534,34 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       });
     },
 
-    finish() {
+    finish(trip) {
       return write(async (repo, now) => {
-        const ids = (await repo.listRows()).filter((row) => row.state === 'ticked').map((row) => row.id);
-        for (const id of ids) await repo.setRowState(id, 'cleared', now);
-        return ids;
+        const rowIds = (await repo.listRows()).filter((row) => row.state === 'ticked').map((row) => row.id);
+        const before = trip === undefined ? [] : await repo.tickFacts(rowIds);
+        if (trip !== undefined) {
+          const { boughtOn, merchant } = tripSchema.parse(trip);
+          for (const facts of before) await repo.setTickFacts({ rowId: facts.rowId, boughtOn: boughtOn ?? facts.boughtOn, merchant }, now);
+        }
+        for (const id of rowIds) await repo.setRowState(id, 'cleared', now);
+        return { rowIds, before };
       });
     },
 
-    unfinish(rowIds) {
+    unfinish({ rowIds, before }) {
       return write(async (repo, now) => {
+        for (const facts of before) await repo.setTickFacts(facts, now);
         for (const id of rowIds) {
           const row = await repo.findRow(id);
           if (row?.state === 'cleared') await repo.setRowState(id, 'ticked', now);
         }
       });
+    },
+
+    async finishDefaults() {
+      const repo = createShoppingRepository(deps.db);
+      const ticked = (await repo.listRows()).filter((row) => row.state === 'ticked').map((row) => row.id);
+      const days = (await repo.tickFacts(ticked)).map((facts) => facts.boughtOn).sort();
+      return { boughtOn: days.at(-1) ?? today(), shops: await repo.recentShops(GROCERIES, MAX_SHOPS) };
     },
 
     async items(period = 'months3') {

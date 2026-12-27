@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, IconButton, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, IconButton, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
@@ -19,8 +19,8 @@ const ENTER = FadeIn.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 
 /**
- * Under the list: what is probably due, each with its reason, and quick buttons for daily items. It
- * says when something is usually bought and when last, never what is left at home (D-231).
+ * Under the list: what is probably due, each with its reason. It says
+ * when something is usually bought and when last, never what is left at home (D-231).
  */
 export function Suggestions({
   view,
@@ -38,7 +38,7 @@ export function Suggestions({
   const { t, language } = useTranslation();
   const theme = useTheme();
   const [all, setAll] = useState(false);
-  const { due, often, today } = view;
+  const { due, today } = view;
   const shown = all ? due : due.slice(0, SHOWN);
 
   const row = ({ item, rhythm }: Suggestion) => {
@@ -87,23 +87,6 @@ export function Suggestions({
           ) : null}
         </View>
       ) : null}
-      {often.length > 0 ? (
-        <View style={styles.section} testID="shopping-often">
-          <Text variant="titleMedium" accessibilityRole="header">
-            {t('shopping.suggest.often')}
-          </Text>
-          <View style={styles.chips}>
-            {often.map((item) => {
-              const name = itemDisplayName(item, language);
-              return (
-                <Chip key={item.id} mode="outlined" icon="plus" accessibilityLabel={t('shopping.suggest.add', { name })} testID={`shopping-often-${item.id}`} onPress={() => onAdd(item)}>
-                  {name}
-                </Chip>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
     </>
   );
 }
@@ -114,7 +97,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8 },
   action: { marginHorizontal: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   start: { alignSelf: 'flex-start' },
   tabular: { fontVariant: ['tabular-nums'] },
 });

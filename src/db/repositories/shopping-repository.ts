@@ -12,6 +12,8 @@ export interface ItemRecord {
   readonly builtinKey: string | null;
   readonly name: string | null;
   readonly icon: string | null;
+  /** What kind of thing it is (`ITEM_KINDS`), or null when nobody knows. */
+  readonly itemKind: string | null;
   readonly usualUnit: ItemAmount['unit'] | null;
   /** Suggestions for this item are on. */
   readonly suggest: boolean;
@@ -52,6 +54,13 @@ export interface ListRow {
   readonly brand: string | null;
   readonly expectedMinor: number | null;
   readonly state: RowState;
+}
+
+/** When and where a ticked row was bought. */
+export interface TickFacts {
+  readonly rowId: string;
+  readonly boughtOn: string;
+  readonly merchant: string | null;
 }
 
 export interface ItemUse {
@@ -117,6 +126,7 @@ interface ItemRow {
   builtin_key: string | null;
   name: string | null;
   icon: string | null;
+  item_kind: string | null;
   usual_unit: string | null;
   suggest: number;
   buy_every_days: number | null;
@@ -153,7 +163,7 @@ function toAmount(row: AmountColumns): ItemAmount | null {
 }
 
 function toItem(row: ItemRow): ItemRecord {
-  return { id: row.id, builtinKey: row.builtin_key, name: row.name, icon: row.icon, usualUnit: row.usual_unit !== null && isItemUnit(row.usual_unit) ? row.usual_unit : null, suggest: row.suggest === 1, buyEveryDays: row.buy_every_days };
+  return { id: row.id, builtinKey: row.builtin_key, name: row.name, icon: row.icon, itemKind: row.item_kind, usualUnit: row.usual_unit !== null && isItemUnit(row.usual_unit) ? row.usual_unit : null, suggest: row.suggest === 1, buyEveryDays: row.buy_every_days };
 }
 
 function toListRow(row: ShoppingRow): ListRow {
@@ -239,6 +249,11 @@ export interface ShoppingRepository {
   /** Removes what a tick wrote. A purchase that a receipt line has joined stays, as the receipt's. */
   deleteTick(shoppingItemId: string): Promise<void>;
   setTickAmount(shoppingItemId: string, amount: ItemAmount | null, now: string): Promise<void>;
+  /** Day and shop of what was ticked from these rows and is on no receipt yet. */
+  tickFacts(rowIds: readonly string[]): Promise<TickFacts[]>;
+  setTickFacts(facts: TickFacts, now: string): Promise<void>;
+  /** Shops of recent expenses in a category, latest first. */
+  recentShops(categoryId: string, limit: number): Promise<string[]>;
   purchases(itemId: string): Promise<ShownPurchase[]>;
   /** Purchases of every item in a period, oldest first. */
   purchasesBetween(range: DateRange): Promise<ShownPurchase[]>;
@@ -276,7 +291,7 @@ export interface ShoppingRepository {
   deleteReceiptName(nameKey: string): Promise<void>;
 }
 
-const ITEM_COLUMNS = 'id, builtin_key, name, icon, usual_unit, suggest, buy_every_days';
+const ITEM_COLUMNS = 'id, builtin_key, name, icon, item_kind, usual_unit, suggest, buy_every_days';
 const LINE_PURCHASE = 'p.id, p.item_id AS itemId, p.bought_on AS boughtOn, p.source, p.shopping_item_id AS shoppingItemId';
 const ROW_COLUMNS = 'id, item_id, amount_base, unit, brand, expected_minor, state';
 
@@ -462,6 +477,33 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         now,
         shoppingItemId,
       ]);
+    },
+    async tickFacts(rowIds) {
+      const facts: TickFacts[] = [];
+      for (const rowId of rowIds) {
+        const row = await db.getFirst<TickFacts>(
+          "SELECT shopping_item_id AS rowId, bought_on AS boughtOn, merchant FROM item_purchases WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
+          [rowId],
+        );
+        if (row !== null) facts.push(row);
+      }
+      return facts;
+    },
+    async setTickFacts({ rowId, boughtOn, merchant }, now) {
+      await db.run(
+        "UPDATE item_purchases SET bought_on = ?, merchant = ?, merchant_key = ?, updated_at = ? WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
+        [boughtOn, merchant, merchantKeyOf(merchant), now, rowId],
+      );
+    },
+    async recentShops(categoryId, limit) {
+      // SQLite takes the other columns of a MAX() query from the row that has it.
+      const rows = await db.getAll<{ merchant: string }>(
+        `SELECT merchant, MAX(transaction_date || created_at) AS latest FROM transactions
+          WHERE type = 'expense' AND category_id = ? AND merchant IS NOT NULL AND merchant_key IS NOT NULL AND deleted_at IS NULL
+          GROUP BY merchant_key ORDER BY latest DESC LIMIT ?`,
+        [categoryId, limit],
+      );
+      return rows.map((row) => row.merchant);
     },
     async purchases(itemId) {
       const rows = await db.getAll<ShownPurchaseRow>(

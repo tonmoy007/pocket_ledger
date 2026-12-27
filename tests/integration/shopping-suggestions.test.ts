@@ -62,7 +62,7 @@ describe('shopping suggestions (P5 step 3)', () => {
     on(22);
     const later = await service.suggestions();
     expect(later.due.map((entry) => entry.item.id)).toEqual([rice, soap]);
-    expect(later.often.map((item) => item.id)).toEqual([milk]);
+    expect(later.usual.map((item) => item.id)).toEqual([milk]);
   });
 
   it('hides after "Not now", for good after the second, until bought again', async () => {

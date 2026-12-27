@@ -19,7 +19,7 @@ import { HomeMemorySlot } from '@/features/insights/home-memory-slot';
 import { HomeResumeCard, useResumeRun } from '@/features/insights/home-resume-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
-import { HomeShoppingCard, useDueItems } from '@/features/shopping/home-shopping-card';
+import { HomeListCard, HomeShoppingCard, useHomeShopping } from '@/features/shopping/home-shopping-card';
 import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
@@ -96,7 +96,7 @@ export function DashboardScreen() {
   // UX-021: one contextual action on Home. The receipt scan, due bill and habit card all report
   // here; pickContextualAction keeps at most one of them on screen.
   const { run: resumeRun, clear: clearResume } = useResumeRun(limitVersion);
-  const dueItems = useDueItems(limitVersion);
+  const shopping = useHomeShopping(limitVersion);
   const load = useCallback(() => {
     loadHabit();
     setLimitVersion((value) => value + 1);
@@ -165,7 +165,8 @@ export function DashboardScreen() {
       bill: billCardShowing,
       salarySplit: habit?.card?.kind === 'split',
       pocketCheck: habit?.card != null,
-      shopping: dueItems.length > 0,
+      // With a list on Home, what may be due is one quiet line on that card instead.
+      shopping: !shopping.hasList && shopping.due.length > 0,
     });
     body = (
       <>
@@ -210,13 +211,17 @@ export function DashboardScreen() {
           />
         ) : null}
         {action === 'receipt' && resumeRun !== null ? <HomeResumeCard run={resumeRun} onDone={clearResume} /> : null}
-        {action === 'shopping' ? <HomeShoppingCard items={dueItems} /> : null}
+        {shopping.hasList ? <HomeListCard shopping={shopping} money={money} /> : null}
+        {action === 'shopping' ? <HomeShoppingCard items={shopping.due} /> : null}
         <HomeMemorySlot version={limitVersion} money={money} />
         {snapshot.hasTransactions ? (
           <>
-            <Reveal index={3}>
-              <ComparisonCard snapshot={snapshot} period={period} money={money} />
-            </Reveal>
+            {/* With nothing spent before, there is nothing to compare with (D-261). */}
+            {snapshot.comparison.previous.expenseMinor > 0 ? (
+              <Reveal index={3}>
+                <ComparisonCard snapshot={snapshot} period={period} money={money} />
+              </Reveal>
+            ) : null}
             <Reveal index={4}>
               <CategoryCard
                 breakdown={snapshot.categories}

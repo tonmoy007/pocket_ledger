@@ -75,6 +75,10 @@ appId: com.tonmoy007.pocketledger
     id: "shopping-finish-amount"
 - inputText: "240"
 - hideKeyboard
+- tapOn:
+    id: "shopping-finish-shop"
+- inputText: "Shwapno"
+- hideKeyboard
 - takeScreenshot: shopping-2-finish
 - tapOn:
     id: "shopping-finish-save"
@@ -86,6 +90,20 @@ appId: com.tonmoy007.pocketledger
 - extendedWaitUntil:
     visible:
       id: "shopping-finish"
+    timeout: 10000
+
+# Several at once; Undo takes all of them off again.
+- tapOn:
+    id: "shopping-input"
+- inputText: "milk, rice 5 kg, soap"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "3 items added"
+    timeout: 10000
+- tapOn:
+    id: "shopping-undo"
+- extendedWaitUntil:
+    notVisible: "Rice"
     timeout: 10000
 
 - tapOn:
@@ -109,3 +127,23 @@ appId: com.tonmoy007.pocketledger
       id: "shopping-icon-sheet"
     timeout: 10000
 - takeScreenshot: shopping-4-picture
+- back
+- back
+- back
+- back
+
+# The list on Home, ticked there (D-259).
+- tapOn:
+    id: "tab-home"
+- scrollUntilVisible:
+    element:
+      id: "home-shopping-list"
+    direction: DOWN
+- takeScreenshot: shopping-5-home
+- tapOn:
+    id: "home-shopping-tick-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "home-shopping-undo"
+    timeout: 10000

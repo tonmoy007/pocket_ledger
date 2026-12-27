@@ -13,11 +13,12 @@ import { SwipeRow } from '@/components/swipe-row';
 import { formatAmount } from '@/domain/money/money';
 import type { ItemAmount } from '@/domain/shopping/amount';
 import { itemDisplayName } from '@/domain/shopping/item-list';
-import { ITEM_NAME_MAX } from '@/domain/shopping/item-name';
+import { groupRows } from '@/domain/shopping/list-groups';
+import { parseItemInput, splitItems } from '@/domain/shopping/parse-input';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import type { AddResult, ItemOffer, ItemView, RowView } from '@/services/shopping-service';
+import type { AddResult, ItemOffer, ItemView, RowView, ShoppingTrip } from '@/services/shopping-service';
 import { useLedgerService, useShoppingService, useTransactionServices } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
@@ -35,8 +36,8 @@ import { Suggestions } from './suggestions';
 const LAYOUT = LinearTransition.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const ENTER = FadeIn.duration(DURATION.list).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(DURATION.list).reduceMotion(ReduceMotion.System);
-/** An item name and an amount after it. */
-const INPUT_MAX = ITEM_NAME_MAX + 20;
+/** Several items with their amounts, typed or pasted in one go. */
+const INPUT_MAX = 600;
 
 /**
  * The shopping list (P5 step 1). One row per item however it is typed; a tap anywhere on the left of a
@@ -68,10 +69,14 @@ export function ShoppingListScreen() {
   const [finishing, setFinishing] = useState(false);
   const [pricing, setPricing] = useState(false);
   const adding = useRef(false);
+  // While several are typed, names are offered for the last one.
+  const parts = splitItems(text);
+  const typing = /[,،;]\s*$/.test(text) ? '' : (parts.at(-1) ?? '');
+  const earlier = typing.length === 0 ? parts : parts.slice(0, -1);
 
   useEffect(() => {
     let cancelled = false;
-    service.offers(text).then(
+    service.offers(typing).then(
       (found) => {
         if (!cancelled) setOffers(found);
       },
@@ -80,7 +85,7 @@ export function ShoppingListScreen() {
     return () => {
       cancelled = true;
     };
-  }, [service, text]);
+  }, [service, typing]);
 
   const failed = () => useToastStore.getState().show({ message: t('shopping.error.save'), tone: 'error' });
   const tapped = () => void Haptics.selectionAsync().catch(() => undefined);
@@ -102,8 +107,47 @@ export function ShoppingListScreen() {
         input.current?.focus();
       });
   };
+  const addMany = () => {
+    if (adding.current) return;
+    adding.current = true;
+    service
+      .addMany(text)
+      .then(({ addedRowIds, alreadyOnList }) => {
+        tapped();
+        setText('');
+        setOnList(null);
+        reload();
+        const added = t(addedRowIds.length === 1 ? 'shopping.addedMany.one' : 'shopping.addedMany', { n: formatCount(addedRowIds.length, language) });
+        const known = t('shopping.addedMany.known', { names: alreadyOnList.map((item) => itemDisplayName(item, language)).join(', ') });
+        useToastStore.getState().show({
+          message: alreadyOnList.length === 0 ? added : addedRowIds.length === 0 ? known : `${added}. ${known}`,
+          tone: 'neutral',
+          testID: 'shopping-toast',
+          ...(addedRowIds.length === 0
+            ? {}
+            : { action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void service.removeMany(addedRowIds).then(changed, failed) } }),
+        });
+      }, failed)
+      .finally(() => {
+        adding.current = false;
+        input.current?.focus();
+      });
+  };
   const add = () => {
-    if (text.trim().length > 0) take(service.add(text));
+    const [only] = parts;
+    if (parts.length > 1) addMany();
+    else if (only !== undefined) take(service.add(only));
+  };
+  /** Alone, an offered name goes on the list at once. After other items it completes what is being typed. */
+  const takeOffer = (offer: ItemOffer) => {
+    if (earlier.length === 0) {
+      take(service.addOffer(offer, typing));
+      return;
+    }
+    const { amount } = parseItemInput(typing);
+    const name = [itemDisplayName(offer, language), ...(amount === null ? [] : [amount.number, amount.unit ?? ''])].join(' ').trim();
+    setText(`${[...earlier, name].join(', ')}, `);
+    input.current?.focus();
   };
 
   const remove = (row: RowView): Promise<boolean> => {
@@ -128,6 +172,11 @@ export function ShoppingListScreen() {
     { key: 'item', icon: 'tag-outline', label: t('shopping.row.item'), onPress: () => openItem(row) },
     ...(row.state === 'open' ? [{ key: 'remove', icon: 'delete-outline', label: t('shopping.row.remove'), danger: true, onPress: () => void remove(row) }] : []),
   ];
+
+  const addItem = (item: ItemView) => {
+    tapped();
+    void save(service.addOffer({ itemId: item.id, builtinKey: null }, ''));
+  };
 
   const notNow = (item: ItemView) => {
     service.notNow(item.id).then(({ before, untilBought }) => {
@@ -158,12 +207,13 @@ export function ShoppingListScreen() {
   }
   const { list, images, suggestions, basket } = state.value;
   const { open, ticked } = list;
+  const groups = groupRows(open, (entry) => entry.item.itemKind);
   const count = (value: number) => formatCount(value, language);
 
   /** Clears the ticked rows, with one Undo that also takes back the entry if there is one. */
-  const finish = (entry: { readonly id: string; readonly amountMinor: number } | null, then?: () => void) => {
+  const finish = (entry: { readonly id: string; readonly amountMinor: number } | null, trip?: ShoppingTrip, then?: () => void) => {
     setFinishing(false);
-    service.finish().then((cleared) => {
+    service.finish(trip).then((cleared) => {
       reload();
       if (entry !== null) ledgerChanged();
       then?.();
@@ -245,6 +295,12 @@ export function ShoppingListScreen() {
     );
   };
 
+  const heading = (title: string) => (
+    <Text variant="labelLarge" accessibilityRole="header" style={[styles.group, { color: theme.colors.onSurfaceVariant }]}>
+      {title}
+    </Text>
+  );
+
   return (
     <KeyboardScreen style={[styles.flex, { backgroundColor: theme.colors.background }]}>
       <View style={styles.top}>
@@ -274,13 +330,31 @@ export function ShoppingListScreen() {
           }}
           onSubmitEditing={add}
         />
-        {text.trim().length > 0 && offers.length > 0 ? (
+        {typing.length > 0 && offers.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.offers} testID="shopping-offers">
             {offers.map((offer) => (
-              <Chip key={offer.key} mode="outlined" testID={`shopping-offer-${offer.builtinKey ?? offer.key}`} onPress={() => take(service.addOffer(offer, text))}>
+              <Chip key={offer.key} mode="outlined" testID={`shopping-offer-${offer.builtinKey ?? offer.key}`} onPress={() => takeOffer(offer)}>
                 {itemDisplayName(offer, language)}
               </Chip>
             ))}
+          </ScrollView>
+        ) : null}
+        {text.trim().length === 0 && onList === null && suggestions.usual.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.offers}
+            accessibilityLabel={t('shopping.usual')}
+            testID="shopping-usual">
+            {suggestions.usual.map((item) => {
+              const name = itemDisplayName(item, language);
+              return (
+                <Chip key={item.id} mode="outlined" icon="plus" accessibilityLabel={t('shopping.suggest.add', { name })} testID={`shopping-usual-${item.id}`} onPress={() => addItem(item)}>
+                  {name}
+                </Chip>
+              );
+            })}
           </ScrollView>
         ) : null}
         {onList !== null ? (
@@ -318,15 +392,19 @@ export function ShoppingListScreen() {
           </View>
         ) : null}
         {basket.estimate.priced > 0 ? <BasketLine estimate={basket.estimate} onPress={() => setPricing(true)} /> : null}
-        {open.map(row)}
+        {groups.map(({ group, rows }) => (
+          <View key={group}>
+            {/* One kind of thing needs no heading. */}
+            {groups.length > 1 || ticked.length > 0 ? heading(t(`shopping.group.${group}`)) : null}
+            {rows.map(row)}
+          </View>
+        ))}
+        {ticked.length > 0 ? heading(t('shopping.group.ticked')) : null}
         {ticked.map(row)}
         <Suggestions
           view={suggestions}
           images={images}
-          onAdd={(item) => {
-            tapped();
-            void save(service.addOffer({ itemId: item.id, builtinKey: null }, ''));
-          }}
+          onAdd={addItem}
           onNotNow={notNow}
           onOpen={(item) => router.push({ pathname: '/shopping/item/[id]', params: { id: item.id } })}
         />
@@ -369,16 +447,16 @@ export function ShoppingListScreen() {
       <BasketSheet basket={basket} visible={pricing} onClose={() => setPricing(false)} />
       <FinishSheet
         visible={finishing}
-        count={ticked.length}
+        lines={basket.lines.filter((line) => line.row.state === 'ticked')}
         onClose={() => setFinishing(false)}
-        onSaved={(id, amountMinor) => finish({ id, amountMinor })}
+        onSaved={(id, amountMinor, trip) => finish({ id, amountMinor }, trip)}
         onScan={() =>
-          finish(null, () => {
+          finish(null, undefined, () => {
             useReceiptScanStore.getState().setTarget(null);
             router.navigate('/scan');
           })
         }
-        onSkip={() => finish(null)}
+        onSkip={(trip) => finish(null, trip)}
       />
     </KeyboardScreen>
   );
@@ -393,6 +471,7 @@ const styles = StyleSheet.create({
   noticeActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   content: { paddingHorizontal: 16, paddingBottom: 24 },
   empty: { paddingTop: 48 },
+  group: { marginTop: 18, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 8 },
   amount: { minHeight: 48, minWidth: 56, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 12 },
