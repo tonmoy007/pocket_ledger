@@ -9,6 +9,7 @@ import {
   type ShopMonthRow,
 } from '@/db/repositories/receipt-link-repository';
 import { createReceiptRepository, type ReceiptFacts } from '@/db/repositories/receipt-repository';
+import { createShoppingRepository } from '@/db/repositories/shopping-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { addDays, isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -294,6 +295,65 @@ export async function restoreLinkAmounts(tx: SqlExecutor, groupId: string, now: 
     const current = await links.findById(entry.entityId);
     if (!before.success || current === null || current.deletedAt !== null) continue;
     await links.setAmount(current.id, before.data.amountMinor, now);
+  }
+}
+
+const receiptDateChangeSchema = z.object({ receiptDate: z.string().refine(isValidLocalDate), purchaseIds: z.array(z.string()) });
+
+/**
+ * Follows a corrected entry date (D-269): the receipt the entry was scanned from gets the date too,
+ * with the item purchases it added, so shopping history agrees. Left alone when the receipt feeds
+ * other entries or already had another date. The user's own ticks keep their day.
+ */
+export async function moveReceiptDate(
+  tx: SqlExecutor,
+  receiptId: string,
+  transactionId: string,
+  from: LocalDate,
+  to: LocalDate,
+  groupId: string,
+  logId: string,
+  now: string,
+): Promise<void> {
+  const receipts = createReceiptRepository(tx);
+  const shopping = createShoppingRepository(tx);
+  const holders = await createReceiptLinkRepository(tx).listForReceipt(receiptId);
+  if (holders.length !== 1 || holders[0]?.transactionId !== transactionId) return;
+  const facts = await receipts.findFacts(receiptId);
+  if (facts === null || facts.deletedAt !== null || facts.receiptDate !== from) return;
+  const purchaseIds = await shopping.receiptPurchaseIds(receiptId, from);
+  await receipts.setDate(receiptId, to, now);
+  for (const id of purchaseIds) await shopping.setPurchaseDay(id, to, now);
+  await createActionLogRepository(tx).insert(
+    {
+      id: logId,
+      entityType: 'receipt',
+      entityId: receiptId,
+      actionType: 'update',
+      previous: { receiptDate: from, purchaseIds },
+      next: { receiptDate: to, purchaseIds },
+      groupId,
+    },
+    now,
+  );
+}
+
+/** Puts back what `moveReceiptDate` changed in this group. Called by the entry's undo. */
+export async function restoreReceiptDate(tx: SqlExecutor, groupId: string, now: string): Promise<void> {
+  const receipts = createReceiptRepository(tx);
+  const shopping = createShoppingRepository(tx);
+  for (const entry of await createActionLogRepository(tx).listGroup(groupId)) {
+    if (entry.entityType !== 'receipt' || entry.actionType !== 'update') continue;
+    const before = receiptDateChangeSchema.safeParse(entry.previous);
+    const after = receiptDateChangeSchema.safeParse(entry.next);
+    const facts = await receipts.findFacts(entry.entityId);
+    if (!before.success || !after.success || facts?.receiptDate !== after.data.receiptDate) continue;
+    await receipts.setDate(entry.entityId, before.data.receiptDate, now);
+    // Only purchases still on the corrected day and still this receipt's.
+    const still = new Set(await shopping.receiptPurchaseIds(entry.entityId, after.data.receiptDate));
+    for (const id of before.data.purchaseIds) {
+      if (still.has(id)) await shopping.setPurchaseDay(id, before.data.receiptDate, now);
+    }
   }
 }
 

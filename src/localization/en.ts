@@ -429,11 +429,11 @@ export const en = {
 
   'entry.error.NOT_FOUND': 'This entry was deleted, so nothing was changed.',
   'entry.error.CHANGED_ELSEWHERE': 'This entry changed after you opened it. Go back and open it again.',
-  'entry.error.LOCKED_FIELD': 'The amount, date and type of a receipt entry cannot be changed.',
+  'entry.error.LOCKED_FIELD': 'The amount and type of a receipt entry cannot be changed.',
 
   'edit.title': 'Edit entry',
   'edit.save': 'Save changes',
-  'edit.lockedByReceipt': 'The amount, date and type come from the receipt, so they cannot be changed here.',
+  'edit.lockedByReceipt': 'The amount and type come from the receipt, so they cannot be changed here. You can correct the date.',
   'edit.discard.title': 'Discard your changes?',
   'edit.discard.body': 'The entry stays as it was.',
   'edit.loadError': 'Could not open this entry for editing.',

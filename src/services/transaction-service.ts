@@ -6,7 +6,7 @@ import { createTransactionRepository } from '@/db/repositories/transaction-repos
 import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import { normalizeCategoryName } from '@/domain/category/category';
 import type { SqlExecutor } from '@/db/sql-executor';
-import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, restoreLinkAmounts, restoreLinksOfGroup } from '@/services/receipt-link-service';
+import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, moveReceiptDate, restoreLinkAmounts, restoreLinksOfGroup, restoreReceiptDate } from '@/services/receipt-link-service';
 import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
 import { manualEntryInputSchema } from '@/domain/transaction/manual-entry';
 import {
@@ -30,7 +30,7 @@ export type TransactionSaveErrorCode =
   | 'CHANGED_ELSEWHERE'
   /** The chosen wallet was removed meanwhile (D-262). */
   | 'WALLET_NOT_FOUND'
-  /** A field this source does not allow to change (a receipt's total, date or type). */
+  /** A field this source does not allow to change (a receipt's total or type). */
   | 'LOCKED_FIELD'
   /**
    * The new amount is below what the entry's receipts cover. Ask, then save again with
@@ -252,7 +252,6 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         const lockedChanged = [
           locked.has('type') && changes.type !== current.type ? 'type' : null,
           locked.has('amount') && changes.amountMinor !== current.amountMinor ? 'amountMinor' : null,
-          locked.has('date') && changes.transactionDate !== current.transactionDate ? 'transactionDate' : null,
         ].filter((field): field is string => field !== null);
         if (lockedChanged.length > 0) throw new TransactionSaveError('LOCKED_FIELD', lockedChanged);
 
@@ -283,6 +282,12 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
               throw new TransactionSaveError('BELOW_RECEIPTS', ['amountMinor']);
             }
           }
+        }
+
+        // D-269: a corrected date also corrects the receipt it was scanned from.
+        if (current.receiptId !== null && changes.transactionDate !== current.transactionDate) {
+          groupId ??= deps.newId();
+          await moveReceiptDate(tx, current.receiptId, current.id, current.transactionDate, changes.transactionDate, groupId, deps.newId(), now);
         }
 
         await transactions.update(current.id, changes, now);
@@ -360,7 +365,10 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         const undone = log.actionType;
         if (undone === 'update') {
           await transactions.update(current.id, changesOf(before.data), now);
-          if (log.groupId !== null) await restoreLinkAmounts(tx, log.groupId, now);
+          if (log.groupId !== null) {
+            await restoreLinkAmounts(tx, log.groupId, now);
+            await restoreReceiptDate(tx, log.groupId, now);
+          }
         } else {
           await transactions.setDeleted(current.id, null, now);
           if (log.groupId !== null) {

@@ -273,6 +273,9 @@ export interface ShoppingRepository {
   receiptLines(receiptId?: string): Promise<ReceiptLineRecord[]>;
   linePurchase(lineId: string): Promise<LinePurchase | null>;
   /** The item's purchases that lines of this receipt wrote or joined. */
+  /** Purchases a receipt added itself (not the user's own ticks) on a day. */
+  receiptPurchaseIds(receiptId: string, day: string): Promise<string[]>;
+  setPurchaseDay(id: string, day: string, now: string): Promise<void>;
   purchasesOnReceipt(receiptId: string, itemId: string): Promise<LinePurchase[]>;
   /** The user's own purchase of this item closest to a day, at most one day away, not on a receipt yet. */
   tickNear(itemId: string, day: string): Promise<LinePurchase | null>;
@@ -593,6 +596,17 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         `SELECT ${LINE_PURCHASE} FROM item_purchases p JOIN receipt_items l ON l.id = p.receipt_item_id WHERE l.receipt_id = ? AND p.item_id = ? ORDER BY l.line_no`,
         [receiptId, itemId],
       );
+    },
+    async receiptPurchaseIds(receiptId, day) {
+      const rows = await db.getAll<{ id: string }>(
+        `SELECT p.id FROM item_purchases p JOIN receipt_items l ON l.id = p.receipt_item_id
+          WHERE l.receipt_id = ? AND p.source = 'receipt' AND p.bought_on = ? ORDER BY p.rowid`,
+        [receiptId, day],
+      );
+      return rows.map((row) => row.id);
+    },
+    async setPurchaseDay(id, day, now) {
+      await db.run('UPDATE item_purchases SET bought_on = ?, updated_at = ? WHERE id = ?', [day, now, id]);
     },
     async tickNear(itemId, day) {
       return db.getFirst<LinePurchase>(

@@ -91,7 +91,6 @@ type CategoriesState =
 
 type Exit = { readonly kind: 'saved'; readonly type: TransactionType } | { readonly kind: 'edited' } | { readonly kind: 'discarded' };
 
-const NOTHING_LOCKED = lockedFields('manual');
 /** Long enough not to re-suggest on every key press, short enough to feel live. */
 const SUGGEST_DELAY_MS = 300;
 
@@ -158,7 +157,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     editing ? entryFormFromTransaction(editing) : prefilled(today, params, businessMode ? lastSphere : undefined),
   );
   const [form, setForm] = useState<EntryForm>(initial);
-  const locked = editing ? lockedFields(editing.source) : NOTHING_LOCKED;
+  const source = editing?.source ?? 'manual';
+  const locked = useMemo(() => lockedFields(source), [source]);
   const wallets = useWalletChoice(form.type, {
     initial: editing ? (editing.moneyPlace?.id ?? null) : typeof params.moneyPlaceId === 'string' ? params.moneyPlaceId : undefined,
     ...(editing?.moneyPlace == null ? {} : { keepId: editing.moneyPlace.id }),
@@ -570,7 +570,6 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
               return (
                 <SelectChip
                   key={option.testID}
-                  disabled={locked.has('date')}
                   icon={selected ? 'check' : 'calendar'}
                   mode={selected ? 'flat' : 'outlined'}
                   selected={selected}
@@ -585,7 +584,6 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           <Button
             mode="outlined"
             icon="calendar"
-            disabled={locked.has('date')}
             contentStyle={styles.dateButton}
             accessibilityLabel={`${t('entry.date')}: ${formatDate(form.date, language)}`}
             testID="entry-date"
