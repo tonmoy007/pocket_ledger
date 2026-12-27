@@ -1,5 +1,6 @@
 import { addDays, daysBetween, type LocalDate } from '@/domain/date/local-date';
-import { addMonthsClamped } from '@/domain/recurring/schedule';
+import { addMonthsClamped, timesPerYear } from '@/domain/recurring/schedule';
+import type { PlannedIncome } from '@/domain/income/planned-income';
 import { medianInt, percentileInt, steadyInterval, within } from '@/domain/recurring/stats';
 
 /**
@@ -36,6 +37,15 @@ export type IncomeCycle =
       readonly usualAmountMinor: number;
       readonly basedOn: number;
       readonly lastDate: LocalDate;
+      readonly late: boolean;
+    }
+  /** Income the user said repeats (D-256): its own next date, before anything guessed from history. */
+  | {
+      readonly kind: 'repeating';
+      readonly nextDate: LocalDate;
+      readonly name: string;
+      readonly usualAmountMinor: number;
+      readonly basedOn: number;
       readonly late: boolean;
     }
   /** The user set the next income date; it always wins while it is today or later. */
@@ -93,11 +103,18 @@ function regularCycle(events: readonly IncomeEvent[], today: LocalDate): IncomeC
   };
 }
 
+/** What a regular income found in the history is worth over a year, 10% below: the same salary typed a little lower still wins. */
+function yearlyOf(cycle: IncomeCycle): number {
+  if (cycle.kind !== 'regular') return 0;
+  return Math.floor((cycle.usualAmountMinor * timesPerYear(cycle.frequency, null) * 9) / 10);
+}
+
 /**
- * Next expected income. `handSetDate` (the user's own date) wins while it is today or later.
+ * Next expected income. `handSetDate` (the user's own date) wins while it is today or later, then
+ * `planned` (income the user said repeats), unless the history shows a regular income worth more.
  * Income events dated after today are ignored.
  */
-export function incomeCycle(events: readonly IncomeEvent[], today: LocalDate, handSetDate: LocalDate | null): IncomeCycle {
+export function incomeCycle(events: readonly IncomeEvent[], today: LocalDate, handSetDate: LocalDate | null, planned: PlannedIncome | null = null): IncomeCycle {
   const history = perDay(events.filter((event) => event.date <= today)).slice(-HISTORY_EVENTS);
   const usual = history.length > 0 ? medianInt(history.slice(-3).map((event) => event.amountMinor)) : null;
 
@@ -106,6 +123,16 @@ export function incomeCycle(events: readonly IncomeEvent[], today: LocalDate, ha
   }
 
   const regular = regularCycle(history, today);
+  if (planned !== null && (regular === null || planned.yearlyMinor >= yearlyOf(regular))) {
+    return {
+      kind: 'repeating',
+      nextDate: planned.nextDate,
+      name: planned.name,
+      usualAmountMinor: planned.amountMinor,
+      basedOn: history.length,
+      late: planned.nextDate < today,
+    };
+  }
   if (regular !== null) return regular;
 
   const allGaps = gaps(history);

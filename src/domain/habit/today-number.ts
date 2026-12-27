@@ -106,7 +106,7 @@ export type TodayNumber =
       readonly reserved: readonly ReservedLine[];
       readonly days: number;
       readonly nextIncomeDate: LocalDate;
-      readonly incomeSource: 'regular' | 'irregular' | 'hand_set';
+      readonly incomeSource: 'regular' | 'irregular' | 'repeating' | 'hand_set';
       readonly onHand: Exclude<MoneyOnHand, { kind: 'not_enough_data' }>;
       /** Bills and pots take everything: "Nothing spare until [date]". */
       readonly nothingSpare: boolean;
@@ -121,7 +121,7 @@ export interface TodayInput {
   readonly onHand: MoneyOnHand;
   readonly firstEntryDate: LocalDate | null;
   readonly income:
-    | { readonly kind: 'regular' | 'irregular' | 'hand_set'; readonly nextDate: LocalDate; readonly late: boolean }
+    | { readonly kind: 'regular' | 'irregular' | 'repeating' | 'hand_set'; readonly nextDate: LocalDate; readonly late: boolean }
     | { readonly kind: 'not_enough_data' };
   readonly pots: readonly PotState[];
   readonly bills: readonly BillDue[];

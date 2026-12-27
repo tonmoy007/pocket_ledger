@@ -10,7 +10,7 @@ import { formatAmount } from '@/domain/money/money';
 import { useTranslation } from '@/localization/i18n';
 import type { DueBill } from '@/services/recurring-service';
 
-import { dueText, shortDate } from './bill-text';
+import { billText, dueText, shortDate } from './bill-text';
 
 const ENTER = FadeInDown.duration(280).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(180).reduceMotion(ReduceMotion.System);
@@ -33,7 +33,8 @@ interface DueBillCardProps {
 /**
  * Bill Diyechi? (SRS §23.5.15): one card per due date with Paid, Paid with a different amount,
  * and Not this time. When an entry already looks like the payment it asks first, and links only
- * on Yes. Overdue wording is plain: no red, no "missed".
+ * on Yes. Overdue wording is plain: no red, no "missed". Income that repeats uses the same card
+ * with Received (D-256).
  */
 export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPaidDifferent, onSkip, onLink, onOpen }: DueBillCardProps) {
   const { t, language, moneyFormat } = useTranslation();
@@ -41,7 +42,8 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
   const [askMatch, setAskMatch] = useState(true);
   const money = hiddenMoney ?? ((minor: number) => formatAmount(minor, moneyFormat));
   const amount = money(due.usual.amountMinor);
-  const when = dueText(due.daysFromToday, due.dueDate, t, language, today);
+  const when = dueText(due.daysFromToday, due.dueDate, t, language, today, due.bill.type);
+  const words = billText(due.bill.type);
   const match = askMatch ? due.likelyPayment : null;
   const variable = due.usual.isVariable;
   const id = `bill-card-${due.bill.id}`;
@@ -52,7 +54,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
         mode="flat"
         elevation={1}
         style={[styles.card, { backgroundColor: theme.colors.tertiaryContainer }]}
-        accessibilityLabel={t('bills.card.label')}
+        accessibilityLabel={t(words.cardLabel)}
         testID={id}>
         <View style={styles.header}>
           <View style={[styles.icon, { backgroundColor: theme.colors.tertiary }]}>
@@ -75,7 +77,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
         {match !== null ? (
           <MotionView key="match" entering={SWAP} style={styles.body}>
             <Text variant="bodyMedium" style={{ color: theme.colors.onTertiaryContainer }} testID={`${id}-looks-paid`}>
-              {t('bills.card.looksPaid', { date: shortDate(match.date, language, today), amount: money(match.amountMinor) })}
+              {t(words.looksPaid, { date: shortDate(match.date, language, today), amount: money(match.amountMinor) })}
             </Text>
             <View style={styles.buttons}>
               <ActionButton
@@ -114,7 +116,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                     icon="numeric"
                     buttonColor={theme.colors.tertiary}
                     textColor={theme.colors.onTertiary}
-                    label={t('bills.card.paidDifferent')}
+                    label={t(words.paidDifferent)}
                     busyLabel={t('action.saving')}
                     failedLabel={t('common.retry')}
                     status={busy ? 'busy' : 'idle'}
@@ -122,7 +124,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                     onPress={() => onPaidDifferent(due)}
                   />
                   <Button mode="outlined" disabled={busy} textColor={theme.colors.onTertiaryContainer} testID={`${id}-paid`} onPress={() => onPaid(due)}>
-                    {t('bills.card.paidAmount', { amount })}
+                    {t(words.paidAmount, { amount })}
                   </Button>
                 </>
               ) : (
@@ -134,7 +136,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                     icon="check"
                     buttonColor={theme.colors.tertiary}
                     textColor={theme.colors.onTertiary}
-                    label={t('bills.card.paid')}
+                    label={t(words.paid)}
                     busyLabel={t('action.saving')}
                     failedLabel={t('common.retry')}
                     status={busy ? 'busy' : 'idle'}
@@ -147,7 +149,7 @@ export function DueBillCard({ due, today, busy, money: hiddenMoney, onPaid, onPa
                     textColor={theme.colors.onTertiaryContainer}
                     testID={`${id}-paid-different`}
                     onPress={() => onPaidDifferent(due)}>
-                    {t('bills.card.paidDifferent')}
+                    {t(words.paidDifferent)}
                   </Button>
                 </>
               )}

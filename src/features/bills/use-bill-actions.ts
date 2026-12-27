@@ -4,7 +4,9 @@ import { formatAmount } from '@/domain/money/money';
 import { confirm, tick } from '@/features/receipt/feedback';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { RecurringError, type DueBill } from '@/services/recurring-service';
-import { useRecurringService } from '@/services/use-services';
+import { useRecurringService, useWorkflowRunner } from '@/services/use-services';
+
+import { billText } from './bill-text';
 
 export interface BillNotice {
   readonly message: string;
@@ -32,6 +34,7 @@ export interface BillActions {
 export function useBillActions(onChanged: () => void): BillActions {
   const { t, moneyFormat } = useTranslation();
   const service = useRecurringService();
+  const workflows = useWorkflowRunner();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<BillNotice | null>(null);
   const counter = useRef(0);
@@ -71,14 +74,20 @@ export function useBillActions(onChanged: () => void): BillActions {
     paid: (due, amountMinor) =>
       run(due.occurrenceId, async () => {
         const result = await service.markPaid({ occurrenceId: due.occurrenceId, transactionId: due.payTransactionId, amountMinor });
+        // The same step a typed income starts: the offer to split it into pots (D-134).
+        if (due.bill.type === 'income' && result.status === 'paid') {
+          workflows
+            .runAll('salary_day', 'income_logged', [async () => ({ entry: result.transactionId }), async () => undefined])
+            .catch(() => undefined);
+        }
         const amount = formatAmount(amountMinor ?? due.usual.amountMinor, moneyFormat, { alwaysShowFraction: false });
-        return { message: t('bills.done.paid', { name: due.bill.name, amount }), undoGroupId: result.undoGroupId };
+        return { message: t(billText(due.bill.type).donePaid, { name: due.bill.name, amount }), undoGroupId: result.undoGroupId };
       }),
     link: (due) =>
       run(due.occurrenceId, async () => {
         if (due.likelyPayment === null) throw new RecurringError('NOT_LINKABLE');
         const result = await service.linkPayment(due.occurrenceId, due.likelyPayment.transactionId);
-        return { message: t('bills.done.linked', { name: due.bill.name }), undoGroupId: result.undoGroupId };
+        return { message: t(billText(due.bill.type).doneLinked, { name: due.bill.name }), undoGroupId: result.undoGroupId };
       }),
     skip: (due) =>
       run(due.occurrenceId, async () => {

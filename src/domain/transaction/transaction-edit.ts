@@ -74,6 +74,22 @@ export function toEditInput(
   return input === null ? null : { ...input, expectedUpdatedAt: transaction.updatedAt };
 }
 
+/** The edit that changes only the category, from the row's menu (D-255). */
+export function categoryEdit(transaction: TransactionDetail, categoryId: string): TransactionEditInput {
+  return {
+    id: transaction.id,
+    type: transaction.type,
+    amountMinor: transaction.amountMinor,
+    categoryId,
+    transactionDate: transaction.transactionDate,
+    merchant: transaction.merchant,
+    description: transaction.description,
+    notes: transaction.notes,
+    ...(transaction.sphere === undefined ? {} : { sphere: transaction.sphere }),
+    expectedUpdatedAt: transaction.updatedAt,
+  };
+}
+
 /** Only a change of date, amount or type can make an edited entry a new duplicate. */
 export function needsDuplicateCheck(input: ManualEntryInput, transaction: TransactionDetail): boolean {
   return (

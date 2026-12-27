@@ -8,7 +8,7 @@ import type { SqlExecutor } from '@/db/sql-executor';
 import { normalizeCategoryName } from '@/domain/category/category';
 import type { Weekday } from '@/domain/dashboard/dashboard';
 import { addDays, dayOfWeek, daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
-import {
+import { deleteProblem,
   bakiCard,
   balances,
   BAKI_CARD_SNOOZE_DAYS,
@@ -74,6 +74,9 @@ export type LoopErrorCode =
   | 'ESSENTIAL'
   /** One active rule at a time. */
   | 'RULE_ACTIVE'
+  /** A Baki Khata record that cannot be deleted by itself. */
+  | 'FROM_ENTRY'
+  | 'HAS_REPAYMENTS'
   | 'CANNOT_UNDO';
 
 /** Messages are for diagnostics and never contain amounts or names. */
@@ -186,6 +189,12 @@ export interface LoopService {
   baki(): Promise<BakiOverview>;
   party(partyId: string): Promise<PartyView>;
   recordIou(input: unknown): Promise<{ readonly undoGroupId: string }>;
+  /**
+   * Deletes one record, with Undo. Refused for a shop-credit purchase, which goes with its entry
+   * (`FROM_ENTRY`), and for an amount that repayments already cover (`HAS_REPAYMENTS`): what was
+   * left of them would quietly settle the next loan.
+   */
+  deleteIou(id: string): Promise<{ readonly undoGroupId: string }>;
   setPartyKind(partyId: string, kind: 'person' | 'shop'): Promise<void>;
 
   // 48-Ghonta List
@@ -381,6 +390,22 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
         if (problem !== null) throw new LoopError(problem);
         await habit.insertIou({ id: data.id, partyId, kind: data.kind, amountMinor: data.amountMinor, date: data.date, checkId: null, note: data.note }, now);
         await log(tx, 'iou_entry', data.id, 'create', null, { id: data.id }, groupId, now);
+        return { undoGroupId: groupId };
+      });
+    },
+
+    async deleteIou(id) {
+      const now = toUtcTimestamp(clock());
+      return deps.db.transaction(async (tx) => {
+        const repo = createLoopRepository(tx);
+        const records = await repo.listIous(null);
+        const record = records.find((row) => row.id === id);
+        if (record === undefined) throw new LoopError('NOT_FOUND');
+        const problem = deleteProblem(record, records.filter((row) => row.partyId === record.partyId));
+        if (problem !== null) throw new LoopError(problem);
+        const groupId = deps.newId();
+        await createHabitRepository(tx).setIouDeleted(id, now, now);
+        await log(tx, 'iou_entry', id, 'delete', { id }, null, groupId, now);
         return { undoGroupId: groupId };
       });
     },
@@ -765,6 +790,8 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
         for (const entry of [...(await logs.listGroup(groupId))].reverse()) {
           if (entry.entityType === 'iou_entry' && entry.actionType === 'create') {
             await habit.setIouDeleted(entry.entityId, now, now);
+          } else if (entry.entityType === 'iou_entry' && entry.actionType === 'delete') {
+            await habit.setIouDeleted(entry.entityId, null, now);
           } else if (entry.entityType === 'pot' && entry.actionType === 'create') {
             for (const occasion of (await repo.listOccasions()).filter((item) => item.potId === entry.entityId)) {
               await repo.updateOccasion(occasion.id, { potId: null }, now);

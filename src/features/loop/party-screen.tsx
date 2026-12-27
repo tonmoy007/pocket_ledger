@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Share, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, Divider, Icon, Text, useTheme } from 'react-native-paper';
+import { Button, Card, Chip, Divider, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
 import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
+import { RowMenu, rowActionProps, type RowMenuItem } from '@/components/row-menu';
 import { StateView } from '@/components/state-view';
+import { SwipeRow } from '@/components/swipe-row';
 import { useStateToast } from '@/components/use-state-toast';
 import { REMINDER_TONES, type IouRecord, type ReminderTone } from '@/domain/habit/baki';
 import { formatAmount } from '@/domain/money/money';
@@ -14,7 +16,9 @@ import { amountInputText } from '@/domain/transaction/manual-entry';
 import { Reveal } from '@/features/dashboard/motion';
 import { formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
+import { LoopError } from '@/services/loop-service';
 import { useLoopService } from '@/services/use-services';
+import { useToastStore } from '@/stores/toast-store';
 
 import { ageText, reminderText } from './baki-text';
 import { useLoaded } from './use-loaded';
@@ -42,7 +46,45 @@ export function PartyScreen() {
   const { state, reload } = useLoaded(load);
   const [tone, setTone] = useState<ReminderTone>('warm');
   const [note, setNote] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<IouRecord | null>(null);
   const money = (minor: number) => formatAmount(minor, moneyFormat);
+
+  const failed = (error: unknown) => {
+    const code = error instanceof LoopError ? error.code : null;
+    useToastStore.getState().show({
+      message: t(code === 'HAS_REPAYMENTS' || code === 'FROM_ENTRY' ? `baki.error.${code}` : 'detail.deleteError'),
+      tone: 'error',
+      testID: 'party-record-error',
+    });
+  };
+  const remove = async (record: IouRecord) => {
+    try {
+      const { undoGroupId } = await loop.deleteIou(record.id);
+      reload();
+      useToastStore.getState().show({
+        message: t('baki.record.deleted'),
+        tone: 'neutral',
+        testID: 'party-record-deleted',
+        action: {
+          label: t('common.undo'),
+          testID: 'party-record-undo',
+          onPress: () =>
+            void loop.undo(undoGroupId).then(reload, () => useToastStore.getState().show({ message: t('undo.error.failed'), tone: 'error', testID: 'party-record-error' })),
+        },
+      });
+      return true;
+    } catch (error) {
+      failed(error);
+      return false;
+    }
+  };
+  /** A purchase on shop credit goes with its entry, so it opens that instead. */
+  const menuItems = (record: IouRecord): readonly RowMenuItem[] => {
+    const entryId = record.transactionId;
+    return entryId === null
+      ? [{ key: 'delete', icon: 'delete-outline', label: t('detail.delete'), danger: true, onPress: () => void remove(record) }]
+      : [{ key: 'entry', icon: 'receipt-text-outline', label: t('baki.record.openEntry'), onPress: () => router.push({ pathname: '/transaction/[id]', params: { id: entryId } }) }];
+  };
 
   useStateToast(note === null ? null : { key: note, message: note, tone: 'error' }, () => setNote(null));
 
@@ -196,23 +238,46 @@ export function PartyScreen() {
             {records.map((record, index) => (
               <View key={record.id}>
                 {index > 0 ? <Divider /> : null}
-                <View style={[styles.row, styles.record]} testID={`party-record-${record.id}`}>
-                  <Icon source={KIND_ICON[record.kind]} size={18} color={theme.colors.onSurfaceVariant} />
-                  <View style={styles.flex}>
-                    <Text variant="bodyMedium">{t(`baki.kind.${record.kind}`)}</Text>
-                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                      {record.note === null ? formatDate(record.date, language) : `${formatDate(record.date, language)} · ${record.note}`}
+                <SwipeRow
+                  rowKey={record.id}
+                  action={record.transactionId === null ? { icon: 'delete-outline', label: t('detail.delete'), tone: 'danger', run: () => remove(record) } : null}
+                  testID={`party-record-swipe-${record.id}`}
+                  style={{ backgroundColor: theme.colors.surfaceVariant, borderRadius: 12 }}>
+                  <TouchableRipple
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t(`baki.kind.${record.kind}`)}, ${money(record.amountMinor)}, ${formatDate(record.date, language)}`}
+                    accessibilityHint={t('baki.record.menuHint')}
+                    testID={`party-record-${record.id}`}
+                    {...rowActionProps(() => menuItems(record), () => setMenuFor(record))}
+                    onPress={() => setMenuFor(record)}>
+                  <View style={[styles.row, styles.record]}>
+                    <Icon source={KIND_ICON[record.kind]} size={18} color={theme.colors.onSurfaceVariant} />
+                    <View style={styles.flex}>
+                      <Text variant="bodyMedium">{t(`baki.kind.${record.kind}`)}</Text>
+                      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                        {record.note === null ? formatDate(record.date, language) : `${formatDate(record.date, language)} · ${record.note}`}
+                      </Text>
+                    </View>
+                    <Text variant="titleSmall" style={styles.amount}>
+                      {money(record.amountMinor)}
                     </Text>
                   </View>
-                  <Text variant="titleSmall" style={styles.amount}>
-                    {money(record.amountMinor)}
-                  </Text>
-                </View>
+                  </TouchableRipple>
+                </SwipeRow>
               </View>
             ))}
           </Card>
         </Reveal>
       </ScrollView>
+      <RowMenu
+        testID="party-record-menu"
+        menu={
+          menuFor === null
+            ? null
+            : { title: t(`baki.kind.${menuFor.kind}`), detail: `${money(menuFor.amountMinor)} · ${formatDate(menuFor.date, language)}`, items: menuItems(menuFor) }
+        }
+        onDismiss={() => setMenuFor(null)}
+      />
     </View>
   );
 }

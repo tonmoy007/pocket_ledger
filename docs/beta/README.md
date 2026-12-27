@@ -1,4 +1,4 @@
-# PocketLedger sideloaded beta (after H1)
+# Pocket Ledger sideloaded beta (after H1)
 
 **Updated:** 2026-12-10 · **Plan:** [`../plan.md`](../plan.md) risk table and open item 8 · **Build:** `npm run beta:apk`
 
@@ -43,10 +43,10 @@ Before sending it out: install it on the emulator, run `npm run e2e:smoke` and `
 
 ## 3. What to send each tester
 
-> Thank you for trying PocketLedger. It keeps your money records only on your phone.
+> Thank you for trying Pocket Ledger. It keeps your money records only on your phone.
 >
 > 1. Open the APK file and allow "Install unknown apps" for the app you opened it from when Android asks. Turn that permission off again afterwards.
-> 2. Open PocketLedger and pick your language.
+> 2. Open Pocket Ledger and pick your language.
 > 3. Use it for three weeks the way you normally handle money. Settings → Beta feedback lists what to try.
 > 4. At the end of each week, open Settings → Beta feedback, add a few words if you like, read the report, and tap Share report to send it to me.
 >

@@ -6,6 +6,7 @@ import type { SqlExecutor } from '@/db/sql-executor';
 import { fitsType, type Category } from '@/domain/category/category';
 import { addDays, daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { incomeCycle, type IncomeCycle } from '@/domain/income/income-cycle';
+import { plannedIncome, type PlannedIncome } from '@/domain/income/planned-income';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import {
   billEditInputSchema,
@@ -25,7 +26,7 @@ import {
 } from '@/domain/recurring/bill';
 import { detectBillCandidates, DETECTION_METHOD_VERSION, type BillCandidate } from '@/domain/recurring/detection';
 import { timesPerYear } from '@/domain/recurring/schedule';
-import type { NewTransaction } from '@/domain/transaction/transaction';
+import type { NewTransaction, TransactionType } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import { createDerivedCache, type DerivedCache } from './derived-cache';
@@ -87,7 +88,7 @@ export interface BillsOverview {
   readonly today: LocalDate;
   /** Open due dates, oldest first. */
   readonly due: readonly DueBill[];
-  /** Tracked bills by next due date. */
+  /** Tracked bills and repeating income by next due date. Check `bill.type`. */
   readonly tracked: readonly TrackedBill[];
   readonly ended: readonly Bill[];
   /** Suggestions from the history; nothing is tracked until the user confirms (SRS §12). */
@@ -118,7 +119,7 @@ export interface RecurringService {
   endBill(billId: string): Promise<void>;
   resumeBill(billId: string): Promise<void>;
   /**
-   * Paid: records the expense dated today with the usual amount (or `amountMinor`), category and
+   * Paid (or Received, for repeating income): records the entry dated today with the usual amount (or `amountMinor`), category and
    * payee, `source = recurring`, and marks the due date paid, in one transaction. The tap is the
    * user's confirmation.
    */
@@ -131,8 +132,8 @@ export interface RecurringService {
   undo(groupId: string): Promise<void>;
   /** Hides a suggestion for good. Changes no ledger data. */
   dismissCandidate(key: string): Promise<void>;
-  /** Live categories a bill can use (expense or both), in the user's order. */
-  expenseCategories(): Promise<Category[]>;
+  /** Live categories a bill, or repeating income, can use, in the user's order. */
+  categoriesFor(type: TransactionType): Promise<Category[]>;
 }
 
 export interface RecurringServiceDeps {
@@ -197,6 +198,29 @@ export async function reopenForDeletedEntry(tx: SqlExecutor, transactionId: stri
     },
     now,
   );
+}
+
+/**
+ * The income the user said repeats, for the next income date (D-256): the one worth most over a
+ * year, so a small rent never stands in for the salary. Null when none is tracked.
+ */
+export async function readPlannedIncome(repo: RecurringRepository, today: LocalDate): Promise<PlannedIncome | null> {
+  const incomes = (await repo.listBills()).filter((bill) => bill.type === 'income' && bill.endedAt === null);
+  if (incomes.length === 0) return null;
+  const open = await repo.listOpen();
+  const planned = await Promise.all(
+    incomes.map(async (bill) =>
+      plannedIncome(
+        bill,
+        usualAmount(bill, await repo.paidAmounts(bill.id, USUAL_WINDOW)).amountMinor,
+        open.filter((row) => row.recurringId === bill.id).map((row) => row.dueDate),
+        await repo.latestDueDate(bill.id),
+        today,
+      ),
+    ),
+  );
+  planned.sort((a, b) => b.yearlyMinor - a.yearlyMinor || (a.nextDate < b.nextDate ? -1 : a.nextDate > b.nextDate ? 1 : 0));
+  return planned[0] ?? null;
 }
 
 /** After undoing that delete: the due date is paid by the entry again, if it is still open. */
@@ -272,10 +296,12 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
       let due: DueBill[] = [];
       if (open.length > 0) {
         const dates = open.map((row) => row.dueDate).sort();
-        const unlinked = await repo.unlinkedExpenses(
-          addDays(dates[0] as string, -MATCH_WINDOW_DAYS),
-          addDays(dates[dates.length - 1] as string, MATCH_WINDOW_DAYS),
-        );
+        const from = addDays(dates[0] as string, -MATCH_WINDOW_DAYS);
+        const until = addDays(dates[dates.length - 1] as string, MATCH_WINDOW_DAYS);
+        const unlinked = {
+          expense: await repo.unlinkedEntries('expense', from, until),
+          income: await repo.unlinkedEntries('income', from, until),
+        };
         const offered = new Set<string>();
         due = open.flatMap((row): DueBill[] => {
           const item = byId.get(row.recurringId);
@@ -284,7 +310,7 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
           const match =
             stage === 'upcoming' && daysBetween(today, row.dueDate) > MATCH_WINDOW_DAYS
               ? null
-              : findLikelyPayment(item.bill, row.dueDate, item.usual, unlinked.filter((entry) => !offered.has(entry.id)));
+              : findLikelyPayment(item.bill, row.dueDate, item.usual, unlinked[item.bill.type].filter((entry) => !offered.has(entry.id)));
           if (match !== null) offered.add(match.id);
           return [
             {
@@ -307,12 +333,14 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
         const dismissed = await repo.dismissedKeys(DISMISS_PREFIX);
         return detectBillCandidates(history, {
           today,
-          tracked: live.map((bill) => ({ merchantKey: bill.merchantKey, categoryId: bill.categoryId })),
+          tracked: live.filter((bill) => bill.type === 'expense').map((bill) => ({ merchantKey: bill.merchantKey, categoryId: bill.categoryId })),
           dismissed,
         });
       });
-      const income = await cache.get(`income.cycle.v1.${handSetIncomeDate ?? 'none'}`, async () =>
-        incomeCycle(await repo.incomeEvents(addDays(today, -INCOME_LOOKBACK_DAYS), today), today, handSetIncomeDate),
+      // The repeating income is part of the key: a change to it does not touch the ledger version.
+      const planned = await readPlannedIncome(repo, today);
+      const income = await cache.get(`income.cycle.v2.${handSetIncomeDate ?? 'none'}.${planned === null ? 'none' : `${planned.nextDate}.${planned.amountMinor}.${planned.yearlyMinor}`}`, async () =>
+        incomeCycle(await repo.incomeEvents(addDays(today, -INCOME_LOOKBACK_DAYS), today), today, handSetIncomeDate, planned),
       );
 
       return { today, due, tracked, ended: bills.filter((bill) => bill.endedAt !== null), candidates, income };
@@ -334,7 +362,7 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
       const today = toLocalDate(clock());
       const status = await deps.db.transaction(async (tx) => {
         const category = await createCategoryRepository(tx).findActiveById(bill.categoryId);
-        if (category === null || category.type === 'income') throw new RecurringError('CATEGORY_NOT_FOUND', ['categoryId']);
+        if (category === null || !fitsType(category.type, bill.type)) throw new RecurringError('CATEGORY_NOT_FOUND', ['categoryId']);
         const repo = createRecurringRepository(tx);
         if (!(await repo.insertBill(bill, now))) return 'already_saved' as const;
         await createActionLogRepository(tx).insert(
@@ -360,7 +388,7 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
         if (current.updatedAt !== edit.expectedUpdatedAt) throw new RecurringError('CHANGED_ELSEWHERE');
         if (edit.categoryId !== current.categoryId) {
           const category = await createCategoryRepository(tx).findActiveById(edit.categoryId);
-          if (category === null || category.type === 'income') throw new RecurringError('CATEGORY_NOT_FOUND', ['categoryId']);
+          if (category === null || !fitsType(category.type, current.type)) throw new RecurringError('CATEGORY_NOT_FOUND', ['categoryId']);
         }
 
         const open = await repo.openOccurrencesOf(current.id);
@@ -471,7 +499,7 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
 
         const transaction: NewTransaction = {
           id: input.transactionId,
-          type: 'expense',
+          type: bill.type,
           amountMinor: input.amountMinor ?? usual.amountMinor,
           categoryId: bill.categoryId,
           merchant: bill.merchant,
@@ -499,7 +527,9 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
         const occurrence = await openOccurrence(tx, occurrenceId);
         const entry = await createTransactionRepository(tx).findSnapshot(transactionId);
         const repo = createRecurringRepository(tx);
-        if (entry === null || entry.deletedAt !== null || entry.type !== 'expense' || (await repo.findOccurrenceByTransaction(transactionId)) !== null) {
+        const bill = await repo.findBill(occurrence.recurringId);
+        if (bill === null) throw new RecurringError('NOT_FOUND');
+        if (entry === null || entry.deletedAt !== null || entry.type !== bill.type || (await repo.findOccurrenceByTransaction(transactionId)) !== null) {
           throw new RecurringError('NOT_LINKABLE');
         }
         const groupId = deps.newId();
@@ -557,8 +587,8 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
       await createRecurringRepository(deps.db).dismiss(deps.newId(), key, toUtcTimestamp(clock()));
     },
 
-    async expenseCategories() {
-      return (await createCategoryRepository(deps.db).listActive()).filter((category) => fitsType(category.type, 'expense'));
+    async categoriesFor(type) {
+      return (await createCategoryRepository(deps.db).listActive()).filter((category) => fitsType(category.type, type));
     },
   };
 }

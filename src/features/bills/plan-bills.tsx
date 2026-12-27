@@ -8,6 +8,7 @@ import { useTranslation } from '@/localization/i18n';
 import type { BillsOverview } from '@/services/recurring-service';
 import { useRecurringService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import type { AppTheme } from '@/theme/theme';
 
 import { frequencyLabel, shortDate } from './bill-text';
 
@@ -20,7 +21,7 @@ const ROWS = 3;
  */
 export function PlanBills({ money }: { money: (minor: number) => string }) {
   const { t, language } = useTranslation();
-  const theme = useTheme();
+  const theme = useTheme<AppTheme>();
   const router = useRouter();
   const service = useRecurringService();
   const handSet = useSettingsStore((state) => state.nextIncomeDate);
@@ -73,7 +74,7 @@ export function PlanBills({ money }: { money: (minor: number) => string }) {
                   <TouchableRipple
                     key={item.bill.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${item.bill.name}, ${when}, ${often}, ${amount}`}
+                    accessibilityLabel={`${t(`bills.type.${item.bill.type}`)}, ${item.bill.name}, ${when}, ${often}, ${amount}`}
                     testID={`plan-bill-${item.bill.id}`}
                     onPress={() => router.push({ pathname: '/bills/edit', params: { id: item.bill.id } })}>
                     <View style={[styles.row, styles.item]}>
@@ -85,7 +86,7 @@ export function PlanBills({ money }: { money: (minor: number) => string }) {
                           {`${when} · ${often}`}
                         </Text>
                       </View>
-                      <MoneyText variant="bodyLarge" value={amount} />
+                      <MoneyText variant="bodyLarge" value={amount} style={item.bill.type === 'income' ? { color: theme.colors.income } : undefined} />
                     </View>
                   </TouchableRipple>
                 );

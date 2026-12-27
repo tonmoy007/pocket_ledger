@@ -35,8 +35,10 @@ import { InsightsSection, useOpenWorking } from '@/features/insights/insights-se
 import { useNameBook } from '@/features/insights/use-name-book';
 import { AnimatedBar, FadeSwap, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
+import { useUndone } from '@/features/transactions/undo-snackbar';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import {
   formatCompactAmount,
@@ -118,6 +120,8 @@ export function ReportsScreen() {
 
   // Reload when the tab is shown (entries may have changed) and whenever the period changes.
   useFocusEffect(load);
+  const entries = useEntryActions({ onChanged: load, onRemoved: load });
+  useUndone(load);
 
   const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
 
@@ -269,6 +273,8 @@ export function ReportsScreen() {
                   flush
                   money={money}
                   onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
+                  menuItems={() => entries.itemsFor(item)}
+                  onMenu={() => entries.open(item)}
                 />
               ))}
             </View>
@@ -334,6 +340,7 @@ export function ReportsScreen() {
           setCustom(range);
         }}
       />
+      {entries.sheets}
     </KeyboardScreen>
   );
 }
