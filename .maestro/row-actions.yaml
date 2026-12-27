@@ -31,10 +31,12 @@ appId: com.tonmoy007.pocketledger
     visible: "Shwapno"
     timeout: 10000
 
-# A long swipe deletes at once; Undo brings the entry back.
+# A long swipe deletes at once; Undo brings the entry back. Maestro starts at the middle of the
+# element and stops a tenth of the screen from the edge. From the middle of the row that is 40% of
+# the screen, which only shows Delete (D-255: past 60% of the row deletes), so start at the amount.
 - swipe:
     from:
-      id: "transaction-manual"
+      id: "transaction-amount"
     direction: LEFT
     duration: 800
 - extendedWaitUntil:

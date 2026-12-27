@@ -529,7 +529,7 @@ export function TransactionRow({
               </View>
             </View>
             <View style={styles.amount}>
-              <Text variant="titleMedium" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
+              <Text variant="titleMedium" testID="transaction-amount" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
                 {amount}
               </Text>
               <View style={styles.type}>
