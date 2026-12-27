@@ -8,7 +8,7 @@ import { formatCount } from '@/localization/format';
 import type { TranslationKey, TranslationParams } from '@/localization/i18n';
 
 /**
- * What the Android home screen widgets show (D-198 to D-203), as finished text. The app works it out
+ * What the home screen widgets show (D-198 to D-203, D-267), as finished text. The app works it out
  * with the same code as Home; the native side only picks today's entry and draws it.
  */
 
@@ -37,7 +37,7 @@ export interface WidgetDay {
   readonly shareShort: string;
   readonly fill: number;
   readonly tone: BarTone;
-  /** One sentence for TalkBack. */
+  /** One sentence for TalkBack and VoiceOver. */
   readonly spoken: string;
 }
 

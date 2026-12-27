@@ -98,6 +98,39 @@
       "./plugins/with-release-signing",
       "./plugins/with-no-document-scanner",
       "./plugins/with-scan-shortcut",
+      "./plugins/with-widget-signing",
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.tonmoy007.pocketledger.widgets",
+          "groupIdentifier": "group.com.tonmoy007.pocketledger",
+          "enableAndroid": false,
+          "widgets": [
+            {
+              "name": "TodayWidget",
+              "displayName": "Today",
+              "description": "What you spent today, and how much of this month's income is spent.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
+            },
+            {
+              "name": "QuickAddWidget",
+              "displayName": "Quick add",
+              "description": "Add an expense or income, or scan a receipt.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
+            }
+          ]
+        }
+      ],
       [
         "llama.rn",
         {

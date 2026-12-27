@@ -36,6 +36,8 @@ Resolved versions from `package-lock.json` (2026-12-08). Update this file whenev
 | expo-asset | 58.0.21 | MIT | Required peer of expo-audio | ✓ |
 | whisper.rn | 0.7.4 | MIT | Offline speech-to-text (M2) | ✓ (whisper.cpp) |
 | @react-native-ml-kit/text-recognition | 2.0.0 | MIT (wrapper) | Receipt OCR (M3) | ✓ |
+| expo-widgets | 58.0.35 | MIT | iPhone home screen widgets (D-267). iOS only: `enableAndroid: false`, and left out of Android autolinking in `package.json`. Adds an app group and a widget extension, no permission or network use; its push notification option stays off | ✓ |
+| @expo/ui | 58.2.1 | MIT | SwiftUI views the iPhone widgets are written with. iOS only: also left out of Android autolinking, and `metro.config.js` resolves it to an empty module there | ✓ |
 | expo-dev-client | 58.0.22 | MIT | Development builds | ✓ |
 | expo-constants, expo-linking, expo-font, expo-splash-screen, expo-status-bar, expo-system-ui | 58.x | MIT | Expo Router / app shell | ✓ |
 | react-native-screens 4.30.1, react-native-safe-area-context 5.11.1, react-native-gesture-handler 3.3.0, react-native-reanimated 4.7.1, react-native-worklets 0.13.0 | — | MIT | Navigation primitives | ✓ |
@@ -84,6 +86,7 @@ Local config plugins:
 - `plugins/with-release-network-block.js` removes `INTERNET` from the Android release manifest.
 - `plugins/with-no-document-scanner.js` sets `expo.camera.document-scanner-enabled=false`. Without it `expo-camera` 58 links `play-services-mlkit-document-scanner`, which downloads its UI and models through Google Play services (D-63).
 - `plugins/with-scan-shortcut.js` adds the Android launcher shortcut "Scan receipt" (D-64).
+- `plugins/with-widget-signing.js` lets Xcode register the app group of the iPhone widgets (D-268). It must stand before `expo-widgets` in `app.json`.
 
 ### Permission options in `app.json`
 

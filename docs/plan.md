@@ -24,7 +24,7 @@ The product owner’s sequencing constraints are recorded in [`product-evolution
 
 The older [`execution-plan.md`](./execution-plan.md) keeps the existing M3b/M4b/Habit Loop sequence. Its 2026-12-10 “where things stand” section is historical; use this file’s status table and `AGENTS.md` for current milestone state.
 
-**Home screen widgets (2026-12-23):** the owner asked for these ahead of P3's close. Built, not accepted: [`milestones/home-widgets.md`](./milestones/home-widgets.md), D-198 to D-203. No migration.
+**Home screen widgets (2026-12-23):** the owner asked for these ahead of P3's close. Built, not accepted: [`milestones/home-widgets.md`](./milestones/home-widgets.md), D-198 to D-203. No migration. For the iPhone (2026-12-27): [`milestones/iphone-widgets.md`](./milestones/iphone-widgets.md), D-267 and D-268.
 
 ## 1. Status
 
@@ -459,6 +459,8 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-264 | 2026-12-27 | A pasted message selects the only wallet of its sender (bKash, Nagad, bank, or by name). When two fit, or none, the user picks | Owner (asked for it in the plan); details default |
 | D-265 | 2026-12-27 | Entries can be filtered by wallet, including "No wallet set". The CSV export has a Wallet column, last, so older columns keep their place | Owner (filter); column default |
 | D-266 | 2026-12-27 | **Moving money** between wallets (cash out, bank deposit, topping up) is kept in `wallet_transfers`, apart from entries, so it is never income or spending. A charge is saved with it as an expense from the first wallet, in the same Undo. The same move on the same day asks before saving again. A pasted cash out or deposit offers it | Owner (transfers); details default |
+| D-267 | 2026-12-27 | iPhone home screen widgets **Quick add** and **Today**, small and medium, drawn by `expo-widgets` from the same prepared text as Android (supersedes the iPhone part of D-203). Its Android side stays out of the build; Android keeps our own module. Today gets seven days ahead and iOS changes the day itself; after that it says "Open Pocket Ledger to update". A small iPhone widget can only be one button: Today opens the app, Quick add adds an expense. Saved items show their name without an icon | Owner (expo-widgets, 2026-12-27); details default |
+| D-268 | 2026-12-27 | The iPhone app and its widgets share an app group, `group.com.tonmoy007.pocketledger`. `expo-widgets` keeps the prepared text there as **plain text**, unlike Android's encrypted file (D-199), and it can be part of an iPhone backup. So amounts stay hidden by default, no amount is handed over while hidden, Settings › Widgets says this on the iPhone, and amounts are marked private so iOS can cover them. `plugins/with-widget-signing.js` lets Xcode register the group with a free Apple account | Default, told to the owner |
 
 ## 4. M0-S report format
 
