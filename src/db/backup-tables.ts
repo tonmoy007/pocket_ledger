@@ -65,9 +65,9 @@ export const BACKUP_EXCLUDED_TABLES = {
  * `ai` holds the helper and workflow switches, the battery cut-off and "Show phone details"
  * (D-126 to D-132). `widgetAmounts` shows money on this phone's home screen, so a restore on another
  * phone starts with it off (D-199). `currencySafetyCopy` points at a file and a key that only this
- * phone has (D-208). They are left out of the file and kept as they are on restore.
+ * phone has (D-208). `cameraCrop` depends on this phone's screen (D-252). They are left out of the file and kept as they are on restore.
  */
-export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = ['ai', 'widgetAmounts', 'currencySafetyCopy'];
+export const DEVICE_ONLY_SETTING_KEYS: readonly string[] = ['ai', 'widgetAmounts', 'currencySafetyCopy', 'cameraCrop'];
 
 export type BackedUpTable = (typeof BACKED_UP_TABLES)[number];
 export type ExcludedTable = keyof typeof BACKUP_EXCLUDED_TABLES;

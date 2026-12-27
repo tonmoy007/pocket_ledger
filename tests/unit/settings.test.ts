@@ -47,6 +47,7 @@ describe('resolveSettings', () => {
       widgetAmounts: true,
       ai: { helpersOn: false, helpers: { shop_reader: { on: false, mode: 'rules_only' } }, workflows: { bills_check: false }, batteryCutoff: 30, showPhoneDetails: true },
       shoppingBudgetMinor: 200_000,
+      cameraCrop: { top: 0.1, bottom: 0.6 },
     };
     expect(resolveSettings(stored, DEFAULTS)).toEqual(stored);
   });
@@ -69,6 +70,7 @@ describe('resolveSettings', () => {
     expect(resolveSettings({ quickAddItems: [{ id: 'quick_bad', name: 'Bad', type: 'expense', categoryId: 'cat_food', defaultAmountMinor: 0, description: null, notes: null }] }, DEFAULTS).quickAddItems).toEqual([]);
     expect(resolveSettings({ quickAddItems: 'lunch' }, DEFAULTS).quickAddItems).toEqual([]);
     expect(DEFAULTS).toMatchObject({ businessMode: false, lastSphere: 'household', worthItCard: true, storyDay: 5, quickAddItems: [], widgetAmounts: false });
+    expect(resolveSettings({ cameraCrop: { top: 0.5, bottom: 0.55 } }, DEFAULTS).cameraCrop).toBeNull();
     expect(resolveSettings({ widgetAmounts: 'yes' }, DEFAULTS).widgetAmounts).toBe(false);
   });
 });

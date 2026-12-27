@@ -83,7 +83,7 @@ describe('scan session: panning down a long receipt', () => {
     expect(texts(state)).toEqual(all);
     expect(verdicts[0]).toBe('started');
     expect(verdicts.slice(1).every((verdict) => verdict === 'extended')).toBe(true);
-    expect(state.progress).toEqual({ rowCount: all.length, itemCount: 45, totalFound: true, ready: true });
+    expect(state.progress).toEqual({ rowCount: all.length, itemCount: 45, headerFound: true, totalFound: true, ready: true });
 
     const candidate = toCandidate(state);
     expect(candidate.parsed.items).toHaveLength(45);

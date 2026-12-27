@@ -5,6 +5,7 @@ import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { currencySchema, DEFAULT_CURRENCY, type CurrencySetting } from '@/domain/money/currency';
 import { currencyHistorySchema, safetyCopySchema, type CurrencyConversion, type SafetyCopy } from '@/domain/money/currency-change';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+import { cropSchema, type Crop } from '@/domain/receipt/photo-crop';
 import { quickAddItemsSchema, type QuickAddItem } from '@/domain/quick-add/quick-add';
 
 export const languageSchema = z.enum(['en', 'bn']);
@@ -67,6 +68,8 @@ export interface AppSettings {
   readonly currencySafetyCopy: SafetyCopy | null;
   /** What one shopping trip should cost at most (D-238); null until the user sets it. */
   readonly shoppingBudgetMinor: number | null;
+  /** The receipt camera's frame as the user left it (D-252); null for the default. Device-only. */
+  readonly cameraCrop: Crop | null;
 }
 
 export const SETTING_SCHEMAS = {
@@ -89,6 +92,7 @@ export const SETTING_SCHEMAS = {
   currencyHistory: currencyHistorySchema,
   currencySafetyCopy: safetyCopySchema.nullable(),
   shoppingBudgetMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR).nullable(),
+  cameraCrop: cropSchema.nullable(),
 } as const satisfies { [K in keyof AppSettings]: z.ZodType<AppSettings[K]> };
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -131,6 +135,7 @@ export function resolveSettings(stored: Readonly<Record<string, unknown>>, defau
     currencyHistory: pick(SETTING_SCHEMAS.currencyHistory, stored.currencyHistory, defaults.currencyHistory),
     currencySafetyCopy: pick(SETTING_SCHEMAS.currencySafetyCopy, stored.currencySafetyCopy, defaults.currencySafetyCopy),
     shoppingBudgetMinor: pick(SETTING_SCHEMAS.shoppingBudgetMinor, stored.shoppingBudgetMinor, defaults.shoppingBudgetMinor),
+    cameraCrop: pick(SETTING_SCHEMAS.cameraCrop, stored.cameraCrop, defaults.cameraCrop),
   };
 }
 
@@ -156,5 +161,6 @@ export function defaultSettings(language: Language): AppSettings {
     currencyHistory: [],
     currencySafetyCopy: null,
     shoppingBudgetMinor: null,
+    cameraCrop: null,
   };
 }

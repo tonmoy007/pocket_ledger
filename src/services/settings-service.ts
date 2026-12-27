@@ -1,6 +1,7 @@
 import type { SettingsRepository } from '@/db/repositories/settings-repository';
 import { isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import type { AiSettings } from '@/domain/ai/ai-settings';
+import type { Crop } from '@/domain/receipt/photo-crop';
 import type { QuickAddItem } from '@/domain/quick-add/quick-add';
 import {
   defaultSettings,
@@ -48,6 +49,8 @@ export interface SettingsService {
   setCurrencySymbol(symbol: string): Promise<void>;
   /** Sets or clears the budget of one shopping trip (D-238). */
   setShoppingBudget(amountMinor: number | null): Promise<void>;
+  /** Remembers where the user put the receipt camera's frame (D-252). */
+  setCameraCrop(crop: Crop): Promise<void>;
 }
 
 export class OpeningBalanceError extends Error {
@@ -162,6 +165,11 @@ export function createSettingsService(
       const parsed = SETTING_SCHEMAS.shoppingBudgetMinor.parse(amountMinor);
       await repository.write('shoppingBudgetMinor', parsed);
       store.getState().apply({ shoppingBudgetMinor: parsed });
+    },
+    async setCameraCrop(crop) {
+      const parsed = SETTING_SCHEMAS.cameraCrop.parse(crop);
+      await repository.write('cameraCrop', parsed);
+      store.getState().apply({ cameraCrop: parsed });
     },
   };
 }

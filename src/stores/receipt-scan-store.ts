@@ -62,6 +62,12 @@ interface ReceiptScanState {
   readonly justAttached: AttachedReceipt | null;
   /** Set when the user chose "Split into N" before saving (D-109): the split screen opens next. */
   readonly pendingSplit: PendingSplit | null;
+  /** Set when the user chose to photograph the receipt again from the review. */
+  readonly retaking: boolean;
+  /** Ends the scan under review but keeps the entry it was for, so the camera can open again. */
+  retake(): void;
+  /** Reads and clears `retaking`. */
+  consumeRetake(): boolean;
   setPendingSplit(split: PendingSplit | null): void;
   /** Reads and clears `pendingSplit`. */
   consumePendingSplit(): PendingSplit | null;
@@ -92,6 +98,13 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
   target: null,
   justAttached: null,
   pendingSplit: null,
+  retaking: false,
+  retake: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, photos: [], outcome: null, retaking: true }),
+  consumeRetake: () => {
+    const { retaking } = get();
+    if (retaking) set({ retaking: false });
+    return retaking;
+  },
   setPendingSplit: (pendingSplit) => set({ pendingSplit }),
   consumePendingSplit: () => {
     const split = get().pendingSplit;
