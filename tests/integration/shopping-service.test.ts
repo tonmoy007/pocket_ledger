@@ -91,7 +91,7 @@ describe('shopping list (P5 step 1)', () => {
     await service.add('salt');
     await service.tick(rowId);
     const cleared = await service.finish();
-    expect(cleared).toEqual([rowId]);
+    expect(cleared).toEqual({ rowIds: [rowId], before: [] });
     expect((await service.list()).ticked).toEqual([]);
     expect((await service.item(itemId)).times).toBe(1);
     await service.unfinish(cleared);
@@ -100,6 +100,73 @@ describe('shopping list (P5 step 1)', () => {
     // The next row starts with the amount bought last time.
     await service.add('chal');
     expect((await service.list()).open.find((row) => row.item.id === itemId)?.amount).toEqual({ base: 5000, unit: 'kg' });
+  });
+
+  it('adds several items typed at once, and Undo takes off only what is still open (D-258)', async () => {
+    const milk = added(await service.add('milk'));
+    const result = await service.addMany('eggs 12, দুধ, chal 5 kg; dim 6, ');
+    expect(result.addedRowIds).toHaveLength(2);
+    expect(result.alreadyOnList.map((item) => item.builtinKey)).toEqual(['milk', 'egg']);
+    expect((await service.list()).open.map((row) => [row.item.builtinKey, row.item.itemKind, row.amount?.base ?? null])).toEqual([
+      ['milk', 'eggs_dairy', null],
+      ['egg', 'eggs_dairy', 12],
+      ['rice', 'rice_grains', 5000],
+    ]);
+    const [eggs = ''] = result.addedRowIds;
+    await service.tick(eggs);
+    await service.removeMany(result.addedRowIds);
+    const list = await service.list();
+    expect(list.open.map((row) => row.id)).toEqual([milk.rowId]);
+    expect(list.ticked.map((row) => row.id)).toEqual([eggs]);
+    await expect(service.addMany(' , ;')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('finishes a trip with its day and shop, and Undo puts both back (D-259)', async () => {
+    const rice = added(await service.add('rice 5 kg'));
+    await service.tick(rice.rowId);
+    now = new Date(2026, 11, 2, 9);
+    const salt = added(await service.add('salt'));
+    await service.tick(salt.rowId);
+    expect(await service.finishDefaults()).toEqual({ boughtOn: '2026-12-02', shops: [] });
+    const facts = async (id: string) => (await service.item(id)).purchases.map(({ boughtOn, merchant }) => ({ boughtOn, merchant }));
+
+    // Without a date each item keeps the day it was ticked.
+    const kept = await service.finish({ boughtOn: null, merchant: ' Shwapno ' });
+    expect([await facts(rice.itemId), await facts(salt.itemId)]).toEqual([[{ boughtOn: '2026-12-01', merchant: 'Shwapno' }], [{ boughtOn: '2026-12-02', merchant: 'Shwapno' }]]);
+    await service.unfinish(kept);
+    expect(await facts(rice.itemId)).toEqual([{ boughtOn: '2026-12-01', merchant: null }]);
+    expect((await service.list()).ticked).toHaveLength(2);
+
+    await service.finish({ boughtOn: '2026-11-30', merchant: null });
+    expect([await facts(rice.itemId), await facts(salt.itemId)]).toEqual([[{ boughtOn: '2026-11-30', merchant: null }], [{ boughtOn: '2026-11-30', merchant: null }]]);
+    await expect(service.finish({ boughtOn: '2026-02-30', merchant: null })).rejects.toThrow();
+    expect(await count('transactions')).toBe(0);
+  });
+
+  it('offers the shops groceries were bought at, latest first and once each', async () => {
+    const entry = (id: string, merchant: string | null, day: string, category = 'cat_groceries', deleted: string | null = null) =>
+      db.executor.run(
+        `INSERT INTO transactions (id, type, amount_minor, category_id, merchant, merchant_key, transaction_date, source, created_at, updated_at, deleted_at)
+         VALUES (?, 'expense', 100, ?, ?, ?, ?, 'manual', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ?)`,
+        [id, category, merchant, merchant?.toLowerCase() ?? null, day, deleted],
+      );
+    await entry('a', 'Shwapno', '2026-11-01');
+    await entry('b', 'Agora', '2026-11-05');
+    await entry('c', 'SHWAPNO', '2026-11-09');
+    await entry('d', 'Link3', '2026-11-20', 'cat_utilities');
+    await entry('e', 'Gone', '2026-11-21', 'cat_groceries', '2026-11-22T00:00:00.000Z');
+    await entry('f', null, '2026-11-23');
+    expect((await service.finishDefaults()).shops).toEqual(['SHWAPNO', 'Agora']);
+  });
+
+  it('offers what is usually bought as buttons, not what is on the list or was put off', async () => {
+    const rice = await buy('rice', 1);
+    await buy('salt', 1);
+    await buy('rice', 2);
+    now = new Date(2026, 11, 3, 10);
+    expect((await service.suggestions()).usual.map((item) => item.id)).toEqual([rice]);
+    await service.add('rice');
+    expect((await service.suggestions()).usual).toEqual([]);
   });
 
   it('counts days, not rows, and the gaps between them', async () => {

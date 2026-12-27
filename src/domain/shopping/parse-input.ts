@@ -60,3 +60,24 @@ export function parseItemInput(text: string): ParsedInput {
 export function resolveAmount(amount: ParsedInput['amount'], usualUnit: ItemUnit | null): ItemAmount | null {
   return amount === null ? null : parseItemAmount(amount.number, amount.unit ?? usualUnit ?? 'piece');
 }
+
+/** More would not be a shopping list typed in one go. */
+export const MAX_ITEMS_AT_ONCE = 30;
+
+/**
+ * "eggs 12, milk, rice 5 kg" → three items. A comma between two digits stays where it is, because
+ * it belongs to a number.
+ */
+export function splitItems(text: string): string[] {
+  const parts: string[] = [];
+  let part = '';
+  const chars = Array.from(text);
+  chars.forEach((char, index) => {
+    const inNumber = char === ',' && /\p{Nd}/u.test(chars[index - 1] ?? '') && /\p{Nd}/u.test(chars[index + 1] ?? '');
+    if (/[,،;\n]/u.test(char) && !inNumber) {
+      parts.push(part);
+      part = '';
+    } else part += char;
+  });
+  return [...parts, part].map(cleanItemName).filter((item) => item.length > 0);
+}
