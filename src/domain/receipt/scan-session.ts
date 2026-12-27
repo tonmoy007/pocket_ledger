@@ -6,13 +6,12 @@ import { FULL_CROP, rowsInCrop, type Crop } from './photo-crop';
 import { MAX_RECEIPT_PARTS } from './receipt-input';
 import { reconcileReceipt } from './reconcile';
 import { groupRows, withPart } from './rows';
-import { MAX_OVERLAP_ROWS, cleanerRow, findAlignment, mergeSharedRows, misreadLetters, normalizeRowText, rowSimilarity, stitchRows } from './stitch';
-import type { OcrPage, ReceiptRow, StitchJoin, StitchJoinStatus } from './types';
+import { cleanerRow, findAlignment, joinRows, mergeSharedRows, misreadLetters, normalizeRowText, rowSimilarity } from './stitch';
+import type { OcrPage, ReceiptRow, StitchJoin } from './types';
 
 const MIN_ROW_CHARS = 4;
 const MIN_READABLE_ROWS = 2;
 const MISSES_BEFORE_GO_BACK = 2;
-const SEARCH_STEP = Math.max(1, Math.floor(MAX_OVERLAP_ROWS / 2));
 
 export type FrameVerdict = 'started' | 'extended' | 'nothing_new' | 'gap' | 'unreadable' | 'full';
 export type ScanHint = 'start_at_top' | 'move_down' | 'go_back_up' | 'hold_steady' | 'ready' | 'full';
@@ -86,18 +85,6 @@ export function startScanSession(today: LocalDate, maxParts: number = MAX_RECEIP
   };
 }
 
-function isJoined(status: StitchJoinStatus | undefined): boolean {
-  return status === 'matched' || status === 'contained';
-}
-
-function overlapsScannedRows(rows: readonly ReceiptRow[], frame: readonly ReceiptRow[]): boolean {
-  if (isJoined(stitchRows([frame, rows]).joins[0]?.status)) return true;
-  const ends: number[] = [];
-  for (let end = SEARCH_STEP; end < rows.length; end += SEARCH_STEP) ends.push(end);
-  ends.push(rows.length);
-  return ends.some((end) => isJoined(stitchRows([rows.slice(0, end), frame]).joins[0]?.status));
-}
-
 function progressOf(rows: readonly ReceiptRow[], today: LocalDate): ScanProgress {
   const parsed = parseReceipt(rows, { today });
   const check = reconcileReceipt({
@@ -140,12 +127,13 @@ function coverOf(frames: readonly ScanFrame[], rowCount: number): ScanFrame[] {
 
 function grow(
   state: ScanSessionState,
-  frame: ScanFrame,
+  /** The photo that adds rows at the end, or null when the photos of `state` already hold it. */
+  frame: ScanFrame | null,
   rows: readonly ReceiptRow[],
   gapRows: readonly number[],
   verdict: 'started' | 'extended',
 ): ScanSessionState {
-  const frames = coverOf([...state.frames, frame], rows.length);
+  const frames = coverOf(frame === null ? state.frames : [...state.frames, frame], rows.length);
   if (frames.length > state.maxParts) {
     return { ...state, pending: null, misses: 0, verdict: 'full', hint: 'full' };
   }
@@ -172,10 +160,30 @@ function readAgain(state: ScanSessionState, segmentStart: number, frameRows: rea
   const segment = state.rows.slice(segmentStart);
   const alignment = segment.some((row) => misreadLetters(row.text) > 0) ? findAlignment(segment, frameRows) : null;
   if (!alignment) return state;
-  const first = segmentStart + alignment.start;
-  const rows = state.rows.map((row, index) => (index < first ? row : cleanerRow(row, frameRows[index - first])));
+  const again = new Map(alignment.steps.map((step) => [step.upper, step.lower]));
+  const rows = state.rows.map((row, index) => {
+    const twin = again.get(index - segmentStart);
+    return twin == null ? row : cleanerRow(row, frameRows[twin]);
+  });
   if (rows.every((row, index) => row === state.rows[index])) return state;
   return { ...state, rows, progress: progressOf(rows, state.today) };
+}
+
+/** A photo that shows the top of what was read and more above it: the scan was started too low. */
+function growUpwards(state: ScanSessionState, placed: Omit<ScanFrame, 'firstRow' | 'lastRow'>, frameRows: readonly ReceiptRow[]): ScanSessionState | null {
+  const end = state.gapRows[0] ?? state.rows.length;
+  const first = state.rows.slice(0, end);
+  const alignment = findAlignment(frameRows, first);
+  if (!alignment) return null;
+  if (alignment.start === 0) return stay(state);
+  const joined = joinRows(frameRows, first, alignment);
+  const added = joined.length - first.length;
+  if (added <= 0) return stay(state);
+  const frame = { ...placed, firstRow: 0, lastRow: Math.max(alignment.start, Math.min(joined.length, frameRows.length) - 1) };
+  const lower = state.frames.map((other) => ({ ...other, firstRow: other.firstRow + added, lastRow: other.lastRow + added }));
+  const moved = { ...state, frames: [frame, ...lower] };
+  const next = grow(moved, null, [...joined, ...state.rows.slice(end)], state.gapRows.map((row) => row + added), 'extended');
+  return next.verdict === 'full' ? { ...next, frames: state.frames } : next;
 }
 
 function read(page: OcrPage, seq: number, crop: Crop): FrameReading {
@@ -205,16 +213,18 @@ export function addFrame(current: ScanSessionState, frameId: string, page: OcrPa
   }
 
   const segmentStart = state.gapRows[state.gapRows.length - 1] ?? 0;
-  const stitched = stitchRows([state.rows.slice(segmentStart), frameRows]);
-  const status = stitched.joins[0]?.status;
-  if (status === 'matched') {
-    const rows = [...state.rows.slice(0, segmentStart), ...stitched.rows];
+  const segment = state.rows.slice(segmentStart);
+  const alignment = findAlignment(segment, frameRows);
+  if (alignment) {
+    const isNew = alignment.lowerOverlap < frameRows.length;
+    const rows = isNew ? [...state.rows.slice(0, segmentStart), ...joinRows(segment, frameRows, alignment)] : state.rows;
     if (rows.length <= state.rows.length) return stay(readAgain(state, segmentStart, frameRows));
-    const frame = { ...placed, firstRow: rows.length - frameRows.length, lastRow: rows.length - 1 };
+    const frame = { ...placed, firstRow: segmentStart + alignment.start, lastRow: rows.length - 1 };
     return grow(state, frame, rows, state.gapRows, 'extended');
   }
-  if (status === 'contained') return stay(readAgain(state, segmentStart, frameRows));
-  if (overlapsScannedRows(state.rows, frameRows)) return stay(state);
+  const above = growUpwards(state, placed, frameRows);
+  if (above) return above;
+  if (segmentStart > 0 && findAlignment(state.rows, frameRows)) return stay(state);
 
   const misses = state.misses + 1;
   return {
@@ -274,19 +284,29 @@ function placeAgain(state: ScanSessionState, frames: readonly FrameToPlace[]): S
     }
 
     const segment = rows.slice(segmentStart);
+    const alignment = findAlignment(segment, own);
     let overlap: number | null = null;
-    if (endOld !== null && old !== null && !state.gapRows.includes(old.firstRow)) {
+    if (alignment === null && endOld !== null && old !== null && !state.gapRows.includes(old.firstRow)) {
       const shared = endOld.lastRow - old.firstRow + 1;
       if (shared >= 0 && shared <= segment.length) overlap = shared;
     }
-    if (overlap === null) {
-      const alignment = findAlignment(segment, own);
-      if (alignment) overlap = segment.length - alignment.start;
+
+    if (alignment !== null) {
+      const isNew = alignment.lowerOverlap < own.length;
+      const firstRow = segmentStart + alignment.start;
+      if (isNew) {
+        rows = [...rows.slice(0, segmentStart), ...joinRows(segment, own, alignment)];
+        placed.push({ ...frame, firstRow, lastRow: rows.length - 1 });
+        endOld = old;
+      } else {
+        placed.push({ ...frame, firstRow, lastRow: firstRow + alignment.overlap - 1 });
+      }
+      continue;
     }
 
     if (overlap === null) {
       const inside = findAlignment(own, segment);
-      if (inside && own.length - inside.start >= segment.length) {
+      if (inside && inside.lowerOverlap === segment.length) {
         // The photo shows all of this part and more, above it as well.
         const from = segmentStart;
         placed = placed.map((other) =>

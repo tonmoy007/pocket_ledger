@@ -53,7 +53,7 @@ ReceiptScanner.startLive → LiveScan (src/services/receipt-scanner.ts)
   ├─ ImagePreparer   src/ai/receipt/image-preparer.ts    upright, width ≤ 1600, JPEG
   ├─ OcrProvider     src/ai/receipt/ocr-provider.ts      ML Kit on Android, Apple Vision on iOS
   └─ ScanSession (src/domain/receipt/scan-session.ts, pure)
-        ├─ groupRows      rows.ts          fragments → printed rows, tilt corrected
+        ├─ groupRows      rows.ts          fragments → printed rows, tilt and bend corrected
         ├─ stitchRows     stitch.ts        join each frame to the rows so far
         ├─ rowsInCrop     photo-crop.ts    only what lies between the user's two lines
         ├─ placePhoto, removePhoto, cropPhoto   change one photo and join again

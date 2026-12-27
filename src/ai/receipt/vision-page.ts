@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { pageAngle, withoutSidewaysText } from '@/domain/receipt/page-angle';
+import { withTilt, withoutSidewaysText } from '@/domain/receipt/page-angle';
 import type { OcrPage } from '@/domain/receipt/types';
 
 const finite = z.number().refine(Number.isFinite);
@@ -38,12 +38,11 @@ function repairLookalikes(text: string): string {
 /** Turns Apple Vision's result into the page the receipt parser reads. Throws on an unexpected shape. */
 export function toOcrPage(result: unknown): OcrPage {
   const page = visionPageSchema.parse(result);
-  // Every line gets the page's one angle below, so sideways text has to go while its own is known.
-  const lines = withoutSidewaysText(page.lines);
-  const angleDeg = pageAngle(lines);
+  // Every line gets the tilt of the paper below, so sideways text has to go while its own is known.
+  const lines = withTilt(withoutSidewaysText(page.lines), page.width);
   return {
     width: page.width,
     height: page.height,
-    lines: lines.map((line) => ({ ...line, text: repairLookalikes(repairThree(line.text)), angleDeg })),
+    lines: lines.map((line) => ({ ...line, text: repairLookalikes(repairThree(line.text)) })),
   };
 }
