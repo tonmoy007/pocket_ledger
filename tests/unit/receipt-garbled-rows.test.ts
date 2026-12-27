@@ -68,6 +68,15 @@ describe('the place of a line on its photo', () => {
   });
 });
 
+describe('a row that resembles nothing on the kept photos', () => {
+  it('keeps its text and gets no place, instead of those of another line', () => {
+    const state = addFrame(startScanSession(TODAY), 'a', photograph(printed, { from: 0, to: 20 }));
+    const odd = { ...state.rows[10]!, text: 'šęŘŚ ÍŚš 7.77', cells: ['šęŘŚ ÍŚš', '7.77'], origin: { ...state.rows[10]!.origin!, part: 99 } };
+    const { rows } = toCandidate({ ...state, rows: state.rows.map((row, index) => (index === 10 ? odd : row)) });
+    expect(rows[10]).toEqual({ text: odd.text, cells: odd.cells });
+  });
+});
+
 describe('lines with a garbled name', () => {
   const read = (line: string) =>
     parseReceipt(asRows(['GREEN BASKET', 'Item Qty Price Disc Amount', 'Fresh Tea 400gm 1.0000 250.00 0.00 250.00', line, 'Sub Total: 530.00', 'Net Payable: 530.00']), { today: TODAY }).items[1];

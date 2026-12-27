@@ -402,12 +402,20 @@ export function framesInUse(state: ScanSessionState): string[] {
   return state.pending === null ? kept : [...kept, state.pending.id];
 }
 
-/** How far a kept photo's rows may be off by one when a printed row was read as two. */
-const ROW_SLIP = 1;
+/** Rows searched on each side of the expected one: a printed row read as two moves the rest along. */
+const ROW_SLIP = 2;
+/** Below this likeness two readings are not taken for the same printed row, unless both end in the same amount. */
+const MIN_ROW_LIKENESS = 0.5;
+
+function endsInSameAmount(a: string, b: string): boolean {
+  const amount = /\d\.\d{2}$/;
+  return amount.test(a) && amount.test(b) && a.split(' ').at(-1) === b.split(' ').at(-1);
+}
 
 /**
  * The same printed row as read on a kept photo that shows it, for a row that came from a photo that
- * was not kept. Without it the review could not show the user the print behind that row.
+ * was not kept. Without it the review could not show the user the print behind that row. A row
+ * that resembles nothing there gets no place: no picture is better than that of another line.
  */
 function onKeptPhoto(state: ScanSessionState, row: ReceiptRow, index: number): ReceiptRow {
   let best: { readonly row: ReceiptRow; readonly part: number; readonly likeness: number } | null = null;
@@ -418,8 +426,10 @@ function onKeptPhoto(state: ScanSessionState, row: ReceiptRow, index: number): R
     for (let from = Math.max(0, at - ROW_SLIP); from <= Math.min(own.length - 1, at + ROW_SLIP); from++) {
       const candidate = own[from];
       if (!candidate?.origin) continue;
+      const similarity = rowSimilarity(row.text, candidate.text);
+      if (similarity < MIN_ROW_LIKENESS && !endsInSameAmount(row.text, candidate.text)) continue;
       // The row in the expected place wins unless a neighbour is clearly the better match.
-      const likeness = rowSimilarity(row.text, candidate.text) + (from === at ? 0.2 : 0);
+      const likeness = similarity + (from === at ? 0.2 : 0);
       if (best === null || likeness > best.likeness) best = { row: candidate, part, likeness };
     }
   });
