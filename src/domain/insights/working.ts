@@ -75,7 +75,6 @@ export function workingForIdea(idea: Idea, categories: ReadonlyMap<string, Categ
       return { ...EXPENSE, from: monthBack(idea.range.to, 0).from, to: idea.range.to, categoryIds: categoriesInGroup(categories, idea.groupId), transactionIds: null };
     case 'budget':
       return { ...EXPENSE, from: idea.range.from, to: idea.range.to, categoryIds: [idea.categoryId], transactionIds: null };
-    case 'hidden':
     case 'kind':
       return { ...EXPENSE, from: idea.range.from, to: idea.range.to, categoryIds: null, transactionIds: idea.entryIds.length > 0 ? [...idea.entryIds] : ['none'] };
     default: {

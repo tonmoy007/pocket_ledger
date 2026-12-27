@@ -1,5 +1,5 @@
 import type { LocalDate } from '@/domain/date/local-date';
-import { budgetIdeas, findIdeas, hiddenIdeas, ideaKey, kindIdeas, monthBack, paceIdeas, type IdeasInput, type ReceiptLineRow } from '@/domain/insights/ideas';
+import { budgetIdeas, findIdeas, ideaKey, kindIdeas, monthBack, paceIdeas, type IdeasInput, type ReceiptLineRow } from '@/domain/insights/ideas';
 import type { CategoryFacts, ExpenseRow } from '@/domain/insights/spending-memory';
 import { workingForIdea } from '@/domain/insights/working';
 
@@ -20,8 +20,8 @@ function row(date: string, amountMinor: number, categoryId: string): ExpenseRow 
   return { id: `t${counter}`, date: date as LocalDate, amountMinor, categoryId, merchantKey: null, merchant: null };
 }
 
-function line(entryId: string, entryDate: string, totalMinor: number, entryCategoryId: string, lineCategoryId: string, itemKind: ReceiptLineRow['itemKind'] = null): ReceiptLineRow {
-  return { receiptId: `r-${entryId}`, entryId, entryDate: entryDate as LocalDate, entryCategoryId, lineCategoryId, itemKind, totalMinor };
+function line(entryId: string, entryDate: string, totalMinor: number, itemKind: ReceiptLineRow['itemKind'] = null): ReceiptLineRow {
+  return { receiptId: `r-${entryId}`, entryId, entryDate: entryDate as LocalDate, itemKind, totalMinor };
 }
 
 function input(overrides: Partial<IdeasInput> = {}): IdeasInput {
@@ -78,33 +78,18 @@ describe('ideas', () => {
     expect(budgetIdeas(input({ expenses }))).toEqual([]);
   });
 
-  it('idea 3: other categories hiding inside one category, with the receipt to split', () => {
-    const receiptLines = [
-      line('e1', '2026-12-10', 40_000, 'cat_food', 'cat_household'),
-      line('e1', '2026-12-10', 10_000, 'cat_food', 'cat_food'),
-      line('e2', '2026-12-12', 15_000, 'cat_food', 'cat_shopping'),
-      line('e3', '2026-10-01', 90_000, 'cat_food', 'cat_household'),
-    ];
-    const ideas = hiddenIdeas(input({ receiptLines }));
-    expect(ideas).toEqual([
-      expect.objectContaining({ type: 'hidden', categoryId: 'cat_food', insideMinor: 55_000, insideCategoryIds: ['cat_household', 'cat_shopping'], receiptId: 'r-e1', entryId: 'e1', entryIds: ['e2', 'e1'] }),
-    ]);
-    expect(workingForIdea(ideas[0]!, categories).transactionIds).toEqual(['e2', 'e1']);
-    expect(hiddenIdeas(input({ receiptLines: receiptLines.slice(1) }))).toEqual([]);
-  });
-
   it('idea 4: a treat kind growing, read from receipt lines only', () => {
     const receiptLines = [
-      line('a', '2026-10-01', 20_000, 'cat_food', 'cat_food', 'snacks'),
-      line('b', '2026-11-03', 20_000, 'cat_food', 'cat_food', 'snacks'),
-      line('c', '2026-12-03', 60_000, 'cat_food', 'cat_food', 'snacks'),
-      line('d', '2026-12-04', 90_000, 'cat_food', 'cat_food', 'rice_grains'),
+      line('a', '2026-10-01', 20_000, 'snacks'),
+      line('b', '2026-11-03', 20_000, 'snacks'),
+      line('c', '2026-12-03', 60_000, 'snacks'),
+      line('d', '2026-12-04', 90_000, 'rice_grains'),
     ];
     expect(kindIdeas(input({ receiptLines }))).toEqual([expect.objectContaining({ type: 'kind', kind: 'snacks', currentMinor: 60_000, usualMinor: 20_000, entryIds: ['c'] })]);
     expect(kindIdeas(input({ receiptLines: receiptLines.slice(1) }))).toEqual([]);
   });
 
-  it('orders pace, hidden, kind, then budget, with one key per target', () => {
+  it('orders pace, kind, then budget, with one key per target', () => {
     const expenses = [row('2026-09-05', 120_000, 'cat_shopping'), row('2026-10-05', 130_000, 'cat_shopping'), row('2026-11-05', 125_000, 'cat_shopping'), row('2026-12-05', 400_000, 'cat_shopping')];
     const ideas = findIdeas(input({ expenses }));
     expect(ideas.map((idea) => idea.type)).toEqual(['pace', 'budget']);

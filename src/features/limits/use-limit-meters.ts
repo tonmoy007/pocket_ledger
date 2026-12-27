@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
+import type { CategoryAmount } from '@/domain/lines/category-parts';
 import { resolveWeekStart } from '@/domain/dashboard/dashboard';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { useTranslation } from '@/localization/i18n';
-import type { LimitMeter } from '@/services/limit-service';
+import type { LimitMeter, MeterRequest } from '@/services/limit-service';
 import { useGroupService, useLedgerService, useLimitService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 
@@ -13,17 +14,16 @@ import { limitTargetLabel } from './limit-target';
 
 const METER_DELAY_MS = 250;
 
-export interface MeterRequest {
-  readonly categoryId: string | null;
+export interface LiveMeterRequest {
   readonly date: string | null;
-  /** Integer poisha; null while the amount is not a valid number. */
-  readonly amountMinor: number | null;
-  /** The entry's saved amount when editing it, so it is not counted twice. */
-  readonly excludeMinor?: number;
+  /** What it counts under each category; null while the amount or category is not there yet. */
+  readonly parts: readonly CategoryAmount[] | null;
+  /** The entry as saved, when editing it, so it is not counted twice. */
+  readonly saved?: MeterRequest['saved'];
 }
 
 /** Live limit meters for an expense being typed or reviewed (D-115). Empty when no limit applies. */
-export function useLimitMeters({ categoryId, date, amountMinor, excludeMinor }: MeterRequest) {
+export function useLimitMeters({ date, parts, saved }: LiveMeterRequest) {
   const limits = useLimitService();
   const groupsService = useGroupService();
   const ledger = useLedgerService();
@@ -45,12 +45,14 @@ export function useLimitMeters({ categoryId, date, amountMinor, excludeMinor }: 
     };
   }, [ledger, groupsService]);
 
+  // The request as text: the callers build it anew on every render, and only a new value should ask again.
+  const request = date === null || parts === null ? null : JSON.stringify({ date, parts, saved });
   useEffect(() => {
     let cancelled = false;
-    if (categoryId === null || date === null || amountMinor === null) return;
+    if (request === null) return;
     const timer = setTimeout(() => {
       const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
-      limits.meters({ categoryId, date, amountMinor, excludeMinor, weekStart }).then(
+      limits.meters({ ...(JSON.parse(request) as Omit<MeterRequest, 'weekStart'>), weekStart }).then(
         (found) => {
           if (!cancelled) setMeters(found);
         },
@@ -64,10 +66,9 @@ export function useLimitMeters({ categoryId, date, amountMinor, excludeMinor }: 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [limits, categoryId, date, amountMinor, excludeMinor, weekStartSetting]);
+  }, [limits, request, weekStartSetting]);
 
   const labelOf = (meter: LimitMeter) => limitTargetLabel(meter.limit, names.categories, names.groups, t);
   // Without a category, date or amount there is nothing to measure; a late answer is not shown.
-  const ready = categoryId !== null && date !== null && amountMinor !== null;
-  return { meters: ready ? meters : [], labelOf };
+  return { meters: request !== null ? meters : [], labelOf };
 }

@@ -59,6 +59,7 @@ import { AMOUNT_MAX_FONT_SCALE, amountFontSize } from '@/features/transactions/a
 import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
 import { WalletPicker } from '@/features/wallets/wallet-picker';
+import { editedParts } from '@/domain/lines/category-parts';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
@@ -375,14 +376,21 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const dateInvalid = evaluation.errors.has('date');
   const pickedDate = isValidLocalDate(form.date) ? form.date : today;
   const money = (minor: number) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
-  // Live limit meters (D-115). An edited entry on the same day and category is not counted twice.
-  const sameAsSaved =
-    editing !== undefined && editing.type === 'expense' && editing.categoryId === form.categoryId && editing.transactionDate === form.date;
+  // Live limit meters (D-115). An edited entry is not counted twice, and its receipt items keep their categories (D-270).
+  const saved =
+    editing === undefined || editing.type !== 'expense' || editing.categoryId === null
+      ? undefined
+      : {
+          date: editing.transactionDate,
+          parts: editing.categoryParts.length > 0 ? editing.categoryParts : [{ categoryId: editing.categoryId, amountMinor: editing.amountMinor }],
+        };
   const { meters, labelOf } = useLimitMeters({
-    categoryId: form.type === 'expense' ? form.categoryId : null,
     date: evaluation.errors.has('date') ? null : form.date,
-    amountMinor: evaluation.amountMinor,
-    excludeMinor: sameAsSaved ? editing.amountMinor : 0,
+    parts:
+      form.type !== 'expense' || form.categoryId === null || evaluation.amountMinor === null
+        ? null
+        : editedParts(saved?.parts ?? [], editing?.categoryId ?? null, form.categoryId, evaluation.amountMinor),
+    saved,
   });
 
   return (

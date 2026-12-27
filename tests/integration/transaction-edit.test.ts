@@ -5,12 +5,12 @@ import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
 import type { TransactionEditInput } from '@/domain/transaction/transaction-edit';
 import { NO_FILTER } from '@/domain/transaction/transaction-query';
 import { createLedgerService, type LedgerService } from '@/services/ledger-service';
-import { createReceiptLinkService } from '@/services/receipt-link-service';
 import { createReceiptMatchService } from '@/services/receipt-match-service';
 import { createReceiptService, type ReceiptImageStore } from '@/services/receipt-service';
 import { createTransactionService, TransactionSaveError, UndoError, type TransactionService } from '@/services/transaction-service';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
+import { splitReceiptEntry } from '../helpers/split-receipt';
 
 const START = new Date(2026, 11, 8, 12, 0, 0).getTime();
 
@@ -99,7 +99,7 @@ describe('transaction service: edit, delete and undo', () => {
       const result = await service.update(
         await edit({ type: 'income', amountMinor: 5_000_000, categoryId: 'cat_salary', merchant: '  Rahim  Traders ', notes: ' paid late ' }),
       );
-      expect(result).toEqual({ status: 'updated', undoId: 'log-2' });
+      expect(result).toEqual({ status: 'updated', undoId: expect.any(String) });
 
       expect(await row()).toMatchObject({
         type: 'income',
@@ -113,7 +113,8 @@ describe('transaction service: edit, delete and undo', () => {
       expect(await version()).not.toBe(before);
 
       const log = await db.executor.getFirst<{ action_type: string; previous_data: string; new_data: string }>(
-        "SELECT action_type, previous_data, new_data FROM action_logs WHERE id = 'log-2'",
+        "SELECT action_type, previous_data, new_data FROM action_logs WHERE id = ?",
+        [result.status === 'updated' ? result.undoId : ''],
       );
       expect(log?.action_type).toBe('update');
       expect(JSON.parse(log?.previous_data ?? '{}')).toMatchObject({ amountMinor: 25000, type: 'expense', updatedAt: before });
@@ -373,16 +374,10 @@ describe('transaction service: edit, delete and undo', () => {
       });
 
       it('changes only the edited entry when the receipt was split', async () => {
-        const links = createReceiptLinkService({ db: db.executor, newId: () => `split-${++ids}`, clock });
-        await links.split({
-          receiptId: 'r-1',
-          entryId: 't-r',
-          expectedUpdatedAt: await version('t-r'),
-          parts: [
-            { categoryId: 'cat_groceries', amountMinor: 42000, existingEntryId: null },
-            { categoryId: 'cat_food', amountMinor: 7500, existingEntryId: null },
-          ],
-        });
+        await splitReceiptEntry(db.executor, 't-r', 'r-1', [
+          { id: 't-part', categoryId: 'cat_groceries', amountMinor: 42000 },
+          { id: 't-part-2', categoryId: 'cat_food', amountMinor: 7500 },
+        ]);
         await service.update(await receiptEdit({ amountMinor: 42000, transactionDate: '2026-11-28' }));
         const dates = await db.executor.getAll<{ transaction_date: string }>("SELECT transaction_date FROM transactions WHERE receipt_id = 'r-1' ORDER BY rowid");
         expect(dates.map((entry) => entry.transaction_date)).toEqual(['2026-11-28', '2026-12-05']);

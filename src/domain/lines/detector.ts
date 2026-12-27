@@ -1,4 +1,3 @@
-import { scaleStep, type CurrencyCode } from '@/domain/money/currency';
 import { SHOP_TYPE_CATEGORY, matchLineList, type LineList, type ShopType } from './builtin-list';
 import { ITEM_KIND_CATEGORY, type ItemKind } from './item-kinds';
 import { LEARNED_SURE_PROBABILITY, predictLearned, type LearnedModel } from './learned';
@@ -126,12 +125,7 @@ export function userLineCategory(categoryId: string, itemKind: ItemKind | null =
   return { categoryId, itemKind, source: 'user', band: 'sure', reason: { kind: 'user' } };
 }
 
-// ---- Shares, the split offer and the invoice category (D-107, D-109, D-120) ----
-
-/** Split is offered only when at least two categories each hold this much… */
-export const SPLIT_MIN_PART_MINOR = 10_000;
-/** …and this share (percent) of what the lines add up to. */
-export const SPLIT_MIN_SHARE_PERCENT = 15;
+// ---- Shares and the invoice category (D-107, D-120) ----
 
 export interface CategoryShare {
   readonly categoryId: string;
@@ -177,12 +171,6 @@ export function categoryShares(
       };
     })
     .sort((a, b) => b.totalMinor - a.totalMinor || order.indexOf(a.categoryId) - order.indexOf(b.categoryId));
-}
-
-/** The categories worth their own part, or an empty list when a split is not worth offering (D-109). */
-export function splitOffer(shares: readonly CategoryShare[], currency: CurrencyCode): CategoryShare[] {
-  const parts = shares.filter((share) => share.totalMinor >= scaleStep(SPLIT_MIN_PART_MINOR, currency) && share.percent >= SPLIT_MIN_SHARE_PERCENT);
-  return parts.length >= 2 ? parts : [];
 }
 
 export type InvoiceCategorySource = 'items' | 'usual' | 'shop' | 'model' | 'none';

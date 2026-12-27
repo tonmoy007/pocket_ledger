@@ -209,14 +209,37 @@ describe('groups, learned lines and limits', () => {
       await spend('a', 'cat_food', 900_000, '2026-12-02');
       await limits.save(limit({ id: 'grp', scope: 'group', targetId: 'grp_food', amountMinor: 5_000_000 }));
       await limits.save(limit());
-      const meters = await limits.meters({ categoryId: 'cat_food', date: '2026-12-10', amountMinor: 115_000, weekStart: MONDAY });
+      const meters = await limits.meters({ parts: [{ categoryId: 'cat_food', amountMinor: 115_000 }], date: '2026-12-10', weekStart: MONDAY });
       expect(meters.map((meter) => [meter.limit.id, meter.pastByMinor, meter.tone])).toEqual([
         ['lim-food', 15_000, 'amber'],
         ['grp', 0, 'calm'],
       ]);
-      const editing = await limits.meters({ categoryId: 'cat_food', date: '2026-12-10', amountMinor: 900_000, excludeMinor: 900_000, weekStart: MONDAY });
+      const editing = await limits.meters({
+        parts: [{ categoryId: 'cat_food', amountMinor: 900_000 }],
+        date: '2026-12-10',
+        saved: { date: '2026-12-02', parts: [{ categoryId: 'cat_food', amountMinor: 900_000 }] },
+        weekStart: MONDAY,
+      });
       expect(editing[0]?.percentAfter).toBe(90);
-      expect(await limits.meters({ categoryId: 'cat_shopping', date: '2026-12-10', amountMinor: 1, weekStart: MONDAY })).toEqual([]);
+      // Saved in another month, it is not in this month's spending yet.
+      const moved = await limits.meters({
+        parts: [{ categoryId: 'cat_food', amountMinor: 50_000 }],
+        date: '2026-12-10',
+        saved: { date: '2026-11-02', parts: [{ categoryId: 'cat_food', amountMinor: 50_000 }] },
+        weekStart: MONDAY,
+      });
+      expect(moved[0]?.percentAfter).toBe(95);
+      // A mixed receipt moves each limit by its own part, and a group by all parts inside it (D-270).
+      const mixed = await limits.meters({
+        parts: [{ categoryId: 'cat_food', amountMinor: 50_000 }, { categoryId: 'cat_groceries', amountMinor: 30_000 }, { categoryId: 'cat_shopping', amountMinor: 20_000 }],
+        date: '2026-12-10',
+        weekStart: MONDAY,
+      });
+      expect(mixed.map((meter) => [meter.limit.id, meter.percentAfter])).toEqual([
+        ['lim-food', 95],
+        ['grp', 19],
+      ]);
+      expect(await limits.meters({ parts: [{ categoryId: 'cat_shopping', amountMinor: 1 }], date: '2026-12-10', weekStart: MONDAY })).toEqual([]);
     });
 
     it('fires each level once a period, shows one card, and puts it away', async () => {

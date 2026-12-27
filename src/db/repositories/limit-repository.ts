@@ -143,7 +143,7 @@ export function createLimitRepository(db: SqlExecutor): LimitRepository {
     async spent(target, from, to) {
       if (target.scope === 'group') {
         const row = await db.getFirst<{ total: number | null }>(
-          `SELECT SUM(t.amount_minor) AS total FROM transactions t
+          `SELECT SUM(t.amount_minor) AS total FROM category_spending t
              JOIN categories c ON c.id = t.category_id
             WHERE t.deleted_at IS NULL AND t.type = 'expense' AND c.group_id = ?
               AND t.transaction_date >= ? AND t.transaction_date <= ?`,
@@ -153,7 +153,7 @@ export function createLimitRepository(db: SqlExecutor): LimitRepository {
       }
       const ids = target.targetId === OTHER_CATEGORY_ID ? [OTHER_CATEGORY_ID, UNTRACKED_CATEGORY_ID] : [target.targetId, target.targetId];
       const row = await db.getFirst<{ total: number | null }>(
-        `SELECT SUM(amount_minor) AS total FROM transactions
+        `SELECT SUM(amount_minor) AS total FROM category_spending
           WHERE deleted_at IS NULL AND type = 'expense' AND category_id IN (?, ?)
             AND transaction_date >= ? AND transaction_date <= ?`,
         [ids[0] as string, ids[1] as string, from, to],

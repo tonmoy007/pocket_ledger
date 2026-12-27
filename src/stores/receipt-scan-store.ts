@@ -42,11 +42,6 @@ export interface AttachedReceipt {
   readonly undoGroupId: string;
 }
 
-export interface PendingSplit {
-  readonly receiptId: string;
-  readonly entryId: string;
-}
-
 interface ReceiptScanState {
   /** Changes on every new scan and on reset, so a late result of an abandoned scan is ignored. */
   readonly session: number;
@@ -60,17 +55,12 @@ interface ReceiptScanState {
   /** Set while a scan started from an entry ("Add the receipt"); kept through the scan. */
   readonly target: AttachTarget | null;
   readonly justAttached: AttachedReceipt | null;
-  /** Set when the user chose "Split into N" before saving (D-109): the split screen opens next. */
-  readonly pendingSplit: PendingSplit | null;
   /** Set when the user chose to photograph the receipt again from the review. */
   readonly retaking: boolean;
   /** Ends the scan under review but keeps the entry it was for, so the camera can open again. */
   retake(): void;
   /** Reads and clears `retaking`. */
   consumeRetake(): boolean;
-  setPendingSplit(split: PendingSplit | null): void;
-  /** Reads and clears `pendingSplit`. */
-  consumePendingSplit(): PendingSplit | null;
   /** Names the entry the next scan attaches to; null for a new expense. Call before `begin`. */
   setTarget(target: AttachTarget | null): void;
   /** Ends the scan after a successful attach. */
@@ -97,19 +87,12 @@ export const useReceiptScanStore = create<ReceiptScanState>()((set, get) => ({
   justSaved: null,
   target: null,
   justAttached: null,
-  pendingSplit: null,
   retaking: false,
   retake: () => set({ session: get().session + 1, phase: 'idle', photoCount: 0, photos: [], outcome: null, retaking: true }),
   consumeRetake: () => {
     const { retaking } = get();
     if (retaking) set({ retaking: false });
     return retaking;
-  },
-  setPendingSplit: (pendingSplit) => set({ pendingSplit }),
-  consumePendingSplit: () => {
-    const split = get().pendingSplit;
-    if (split) set({ pendingSplit: null });
-    return split;
   },
   setTarget: (target) => set({ target }),
   finishAttached: (attached) =>

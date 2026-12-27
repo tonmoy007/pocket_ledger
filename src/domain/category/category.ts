@@ -94,6 +94,8 @@ export const categoryActionResultSchema = z
     /** Set for a merge: where the transactions went and which ones moved. */
     mergedInto: z.string().min(1).optional(),
     movedTransactionIds: z.array(z.string().min(1)).optional(),
+    /** Receipt lines that moved with them (D-270). */
+    movedLineIds: z.array(z.string().min(1)).optional(),
   })
   .strict();
 

@@ -2,7 +2,6 @@ import * as view from '@/domain/receipt-link/receipt-view';
 import { candidateWindow, rankCandidates } from '@/domain/receipt-link/candidates';
 import { compareAttach, DEFAULT_ATTACH_CHOICE, entryChangesFor } from '@/domain/receipt-link/compare';
 import { canTakeReceipt, checkReceiptLinks, coveredMinor, remainingMinor } from '@/domain/receipt-link/link-rules';
-import { addPart, checkSplit, moveToNextPart, moveToPart, splitParts, startSplit, type SplitItem } from '@/domain/receipt-link/split';
 
 describe('receipt link rules (D-91 to D-93)', () => {
   it('covers the whole receipt without an amount, else the amount', () => {
@@ -89,49 +88,6 @@ describe('"Which is right?" comparison (D-95)', () => {
     });
     expect(second).toEqual({ coveredAfterMinor: 150000, amountDiffers: false, dateDiffers: false });
     expect(entryChangesFor(second, DEFAULT_ATTACH_CHOICE, '2026-12-01')).toEqual({});
-  });
-});
-
-describe('split by category (D-96)', () => {
-  const items: SplitItem[] = [
-    { id: 'rice', totalMinor: 42000, categoryId: 'cat_groceries' },
-    { id: 'soap', totalMinor: 8000, categoryId: 'cat_household' },
-    { id: 'unread', totalMinor: 3000, categoryId: null },
-    { id: 'shampoo', totalMinor: 12000, categoryId: 'cat_household' },
-  ];
-
-  it('starts from line categories with unsorted lines in the entry part, and adds up exactly', () => {
-    const draft = startSplit(items, 67500, 'cat_groceries');
-    expect(draft.partCategoryIds).toEqual(['cat_groceries', 'cat_household']);
-    const parts = splitParts(draft, items);
-    expect(parts.map((part) => [part.categoryId, part.itemsMinor, part.extraMinor, part.amountMinor, part.keepsEntry])).toEqual([
-      ['cat_groceries', 45000, 2500, 47500, true],
-      ['cat_household', 20000, 0, 20000, false],
-    ]);
-    expect(checkSplit(parts, 67500)).toBeNull();
-  });
-
-  it('moves lines with a tap, puts a negative extra (discount) on the largest part, and drops empty parts', () => {
-    let draft = startSplit(items, 60000, 'cat_groceries');
-    draft = moveToNextPart(draft, 'rice');
-    expect(draft.assignment.rice).toBe('cat_household');
-    draft = moveToPart(draft, 'rice', 'cat_groceries');
-    draft = addPart(draft, 'cat_food');
-    const parts = splitParts(draft, items);
-    expect(parts.map((part) => part.categoryId)).toEqual(['cat_groceries', 'cat_household']);
-    expect(parts[0]?.amountMinor).toBe(45000 - 5000);
-    expect(checkSplit(parts, 60000)).toBeNull();
-  });
-
-  it('refuses one part, an empty part, too many parts or a wrong sum', () => {
-    const one = splitParts(startSplit([{ id: 'a', totalMinor: 100, categoryId: null }], 100, 'cat_food'), [
-      { id: 'a', totalMinor: 100, categoryId: null },
-    ]);
-    expect(checkSplit(one, 100)).toBe('ONE_PART');
-    const part = { categoryId: 'x', itemIds: [], itemsMinor: 0, extraMinor: 0, keepsEntry: false };
-    expect(checkSplit([{ ...part, amountMinor: 100 }, { ...part, amountMinor: 0 }], 100)).toBe('EMPTY_PART');
-    expect(checkSplit([{ ...part, amountMinor: 60 }, { ...part, amountMinor: 50 }], 100)).toBe('NOT_TOTAL');
-    expect(checkSplit(Array.from({ length: 11 }, () => ({ ...part, amountMinor: 1 })), 11)).toBe('TOO_MANY_PARTS');
   });
 });
 

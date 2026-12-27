@@ -5,14 +5,15 @@ import { roundUpToStep } from '@/domain/limits/limits';
 import { medianInt } from '@/domain/recurring/stats';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 
-import { SPENDING_MEMORY_METHOD, type CategoryFacts, type ExpenseRow } from './spending-memory';
+import { categoryRows, SPENDING_MEMORY_METHOD, type CategoryFacts, type ExpenseRow } from './spending-memory';
 
 /**
  * The category ideas of Spending Memory (D-111), method version 1: plain rules over confirmed
  * records, never a model. Ideas 1 to 4 here; 5 and 6 come with Bazaar Memory (H4), 7 with the
  * weekly story (H2). At most three cards; "Not now" hides one for 30 days. Essentials get no idea
  * (SRS §23.2): a group holding an essential category counts as essential. Figures read from receipt
- * lines (ideas 3 and 4) are labelled "inside your receipts" and never feed a total (D-110).
+ * lines (idea 4) are labelled "inside your receipts". Idea 3, other categories hidden inside entries,
+ * went when receipt items began to count under their own categories (D-270).
  */
 export const IDEAS_METHOD = 'ideas_v1';
 export const MAX_IDEAS = 3;
@@ -23,16 +24,13 @@ export const PACE_ABOVE_PERCENT = 15;
 export const PACE_MIN_MINOR = 50_000;
 /** Idea 2: a category usual of at least ৳1,000 a month over three full months, with no limit. */
 export const BUDGET_MIN_MINOR = 100_000;
-/** Idea 3: at least ৳500 of other categories inside one category's entries in 30 days. */
-export const HIDDEN_DAYS = 30;
-export const HIDDEN_MIN_MINOR = 50_000;
 /** Idea 4: a treat kind at least 30% and ৳300 above its usual by this day, in two earlier months. */
 export const KIND_ABOVE_PERCENT = 30;
 export const KIND_MIN_MINOR = 30_000;
 /** Item kinds a "kind growing" idea may name: treats only, never staples or medicine. */
 export const TREAT_KINDS: readonly ItemKind[] = ['snacks', 'drinks', 'sugar_sweets', 'cosmetics', 'prepared_food'];
 
-export type IdeaType = 'pace' | 'budget' | 'hidden' | 'kind';
+export type IdeaType = 'pace' | 'budget' | 'kind';
 
 export type Idea =
   | {
@@ -52,20 +50,6 @@ export type Idea =
       readonly range: DateRange;
     }
   | {
-      readonly type: 'hidden';
-      /** The entries' category. */
-      readonly categoryId: string;
-      /** The other categories found inside, largest first. */
-      readonly insideCategoryIds: readonly string[];
-      readonly insideMinor: number;
-      /** The receipt with the most inside it, and its entry, for "Split". */
-      readonly receiptId: string;
-      readonly entryId: string;
-      /** Every entry with lines of another category inside, newest first, at most 20. */
-      readonly entryIds: readonly string[];
-      readonly range: DateRange;
-    }
-  | {
       readonly type: 'kind';
       readonly kind: ItemKind;
       readonly currentMinor: number;
@@ -80,8 +64,6 @@ export interface ReceiptLineRow {
   readonly receiptId: string;
   readonly entryId: string;
   readonly entryDate: LocalDate;
-  readonly entryCategoryId: string | null;
-  readonly lineCategoryId: string | null;
   readonly itemKind: ItemKind | null;
   readonly totalMinor: number;
 }
@@ -166,13 +148,14 @@ export function paceIdeas(input: IdeasInput): Idea[] {
   if (months.length < 2) return [];
   const essential = essentialGroups(input.categories);
   const current = monthBack(input.today, 0);
+  const expenses = categoryRows(input.expenses);
   const groupOf = (row: ExpenseRow) => (row.categoryId === null ? null : input.categories.get(row.categoryId)?.groupId ?? null);
-  const groups = new Set(input.expenses.map(groupOf).filter((id): id is string => id !== null && !essential.has(id)));
+  const groups = new Set(expenses.map(groupOf).filter((id): id is string => id !== null && !essential.has(id)));
   const found: Idea[] = [];
   for (const groupId of groups) {
     const inGroup = (row: ExpenseRow) => groupOf(row) === groupId;
-    const currentMinor = sumWhere(input.expenses, (row) => inGroup(row) && inRange(row.date, { from: current.from, to: input.today }));
-    const usualMinor = medianInt(months.map((month) => sumWhere(input.expenses, (row) => inGroup(row) && inRange(row.date, firstDays(month, day)))));
+    const currentMinor = sumWhere(expenses, (row) => inGroup(row) && inRange(row.date, { from: current.from, to: input.today }));
+    const usualMinor = medianInt(months.map((month) => sumWhere(expenses, (row) => inGroup(row) && inRange(row.date, firstDays(month, day)))));
     if (usualMinor <= 0) continue;
     if (currentMinor * 100 < usualMinor * (100 + PACE_ABOVE_PERCENT) || currentMinor - usualMinor < scaleStep(PACE_MIN_MINOR, input.currency)) continue;
     found.push({
@@ -191,13 +174,14 @@ export function paceIdeas(input: IdeasInput): Idea[] {
 export function budgetIdeas(input: IdeasInput): Idea[] {
   const months = earlierMonths(input.today, input.firstExpenseDate, 3);
   if (months.length < 3) return [];
-  const ids = new Set(input.expenses.map((row) => row.categoryId).filter((id): id is string => id !== null));
+  const expenses = categoryRows(input.expenses);
+  const ids = new Set(expenses.map((row) => row.categoryId).filter((id): id is string => id !== null));
   const found: Idea[] = [];
   for (const categoryId of ids) {
     const facts = input.categories.get(categoryId);
     if (facts === undefined || facts.spendClass === 'essential' || categoryId === 'cat_untracked') continue;
     if (input.limitedCategoryIds.has(categoryId) || (facts.groupId !== null && input.limitedGroupIds.has(facts.groupId))) continue;
-    const usualMinor = medianInt(months.map((month) => sumWhere(input.expenses, (row) => row.categoryId === categoryId && inRange(row.date, month))));
+    const usualMinor = medianInt(months.map((month) => sumWhere(expenses, (row) => row.categoryId === categoryId && inRange(row.date, month))));
     if (usualMinor < scaleStep(BUDGET_MIN_MINOR, input.currency)) continue;
     found.push({
       type: 'budget',
@@ -205,39 +189,6 @@ export function budgetIdeas(input: IdeasInput): Idea[] {
       usualMinor,
       suggestedMinor: roundUpToStep(usualMinor, input.currency),
       range: { from: months[months.length - 1]?.from ?? input.today, to: months[0]?.to ?? input.today },
-    });
-  }
-  return found.sort((a, b) => ideaWeight(b) - ideaWeight(a));
-}
-
-export function hiddenIdeas(input: IdeasInput): Idea[] {
-  const range: DateRange = { from: addDays(input.today, -(HIDDEN_DAYS - 1)), to: input.today };
-  const byCategory = new Map<string, { inside: Map<string, number>; byReceipt: Map<string, { entryId: string; minor: number }>; lines: ReceiptLineRow[] }>();
-  for (const line of input.receiptLines) {
-    if (!inRange(line.entryDate, range) || line.entryCategoryId === null || line.lineCategoryId === null) continue;
-    if (line.lineCategoryId === line.entryCategoryId) continue;
-    const entry = byCategory.get(line.entryCategoryId) ?? { inside: new Map<string, number>(), byReceipt: new Map<string, { entryId: string; minor: number }>(), lines: [] as ReceiptLineRow[] };
-    entry.lines.push(line);
-    entry.inside.set(line.lineCategoryId, (entry.inside.get(line.lineCategoryId) ?? 0) + line.totalMinor);
-    const receipt = entry.byReceipt.get(line.receiptId) ?? { entryId: line.entryId, minor: 0 };
-    entry.byReceipt.set(line.receiptId, { entryId: receipt.entryId, minor: receipt.minor + line.totalMinor });
-    byCategory.set(line.entryCategoryId, entry);
-  }
-  const found: Idea[] = [];
-  for (const [categoryId, entry] of byCategory) {
-    const insideMinor = [...entry.inside.values()].reduce((total, value) => total + value, 0);
-    if (insideMinor < scaleStep(HIDDEN_MIN_MINOR, input.currency)) continue;
-    const top = [...entry.byReceipt.entries()].sort((a, b) => b[1].minor - a[1].minor || a[0].localeCompare(b[0]))[0];
-    if (top === undefined) continue;
-    found.push({
-      type: 'hidden',
-      categoryId,
-      insideCategoryIds: [...entry.inside.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id).slice(0, 2),
-      insideMinor,
-      receiptId: top[0],
-      entryId: top[1].entryId,
-      entryIds: entryIdsOf(entry.lines),
-      range,
     });
   }
   return found.sort((a, b) => ideaWeight(b) - ideaWeight(a));
@@ -270,8 +221,6 @@ export function ideaWeight(idea: Idea): number {
       return idea.currentMinor - idea.usualMinor;
     case 'budget':
       return idea.usualMinor;
-    case 'hidden':
-      return idea.insideMinor;
     default: {
       const never: never = idea;
       return never;
@@ -286,8 +235,6 @@ export function ideaKey(idea: Idea): string {
       return `idea:pace:${idea.groupId}`;
     case 'budget':
       return `idea:budget:${idea.categoryId}`;
-    case 'hidden':
-      return `idea:hidden:${idea.categoryId}`;
     case 'kind':
       return `idea:kind:${idea.kind}`;
     default: {
@@ -299,7 +246,7 @@ export function ideaKey(idea: Idea): string {
 
 /** Every idea that applies, best of each type first; the card orderer picks the three shown. */
 export function findIdeas(input: IdeasInput): Idea[] {
-  return [...paceIdeas(input), ...hiddenIdeas(input), ...kindIdeas(input), ...budgetIdeas(input)];
+  return [...paceIdeas(input), ...kindIdeas(input), ...budgetIdeas(input)];
 }
 
 export const IDEA_EVIDENCE_METHOD = `${SPENDING_MEMORY_METHOD}+${IDEAS_METHOD}`;

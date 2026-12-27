@@ -56,6 +56,7 @@ export const BACKUP_EXCLUDED_TABLES = {
   /** A counter of writes on this device (D-53). A restore bumps it through the ledger triggers. */
   ledger_state: 'device counter',
   derived_cache: 'rebuilt from the ledger',
+  entry_categories: 'worked out from entries and receipts by triggers (D-270)',
   installed_models: 'model files are not in backups',
   workflow_runs: 'run journal of this phone, ids only, cleared after 7 days (D-134)',
   helper_stats: 'counts of helper runs on this phone (D-136)',

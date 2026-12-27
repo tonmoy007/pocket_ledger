@@ -51,6 +51,10 @@ export interface TransactionListItem {
   readonly receiptItemCount: number;
   /** Number of live receipts linked to the entry (D-91). */
   readonly receiptCount: number;
+  /** Categories its receipt items count under besides its own (D-270). */
+  readonly otherCategoryCount: number;
+  /** What it counts in a list of some categories; the whole amount in any other list. */
+  readonly partMinor: number;
   /** UTC ISO timestamp of the first save; orders entries within a day. */
   readonly createdAt: string;
   /** Household or business (SRS §23.5.13); optional for rows read before H3. */
@@ -70,8 +74,10 @@ export interface ReceiptLine {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly totalMinor: number;
-  /** Category of the line itself (a view, not money, D-101); null until session 6 fills it. */
+  /** Category the line counts under (D-270); null counts under the entry's own. */
   readonly categoryId: string | null;
+  /** `unsure` until the user confirms it: it counts under the entry's own category till then. */
+  readonly categoryBand: 'sure' | 'unsure' | null;
   /** Photo the line was read from, 1 = top; null for older receipts (D-100). */
   readonly sourcePart: number | null;
   /** Where on that photo, as fractions of its width and height; null for older receipts. */
@@ -118,6 +124,8 @@ export interface LinkedReceipt extends ReceiptDetail {
   readonly coveredMinor: number;
   /** Other live entries holding the same receipt. */
   readonly sharedWith: number;
+  /** How many entries an earlier split made of it, when they can be put back as one (D-270); else 0. */
+  readonly splitParts: number;
   /** True when this entry was made by scanning this receipt (`transactions.receipt_id`). */
   readonly origin: boolean;
 }
@@ -130,9 +138,23 @@ export interface ReceiptPhoto {
   readonly height: number;
 }
 
+/** What an entry counts under one category. */
+export interface EntryCategoryPart {
+  readonly categoryId: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly color: string;
+  readonly isDefault: boolean;
+  readonly amountMinor: number;
+}
+
 /** Everything the detail screen shows about one live transaction. */
 export interface TransactionDetail extends TransactionListItem {
   readonly notes: string | null;
+  /** What its receipt items count under each category, largest first, adding up to the amount; empty when it counts whole (D-270). */
+  readonly categoryParts: readonly EntryCategoryPart[];
+  /** The user chose to count it whole under its category. */
+  readonly oneCategory: boolean;
   /** UTC ISO timestamp of the last change; an edit or delete must name it so it never overwrites a newer change. */
   readonly updatedAt: string;
   /** Live receipts linked to the entry, oldest link first (D-91). */

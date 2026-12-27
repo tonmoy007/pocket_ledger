@@ -406,10 +406,11 @@ export function createLoopRepository(db: SqlExecutor): LoopRepository {
 
     async ruleSpends(rule) {
       const rows = await db.getAll<{ transaction_date: string; amount_minor: number }>(
-        `SELECT transaction_date, amount_minor FROM transactions
+        `SELECT transaction_date, SUM(amount_minor) AS amount_minor FROM category_spending
           WHERE deleted_at IS NULL AND type = 'expense' AND source <> 'reconcile'
             AND transaction_date >= ? AND transaction_date <= ?
-            AND ((? IS NOT NULL AND category_id = ?) OR (? IS NOT NULL AND merchant_key = ?))`,
+            AND ((? IS NOT NULL AND category_id = ?) OR (? IS NOT NULL AND merchant_key = ?))
+          GROUP BY transaction_id`,
         [rule.startsOn, rule.endsOn, rule.categoryId, rule.categoryId, rule.merchantKey, rule.merchantKey],
       );
       return rows.map((row) => ({ date: row.transaction_date, amountMinor: row.amount_minor }));
@@ -417,7 +418,7 @@ export function createLoopRepository(db: SqlExecutor): LoopRepository {
 
     async categoryTotal(categoryId, from, to) {
       const row = await db.getFirst<{ total: number | null }>(
-        `SELECT SUM(amount_minor) AS total FROM transactions
+        `SELECT SUM(amount_minor) AS total FROM category_spending
           WHERE deleted_at IS NULL AND type = 'expense' AND source <> 'reconcile' AND category_id = ?
             AND transaction_date >= ? AND transaction_date <= ?`,
         [categoryId, from, to],

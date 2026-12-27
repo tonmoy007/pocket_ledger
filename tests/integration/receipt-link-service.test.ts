@@ -8,6 +8,7 @@ import { createReceiptService, type ReceiptImageStore, type ReceiptService } fro
 import { createTransactionService, TransactionSaveError, type TransactionService } from '@/services/transaction-service';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
+import { splitReceiptEntry } from '../helpers/split-receipt';
 
 const noImages: ReceiptImageStore = {
   persist: async (_id, uris) => uris.map((_, index) => `receipts/x/part-${index + 1}.jpg`),
@@ -237,56 +238,41 @@ describe('receipts and entries (D-91 to D-99)', () => {
     });
   });
 
-  describe('split by category (D-96)', () => {
+  describe('put back as one entry (D-270)', () => {
+    const PARTS = [
+      { id: 't-scan', categoryId: 'cat_groceries', amountMinor: 30000 },
+      { id: 't-part', categoryId: 'cat_shopping', amountMinor: 20000 },
+    ];
     beforeEach(async () => {
       await receipts.save(scan());
+      await splitReceiptEntry(db.executor, 't-scan', 'r-1', PARTS);
     });
 
-    it('turns one receipt entry into parts that add up to the total, and undoes as one', async () => {
+    it('joins the entries of an earlier split without moving money, and undoes as one', async () => {
       const before = await totals();
-      await addCash('t-other', 8000, '2026-12-08');
-      const result = await links.split({
-        receiptId: 'r-1',
-        entryId: 't-scan',
-        expectedUpdatedAt: await version('t-scan'),
-        parts: [
-          { categoryId: 'cat_groceries', amountMinor: 30000, existingEntryId: null },
-          { categoryId: 'cat_shopping', amountMinor: 12000, existingEntryId: null },
-          { categoryId: 'cat_food', amountMinor: 8000, existingEntryId: 't-other' },
-        ],
-      });
-      expect(result.entryIds[0]).toBe('t-scan');
-      expect(result.entryIds[2]).toBe('t-other');
-      const created = result.entryIds[1] ?? '';
-      expect(await entry('t-scan')).toMatchObject({ amount_minor: 30000, category_id: 'cat_groceries' });
-      expect(await entry(created)).toMatchObject({ amount_minor: 12000, category_id: 'cat_shopping', source: 'receipt', merchant: 'Agora', transaction_date: '2026-12-08' });
-      const sum = (await liveLinks()).reduce((total, row) => total + (row.amount_minor ?? 0), 0);
-      expect(sum).toBe(50000);
-      // The spending total is still the receipt's (50,000) plus the cash entry.
-      expect((await totals()).expenseMinor).toBe(before.expenseMinor + 8000 - 8000);
+      const { undoGroupId, entryId } = await links.join('r-1');
+      expect(entryId).toBe('t-scan');
+      expect(await entry('t-scan')).toMatchObject({ amount_minor: 50000, deleted_at: null });
+      expect(await entry('t-part')).toMatchObject({ deleted_at: expect.any(String) });
+      expect(await liveLinks()).toEqual([{ transaction_id: 't-scan', receipt_id: 'r-1', amount_minor: 50000 }]);
+      expect((await totals()).expenseMinor).toBe(before.expenseMinor);
+      expect(await receiptDeleted('r-1')).toBeNull();
 
-      await links.undo(result.undoGroupId);
-      expect(await entry('t-scan')).toMatchObject({ amount_minor: 50000, category_id: 'cat_groceries' });
-      expect(await entry(created)).toMatchObject({ deleted_at: expect.any(String) });
-      expect(await liveLinks()).toEqual([{ transaction_id: 't-scan', receipt_id: 'r-1', amount_minor: null }]);
+      await links.undo(undoGroupId);
+      expect(await entry('t-scan')).toMatchObject({ amount_minor: 30000, category_id: 'cat_groceries' });
+      expect(await entry('t-part')).toMatchObject({ amount_minor: 20000, category_id: 'cat_shopping', deleted_at: null });
+      expect((await liveLinks()).map((row) => row.amount_minor).sort()).toEqual([20000, 30000]);
+      expect((await totals()).expenseMinor).toBe(before.expenseMinor);
     });
 
-    it('refuses parts that do not add up, a changed entry, and a shared receipt', async () => {
-      const parts = [
-        { categoryId: 'cat_groceries', amountMinor: 30000, existingEntryId: null },
-        { categoryId: 'cat_shopping', amountMinor: 12000, existingEntryId: null },
-      ];
-      await expect(links.split({ receiptId: 'r-1', entryId: 't-scan', expectedUpdatedAt: await version('t-scan'), parts })).rejects.toMatchObject({
-        code: 'SPLIT_INVALID',
-      });
-      await expect(
-        links.split({ receiptId: 'r-1', entryId: 't-scan', expectedUpdatedAt: 'older', parts: [parts[0], { ...parts[1], amountMinor: 20000 }] }),
-      ).rejects.toMatchObject({ code: 'CHANGED_ELSEWHERE' });
+    it('leaves entries apart once one was changed, and never offers it for a receipt linked by hand', async () => {
+      await db.executor.run("UPDATE transactions SET transaction_date = '2026-12-01' WHERE id = 't-part'");
+      await expect(links.join('r-1')).rejects.toMatchObject({ code: 'NOT_SPLIT' });
+      await receipts.save(scan({ receiptId: 'r-2', transactionId: 't-two', items: [] }));
       await addCash('t-cash', 8000, '2026-12-08');
-      await links.link({ transactionId: 't-cash', expectedUpdatedAt: await version('t-cash'), receiptId: 'r-1', amountMinor: 8000 });
-      await expect(
-        links.split({ receiptId: 'r-1', entryId: 't-scan', expectedUpdatedAt: await version('t-scan'), parts: [{ ...parts[0], amountMinor: 30000 }, { ...parts[1], amountMinor: 20000 }] }),
-      ).rejects.toMatchObject({ code: 'SHARED_RECEIPT' });
+      await links.link({ transactionId: 't-cash', expectedUpdatedAt: await version('t-cash'), receiptId: 'r-2', amountMinor: 8000 });
+      await expect(links.join('r-2')).rejects.toMatchObject({ code: 'NOT_SPLIT' });
+      expect((await liveLinks()).length).toBe(4);
     });
   });
 

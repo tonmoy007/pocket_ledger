@@ -203,7 +203,11 @@ export function createBackupService({ db, platform, afterRestore, clock = system
       await sweep();
       const rows = await createExportRepository(db).listTransactions(range);
       const csv = buildTransactionsCsv(
-        rows.map((row) => ({ ...row, categoryLabel: categoryLabel(row.category) })),
+        rows.map((row) => ({
+          ...row,
+          categoryLabel: categoryLabel(row.category),
+          categoryAmounts: row.parts.map((part) => ({ label: categoryLabel(part.category), amountMinor: part.amountMinor })),
+        })),
         labels,
       );
       const name = csvFileName(toLocalDate(clock()), range);

@@ -28,6 +28,8 @@ const item = (id: string, date: string, type: 'income' | 'expense', amountMinor:
   receiptId: null,
   receiptItemCount: 0,
   receiptCount: 0,
+  otherCategoryCount: 0,
+  partMinor: amountMinor,
   createdAt: '2026-12-08T06:00:00.000Z',
 });
 

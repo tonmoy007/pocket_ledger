@@ -438,6 +438,24 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(readFileSync(backupPath, 'utf8')).toBe('keep me');
   });
 
+  it('fills in what a receipt entry counts under each category again after a restore (D-270)', async () => {
+    await main.executor.transaction(async (tx) => {
+      await tx.run("INSERT INTO receipts (id, total_minor, ocr_status, created_at, updated_at) VALUES ('ic-r', 1000, 'completed', ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO receipt_items (id, receipt_id, line_no, name, total_minor, category_id, category_band, created_at) VALUES ('ic-1', 'ic-r', 1, 'a', 700, 'cat_groceries', 'sure', ?), ('ic-2', 'ic-r', 2, 'b', 300, 'cat_household', 'sure', ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO transactions (id, type, amount_minor, category_id, transaction_date, source, created_at, updated_at) VALUES ('ic-t', 'expense', 1000, 'cat_groceries', '2026-01-03', 'manual', ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, created_at, updated_at) VALUES ('ic-l', 'ic-t', 'ic-r', ?, ?)", [NOW, NOW]);
+    });
+    const parts = () => main.executor.getAll('SELECT transaction_id, category_id, amount_minor FROM entry_categories ORDER BY 1, 2');
+    const before = await parts();
+    expect(before).toEqual(expect.arrayContaining([{ transaction_id: 'ic-t', category_id: 'cat_household', amount_minor: 300 }]));
+    await write();
+    await main.executor.run("UPDATE receipt_items SET category_id = 'cat_food' WHERE receipt_id = 'ic-r'");
+    expect(await parts()).not.toEqual(before);
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    expect(await parts()).toEqual(before);
+    expect(await main.executor.getAll('PRAGMA foreign_key_check')).toEqual([]);
+  });
+
   it('M4b: round-trips receipts, links, limits, groups and aliases, and keeps the device-only journal and AI switches', async () => {
     await main.executor.transaction(async (tx) => {
       await tx.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, amount_minor, created_at, updated_at) VALUES ('m4-l1', 'a-t1', 'a-r1', 50000, ?, ?)", [NOW, NOW]);

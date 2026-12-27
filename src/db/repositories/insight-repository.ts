@@ -1,7 +1,7 @@
 import type { SpendClass } from '@/domain/category/default-categories';
 import type { LocalDate } from '@/domain/date/local-date';
 import type { ReceiptLineRow } from '@/domain/insights/ideas';
-import type { CategoryFacts, ExpenseRow } from '@/domain/insights/spending-memory';
+import type { CategoryFacts, CategoryPart, ExpenseRow } from '@/domain/insights/spending-memory';
 import { isItemKind } from '@/domain/lines/item-kinds';
 
 import type { SqlExecutor } from '../sql-executor';
@@ -41,8 +41,6 @@ interface LineDbRow {
   receipt_id: string;
   transaction_id: string;
   transaction_date: string;
-  entry_category_id: string | null;
-  line_category_id: string | null;
   item_kind: string | null;
   total_minor: number;
 }
@@ -59,6 +57,16 @@ export function createInsightRepository(db: SqlExecutor): InsightRepository {
           ORDER BY t.transaction_date, t.created_at, t.id`,
         [from, to],
       );
+      const parts = new Map<string, CategoryPart[]>();
+      for (const part of await db.getAll<{ transaction_id: string; category_id: string; amount_minor: number }>(
+        `SELECT e.transaction_id, e.category_id, e.amount_minor
+           FROM transactions t JOIN entry_categories e ON e.transaction_id = t.id
+          WHERE ${LIVE_EXPENSE} AND t.transaction_date BETWEEN ? AND ?
+          ORDER BY e.transaction_id, e.category_id`,
+        [from, to],
+      )) {
+        parts.set(part.transaction_id, [...(parts.get(part.transaction_id) ?? []), { categoryId: part.category_id, amountMinor: part.amount_minor }]);
+      }
       return rows.map((row) => ({
         id: row.id,
         date: row.transaction_date as LocalDate,
@@ -66,6 +74,7 @@ export function createInsightRepository(db: SqlExecutor): InsightRepository {
         categoryId: row.category_id,
         merchantKey: row.merchant_key,
         merchant: row.merchant,
+        parts: parts.get(row.id),
       }));
     },
 
@@ -83,8 +92,7 @@ export function createInsightRepository(db: SqlExecutor): InsightRepository {
 
     async receiptLines(from, to) {
       const rows = await db.getAll<LineDbRow>(
-        `SELECT ri.receipt_id, t.id AS transaction_id, t.transaction_date, t.category_id AS entry_category_id,
-                ri.category_id AS line_category_id, ri.item_kind, ri.total_minor
+        `SELECT ri.receipt_id, t.id AS transaction_id, t.transaction_date, ri.item_kind, ri.total_minor
            FROM receipt_items ri
            JOIN transaction_receipts tr ON tr.receipt_id = ri.receipt_id AND tr.deleted_at IS NULL
            JOIN transactions t ON t.id = tr.transaction_id
@@ -99,8 +107,6 @@ export function createInsightRepository(db: SqlExecutor): InsightRepository {
         receiptId: row.receipt_id,
         entryId: row.transaction_id,
         entryDate: row.transaction_date as LocalDate,
-        entryCategoryId: row.entry_category_id,
-        lineCategoryId: row.line_category_id,
         itemKind: row.item_kind !== null && isItemKind(row.item_kind) ? row.item_kind : null,
         totalMinor: row.total_minor,
       }));

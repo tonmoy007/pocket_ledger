@@ -29,6 +29,7 @@ const LABELS: CsvLabels = {
     receipts: 'Receipts',
     id: 'ID',
     wallet: 'Wallet',
+    categoryAmounts: 'Category amounts',
   },
   types: { income: 'Income', expense: 'Expense' },
   sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt', recurring: 'Bill paid', reconcile: 'Pocket Check', paste: 'Pasted' },
@@ -219,9 +220,9 @@ describeSqlcipher('backup service', () => {
     expect(shared[0]?.kind).toBe('csv');
     expect(shared[0]?.path.endsWith('pocketledger-transactions-2026-12-10.csv')).toBe(true);
     expect(csv.split('\r\n')).toEqual([
-      '﻿Date,Type,Amount,Currency,Category,Merchant,Description,Notes,Source,Receipts,ID,Wallet',
-      '2026-12-01,Income,50000.00,BDT,Salary,,,,Typed,0,t2,',
-      "2026-12-09,Expense,1250.50,BDT,Groceries,'=cmd,,,Typed,0,t1,",
+      '﻿Date,Type,Amount,Currency,Category,Merchant,Description,Notes,Source,Receipts,ID,Wallet,Category amounts',
+      '2026-12-01,Income,50000.00,BDT,Salary,,,,Typed,0,t2,,',
+      "2026-12-09,Expense,1250.50,BDT,Groceries,'=cmd,,,Typed,0,t1,,",
       '',
     ]);
   });

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { TransactionType } from '@/domain/transaction/transaction';
 
 /** What a grouped receipt action did, for its snackbar (D-97). */
-export type ReceiptUndoAction = 'attached' | 'linked' | 'removed' | 'split';
+export type ReceiptUndoAction = 'attached' | 'linked' | 'removed' | 'joined';
 
 /** An edit or delete that was saved and can still be undone from the snackbar. */
 export interface PendingUndo {

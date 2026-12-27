@@ -147,7 +147,6 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
                 onNotNow={() => notNow(traced.key)}
                 onAction={(idea) => {
                   if (idea.type === 'budget') router.push({ pathname: '/settings/limit', params: { categoryId: idea.categoryId } });
-                  if (idea.type === 'hidden') router.push({ pathname: '/receipt/split', params: { receiptId: idea.receiptId, entryId: idea.entryId } });
                 }}
               />
             </MotionView>
@@ -204,7 +203,7 @@ export function InsightCard({
   );
 }
 
-const IDEA_ICON: Readonly<Record<Idea['type'], string>> = { pace: 'speedometer', budget: 'gauge', hidden: 'receipt-text-outline', kind: 'cookie-outline' };
+const IDEA_ICON: Readonly<Record<Idea['type'], string>> = { pace: 'speedometer', budget: 'gauge', kind: 'cookie-outline' };
 
 function IdeaCard({
   traced,
@@ -223,7 +222,7 @@ function IdeaCard({
   const { t } = context;
   const idea = traced.item;
   const testID = `idea-${idea.type}`;
-  const fromReceipts = idea.type === 'hidden' || idea.type === 'kind';
+  const fromReceipts = idea.type === 'kind';
   return (
     <Card mode="outlined" testID={testID}>
       <Card.Content style={styles.content}>
@@ -246,9 +245,9 @@ function IdeaCard({
         <Button onPress={onOpen} testID={`${testID}-open`}>
           {t('insights.seeEntries')}
         </Button>
-        {idea.type === 'budget' || idea.type === 'hidden' ? (
+        {idea.type === 'budget' ? (
           <Button mode="contained-tonal" onPress={() => onAction(idea)} testID={`${testID}-action`}>
-            {t(idea.type === 'budget' ? 'ideas.budget.action' : 'ideas.hidden.action')}
+            {t('ideas.budget.action')}
           </Button>
         ) : null}
       </Card.Actions>

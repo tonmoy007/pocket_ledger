@@ -43,7 +43,8 @@ export function attachTargetFor(transaction: TransactionDetail, title: string): 
 
 /**
  * The receipts of one entry on its detail screen (D-91 to D-97): "Add the receipt", the bar of
- * what they cover, one card per receipt with Open, Link, Split and Remove, and "Add another".
+ * what they cover, one card per receipt with Open, Link and Remove, and "Add another". A receipt an
+ * earlier version split into entries also offers "Put back as one entry" (D-270).
  */
 export function ReceiptsSection({
   transaction,
@@ -62,6 +63,7 @@ export function ReceiptsSection({
   const links = useReceiptLinkService();
   const offerUndo = useUndoStore((state) => state.offer);
   const [problem, setProblem] = useState<TranslationKey | null>(null);
+  const [joining, setJoining] = useState(false);
   const [linking, setLinking] = useState<LinkedReceipt | null>(null);
 
   const canTake = transaction.type === 'expense' && transaction.source !== 'reconcile';
@@ -94,6 +96,24 @@ export function ReceiptsSection({
     }
   };
 
+  const join = async (receipt: LinkedReceipt) => {
+    if (joining) return;
+    setJoining(true);
+    setProblem(null);
+    try {
+      const { undoGroupId, entryId } = await links.join(receipt.id);
+      offerUndo({ undoId: undoGroupId, kind: 'receipts', receiptAction: 'joined', type: 'expense', transactionId: entryId });
+      // This entry may be one of those put into the first: show the one that stayed.
+      if (entryId === transaction.id) onChanged();
+      else router.replace({ pathname: '/transaction/[id]', params: { id: entryId } });
+    } catch (error) {
+      setProblem(error instanceof ReceiptLinkError ? `attach.error.${error.code}` : 'attach.error.failed');
+      onChanged();
+    } finally {
+      setJoining(false);
+    }
+  };
+
   const receipts = transaction.receipts;
   const full = receipts.length >= MAX_RECEIPTS_PER_ENTRY;
 
@@ -116,7 +136,8 @@ export function ReceiptsSection({
                 money={money}
                 onOpen={() => router.push({ pathname: '/receipt/[id]', params: { id: receipt.id, entryId: transaction.id } })}
                 onLink={() => setLinking(receipt)}
-                onSplit={() => router.push({ pathname: '/receipt/split', params: { receiptId: receipt.id, entryId: transaction.id } })}
+                joining={joining}
+                onJoin={() => void join(receipt)}
                 onRemove={() => void remove(receipt)}
               />
             </MotionView>
@@ -217,7 +238,8 @@ function ReceiptSummaryCard({
   money,
   onOpen,
   onLink,
-  onSplit,
+  joining,
+  onJoin,
   onRemove,
 }: {
   receipt: LinkedReceipt;
@@ -225,14 +247,14 @@ function ReceiptSummaryCard({
   money: Money;
   onOpen: () => void;
   onLink: () => void;
-  onSplit: () => void;
+  joining: boolean;
+  onJoin: () => void;
   onRemove: () => void;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const [menu, setMenu] = useState(false);
   const canShare = receipt.totalMinor !== null && receipt.sharedWith + 1 < MAX_ENTRIES_PER_RECEIPT;
-  const canSplit = receipt.totalMinor !== null && receipt.sharedWith === 0 && receipt.items.length > 1;
   const meta = [
     receipt.receiptDate ? formatDate(receipt.receiptDate, language) : null,
     receipt.items.length > 0 ? t('transactions.items', { n: formatCount(receipt.items.length, language) }) : null,
@@ -270,9 +292,6 @@ function ReceiptSummaryCard({
           {canShare ? (
             <Menu.Item leadingIcon="link-variant-plus" title={t('receipts.menu.link')} testID={`detail-receipt-${index}-link`} onPress={() => { setMenu(false); onLink(); }} />
           ) : null}
-          {canSplit ? (
-            <Menu.Item leadingIcon="call-split" title={t('receipts.menu.split')} testID={`detail-receipt-${index}-split`} onPress={() => { setMenu(false); onSplit(); }} />
-          ) : null}
           <Menu.Item leadingIcon="link-variant-off" title={t('receipts.menu.remove')} testID={`detail-receipt-${index}-remove`} onPress={() => { setMenu(false); onRemove(); }} />
         </Menu>
       </View>
@@ -282,6 +301,24 @@ function ReceiptSummaryCard({
           <Text variant="labelMedium" style={{ color: theme.colors.tertiary }}>
             {t(receipt.sharedWith === 1 ? 'receipts.card.shared.one' : 'receipts.card.shared', { n: formatCount(receipt.sharedWith, language) })}
           </Text>
+        </View>
+      ) : null}
+      {receipt.splitParts > 0 ? (
+        <View style={styles.join}>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('receipts.join.body', { n: formatCount(receipt.splitParts, language) })}
+          </Text>
+          <ActionButton
+            kind="leave"
+            mode="outlined"
+            compact
+            icon="set-merge"
+            label={t('receipts.join.action')}
+            busyLabel={t('action.saving')}
+            status={joining ? 'busy' : 'idle'}
+            testID={`detail-receipt-${index}-join`}
+            onPress={onJoin}
+          />
         </View>
       ) : null}
       <ReceiptPhotos photos={receipt.photos} partCount={receipt.partCount} />
@@ -465,6 +502,7 @@ const styles = StyleSheet.create({
   amountColumn: { alignItems: 'flex-end' },
   tabular: { fontVariant: ['tabular-nums'] },
   shared: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  join: { gap: 8, alignItems: 'flex-start' },
   openContent: { minHeight: 44 },
   addAnother: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   dialog: { gap: 10 },

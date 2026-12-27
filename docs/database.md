@@ -14,7 +14,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | Deletion | `deleted_at` soft delete for undo-able entities; `action_logs` stores before/after JSON. No purge in Phase 1 until the M4 policy exists. |
 | Types | Every table is `STRICT`; SQLite rejects REAL/TEXT in INTEGER money columns. |
 | Integrity | `PRAGMA foreign_keys = ON` per connection (verified at startup). |
-| Category totals | Computed from `transactions.category_id` only. `receipt_items.category_id` describes items and is never added to category totals. |
+| Category totals | Read from the view `category_spending` (D-270): an entry with receipt items counts under the categories of its items (`entry_categories`), every other entry under `transactions.category_id`. The parts of an entry always add up to its amount; `receipt_items.total_minor` is never added to a total itself. |
 | Receipt lines | `receipt_items.total_minor` is stored as read or edited. Never recompute it from `quantity × unit_price_minor` (`quantity` is REAL). |
 | Receipt rows | Written only on user confirmation; no drafts. `ocr_status`: `completed` = OCR data reviewed, `failed` = typed in after OCR failed, `pending` = reserved. |
 | Receipt totals | `receipts.total_minor` and the linked `transactions.amount_minor` are the total as read or as typed by the user. Nothing derives or adjusts them. `rounding_minor` is signed. |
@@ -64,6 +64,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4. Also holds dismissed bill suggestions, keyed `recurring:<group>:<interval>` (D-80) |
 | `money_places` | Where money is held (migration 008) | `kind` cash / bkash / nagad / bank / other; `sort_order`; `archived_at`. Shown to the user as wallets (D-262). Balances are computed, never stored |
 | `wallet_transfers` | The user's own money moved between two wallets (migration 015, D-266) | `from_place_id` and `to_place_id` (different), `amount_minor` above 0, `transfer_date`, `note`, `deleted_at` (undo). Never part of an income or spending total |
+| `entry_categories` | What an entry with receipt items counts under each category (migration 016, D-270) | Primary key (`transaction_id`, `category_id`), `amount_minor` above 0; the rows of an entry add up to its amount. Written only by the `trg_entry_categories_*` triggers, never by code; no rows means the entry counts whole. Derived, so not in backups: a restore fills it again. Read it through the view `category_spending`, which gives every entry once per category |
 | `pocket_checks` | One count of money on hand (migration 008) | `as_of_date` (local), `counted_at` (UTC), `total_minor`, `expected_minor` (`null` for the baseline), `deleted_at` (undo). The latest live count is the anchor of money on hand (D-49) |
 | `balance_snapshots` | The amount counted in each place for one count | UNIQUE (`check_id`, `money_place_id`) |
 | `reconcile_links` | The entries a count created (`source = reconcile`) | `transaction_id` primary key, `check_id`. These entries belong to their count and are never "after" it |
@@ -74,7 +75,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `pot_links` | A category or a bill counts against one pot | Exactly one of `category_id` (unique) and `recurring_id` (unique) is set. A bill link wins over its category's link |
 | `loop_card_state` | Home cards dismissed (SRS §23.6) | `card_key` primary key (`split:<income>`, `split-stale:<income>:<amount>`, `pocket_check:<date>`, `backdated:<entry>`), `dismissed_on` |
 
-Indexes: transactions(`idx_transactions_totals` on date, deleted_at, type, category_id, amount_minor, which covers every totals query; `idx_transactions_live_order` on date, created_at, id descending for live rows, the list order; category, merchant, merchant_key, receipt_id), receipt_items(receipt_id, category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
+Indexes: transactions(`idx_transactions_totals` on date, deleted_at, type, category_id, amount_minor, id, which covers every totals query; `idx_transactions_live_order` on date, created_at, id descending for live rows, the list order; category, merchant, merchant_key, receipt_id), receipt_items(receipt_id, category_id), entry_categories(category_id), action_logs(entity, created_at, group_id where set), budgets(category_id), recurring_expenses(category_id, merchant_key, next_due_date).
 
 ## Planned: Money Habit Loop (SRS §23.9)
 
@@ -124,6 +125,7 @@ Schema facts that shape these migrations:
 | 13 | `013-shopping-list.ts` | `items`, `item_names`, `item_images`, `items_kept_apart`, `shopping_items`, `item_purchases` with their unique indexes. All STRICT, backed up, with `ledger_version` triggers (D-216 to D-223) |
 | 14 | `014-receipt-names.ts` | `receipt_names` with an index on its item. STRICT, backed up, with `ledger_version` triggers (D-224) |
 | 15 | `015-wallets.ts` | Nullable `money_place_id` on `transactions` and `iou_entries`, with partial indexes, and `wallet_transfers` with its indexes. STRICT, backed up, with `ledger_version` triggers (D-262, D-266). No existing row changes |
+| 16 | `016-item-categories.ts` | `entry_categories`, the view `category_spending`, `transactions.one_category` (0 for every existing row) and the triggers that keep the parts right when an entry, a receipt, an item or a link changes; `idx_transactions_totals` gains `id`. Fills the parts for older receipts. No entry's amount or category changes (D-270) |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.
@@ -158,7 +160,7 @@ Since migration 009 the same transaction also writes the entry's null-amount lin
 - **Attach** (`ReceiptService.attach`): a scan saved onto an entry already logged. One transaction: the receipt with lines and photos, a `receipt` `create` log, the entry changes chosen on "Which is right?" (amount to what its receipts cover, date for its first receipt, shop name only when empty or asked; a scanned entry keeps its amount and date), and a null-amount link. All in one group; retry-safe by receipt id; refused with `CHANGED_ELSEWHERE` when the entry's `updated_at` moved.
 - **Link** (`link`): an existing receipt to another entry for part of its total. A whole (null) link on the receipt becomes total minus the new amount in the same group.
 - **Unlink** (`unlink`): soft-deletes the link; the receipt is soft-deleted only when it was its last live link (D-97).
-- **Split** (`split`): only a receipt held by one entry. The entry becomes the first part (same id, amount and category changed); each other part is a new `receipt` entry on the same receipt, or a link to an entry already logged. Parts equal the total exactly.
+- **Put back as one** (`join`): only for the entries an earlier version's split made of one receipt, while each is still what the split wrote. The first entry takes the full amount, the others are deleted, in one undoable group (D-270).
 - **Delete an entry**: its links are soft-deleted in the delete's group, and each receipt whose last link it was. Undoing the delete restores them from that group.
 - **Edit an entry** (D-98): lowering the amount below what its receipts cover is refused with `BELOW_RECEIPTS` until the user agrees; then the link amounts are lowered, newest first, in the edit's group.
 - **Undo** (`undo(groupId)`): every grouped action is undone together while `isGroupUndoable` holds and each row still has the `updated_at` its log entry left.

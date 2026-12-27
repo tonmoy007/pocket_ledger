@@ -94,20 +94,6 @@ describe('insight service', () => {
     await expect(service().dismiss('DROP TABLE x')).rejects.toThrow(RangeError);
   });
 
-  it('finds things hiding inside a receipt, and snoozes the idea for 30 days', async () => {
-    const entry = await add(80_000, '2026-12-10', 'cat_food');
-    await receiptFor(entry, [
-      { category: 'cat_food', kind: 'rice_grains', minor: 20_000 },
-      { category: 'cat_household', kind: 'cleaning', minor: 60_000 },
-    ]);
-    const view = await service().load(0);
-    expect(view.ideas.map((idea) => idea.item)).toEqual([expect.objectContaining({ type: 'hidden', categoryId: 'cat_food', insideMinor: 60_000, entryId: entry, entryIds: [entry] })]);
-    expect((await service().working(view.ideas[0]!.working)).items.map((item) => item.id)).toEqual([entry]);
-
-    await service().dismiss('idea:hidden:cat_food');
-    expect((await service().load(0)).ideas).toEqual([]);
-  });
-
   it('leaves out a receipt shared by two entries', async () => {
     const one = await add(40_000, '2026-12-10', 'cat_food');
     const two = await add(40_000, '2026-12-10', 'cat_food');

@@ -1,23 +1,23 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, Divider, Icon, Portal, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import { Chip, Divider, Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { SelectChip } from '@/components/select-chip';
 import { MotionView } from '@/components/motion-view';
 import type { Category } from '@/domain/category/category';
 import type { CategoryGroup } from '@/domain/category/groups';
 import type { CategoryShare, DetectLine, LineCategory, LineReason } from '@/domain/lines/detector';
-import { groupLabel } from '@/features/categories/group-label';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 
 import { categoryLabel } from './category-label';
+import { CategoryPickDialog } from './category-pick-dialog';
 
 /**
  * The receipt's lines grouped by category (D-107): a share bar, each category with its lines and
- * a one-line reason, "? Check" on unsure lines, and a picker grouped by parent group. The split
- * offer (D-109) sits in the share bar. Nothing here changes an amount.
+ * a one-line reason, "? Check" on unsure lines, and a picker grouped by parent group. The receipt
+ * stays one entry; its lines count under these categories (D-270).
  */
 
 type Money = (minor: number) => string;
@@ -29,12 +29,9 @@ export interface LineCategoriesPanelProps {
   readonly categories: readonly Category[];
   readonly groups: readonly CategoryGroup[];
   readonly groupOf: ReadonlyMap<string, string>;
-  /** Categories worth their own part; empty when a split is not offered. */
-  readonly splitParts: readonly CategoryShare[];
   readonly money: Money;
   onPick(lineId: string, categoryId: string): void;
   onConfirm(lineId: string): void;
-  onSplit(): void;
 }
 
 export function reasonKey(reason: LineReason): { key: TranslationKey; params?: Record<string, string> } {
@@ -102,15 +99,10 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
             </Text>
           ))}
         </View>
-        {props.splitParts.length >= 2 ? (
-          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.split}>
-            <Text variant="bodySmall" style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
-              {t('lines.split.body')}
-            </Text>
-            <Button compact mode="outlined" icon="call-split" testID="review-split-offer" onPress={props.onSplit}>
-              {t('lines.split.action', { n: count(props.splitParts.length) })}
-            </Button>
-          </MotionView>
+        {unsure > 0 ? (
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="review-lines-unsure-note">
+            {t('lines.unsure.note')}
+          </Text>
         ) : null}
       </Surface>
 
@@ -159,49 +151,19 @@ export function LineCategoriesPanel(props: LineCategoriesPanelProps) {
         </MotionView>
       ))}
 
-      <Portal>
-        <Dialog visible={pickingLine != null} onDismiss={() => setPicking(null)} testID="review-line-picker">
-          <Dialog.Title numberOfLines={2}>{pickingLine?.name ?? ''}</Dialog.Title>
-          <Dialog.ScrollArea style={styles.pickerArea}>
-            <ScrollView>
-              {props.groups.map((group) => {
-                const inGroup = props.categories.filter((category) => (props.groupOf.get(category.id) ?? 'grp_other') === group.id);
-                if (inGroup.length === 0) return null;
-                return (
-                  <View key={group.id} style={styles.pickerGroup}>
-                    <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-                      {groupLabel(group, t)}
-                    </Text>
-                    <View style={styles.wrap}>
-                      {inGroup.map((category) => {
-                        const selected = pickingLine != null && props.placed.get(pickingLine.id)?.categoryId === category.id;
-                        return (
-                          <SelectChip
-                            key={category.id}
-                            icon={selected ? 'check' : category.icon}
-                            selected={selected}
-                            mode={selected ? 'flat' : 'outlined'}
-                            accessibilityState={{ selected }}
-                            testID={`review-line-pick-${category.id}`}
-                            onPress={() => {
-                              if (pickingLine != null) props.onPick(pickingLine.id, category.id);
-                              setPicking(null);
-                            }}>
-                            {categoryLabel(category, t, category.name)}
-                          </SelectChip>
-                        );
-                      })}
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          </Dialog.ScrollArea>
-          <Dialog.Actions>
-            <Button onPress={() => setPicking(null)}>{t('common.cancel')}</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      <CategoryPickDialog
+        title={pickingLine?.name ?? null}
+        selected={pickingLine == null ? null : (props.placed.get(pickingLine.id)?.categoryId ?? null)}
+        categories={props.categories}
+        groups={props.groups}
+        groupOf={props.groupOf}
+        testID="review-line-pick"
+        onDismiss={() => setPicking(null)}
+        onPick={(categoryId) => {
+          if (pickingLine != null) props.onPick(pickingLine.id, categoryId);
+          setPicking(null);
+        }}
+      />
     </View>
   );
 }
@@ -228,11 +190,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 12, padding: 12, gap: 8 },
   bar: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
-  split: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, minHeight: 48 },
   flex: { flex: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  pickerArea: { maxHeight: 420, paddingHorizontal: 16 },
-  pickerGroup: { gap: 6, paddingVertical: 8 },
 });

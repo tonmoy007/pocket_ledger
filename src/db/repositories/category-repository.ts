@@ -116,6 +116,8 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
       const rows = await db.getAll<ManagedRow>(
         `SELECT ${SNAPSHOT_COLUMNS}, spend_class,
                 (SELECT COUNT(*) FROM transactions t WHERE t.category_id = categories.id AND t.deleted_at IS NULL)
+                + (SELECT COUNT(*) FROM entry_categories e JOIN transactions t ON t.id = e.transaction_id
+                    WHERE e.category_id = categories.id AND t.category_id <> e.category_id AND t.deleted_at IS NULL)
                   AS transaction_count
            FROM categories WHERE id <> 'cat_untracked' ${ORDER}`,
       );
@@ -195,9 +197,10 @@ export function createCategoryRepository(db: SqlExecutor): CategoryRepository {
 
     async countTransactionsByType(id) {
       const row = await db.getFirst<{ income: number | null; expense: number | null }>(
-        `SELECT SUM(type = 'income') AS income, SUM(type = 'expense') AS expense
+        // A receipt line under it is an expense too (D-270).
+        `SELECT SUM(type = 'income') AS income, COALESCE(SUM(type = 'expense'), 0) + (SELECT COUNT(*) FROM receipt_items WHERE category_id = ?) AS expense
            FROM transactions WHERE category_id = ?`,
-        [id],
+        [id, id],
       );
       return { income: row?.income ?? 0, expense: row?.expense ?? 0 };
     },

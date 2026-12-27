@@ -7,6 +7,7 @@ import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import { normalizeCategoryName } from '@/domain/category/category';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, moveReceiptDate, restoreLinkAmounts, restoreLinksOfGroup, restoreReceiptDate } from '@/services/receipt-link-service';
+import { moveLinesWithEntry, restoreMovedLines } from '@/services/entry-category-service';
 import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
 import { manualEntryInputSchema } from '@/domain/transaction/manual-entry';
 import {
@@ -290,6 +291,12 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           await moveReceiptDate(tx, current.receiptId, current.id, current.transactionDate, changes.transactionDate, groupId, deps.newId(), now);
         }
 
+        // D-270: the receipt lines filed under the entry's old category follow it to the new one.
+        if (current.categoryId !== null && changes.categoryId !== null && changes.categoryId !== current.categoryId) {
+          const lineGroup = groupId ?? deps.newId();
+          if (await moveLinesWithEntry(tx, current.id, current.categoryId, changes.categoryId, lineGroup, deps.newId, now)) groupId = lineGroup;
+        }
+
         await transactions.update(current.id, changes, now);
         const next: TransactionSnapshot = { ...current, ...changes, updatedAt: now };
         const undoId = deps.newId();
@@ -368,6 +375,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           if (log.groupId !== null) {
             await restoreLinkAmounts(tx, log.groupId, now);
             await restoreReceiptDate(tx, log.groupId, now);
+            await restoreMovedLines(tx, log.groupId);
           }
         } else {
           await transactions.setDeleted(current.id, null, now);

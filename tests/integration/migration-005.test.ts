@@ -168,7 +168,7 @@ describe('migration 005 (safe ledger)', () => {
 
     it.each(LEDGER_VERSION_TABLES_005)('is bumped by an insert, update and delete on %s', async (table) => {
       const triggers = await db.executor.getAll<{ name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name",
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? AND name LIKE 'trg\\_%\\_ledger\\_%' ESCAPE '\\' ORDER BY name",
         [table],
       );
       expect(triggers.map((row) => row.name)).toEqual([

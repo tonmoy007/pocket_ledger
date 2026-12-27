@@ -13,6 +13,7 @@ const EXPECTED_TABLES = [
   'categories',
   'category_groups',
   'derived_cache',
+  'entry_categories',
   'habit_rules',
   'helper_stats',
   'insight_dismissals',
@@ -57,6 +58,7 @@ const EXPECTED_INDEXES = [
   'idx_action_logs_group',
   'idx_budgets_live_target',
   'idx_categories_group',
+  'idx_entry_categories_category',
   'idx_habit_rules_one_active',
   'idx_iou_entries_date',
   'idx_iou_entries_money_place',
@@ -134,7 +136,7 @@ describe('migrate', () => {
   it('creates STRICT tables', async () => {
     await migrate(db.executor);
     const rows = await db.executor.getAll<{ name: string; strict: number }>(
-      "SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'",
+      "SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'",
     );
     expect(rows).toHaveLength(EXPECTED_TABLES.length);
     expect(rows.every((row) => row.strict === 1)).toBe(true);
