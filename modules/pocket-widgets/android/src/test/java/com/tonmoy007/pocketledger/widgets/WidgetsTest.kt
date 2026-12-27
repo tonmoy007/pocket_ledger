@@ -201,7 +201,7 @@ class WidgetsTest {
     for (options in listOf(size(350, 160), size(160, 170))) {
       for (json in listOf(null, snapshotJson("2026-12-22"))) {
         val view = today(json, options)
-        assertEquals("Open PocketLedger to update", view.text(R.id.pocket_title))
+        assertEquals("Open Pocket Ledger to update", view.text(R.id.pocket_title))
         assertNull(view.findViewById<View>(R.id.pocket_amount))
         assertEquals("pocketledger://quick-add?type=expense", view.opens(R.id.pocket_add).dataString)
       }
@@ -264,7 +264,7 @@ class WidgetsTest {
   @Test
   fun `the picture before the app has sent anything asks for the app`() {
     val preview = Renderer.todayPreview(context, null, day).apply(context, FrameLayout(context))
-    assertEquals("Open PocketLedger to update", preview.text(R.id.pocket_title))
+    assertEquals("Open Pocket Ledger to update", preview.text(R.id.pocket_title))
   }
 
   @Test

@@ -2,13 +2,18 @@ import { z } from 'zod';
 
 import { addDays, daysBetween, isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
+import type { TransactionType } from '@/domain/transaction/transaction';
 
 import { dueDatesBetween, frequencySchema, nextDueOnOrAfter, MAX_INTERVAL_DAYS, type Frequency, type Schedule } from './schedule';
 import { medianInt, spreadsMoreThan, within } from './stats';
 
-/** A bill or other regular payment the user created or confirmed (SRS §6.5, §23.5.15). */
+/**
+ * Something that repeats, created or confirmed by the user (SRS §6.5, §23.5.15): a bill or other
+ * regular payment, or income such as a salary (D-256). `type` never changes after it is saved.
+ */
 export interface Bill {
   readonly id: string;
+  readonly type: TransactionType;
   readonly name: string;
   /** The expected amount the user set. The usual amount is derived from payments. */
   readonly amountMinor: number;
@@ -81,7 +86,7 @@ function customNeedsInterval(value: { frequency: Frequency; intervalDays: number
 }
 
 export const newBillInputSchema = billFieldsSchema
-  .extend({ id: z.string().min(1).max(64), origin: z.enum(['manual', 'detected']) })
+  .extend({ id: z.string().min(1).max(64), origin: z.enum(['manual', 'detected']), type: z.enum(['expense', 'income']).default('expense') })
   .strict()
   .superRefine(customNeedsInterval);
 export type NewBillInput = z.input<typeof newBillInputSchema>;
@@ -156,7 +161,7 @@ export function usualAmount(bill: Pick<Bill, 'amountMinor' | 'isVariable'>, paid
   };
 }
 
-/** A live expense that might already be this due date's payment. */
+/** A live entry of the bill's own type that might already be this due date's payment. */
 export interface MatchCandidate {
   readonly id: string;
   readonly date: LocalDate;

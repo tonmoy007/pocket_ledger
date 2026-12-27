@@ -68,6 +68,19 @@ describe('loop service (H3 and H2, SRS §23)', () => {
       expect((await loop.party(partyId)).balance.owesMe.openMinor).toBe(10_000);
     });
 
+    it('deletes one record with Undo, but not a loan that was partly paid back (D-255)', async () => {
+      await loop.recordIou({ id: 'i1', kind: 'lent', partyId: null, partyName: 'Rahim', amountMinor: 10_000, date: '2026-12-01', note: null });
+      const partyId = (await loop.baki()).balances[0]?.party.id ?? '';
+      await loop.recordIou({ id: 'i2', kind: 'repaid_to_me', partyId, partyName: null, amountMinor: 4_000, date: '2026-12-05', note: null });
+      await expect(loop.deleteIou('i1')).rejects.toMatchObject({ code: 'HAS_REPAYMENTS' });
+      const { undoGroupId } = await loop.deleteIou('i2');
+      expect((await loop.party(partyId)).balance.owesMe.openMinor).toBe(10_000);
+      await expect(loop.deleteIou('i2')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await loop.undo(undoGroupId);
+      expect((await loop.party(partyId)).balance.owesMe.openMinor).toBe(6_000);
+      await expect(loop.undo(undoGroupId)).rejects.toMatchObject({ code: 'CANNOT_UNDO' });
+    });
+
     it('refuses a future date and a bad amount', async () => {
       await expect(loop.recordIou({ id: 'i1', kind: 'lent', partyId: null, partyName: 'A', amountMinor: 1, date: '2026-12-11', note: null })).rejects.toBeInstanceOf(LoopError);
       await expect(loop.recordIou({ id: 'i1', kind: 'lent', partyId: null, partyName: 'A', amountMinor: 0.5, date: '2026-12-01', note: null })).rejects.toMatchObject({ code: 'INVALID_INPUT' });

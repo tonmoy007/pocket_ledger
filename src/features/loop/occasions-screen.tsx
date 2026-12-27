@@ -127,10 +127,10 @@ export function OccasionsScreen() {
           <OccasionDialog
             item={editing === 'new' ? null : editing}
             onClose={() => setEditing(null)}
-            onSave={(name, date) => {
+            onSave={(name, date, repeatsYearly) => {
               const done =
                 editing === 'new'
-                  ? loop.addOccasion({ id: randomUUID(), name, date, repeatsYearly: true })
+                  ? loop.addOccasion({ id: randomUUID(), name, date, repeatsYearly })
                   : loop.setOccasionDate(editing.occasion.id, date);
               done.then(
                 () => {
@@ -167,13 +167,14 @@ function OccasionDialog({
 }: {
   item: OccasionView | null;
   onClose: () => void;
-  onSave: (name: string, date: string) => void;
+  onSave: (name: string, date: string, repeatsYearly: boolean) => void;
   onRemove: (() => void) | null;
 }) {
   const { t, language } = useTranslation();
   const [name, setName] = useState(item?.occasion.name ?? '');
   const [date, setDate] = useState<LocalDate | null>(item?.next ?? null);
   const [picking, setPicking] = useState(false);
+  const [yearly, setYearly] = useState(true);
   const isNew = item === null;
   const valid = date !== null && (!isNew || name.trim().length > 0);
   return (
@@ -190,11 +191,19 @@ function OccasionDialog({
             onPress={() => setPicking(true)}>
             {date === null ? t('occasion.pickDate') : formatDate(date, language)}
           </Button>
+          {isNew ? (
+            <View style={styles.row}>
+              <Text variant="bodyLarge" style={styles.flex}>
+                {t('occasion.yearly')}
+              </Text>
+              <Switch value={yearly} accessibilityLabel={t('occasion.yearly')} testID="occasion-yearly" onValueChange={setYearly} />
+            </View>
+          ) : null}
         </Dialog.Content>
         <Dialog.Actions>
           {onRemove !== null ? <Button onPress={onRemove}>{t('occasion.remove')}</Button> : null}
           <Button onPress={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={!valid} testID="occasion-save" onPress={() => (date === null ? undefined : onSave(name.trim(), date))}>
+          <Button disabled={!valid} testID="occasion-save" onPress={() => (date === null ? undefined : onSave(name.trim(), date, yearly))}>
             {t('common.save')}
           </Button>
         </Dialog.Actions>

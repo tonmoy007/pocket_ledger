@@ -8,6 +8,8 @@ import { useTranslation } from '@/localization/i18n';
 import { positiveAmount } from '@/domain/recurring/bill';
 import type { DueBill } from '@/services/recurring-service';
 
+import { billText } from './bill-text';
+
 /** "Paid, different amount": the keypad first, the usual amount only as a starting suggestion. */
 export function AmountSheet({
   due,
@@ -23,6 +25,7 @@ export function AmountSheet({
 
 function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () => void; onSave: (due: DueBill, amountMinor: number) => void }) {
   const { t, moneyFormat } = useTranslation();
+  const words = billText(due.bill.type);
   // A variable bill starts empty: the usual amount is only a hint there.
   const [text, setText] = useState(() => (due.usual.isVariable ? '' : formatAmountForInput(due.usual.amountMinor)));
   const [touched, setTouched] = useState(false);
@@ -35,7 +38,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
 
   return (
     <FormDialog visible onDismiss={onDismiss} testID="bills-amount-dialog">
-      <Dialog.Title>{t('bills.amount.title')}</Dialog.Title>
+      <Dialog.Title>{t(words.amountTitle)}</Dialog.Title>
       <Dialog.Content style={styles.content}>
         <Text variant="bodyMedium">{due.bill.name}</Text>
         <TextInput
@@ -71,7 +74,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
           onPress={() => {
             if (amountMinor !== null) onSave(due, amountMinor);
           }}>
-          {t('bills.amount.save')}
+          {t(words.amountSave)}
         </Button>
       </Dialog.Actions>
     </FormDialog>

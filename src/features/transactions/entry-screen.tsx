@@ -174,8 +174,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const workflows = useWorkflowRunner();
   const helperStats = useHelperStats();
   const [suggestions, setSuggestions] = useState<readonly CategorySuggestion[]>([]);
-  // Once the user picks a category (or is editing a saved one), suggestions never change it.
-  const [categoryTouched, setCategoryTouched] = useState(editing !== undefined);
+  // Once the user picks a category (or it came with the entry), suggestions never change it.
+  const [categoryTouched, setCategoryTouched] = useState(editing !== undefined || initial.categoryId !== null);
 
   // Suggest from the payee and description a moment after typing stops.
   useEffect(() => {

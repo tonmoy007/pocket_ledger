@@ -93,7 +93,7 @@ export function HomeBills({
     title: item.bill.name,
     sub: null as string | null,
     amount: money(item.usual.amountMinor),
-    income: false,
+    income: item.bill.type === 'income',
   }));
   const income = overview.income;
   if (income.kind === 'regular' && daysBetween(overview.today, income.nextDate) <= UPCOMING_DAYS && daysBetween(overview.today, income.nextDate) >= 0) {

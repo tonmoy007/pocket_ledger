@@ -12,6 +12,6 @@
   <string name="pocket_widget_add_expense">খরচ যোগ করুন</string>
   <string name="pocket_widget_scan_receipt">রসিদ স্ক্যান</string>
   <string name="pocket_widget_add_income">আয় যোগ করুন</string>
-  <string name="pocket_widget_open_title">হালনাগাদ করতে PocketLedger খুলুন</string>
+  <string name="pocket_widget_open_title">হালনাগাদ করতে Pocket Ledger খুলুন</string>
   <string name="pocket_widget_open_body">খরচ এখনও যোগ করা যাবে।</string>
 </resources>

@@ -1,4 +1,4 @@
-# PocketLedger
+# Pocket Ledger
 ## Product Requirements & Technical Implementation Specification
 **Version:** 1.10  
 **Status:** Developer handoff — Phase 1 MVP, with the Money Habit Loop specified for the phases after it (amended 2026-12-10, version 1.5 after the architecture review; version 1.6 for the scanner polish session; version 1.7 joins the designs of 2026-12-10 for receipts and entries, line categories, limits and on-device helpers, with their decisions still proposed; version 1.8 replaces the bundled local model with import from a GGUF file; version 1.9 adds the Android home screen widgets; version 1.10 chooses the iOS receipt engine; see Appendix A)  
@@ -492,7 +492,8 @@ Provide:
 - Search by merchant and description.
 - Filter by date, category, and transaction type.
 - Edit transaction.
-- Delete transaction with undo.
+- Delete transaction with undo, also by swiping its row left.
+- A long tap on a row offers edit, add again today, repeat, change category, attach a receipt and delete; screen readers get the same actions by name.
 - Transaction detail view.
 - Source indicators for manual, voice, and receipt entries.
 
@@ -534,6 +535,8 @@ Support configurable frequencies:
 - Quarterly.
 - Yearly.
 - Custom interval.
+
+Income can repeat in the same way (salary, rent received). It is recorded only when the user taps Received, and its next date counts as the next expected income (D-256). Any entry can start a repeating one with "Repeat this".
 
 Manual recurring configuration, the suggestions of §9.3 C and the review screen of §12 are built in M4a (§17), before the habit loop's first phase.
 

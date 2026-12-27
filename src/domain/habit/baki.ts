@@ -180,3 +180,18 @@ export function bakiCard(list: readonly PartyBalance[], snoozed: ReadonlySet<str
 export function ageWeeks(ageDays: number): number {
   return Math.floor(ageDays / 7);
 }
+
+/**
+ * Why a record cannot be deleted by itself, given every record of the same party. A shop-credit
+ * purchase belongs to its entry. A loan stays while repayments already count against it, because
+ * the rest of them would settle a later loan that nobody paid back.
+ */
+export function deleteProblem(record: IouRecord, records: readonly IouRecord[]): 'FROM_ENTRY' | 'HAS_REPAYMENTS' | null {
+  if (record.transactionId !== null) return 'FROM_ENTRY';
+  if (record.kind === 'repaid_to_me' || record.kind === 'repaid_by_me') return null;
+  const mine = record.kind === 'lent';
+  const sum = (...kinds: IouKind[]) => records.filter((row) => kinds.includes(row.kind)).reduce((total, row) => total + row.amountMinor, 0);
+  const owed = mine ? sum('lent') : sum('borrowed', 'shop_credit');
+  const repaid = mine ? sum('repaid_to_me') : sum('repaid_by_me');
+  return owed - record.amountMinor < repaid ? 'HAS_REPAYMENTS' : null;
+}
