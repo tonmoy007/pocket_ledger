@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
 import { ActionButton } from '@/components/action-button';
+import { DatePicker } from '@/components/date-picker';
 import { toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
@@ -24,6 +25,7 @@ export function OpeningBalanceSection() {
   const openingBalance = useSettingsStore((state) => state.openingBalance);
   const [form, setForm] = useState<OpeningBalanceForm | null>(null);
   const [touched, setTouched] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
 
   const today = toLocalDate(systemClock());
@@ -105,25 +107,25 @@ export function OpeningBalanceSection() {
           <HelperText type={problems.has('amount_invalid') ? 'error' : 'info'}>
             {t(problems.has('amount_invalid') ? 'settings.openingBalance.amount.invalid' : 'settings.openingBalance.amount.hint')}
           </HelperText>
-          <TextInput
+          <Button
             mode="outlined"
-            label={t('entry.date')}
-            value={form.date}
-            keyboardType="numbers-and-punctuation"
-            autoCapitalize="none"
-            error={problems.has('date_invalid') || problems.has('date_future')}
+            icon="calendar"
+            contentStyle={styles.dateButton}
+            accessibilityLabel={`${t('entry.date')}: ${formatDate(form.date, language)}`}
             testID="settings-opening-balance-date"
-            onChangeText={(date) => setForm({ ...form, date })}
+            onPress={() => setPicking(true)}>
+            {formatDate(form.date, language)}
+          </Button>
+          <DatePicker
+            visible={picking}
+            value={form.date}
+            max={today}
+            onDismiss={() => setPicking(false)}
+            onPick={(date) => {
+              setPicking(false);
+              setForm({ ...form, date });
+            }}
           />
-          <HelperText
-            type={problems.has('date_invalid') || problems.has('date_future') ? 'error' : 'info'}
-            testID="settings-opening-balance-date-help">
-            {problems.has('date_invalid')
-              ? t('entry.date.invalid')
-              : problems.has('date_future')
-                ? t('settings.openingBalance.date.future')
-                : formatDate(form.date.trim(), language)}
-          </HelperText>
           <View style={styles.row}>
             <ActionButton
               kind="stay"
@@ -159,6 +161,9 @@ export function OpeningBalanceSection() {
 }
 
 const styles = StyleSheet.create({
+  dateButton: {
+    justifyContent: 'flex-start',
+  },
   section: {
     gap: 8,
   },

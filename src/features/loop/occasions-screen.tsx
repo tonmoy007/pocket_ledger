@@ -4,9 +4,10 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Dialog, HelperText, Icon, Portal, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 
+import { DatePicker } from '@/components/date-picker';
 import { FormDialog } from '@/components/form-dialog';
 import { StateView } from '@/components/state-view';
-import { isValidLocalDate } from '@/domain/date/local-date';
+import { toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { isHijri, OCCASION_NAME_MAX } from '@/domain/habit/occasions';
 import { formatAmount } from '@/domain/money/money';
 import { Reveal } from '@/features/dashboard/motion';
@@ -14,6 +15,7 @@ import { formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { OccasionView } from '@/services/loop-service';
 import { useLoopService } from '@/services/use-services';
+import { systemClock } from '@/utils/clock';
 
 import { occasionName } from './loop-text';
 import { useLoaded } from './use-loaded';
@@ -168,27 +170,47 @@ function OccasionDialog({
   onSave: (name: string, date: string) => void;
   onRemove: (() => void) | null;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [name, setName] = useState(item?.occasion.name ?? '');
-  const [date, setDate] = useState(item?.next ?? '');
+  const [date, setDate] = useState<LocalDate | null>(item?.next ?? null);
+  const [picking, setPicking] = useState(false);
   const isNew = item === null;
-  const valid = isValidLocalDate(date) && (!isNew || name.trim().length > 0);
+  const valid = date !== null && (!isNew || name.trim().length > 0);
   return (
-    <FormDialog visible onDismiss={onClose}>
-      <Dialog.Title>{t(isNew ? 'occasion.add' : 'occasion.changeDate')}</Dialog.Title>
-      <Dialog.Content style={styles.dialog}>
-        {isNew ? <TextInput mode="outlined" dense label={t('occasion.name')} value={name} maxLength={OCCASION_NAME_MAX} testID="occasion-name" onChangeText={setName} /> : null}
-        <TextInput mode="outlined" dense label={t('occasion.date')} value={date} maxLength={10} placeholder="2027-03-10" keyboardType="numbers-and-punctuation" testID="occasion-date" onChangeText={setDate} />
-        {date.length > 0 && !isValidLocalDate(date) ? <HelperText type="error">{t('entry.date.invalid')}</HelperText> : null}
-      </Dialog.Content>
-      <Dialog.Actions>
-        {onRemove !== null ? <Button onPress={onRemove}>{t('occasion.remove')}</Button> : null}
-        <Button onPress={onClose}>{t('common.cancel')}</Button>
-        <Button disabled={!valid} testID="occasion-save" onPress={() => onSave(name.trim(), date)}>
-          {t('common.save')}
-        </Button>
-      </Dialog.Actions>
-    </FormDialog>
+    <>
+      <FormDialog visible onDismiss={onClose}>
+        <Dialog.Title>{t(isNew ? 'occasion.add' : 'occasion.changeDate')}</Dialog.Title>
+        <Dialog.Content style={styles.dialog}>
+          {isNew ? <TextInput mode="outlined" dense label={t('occasion.name')} value={name} maxLength={OCCASION_NAME_MAX} testID="occasion-name" onChangeText={setName} /> : null}
+          <Button
+            mode="outlined"
+            icon="calendar"
+            contentStyle={styles.dateButton}
+            testID="occasion-date"
+            onPress={() => setPicking(true)}>
+            {date === null ? t('occasion.pickDate') : formatDate(date, language)}
+          </Button>
+        </Dialog.Content>
+        <Dialog.Actions>
+          {onRemove !== null ? <Button onPress={onRemove}>{t('occasion.remove')}</Button> : null}
+          <Button onPress={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!valid} testID="occasion-save" onPress={() => (date === null ? undefined : onSave(name.trim(), date))}>
+            {t('common.save')}
+          </Button>
+        </Dialog.Actions>
+      </FormDialog>
+      <DatePicker
+        visible={picking}
+        value={date ?? toLocalDate(systemClock())}
+        title={item === null ? undefined : occasionName(item.occasion.bundledKey, item.occasion.name, t)}
+        shortcuts={false}
+        onDismiss={() => setPicking(false)}
+        onPick={(value) => {
+          setPicking(false);
+          setDate(value);
+        }}
+      />
+    </>
   );
 }
 
@@ -199,5 +221,6 @@ const styles = StyleSheet.create({
   cardContent: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  dialog: { gap: 8 },
+  dialog: { gap: 12 },
+  dateButton: { justifyContent: 'flex-start' },
 });

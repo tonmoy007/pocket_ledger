@@ -26,6 +26,14 @@ describe('Plan hub groups (P8.2)', () => {
     expect(plan).toContain("<PlanHub only={['occasions', 'rule', 'story', 'how']} />");
   });
 
+  it('shows the next bills and the way to all of them, before shopping (D-247)', () => {
+    expect(plan.indexOf('<PlanBills')).toBeGreaterThan(plan.indexOf("t('plan.group.salary')"));
+    expect(plan.indexOf('<PlanBills')).toBeLessThan(plan.indexOf("t('plan.group.shopping')"));
+    const bills = readFileSync(join(root, 'src', 'features', 'bills', 'plan-bills.tsx'), 'utf8');
+    expect(bills).toContain("router.push('/bills')");
+    expect(bills).toContain("t('plan.bills.empty')");
+  });
+
   it('keeps the split and the Pocket Check day in salary allocation', () => {
     const salary = plan.slice(plan.indexOf("t('plan.group.salary')"), plan.indexOf("t('plan.group.shopping')"));
     expect(salary).toContain('testID="plan-split-again"');

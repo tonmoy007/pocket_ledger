@@ -128,6 +128,38 @@ appId: com.tonmoy007.pocketledger
       text: "৳450.00"
     timeout: 10000
 
+# The title opens the month grid; closing it changes nothing.
+- tapOn:
+    id: "reports-pick-open"
+- extendedWaitUntil:
+    visible:
+      id: "reports-pick-heading"
+    timeout: 10000
+- takeScreenshot: reports-3b-pick-month
+- back
+- assertVisible:
+    id: "reports-current"
+
+# A custom range starts from the month being shown.
+- tapOn:
+    id: "reports-period-custom"
+- tapOn:
+    id: "reports-range-apply"
+- extendedWaitUntil:
+    visible:
+      id: "reports-days"
+    timeout: 10000
+- assertVisible:
+    id: "reports-spent"
+    text: "৳450.00"
+- takeScreenshot: reports-3c-custom
+- tapOn:
+    id: "reports-period-month"
+- extendedWaitUntil:
+    visible:
+      id: "reports-current"
+    timeout: 10000
+
 # A category opens its entries for the month, already filtered.
 - scrollUntilVisible:
     element:

@@ -37,6 +37,18 @@ appId: com.tonmoy007.pocketledger
       id: "occasion-date-eid_ul_fitr"
     timeout: 10000
 - takeScreenshot: h2-2-occasions
+- tapOn:
+    id: "occasion-date-eid_ul_fitr"
+- tapOn:
+    id: "occasion-date"
+# The system date dialog, kept at its date.
+- tapOn: "OK"
+- tapOn:
+    id: "occasion-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "occasion-save"
+    timeout: 10000
 - back
 
 # One rule for a week on Eating out.

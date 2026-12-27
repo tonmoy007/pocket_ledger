@@ -14,6 +14,7 @@ import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain
 import { positiveAmount } from '@/domain/recurring/bill';
 import type { Frequency } from '@/domain/recurring/schedule';
 import { perLabel, shortDate } from '@/features/bills/bill-text';
+import { PlanBills } from '@/features/bills/plan-bills';
 import { AnimatedBar, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatWeekdayShort } from '@/localization/format';
@@ -32,8 +33,8 @@ const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
 
 /**
- * The Plan hub (SRS §23.6, P8.2): four labelled groups on one screen — savings goals (pots with
- * planned against actual), salary allocation (the split and the Pocket Check day), shopping plan
+ * The Plan hub (SRS §23.6, P8.2): five labelled groups on one screen — savings goals (pots with
+ * planned against actual), salary allocation (the split and the Pocket Check day), bills, shopping plan
  * (the 48-hour list) and commitments (Baki Khata, money lent, the "Still using it?" check of
  * subscriptions, the family pot suggestion) — then the quieter planning tools.
  */
@@ -194,6 +195,10 @@ export function PlanScreen() {
               </Button>
             </Card.Content>
           </Card>
+        </Reveal>
+
+        <Reveal index={3}>
+          <PlanBills money={money} />
         </Reveal>
 
         <Reveal index={3} style={styles.section}>
