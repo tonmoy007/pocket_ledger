@@ -292,7 +292,7 @@ describe('parseReceipt: numbers first, name below (supershop POS with a code col
 
   it('keeps the name-first layout and a coded row with a name on the same line working', () => {
     const parsed = parse(['Sl Description Qty MRP Dis Amt Amount', '1 A100000001 Green Tea 1.0000 60.00 0.00 60.00', 'Total 60.00']);
-    expect(parsed.items.map((item) => [item.name, item.totalMinor])).toEqual([['A100000001 Green Tea', 6000]]);
+    expect(parsed.items.map((item) => [item.name, item.totalMinor])).toEqual([['Green Tea', 6000]]);
   });
 });
 

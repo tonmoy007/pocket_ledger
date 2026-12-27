@@ -17,6 +17,9 @@ const parsed: ParsedReceipt = {
   totalMinor: 51900,
   unreadRows: [],
   itemRows: [[0], [1]],
+  kind: 'receipt',
+  totalNeedsReview: false,
+  unreadRowIndexes: [],
   otherScriptRows: 0,
 };
 

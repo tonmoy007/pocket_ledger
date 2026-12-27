@@ -1,6 +1,7 @@
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmountForInput, parseAmountToMinor, toAsciiDigits } from '@/domain/money/money';
 
+import type { UnreadRowParts } from './parse-receipt';
 import { reconcileReceipt, type ReconcileResult } from './reconcile';
 import type { ParsedItem, ParsedReceipt } from './types';
 
@@ -12,6 +13,8 @@ export interface ItemDraft {
   readonly unitPrice: string;
   readonly total: string;
   readonly needsReview: boolean;
+  /** The line total was worked out as quantity × unit price, because the printed one could not be read. */
+  readonly totalSuggested?: true;
 }
 
 /** The receipt as shown on the review screen. Nothing here is saved until the user confirms. */
@@ -66,11 +69,24 @@ export function draftFromItem(item: ParsedItem, id: string): ItemDraft {
     unitPrice: amountText(item.unitPriceMinor),
     total: amountText(item.totalMinor),
     needsReview: item.needsReview,
+    ...(item.totalSuggested ? { totalSuggested: true as const } : {}),
   };
 }
 
 export function emptyItemDraft(id: string): ItemDraft {
   return { id, name: '', quantity: '', unitPrice: '', total: '', needsReview: false };
+}
+
+/** A new line from a row that could not be read as an item, with the name and the numbers apart. */
+export function draftFromUnread(parts: UnreadRowParts, id: string): ItemDraft {
+  return {
+    id,
+    name: parts.name,
+    quantity: quantityText(parts.quantity),
+    unitPrice: amountText(parts.unitPriceMinor),
+    total: amountText(parts.totalMinor),
+    needsReview: false,
+  };
 }
 
 export interface FormSeed {

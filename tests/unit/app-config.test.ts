@@ -40,6 +40,14 @@ describe('app.json native configuration', () => {
     expect(plugin).toContain("ENV['RNLLAMA_BUILD_FROM_SOURCE'] = '1'");
   });
 
+  it('asks the iPhone camera for a photo on its own queue (patched in patches/, built from source)', () => {
+    const swift = readFileSync(join(__dirname, '../../node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift'), 'utf8');
+    expect(swift).toContain('sessionQueue.async');
+    expect(swift).toContain('didFinishCaptureFor');
+    const pkg = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8')) as { expo: { autolinking: { ios: { buildFromSource: string[] } } } };
+    expect(pkg.expo.autolinking.ios.buildFromSource).toContain('^expo-camera$');
+  });
+
   it('bundles only the ML Kit scripts the app uses (patched in patches/)', () => {
     const root = join(__dirname, '../../node_modules/@react-native-ml-kit/text-recognition');
     const gradle = readFileSync(join(root, 'android/build.gradle'), 'utf8');

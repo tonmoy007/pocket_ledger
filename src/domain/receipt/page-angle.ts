@@ -1,5 +1,8 @@
 import type { OcrLine } from './types';
 
+/** Text turned further than this from upright is printed sideways, not tilted by the hand. */
+const SIDEWAYS_DEG = 45;
+
 /** Tilt beyond this is noise (the same limit as `groupRows`). */
 const MAX_ANGLE_DEG = 20;
 /** Text at least this many times wider than high has a baseline worth measuring. */
@@ -11,6 +14,16 @@ const COARSE_STEP_DEG = 0.25;
 const FINE_STEP_DEG = 0.05;
 /** Centres of one printed row lie within about this share of the text height once upright. */
 const ALIGNED_SHARE = 0.2;
+
+/**
+ * Leaves out text printed sideways, such as a bank's name along both edges of a card slip: it
+ * belongs to no row, and pieces of it would join the rows beside it. When most of the page is
+ * sideways the photo itself is turned, and everything is kept.
+ */
+export function withoutSidewaysText<Line extends Pick<OcrLine, 'angleDeg'>>(lines: readonly Line[]): readonly Line[] {
+  const upright = lines.filter((line) => line.angleDeg === undefined || !Number.isFinite(line.angleDeg) || Math.abs(line.angleDeg) <= SIDEWAYS_DEG);
+  return upright.length * 2 > lines.length ? upright : lines;
+}
 
 function weightedMedian(values: readonly { readonly value: number; readonly weight: number }[]): number {
   const sorted = [...values].sort((a, b) => a.value - b.value);

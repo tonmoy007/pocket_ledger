@@ -1,6 +1,7 @@
 import { addDays, type LocalDate } from '@/domain/date/local-date';
+import { parseAmountToMinor } from '@/domain/money/money';
 
-import type { FormEvaluation, ItemDraft, ItemValues, ReviewForm } from './review-form';
+import { readItemDraft, type FormEvaluation, type ItemDraft, type ItemValues, type ReviewForm } from './review-form';
 import { DEFAULT_TOLERANCE_MINOR } from './reconcile';
 
 /**
@@ -23,7 +24,7 @@ export interface ReadyCheck {
 export function readyToSave(
   form: ReviewForm,
   evaluation: FormEvaluation,
-  context: { readonly dateWasRead: boolean },
+  context: { readonly dateWasRead: boolean; readonly totalNeedsReview?: boolean },
 ): ReadyCheck {
   const attention = itemsNeedingAttention(form, evaluation).length;
   const ready =
@@ -31,7 +32,8 @@ export function readyToSave(
     evaluation.reconcile.status === 'matched' &&
     attention === 0 &&
     form.merchant.trim().length > 0 &&
-    context.dateWasRead;
+    context.dateWasRead &&
+    context.totalNeedsReview !== true;
   return { ready, attention };
 }
 
@@ -50,6 +52,18 @@ function productMinor(item: ItemValues): number | null {
   // Quantity has at most four decimals, so work in ten-thousandths to stay in integers.
   const scaled = Math.round(item.quantity * 10_000);
   return Math.round((scaled * item.unitPriceMinor) / 10_000);
+}
+
+/**
+ * Quantity × unit price of the line being edited, when it differs from the line total typed there.
+ * Offered only after the user changed the quantity or the price, and used only when they tap it.
+ */
+export function newLineTotal(initial: ItemDraft, draft: ItemDraft): number | null {
+  if (draft.quantity === initial.quantity && draft.unitPrice === initial.unitPrice) return null;
+  // The total may still be empty or half typed, so it is not part of the check.
+  const values = readItemDraft({ ...draft, name: 'x', total: '0' });
+  const product = values === null ? null : productMinor(values);
+  return product === null || product === parseAmountToMinor(draft.total) ? null : product;
 }
 
 /**

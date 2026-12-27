@@ -1,0 +1,283 @@
+== numbers above names
+Colx10203045
+Mushak-6.3 | tulip
+bazar
+ABC Tower, Plot: 1122/B, Green Street, Shantinagar
+Office Phone : 01700000000
+BIN - 001234567-0101
+Tulip Bazar Cash Memo
+Invoice//: INV\123456\POS123456 | Cashier: | 123456
+Bill Date: 09-12-2026 | Tie: | 12:19
+Sl. Article | UM
+Description
+Quantity | Unit Price | Discount | Total(TK)
+1 QPCSKVAXX0135 Karim Coconut Butter Soft&Pure 1 EA
+1.00 | 40.00 | 0.00 | 40.00
+2 QPCFCCRALO080 Lumia Wonderfully Mild Fresh Lotn EA
+1.00 | 385.00 | 0.00 | 385.00
+Item Total | 425.00 Tk.
+Bill SummarY
+Sub Total (Qty x Price) : | 425.00 TK.
+Total Discount Amount :
+0.00 TR.
+Net Payable Amount : | 425.00 Tk.
+Payment Details
+== quantity not read
+Mushak-6.3 | tulip
+ABC Tower, Plot: 1122/B, Green Street, Shantinagar
+Office Phone : 01700000000
+BIN - 001234567-0101
+Tulip Bazar Cash Memo
+Invoice#/ : INV\123456\POS123456 | Cashier: | 123456
+Bill Date: 18-12-2026 | Time: | 22:04
+Sl. Article | Description | UM
+Quantity | Unit Price | Discount | Total(TK)
+1 | HCSSPPOPP0024 Sundari Coriander Powder 200gm EA
+140.00 | 140.00
+2 PMECHLOWH000 Bun Sesame Big (Bakery) 1pc
+11.00 | 132.00
+HCSSPPOPA0693 Sundari Plain Soup Flavouring Mix B EA
+4.00 | 20.00 | 0.00 | 80.00
+Item Total : | 352.00 Tk
+Bill Summary
+Sub Total (Qty x Price) :
+352.00 Tk.
+Total Discount Amount :
+0.00 Tk.
+Net Payable Amount:
+352.00 Tk.
+Payment: Details
+== weights to two decimals
+Qty | MRP | Dis Amt | Amount
+SI Description
+1 | A000123123 | 1.00 | 120.00 | 0.00 | 120.00
+Dish Cloth Shantinagar 150x2 ply Box
+Act, MRP= 120.00
+2 A100202005 | 1.00 | 90.00 | 0.00 | 90.00
+Zucchini TSM Premium
+Act. MRP= 90.00
+5 | A612341234 | 0.51 | 650.00 | 0.00 | 328.25
+Pabda (Big) kg TSM
+Act. MRP= 650.00
+A612351234 | 1.35 | 1,180.00 | 0.00 | 1,587.10
+Bagda Prawn Big TSM Kg
+Act. MRP= 1,180.00
+7 A612361237 | 1.00 | 210.00 | 0.00 | 210.00
+Premium Vermicelli Rupa 200gm
+Act. MRP= 210.00
+Sub-Total: | 2,335.35
+Discount: | 0.00
+VAT: | 0.00
+Net Amount: | 2,335.00
+Paid Amount | 0.00
+== comma for the decimal point
+TOP
+SUNDAY MART
+UNIT-2
+Plot- 12/B, Green Garden 2nd Avenue, Road 1, BlockC, | Shantinagar R/A, Dhaka-1200 , Dhaka-1200
+Hot-Line : 01700000000
+BIN: 001234567-0101
+VAT-CHLN NO: 1234-00123456789
+INVOICE NO
+: 1234567890123
+INVOICE DATE : 25-Dec-2026 13:19:40
+PRINT DATE & TIME: 25-Dec-2026-1:21:20PM
+Customer Name: Karim Ahmed
+Mobile No.: 01700000000
+Served by: Rahim | Terminal No :
+10
+SI Description | Qty | MRP | Dis Amt | Amount
+1 20005 | 2.0350 | 65.00 | 0.00 | 132.28
+TSM Turnip New
+Act. MRP= 65.00
+2 20013 | 0.3700 | 142.00 | 0.00 | 52.54
+TSM Spearmint Local
+Act. MRP= 142.00
+3 20148 | 0.4050 | 320,00 | 0.00 | 129.60
+TSM Sweet Corn Loose
+Act. MRP= 320.00
+4 40060 | 11.0000 | 13.00 | 0.00 | 143.00
+TSM- Orange Sylhet
+Act MRP= 13.00
+Sub Total: | 457.42
+Discount: | 0.00
+VAT: | 0.00
+Net Amount: | 457.00
+Paid Amount | 0.00
+== header misread
+Mushak-6.3
+ABC Tower, Plot: 1122/B, Green Street. Shantinagar
+Office Phone : 01700000000
+BIN - 001234567-010
+..- Tulip Bazar Cash Memo ..
+Involce#: INV1123456\POS123456 | Crahler: | 123456
+Bil Date: 09-12-2026 | Time: | 12:15
+Sl. Attiche | Description
+quanticy | Unit Price | Discount | Total(TX)
+1 HBVTELERE0152 Rahim Green Leaf Tea Poly 500gmEA
+1.00 | 420.20 | 0.00 | 420.00
+Item Total | 420.00 T.
+Bill Summary
+Sub Total (Qty x Price) : | 420.00 T
+Total Discount Amount :
+0.00 TK
+Net Payable Amount: | 420.00 TK
+Payment Details
+CBL Amount: | 420.00 TK.
+== subtotal above its label
+ETOP
+SUNDAV MART
+UNIT-2
+Hot-Line : 01700000000
+INVOICE DATE : 14-Dec-2026 18:22:00
+SI Description | Qty | MRP Dis Amt | Amount
+1 A012345678 | 1.0000 | 950.00 | 0.00 | 950.00
+Country Kitchen Turkey Meatball (Cooked) 300gm/10pcs
+Act. MRP= 950.00
+5 58020 | 5.0050 | 85.00 | 0.00 | 425.43
+TSM Lalima Boiled Rice Premium-Kg (Unit-2)
+Act. MRP= 85.00
+1.0000 | 52.00 | 0.00 | 52.00
+7 A712345678 | Deskmate PILOTTO PEN Day-Long Gelpeen (6 pcs Pack)
+Act MRP= 52.00
+1,427.43
+Sub-Total:
+Discount | 0.00
+VAT | 0.00
+Net Amount: | 1/427.00
+Paid Amount: | 0.00
+Change Amount: | 0.00
+== card slip
+town bank
+giving value to trade
+TULIP SWEETS
+SHANTINAGAR
+ABC BUSINESS TOWER,PLOT#1122/B
+GREEN STREET,BLOCK#K
+INSIDE TULIP BAZAR
+SHANTINAGAR R/A,DHAKA
+DATE:25/12/2026 | TIME:12:37:01
+MID:000001234567890 | TID:12345678
+BATCH NO:000123 | STAN:001234
+Sale
+123456*****7890
+AMEX | NFC
+EXP:XX/XX | RRN:001234567890
+APPR CODE: | 012345
+INVOICE NO: | 001234
+APPLAB:AMERICAN EXPRESS
+AID:A000000012345678
+AMOUNT | TK 340.00
+Valued Customer
+NO SIGNATURE REQUIRED
+I AGREE TO PAY THE ABOVE TOTAL AMOUNT
+*** MERCHANT COPY ***
+== names over two rows
+SHANTINAGAR ART ACADEMY
+& TRAINING INSTITUTE
+Bill No: 123456 | Date : 26-DEC-26 01:37 PM
+SL# | Service Name | Amount
+SUBSCRIPTION
+1 First Month | 1,400.00
+REGISTRATION
+2 REGISTRATION FOR | 250.00
+WEEKEND ART
+Amount : | 1,650.00
+Discount : (-) | 0.00
+Room No 123 | Vat : (+) | 0.00
+Payable : | 1650.00
+Uni. SL : | 40
+Recelved :
+== sizes and descriptions under the name
+SHANTINAGAR ART ACADEMY. &
+TRAINING INSTITUTE
+Material Money Receipt
+Bill No123456 | Date: 26-DEC-26
+SIN | Moterial | Qty MRP | Total
+1 | Ink Stick > Zorin | 1 80 | 80
+5ml
+Pigmented 0.07% > Ink Stick
+2 Ink Stick > | 1 540 | 540
+Clearflow Softline PF
+C;10ml | Cobalt 1%
+Acid Content Free > Ink Stick
+3 Paint > Lila 100ml | 1 120 | 120
+Watercolour+Gum Arabic Mix > Paint
+Total Bill : | 740.00
+Discount | 0 %: | 30.00
+710.00
+Net Amount :
+710.00
+Payble :
+710.00
+Amount Paid :
+0.00
+Due Amount :
+== every amount one row high
+SI Description | Qty | MR P | Dis Amt | Anot
+37 123456789012 | 1.0000 | 240.00 | 20.00 | 240.00
+Golden White Jumbo Buns 12pcs Box
+Act. MRP= 240.00
+39 A812345678 | 1.0000 | 130.00 | 0.00 | 130.00
+Zip Liquid Floor wash 475ml get 20 taka off
+Act. MRP= 130.00 | 13,574.36
+Sub-Total: | 74.00
+Discount:
+0.00
+VAT
+Net Amount: | 13,500.00
+0.00
+Paid Amount
+0.00
+Change Amount:
+== damaged labels
+Sl Description | Qty | MAP | Dis Amt | Amount
+2 20035 | 2.0000 | 35.00 | 0.00 | 70.00
+TSM Green Lettuce
+ict. MRP= 35.00
+13 73144 | 2.9500 | 485.00 | 0.00 | 1,430.75
+TSM Ilish Fish (2kg-2.99kg)
+4ct. MRP= 485.00
+14 123456789012 | 2.0000 | 230.00 | 40.00 | 460.00
+Golden White Jumbo Buns 12pcs Box
+Act. MRP= 230.00
+Sik TAl: | 1,960.75
+Discount: | 40.00
+VAT: | 0.00
+Net Amount: | 1,921.00
+Paid Amount | 0.00
+== damaged slip, label not read
+Global Union Bunk PLC
+PEN HOUSE
+SHOP# 2B-015A, IST FLOOR, DCC
+CORNER, PADMAA CENTRE PARK
+PHAKA
+P123456789 | MIP:123456789012345
+AIE:25/12/2026 | TIME:21:54:01
+ATCH NO:0002 SALE | STAN:000123
+**1234
+SA | NFC
+XP DATE | RRN 000123456789
+APPR.CODE: | 123456
+NVOICE NO: | 000123
+APP VISA CREDIT
+AID A0000000012345
+TVR:0000000007 | TSI:0000
+mT r th h t t hith in thR 2.185.00
+TE THE NAL
+LAGREE IO PAY THE ABQVE AMOUNT
+ACCORDING TO CARD ISSUER AGREER
+== damaged slip, amount above its label
+Global Union Bunk PLC
+PEN HOUSE
+CORNER, PADMAA CENTRE PARK
+AIE 25/12/2026 | TIME:21:54:01
+ATCH NO:0002 SALI | STAN:000123
+VISA | NFC
+XP DATEM | RRN C01234567890
+APPR.CODE: | 123456
+TSI:0000
+TVRQQPDAAW4K 2.185.00
+AMOUNT
+TMMETM | THEEJM TE Im
+LAGREE IO PAY THE ABOVE AMOUN

@@ -42,13 +42,20 @@ export interface ParsedItem {
   readonly name: string;
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
-  /** Line total exactly as printed. Never recomputed from quantity and unit price. */
+  /** Line total exactly as printed, unless `totalSuggested`. */
   readonly totalMinor: number;
+  /**
+   * True when the printed line total could not be read and `totalMinor` is quantity × unit price.
+   * Such a line always needs review and says so on the review screen.
+   */
+  readonly totalSuggested?: true;
   /** True when the numbers on the line disagree with each other or the line was inferred. */
   readonly needsReview: boolean;
 }
 
 export interface ParsedReceipt {
+  /** `card_slip`: printed by a card machine. It has a shop, a date and an amount, and never items. */
+  readonly kind: 'receipt' | 'card_slip';
   readonly merchant: string | null;
   readonly receiptDate: string | null;
   readonly items: readonly ParsedItem[];
@@ -58,8 +65,12 @@ export interface ParsedReceipt {
   /** Signed rounding adjustment as printed, when the receipt has one. */
   readonly roundingMinor: number | null;
   readonly totalMinor: number | null;
+  /** True when the total was read from damaged print and must be checked against the paper. */
+  readonly totalNeedsReview: boolean;
   /** Rows between the first and last item that could not be read as an item. */
   readonly unreadRows: readonly string[];
+  /** The index of each unread row (same order as `unreadRows`), to show its place on the photo. */
+  readonly unreadRowIndexes: readonly number[];
   /** For each item, the indexes of the rows it was read from (same order as `items`). */
   readonly itemRows: readonly (readonly number[])[];
   /**

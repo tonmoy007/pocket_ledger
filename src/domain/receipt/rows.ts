@@ -1,3 +1,4 @@
+import { withoutSidewaysText } from './page-angle';
 import type { OcrPage, ReceiptRow, RowBox } from './types';
 
 /** Tilt beyond this is treated as noise, not as the angle of the receipt. */
@@ -41,7 +42,7 @@ function mean(values: readonly number[]): number {
  * back by the median text angle before fragments are matched by height on the page.
  */
 export function groupRows(page: OcrPage, part = 0): ReceiptRow[] {
-  const lines = page.lines
+  const lines = withoutSidewaysText(page.lines)
     .map((line) => ({ ...line, text: line.text.replace(/\s+/g, ' ').trim() }))
     .filter((line) => line.text.length > 0 && line.width > 0 && line.height > 0);
   if (lines.length === 0) return [];

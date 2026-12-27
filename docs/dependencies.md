@@ -91,6 +91,8 @@ In the `expo-image-picker` plugin, `cameraPermission: false` or `microphonePermi
 
 `patch-package` runs on `postinstall` and applies `patches/@react-native-ml-kit+text-recognition+2.0.0.patch` (D-63). Upgrading the ML Kit wrapper means redoing the patch; `tests/unit/app-config.test.ts` fails if the patch is not applied.
 
+`patches/expo-camera+58.0.14.patch` (2026-12-27, iOS only, D-249) asks for a photo on the camera's session queue, so it can no longer collide with a change of picture size or a start or stop, and reports a cut-off capture as failed instead of leaving the camera refusing every later photo. `package.json` builds `expo-camera` from source on iOS (`expo.autolinking.ios.buildFromSource`), because the ready-made framework would leave the patch out. `tests/unit/app-config.test.ts` fails if either is missing. Upgrading `expo-camera` means redoing it.
+
 `patches/react-native-paper+5.15.5.patch` (2026-12-21) gives `Button`, `Chip` (and its close icon) and `SegmentedButtonItem` a default `hitSlop` so their touch targets reach 48 dp when the caller passes none. `tests/unit/touch-targets.test.ts` fails if the patch or the patched sources are missing. Upgrading Paper means redoing it.
 
 Session 8: `expo-clipboard` added (D-149).
