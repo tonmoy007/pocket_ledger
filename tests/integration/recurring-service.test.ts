@@ -1,4 +1,5 @@
 import { configureConnection, initializeSchema } from '@/db/bootstrap';
+import { createHabitService } from '@/services/habit-service';
 import { createRecurringService, RecurringError, type RecurringService } from '@/services/recurring-service';
 import { createTransactionService, type TransactionService } from '@/services/transaction-service';
 
@@ -254,5 +255,59 @@ describe('recurring service (M4a, SRS §23.5.15)', () => {
       );
     }
     expect((await bills.overview(null)).candidates).toEqual([]);
+  });
+
+  describe('income that repeats (D-255)', () => {
+    const salary = { ...internet, id: 'inc', type: 'income', name: 'Salary', amountMinor: 5_000_000, categoryId: 'cat_salary', merchant: 'Acme Ltd' };
+
+    it('takes only a category that fits, and a bill still takes no income category', async () => {
+      await expect(bills.addBill({ ...salary, categoryId: 'cat_utilities' })).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND' });
+      await expect(bills.addBill({ ...internet, categoryId: 'cat_salary' })).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND' });
+      await expect(bills.addBill(salary)).resolves.toMatchObject({ status: 'saved' });
+      expect((await bills.categoriesFor('income')).map((category) => category.id)).toContain('cat_salary');
+      expect((await bills.categoriesFor('expense')).map((category) => category.id)).not.toContain('cat_salary');
+    });
+
+    it('Received records income, not spending, and Undo takes it back', async () => {
+      await bills.addBill(salary);
+      at('2026-12-05');
+      const [card] = (await bills.overview(null)).due;
+      const { undoGroupId } = await bills.markPaid({ occurrenceId: card!.occurrenceId, transactionId: card!.payTransactionId });
+      expect(await one('SELECT type, amount_minor, category_id, source FROM transactions')).toEqual({ type: 'income', amount_minor: 5_000_000, category_id: 'cat_salary', source: 'recurring' });
+      expect((await bills.overview(null)).income).toMatchObject({ kind: 'repeating', nextDate: '2027-01-05', late: false });
+      await bills.undo(undoGroupId as string);
+      expect(await count('SELECT count(*) AS n FROM transactions WHERE deleted_at IS NULL')).toBe(0);
+      expect((await bills.overview(null)).income).toMatchObject({ kind: 'repeating', nextDate: '2026-12-05' });
+    });
+
+    it('offers only income already recorded, never an expense of the same amount', async () => {
+      await bills.addBill(salary);
+      at('2026-12-05');
+      const typed = { amountMinor: 5_000_000, transactionDate: '2026-12-05', merchant: 'Acme Ltd', description: null, notes: null };
+      await transactions.addManual({ ...typed, id: 'spent', type: 'expense', categoryId: 'cat_shopping' });
+      let [card] = (await bills.overview(null)).due;
+      expect(card!.likelyPayment).toBeNull();
+      await expect(bills.linkPayment(card!.occurrenceId, 'spent')).rejects.toMatchObject({ code: 'NOT_LINKABLE' });
+      await transactions.addManual({ ...typed, id: 'earned', type: 'income', categoryId: 'cat_salary' });
+      [card] = (await bills.overview(null)).due;
+      expect(card!.likelyPayment).toMatchObject({ transactionId: 'earned' });
+      await bills.linkPayment(card!.occurrenceId, 'earned');
+      expect((await bills.overview(null)).due).toEqual([]);
+    });
+
+    it('sets the next income date and is never money to keep back or a subscription', async () => {
+      const habit = createHabitService({ db: db.executor, newId, clock });
+      const context = { handSetIncomeDate: null, openingBalance: { amountMinor: 1_000_000, date: '2026-11-01' } };
+      await bills.addBill({ ...salary, nextDueDate: '2026-12-25' });
+      await bills.addBill({ ...salary, id: 'rent', name: 'Rent received', amountMinor: 500_000, nextDueDate: '2026-12-10' });
+      await bills.addBill(internet);
+      // The salary is worth more over a year, so the earlier rent does not stand in for it.
+      expect((await bills.overview(null)).income).toMatchObject({ kind: 'repeating', name: 'Salary', nextDate: '2026-12-25' });
+      await transactions.addManual({ id: 'pay', type: 'income', amountMinor: 1_000_000, categoryId: 'cat_salary', transactionDate: '2026-12-01', merchant: null, description: null, notes: null });
+      // Only the internet bill is due before the 25th; the rent coming in is not.
+      expect((await habit.splitStart('pay', context)).billsDueMinor).toBe(120_000);
+      const plan = await habit.plan({ ...context, subscriptionsCheckedOn: null });
+      expect(plan.subscriptions.map((item) => item.name)).toEqual(['Internet']);
+    });
   });
 });

@@ -1,0 +1,108 @@
+# Rows (D-254, D-255): swipe an entry to delete it, Undo, the long-tap menu, Repeat this, and
+# income that repeats.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first,
+# so never run it on a phone that holds real entries.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-more"
+- tapOn:
+    id: "entry-amount"
+- inputText: "1200"
+- hideKeyboard
+- tapOn:
+    id: "entry-category-cat_groceries"
+- tapOn:
+    id: "entry-merchant"
+- inputText: "Shwapno"
+- hideKeyboard
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible: "Shwapno"
+    timeout: 10000
+
+# A long swipe deletes at once; Undo brings the entry back.
+- swipe:
+    from:
+      id: "transaction-manual"
+    direction: LEFT
+    duration: 800
+- extendedWaitUntil:
+    notVisible: "Shwapno"
+    timeout: 10000
+- tapOn: "Undo"
+- extendedWaitUntil:
+    visible: "Shwapno"
+    timeout: 10000
+- takeScreenshot: rows-1-undone
+
+# The long-tap menu, then the repeat form filled in from the entry.
+- longPressOn:
+    id: "transaction-manual"
+- extendedWaitUntil:
+    visible:
+      id: "entry-menu-delete"
+    timeout: 10000
+- takeScreenshot: rows-2-menu
+- tapOn:
+    id: "entry-menu-repeat"
+- extendedWaitUntil:
+    visible:
+      id: "bill-editor-name"
+    timeout: 10000
+- assertVisible: "Shwapno"
+- takeScreenshot: rows-3-repeat
+- scrollUntilVisible:
+    element:
+      id: "bill-editor-save"
+    direction: DOWN
+- tapOn:
+    id: "bill-editor-save"
+
+# Income that repeats sits in its own part of the list. Saving went back to Entries.
+- extendedWaitUntil:
+    visible:
+      id: "transactions-list"
+    timeout: 10000
+- tapOn:
+    id: "tab-home"
+- tapOn:
+    id: "home-open-settings"
+- tapOn:
+    id: "settings-bills"
+- extendedWaitUntil:
+    visible:
+      id: "bills-add"
+    timeout: 10000
+- tapOn:
+    id: "bills-add"
+- tapOn:
+    id: "bill-editor-type-income"
+- tapOn:
+    id: "bill-editor-name"
+- inputText: "Salary"
+- tapOn:
+    id: "bill-editor-amount"
+- inputText: "50000"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bill-editor-save"
+    direction: DOWN
+- tapOn:
+    id: "bill-editor-save"
+- scrollUntilVisible:
+    element:
+      id: "bills-repeating-income"
+    direction: DOWN
+- takeScreenshot: rows-4-income

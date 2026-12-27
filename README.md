@@ -1,4 +1,4 @@
-# PocketLedger
+# Pocket Ledger
 
 Offline-first, local-only personal expense tracker for Android and iOS with Bangla / English / Banglish voice entry, receipt scanning, and Spending Memory insights. The Money Habit Loop, built in phases from just before the first Android release, adds small weekly money habits: one safe-to-spend number for today, a weekly cash count, salary-day pots and bill reminders with one-tap Paid. Product requirements live in [`srs.md`](./srs.md) (v1.5).
 

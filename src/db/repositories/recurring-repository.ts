@@ -4,6 +4,7 @@ import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import type { Bill, MatchCandidate, NewBill, Occurrence, OccurrenceState } from '@/domain/recurring/bill';
 import type { HistoryEntry } from '@/domain/recurring/detection';
 import type { Frequency } from '@/domain/recurring/schedule';
+import type { TransactionType } from '@/domain/transaction/transaction';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -11,6 +12,7 @@ import { LEDGER_CURRENCY_SQL } from './ledger-currency';
 
 interface BillRow {
   id: string;
+  type: TransactionType;
   name: string;
   amount_minor: number;
   category_id: string | null;
@@ -37,13 +39,14 @@ interface OccurrenceRow {
   updated_at: string;
 }
 
-const BILL_COLUMNS = `id, name, amount_minor, category_id, merchant, merchant_key, frequency, interval_days, start_date,
+const BILL_COLUMNS = `id, type, name, amount_minor, category_id, merchant, merchant_key, frequency, interval_days, start_date,
   next_due_date, is_variable, remind_days_before, origin, ended_at, created_at, updated_at`;
 const OCCURRENCE_COLUMNS = 'id, recurring_id, due_date, state, transaction_id, updated_at';
 
 function toBill(row: BillRow): Bill {
   return {
     id: row.id,
+    type: row.type,
     name: row.name,
     amountMinor: row.amount_minor,
     categoryId: row.category_id,
@@ -74,7 +77,7 @@ function toOccurrence(row: OccurrenceRow): Occurrence {
 }
 
 /** Bill fields as the repository writes them; the schedule restarts at `anchorDate`. */
-export type BillRowFields = Omit<NewBill, 'id' | 'origin' | 'nextDueDate'> & { readonly anchorDate: LocalDate };
+export type BillRowFields = Omit<NewBill, 'id' | 'type' | 'origin' | 'nextDueDate'> & { readonly anchorDate: LocalDate };
 
 export interface PaymentRecord {
   readonly occurrenceId: string;
@@ -87,7 +90,7 @@ export interface PaymentRecord {
 }
 
 export interface RecurringRepository {
-  /** Bills not deleted, ended ones included, by next due date. */
+  /** Bills and repeating income not deleted, ended ones included, by next due date. Check `type`: income is never a bill to pay. */
   listBills(): Promise<Bill[]>;
   findBill(id: string): Promise<Bill | null>;
   /** Returns false when the id exists already. */
@@ -119,8 +122,8 @@ export interface RecurringRepository {
 
   /** Live expenses in the date range, except reconcile entries (D-51), oldest first. */
   expenseHistory(from: LocalDate, to: LocalDate): Promise<HistoryEntry[]>;
-  /** Live expenses in the range that pay no due date yet. */
-  unlinkedExpenses(from: LocalDate, to: LocalDate): Promise<MatchCandidate[]>;
+  /** Live entries of one type in the range that settle no due date yet. */
+  unlinkedEntries(type: TransactionType, from: LocalDate, to: LocalDate): Promise<MatchCandidate[]>;
   /** Live income entries in the range, except reconcile entries, oldest first. */
   incomeEvents(from: LocalDate, to: LocalDate): Promise<IncomeEvent[]>;
 
@@ -147,10 +150,11 @@ export function createRecurringRepository(db: SqlExecutor): RecurringRepository 
         `INSERT OR IGNORE INTO recurring_expenses
            (id, name, type, amount_minor, currency, category_id, merchant, merchant_key, frequency, interval_days,
             start_date, next_due_date, origin, is_variable, remind_days_before, created_at, updated_at)
-         VALUES (?, ?, 'expense', ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           bill.id,
           bill.name,
+          bill.type,
           bill.amountMinor,
           bill.categoryId,
           bill.merchant,
@@ -325,7 +329,7 @@ export function createRecurringRepository(db: SqlExecutor): RecurringRepository 
       }));
     },
 
-    async unlinkedExpenses(from, to) {
+    async unlinkedEntries(type, from, to) {
       const rows = await db.getAll<{
         id: string;
         transaction_date: string;
@@ -336,10 +340,10 @@ export function createRecurringRepository(db: SqlExecutor): RecurringRepository 
         `SELECT t.id, t.transaction_date, t.amount_minor, t.merchant_key, t.category_id
            FROM transactions t
           WHERE t.transaction_date >= ? AND t.transaction_date <= ? AND t.deleted_at IS NULL
-            AND t.type = 'expense' AND t.source <> 'reconcile'
+            AND t.type = ? AND t.source <> 'reconcile'
             AND NOT EXISTS (SELECT 1 FROM recurring_occurrences o WHERE o.transaction_id = t.id)
           ORDER BY t.transaction_date`,
-        [from, to],
+        [from, to, type],
       );
       return rows.map((row) => ({
         id: row.id,

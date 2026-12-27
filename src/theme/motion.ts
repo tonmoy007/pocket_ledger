@@ -41,6 +41,12 @@ export const PRESS_SCALE = 0.96;
 /** For a sheet or row let go after a drag. Damped so it does not overshoot. */
 export const GESTURE_SPRING = { damping: 22, stiffness: 300, mass: 0.8 } as const;
 
+/**
+ * A row swiped left (D-254): it starts to follow after `start` px, shows `open` px of its action,
+ * and acts by itself past `runShare` of its width. A flick back (px a second) closes it.
+ */
+export const SWIPE = { start: 16, open: 88, runShare: 0.6, flick: 1200 } as const;
+
 /** A pressed ripple stays faint: the scale says "pressed" already. */
 export const SUBTLE_RIPPLE = 'rgba(0,0,0,0.06)';
 

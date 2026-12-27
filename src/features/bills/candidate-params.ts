@@ -4,14 +4,18 @@ import { isValidLocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import type { BillCandidate } from '@/domain/recurring/detection';
 import { frequencySchema } from '@/domain/recurring/schedule';
+import type { TransactionType } from '@/domain/transaction/transaction';
 
 /**
- * Route parameters that open the bill editor prefilled from a suggestion. Route parameters are
+ * Route parameters that open the bill editor prefilled from a suggestion, or from an entry ("Repeat this"). Route parameters are
  * untrusted text: they are parsed here and dropped when they do not parse (D-78).
  */
 const single = (value: unknown) => (Array.isArray(value) ? value[0] : value);
 
 const prefillSchema = z.object({
+  type: z.enum(['expense', 'income']).optional(),
+  from: z.literal('entry').optional(),
+  lastDate: z.string().refine(isValidLocalDate).optional(),
   name: z.string().max(60).optional(),
   amountMinor: z.coerce.number().int().positive().max(MAX_AMOUNT_MINOR).optional(),
   merchant: z.string().max(100).optional(),
@@ -22,6 +26,11 @@ const prefillSchema = z.object({
 });
 
 export interface BillPrefill {
+  readonly type?: TransactionType;
+  /** Set when an entry was chosen to repeat, rather than something the app found. */
+  readonly from?: 'entry';
+  /** The day that entry happened: the next date follows from it while the user has not picked one. */
+  readonly lastDate?: string;
   readonly name?: string;
   readonly amountMinor?: number;
   readonly merchant?: string;

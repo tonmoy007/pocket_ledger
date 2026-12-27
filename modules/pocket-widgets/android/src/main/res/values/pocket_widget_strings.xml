@@ -12,6 +12,6 @@
   <string name="pocket_widget_add_expense">Add an expense</string>
   <string name="pocket_widget_scan_receipt">Scan receipt</string>
   <string name="pocket_widget_add_income">Add income</string>
-  <string name="pocket_widget_open_title">Open PocketLedger to update</string>
+  <string name="pocket_widget_open_title">Open Pocket Ledger to update</string>
   <string name="pocket_widget_open_body">You can still add an expense.</string>
 </resources>

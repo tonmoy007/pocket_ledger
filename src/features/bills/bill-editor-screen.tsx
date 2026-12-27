@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, HelperText, IconButton, SegmentedButtons, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
 import { DatePicker } from '@/components/date-picker';
@@ -19,6 +19,8 @@ import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 import { DEFAULT_REMIND_DAYS, positiveAmount, REMIND_DAYS_MAX, VARIABLE_HINT_CATEGORIES } from '@/domain/recurring/bill';
 import { FREQUENCIES, MAX_INTERVAL_DAYS, type Frequency } from '@/domain/recurring/schedule';
+import { nextAfterEntry } from '@/domain/transaction/entry-copy';
+import type { TransactionType } from '@/domain/transaction/transaction';
 import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
@@ -26,10 +28,11 @@ import { CategoryError } from '@/services/category-service';
 import { RecurringError, type BillDetail } from '@/services/recurring-service';
 import { useCategoryService, useRecurringService } from '@/services/use-services';
 
-import { frequencyLabel, shortDate } from './bill-text';
+import { billText, frequencyLabel, shortDate } from './bill-text';
 import { parsePrefill } from './candidate-params';
 
 interface Form {
+  readonly type: TransactionType;
   readonly name: string;
   readonly amount: string;
   readonly categoryId: string | null;
@@ -37,18 +40,25 @@ interface Form {
   readonly frequency: Frequency;
   readonly interval: string;
   readonly nextDueDate: LocalDate;
+  /** The user chose the date, so a change of "how often" leaves it alone. */
+  readonly datePicked: boolean;
   readonly isVariable: boolean;
   readonly remindDaysBefore: number;
 }
 
+type Categories = Readonly<Record<TransactionType, readonly Category[]>>;
+
 type Loaded =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly categories: readonly Category[]; readonly detail: BillDetail | null };
+  | { readonly status: 'ready'; readonly categories: Categories; readonly detail: BillDetail | null };
 
 const ENTER = FadeInDown.duration(260).reduceMotion(ReduceMotion.System);
 
-/** Add or change a bill (SRS §6.5). Opened empty, from a suggestion (prefilled), or for a tracked bill. */
+/**
+ * Add or change a bill or income that repeats (SRS §6.5, D-255). Opened empty, from a suggestion or
+ * an entry (prefilled), or for one already tracked.
+ */
 export function BillEditorScreen() {
   const params = useLocalSearchParams();
   const id = typeof params.id === 'string' && params.id.length > 0 ? params.id : null;
@@ -59,16 +69,17 @@ export function BillEditorScreen() {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
 
   const load = useCallback(() => {
-    Promise.all([service.expenseCategories(), id === null ? Promise.resolve(null) : service.detail(id)]).then(
-      ([categories, detail]) => setLoaded({ status: 'ready', categories, detail }),
+    Promise.all([service.categoriesFor('expense'), service.categoriesFor('income'), id === null ? Promise.resolve(null) : service.detail(id)]).then(
+      ([expense, income, detail]) => setLoaded({ status: 'ready', categories: { expense, income }, detail }),
       () => setLoaded({ status: 'error' }),
     );
   }, [service, id]);
 
   useEffect(load, [load]);
+  const income = loaded.status === 'ready' && loaded.detail?.tracked.bill.type === 'income';
   useEffect(() => {
-    navigation.setOptions({ title: t(id === null ? 'bills.new.title' : 'bills.edit.title') });
-  }, [navigation, id, t]);
+    navigation.setOptions({ title: t(id === null ? 'bills.new.title' : income ? 'bills.edit.title.income' : 'bills.edit.title') });
+  }, [navigation, id, income, t]);
 
   if (loaded.status === 'loading') return <StateView loading title={t('bills.title')} />;
   if (loaded.status === 'error') {
@@ -88,10 +99,14 @@ export function BillEditorScreen() {
   return <EditorForm key={loaded.detail?.tracked.bill.updatedAt ?? 'new'} categories={loaded.categories} detail={loaded.detail} prefill={prefill} onReload={load} />;
 }
 
+/** The category a new one starts with. */
+const FIRST_CATEGORY: Readonly<Record<TransactionType, string>> = { expense: 'cat_utilities', income: 'cat_salary' };
+
 function initialForm(detail: BillDetail | null, prefill: ReturnType<typeof parsePrefill>, today: LocalDate): Form {
   if (detail !== null) {
     const { bill } = detail.tracked;
     return {
+      type: bill.type,
       name: bill.name,
       amount: formatAmountForInput(bill.amountMinor),
       categoryId: bill.categoryId,
@@ -99,18 +114,22 @@ function initialForm(detail: BillDetail | null, prefill: ReturnType<typeof parse
       frequency: bill.frequency,
       interval: bill.intervalDays === null ? '' : String(bill.intervalDays),
       nextDueDate: detail.tracked.nextDueDate,
+      datePicked: true,
       isVariable: bill.isVariable,
       remindDaysBefore: bill.remindDaysBefore,
     };
   }
+  const type = prefill?.type ?? 'expense';
   return {
+    type,
     name: prefill?.name ?? '',
     amount: prefill?.amountMinor === undefined ? '' : formatAmountForInput(prefill.amountMinor),
-    categoryId: prefill?.categoryId ?? 'cat_utilities',
+    categoryId: prefill?.categoryId ?? FIRST_CATEGORY[type],
     merchant: prefill?.merchant ?? '',
     frequency: prefill?.frequency ?? 'monthly',
     interval: '',
     nextDueDate: prefill?.nextDueDate ?? addDays(today, 7),
+    datePicked: false,
     isVariable: prefill?.isVariable ?? false,
     remindDaysBefore: DEFAULT_REMIND_DAYS,
   };
@@ -122,7 +141,7 @@ function EditorForm({
   prefill,
   onReload,
 }: {
-  categories: readonly Category[];
+  categories: Categories;
   detail: BillDetail | null;
   prefill: ReturnType<typeof parsePrefill>;
   onReload: () => void;
@@ -133,13 +152,24 @@ function EditorForm({
   const service = useRecurringService();
   const categoryService = useCategoryService();
   const today = toLocalDate(new Date());
-  const [categories, setCategories] = useState(loadedCategories);
+  const [added, setAdded] = useState<readonly Category[]>([]);
   const [form, setForm] = useState<Form>(() => initialForm(detail, prefill, today));
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
+  const text = billText(form.type);
+  const categories = [...loadedCategories[form.type], ...added.filter((category) => category.type === form.type)];
+  // A repeated entry keeps its own rhythm: every 3 months counts from the day it happened.
+  const setRhythm = (patch: Partial<Pick<Form, 'frequency' | 'interval'>>) =>
+    setForm((current) => {
+      const next = { ...current, ...patch };
+      if (next.datePicked || prefill?.lastDate === undefined) return next;
+      const days = next.frequency === 'custom' ? Number(next.interval) : null;
+      if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= MAX_INTERVAL_DAYS)) return next;
+      return { ...next, nextDueDate: nextAfterEntry({ frequency: next.frequency, intervalDays: days }, prefill.lastDate, today) };
+    });
 
   const amountMinor = positiveAmount(parseAmountToMinor(form.amount));
   const intervalDays = form.frequency === 'custom' ? Number.parseInt(form.interval, 10) : null;
@@ -153,9 +183,9 @@ function EditorForm({
     const icon = guessIcon(name) ?? 'shopping';
     const color = CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
     try {
-      await categoryService.create({ id: newId, name, icon, color, type: 'expense' });
-      const created: Category = { id: newId, name: normalizeCategoryName(name), icon, color, type: 'expense', isDefault: false, pinned: false };
-      setCategories((current) => [...current, created]);
+      await categoryService.create({ id: newId, name, icon, color, type: form.type });
+      const created: Category = { id: newId, name: normalizeCategoryName(name), icon, color, type: form.type, isDefault: false, pinned: false };
+      setAdded((current) => [...current, created]);
       return { ok: true, category: created };
     } catch (failure) {
       return { ok: false, message: t(failure instanceof CategoryError ? `category.error.${failure.code}` : 'category.error.failed') };
@@ -180,7 +210,7 @@ function EditorForm({
     };
     try {
       if (bill === null) {
-        await service.addBill({ id: randomUUID(), origin: prefill === null ? 'manual' : 'detected', ...fields });
+        await service.addBill({ id: randomUUID(), type: form.type, origin: prefill === null || prefill.from === 'entry' ? 'manual' : 'detected', ...fields });
       } else {
         await service.updateBill({ id: bill.id, expectedUpdatedAt: bill.updatedAt, ...fields });
       }
@@ -216,10 +246,21 @@ function EditorForm({
         keyboardShouldPersistTaps="handled"
         testID="bill-editor">
         <MotionView entering={ENTER} style={styles.section}>
+          {/* Fixed once saved: its past dates are already payments or income. */}
+          {bill === null && prefill === null ? (
+            <SegmentedButtons
+              value={form.type}
+              onValueChange={(type) => set({ type, categoryId: loadedCategories[type].some((category) => category.id === FIRST_CATEGORY[type]) ? FIRST_CATEGORY[type] : (loadedCategories[type][0]?.id ?? null), isVariable: false })}
+              buttons={[
+                { value: 'expense', label: t('bills.type.expense'), icon: 'arrow-top-right', testID: 'bill-editor-type-expense' },
+                { value: 'income', label: t('bills.type.income'), icon: 'arrow-bottom-left', testID: 'bill-editor-type-income' },
+              ]}
+            />
+          ) : null}
           <TextInput
             mode="outlined"
             label={t('bills.editor.name')}
-            placeholder={t('bills.editor.name.placeholder')}
+            placeholder={t(text.namePlaceholder)}
             value={form.name}
             maxLength={60}
             autoFocus={bill === null && prefill === null}
@@ -240,7 +281,7 @@ function EditorForm({
           {showErrors && amountMinor === null ? <HelperText type="error">{t('bills.editor.amount.invalid')}</HelperText> : null}
           <TextInput
             mode="outlined"
-            label={t('bills.editor.merchant')}
+            label={t(text.merchant)}
             value={form.merchant}
             maxLength={100}
             testID="bill-editor-merchant"
@@ -271,7 +312,7 @@ function EditorForm({
                 showSelectedCheck
                 mode={form.frequency === frequency ? 'flat' : 'outlined'}
                 testID={`bill-editor-frequency-${frequency}`}
-                onPress={() => set({ frequency })}>
+                onPress={() => setRhythm({ frequency })}>
                 {frequency === 'custom' ? t('bills.editor.interval') : frequencyLabel(frequency, null, t, language)}
               </SelectChip>
             ))}
@@ -285,7 +326,7 @@ function EditorForm({
                 keyboardType="number-pad"
                 error={showErrors && !intervalOk}
                 testID="bill-editor-interval"
-                onChangeText={(interval) => set({ interval })}
+                onChangeText={(interval) => setRhythm({ interval })}
               />
               {showErrors && !intervalOk ? <HelperText type="error">{t('bills.editor.interval.invalid')}</HelperText> : null}
             </MotionView>
@@ -293,19 +334,19 @@ function EditorForm({
         </View>
 
         <View style={styles.section}>
-          <Text variant="titleSmall">{t('bills.editor.nextDue')}</Text>
+          <Text variant="titleSmall">{t(text.nextDue)}</Text>
           <Button mode="outlined" icon="calendar" contentStyle={styles.dateButton} testID="bill-editor-next-due" onPress={() => setPicking(true)}>
             {shortDate(form.nextDueDate, language, today)}
           </Button>
           <DatePicker
             visible={picking}
             value={form.nextDueDate}
-            title={t('bills.editor.nextDue')}
+            title={t(text.nextDue)}
             shortcuts={false}
             onDismiss={() => setPicking(false)}
             onPick={(nextDueDate) => {
               setPicking(false);
-              set({ nextDueDate });
+              set({ nextDueDate, datePicked: true });
             }}
           />
         </View>
@@ -314,7 +355,7 @@ function EditorForm({
           <View style={styles.flex}>
             <Text variant="bodyLarge">{t('bills.editor.variable')}</Text>
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-              {t('bills.editor.variable.body')}
+              {t(text.variableBody)}
             </Text>
           </View>
           <Switch value={form.isVariable} testID="bill-editor-variable" onValueChange={(isVariable) => set({ isVariable })} />
@@ -350,7 +391,7 @@ function EditorForm({
         <ActionButton
           kind="leave"
           icon="check"
-          label={t('bills.editor.save')}
+          label={t(text.save)}
           busyLabel={t('action.saving')}
           failedLabel={t('action.saveFailed')}
           reason={error ?? undefined}
@@ -383,26 +424,27 @@ function BillHistory({ detail, today, onEnd, onResume }: { detail: BillDetail; t
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const { bill, usual } = detail.tracked;
+  const words = billText(bill.type);
   const money = (minor: number) => formatAmount(minor, moneyFormat);
   return (
     <View style={styles.section} testID="bill-history">
       {usual.basedOn > 0 ? (
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('bills.editor.usual', { amount: money(usual.amountMinor), n: formatCount(usual.basedOn, language) })}
+          {t(words.usual, { amount: money(usual.amountMinor), n: formatCount(usual.basedOn, language) })}
         </Text>
       ) : null}
       {detail.history.length > 0 ? (
         <>
-          <Text variant="titleSmall">{t('bills.editor.history')}</Text>
+          <Text variant="titleSmall">{t(words.history)}</Text>
           {detail.history.map((record) => {
             let text: string;
             if (record.state === 'paid') {
               text =
                 record.amountMinor !== null && record.paidOn !== null
-                  ? t('bills.editor.history.paid', { amount: money(record.amountMinor), date: shortDate(record.paidOn, language, today) })
-                  : t('bills.editor.history.paidGone');
+                  ? t(words.historyPaid, { amount: money(record.amountMinor), date: shortDate(record.paidOn, language, today) })
+                  : t(words.historyGone);
             } else {
-              text = t(`bills.editor.history.${record.state}`);
+              text = t(record.state === 'lapsed' ? words.historyLapsed : `bills.editor.history.${record.state}`);
             }
             return (
               <View key={record.occurrenceId} style={styles.historyRow}>
@@ -423,7 +465,7 @@ function BillHistory({ detail, today, onEnd, onResume }: { detail: BillDetail; t
             {t('bills.editor.end')}
           </Button>
           <Text variant="bodySmall" style={[styles.center, { color: theme.colors.onSurfaceVariant }]}>
-            {t('bills.editor.end.body')}
+            {t(words.endBody)}
           </Text>
         </View>
       ) : (

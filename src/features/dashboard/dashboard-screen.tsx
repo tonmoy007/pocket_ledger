@@ -20,8 +20,10 @@ import { HomeResumeCard, useResumeRun } from '@/features/insights/home-resume-ca
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
 import { HomeShoppingCard, useDueItems } from '@/features/shopping/home-shopping-card';
+import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
+import { useUndone } from '@/features/transactions/undo-snackbar';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
@@ -134,6 +136,10 @@ export function DashboardScreen() {
   const billActions = useBillActions(afterBillAction);
 
   const money: Money = (minor) => (hidden ? `${moneyFormat.symbol} ••••` : formatAmount(minor, moneyFormat, { alwaysShowFraction: true }));
+  // The long-tap menu only: a left swipe on Home opens Settings on iPhone (D-254). A deleted
+  // entry may have paid a bill, so the bills reload too.
+  const entries = useEntryActions({ onChanged: afterBillAction, onRemoved: afterBillAction, money });
+  useUndone(afterBillAction);
 
   let body;
   if (state.status === 'loading') {
@@ -239,6 +245,8 @@ export function DashboardScreen() {
                     flush
                     money={money}
                     onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: item.id } })}
+                    menuItems={() => entries.itemsFor(item)}
+                    onMenu={() => entries.open(item)}
                   />
                 ))}
               </View>
@@ -291,6 +299,7 @@ export function DashboardScreen() {
       </View>
     </ScrollView>
     {/* A receipt scanned from the Scan tile closes back onto Home. */}
+    {entries.sheets}
     <ReceiptSavedSnackbar onChanged={load} />
     <BillSnackbar actions={billActions} />
     <AmountSheet

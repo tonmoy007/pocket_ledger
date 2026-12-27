@@ -530,7 +530,7 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
            (SELECT count(*) FROM pocket_checks WHERE deleted_at IS NULL AND as_of_date >= ?1 AND as_of_date <= ?2) AS checks,
            (SELECT count(DISTINCT a.income_transaction_id) FROM pot_allocations a JOIN transactions t ON t.id = a.income_transaction_id
              WHERE t.deleted_at IS NULL AND t.transaction_date >= ?1 AND t.transaction_date <= ?2) AS splits,
-           (SELECT count(*) FROM transactions WHERE deleted_at IS NULL AND source = 'recurring'
+           (SELECT count(*) FROM transactions WHERE deleted_at IS NULL AND source = 'recurring' AND type = 'expense'
               AND transaction_date >= ?1 AND transaction_date <= ?2) AS bills_paid,
            (SELECT SUM(amount_minor) FROM transactions WHERE deleted_at IS NULL AND type = 'expense' AND source = 'reconcile'
               AND transaction_date >= ?1 AND transaction_date <= ?2) AS reconcile,

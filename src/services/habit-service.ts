@@ -46,6 +46,7 @@ import type { NewTransaction } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import { createDerivedCache, type DerivedCache } from './derived-cache';
+import { readPlannedIncome } from './recurring-service';
 import { createLoopService, type ExtraLoopCard } from './loop-service';
 import type { Weekday } from '@/domain/dashboard/dashboard';
 
@@ -212,7 +213,8 @@ function nameKey(name: string): string {
 async function readToday(db: SqlExecutor, today: LocalDate, context: HabitContext): Promise<{ number: TodayNumber; cycle: IncomeCycle; bills: BillDue[] }> {
   const habit = createHabitRepository(db);
   const recurring = createRecurringRepository(db);
-  const cycle = incomeCycle(await recurring.incomeEvents(addDays(today, -INCOME_LOOKBACK_DAYS), today), today, context.handSetIncomeDate);
+  const events = await recurring.incomeEvents(addDays(today, -INCOME_LOOKBACK_DAYS), today);
+  const cycle = incomeCycle(events, today, context.handSetIncomeDate, await readPlannedIncome(recurring, today));
   const onHand = await readOnHand(habit, today, context.openingBalance);
   const nextDate = cycle.kind === 'not_enough_data' ? null : cycle.nextDate;
   const links = await habit.listLinks();
@@ -262,7 +264,7 @@ async function billsBefore(db: SqlExecutor, today: LocalDate, nextIncome: LocalD
   const result: BillDue[] = [];
   const until = addDays(nextIncome, -1);
   for (const bill of await recurring.listBills()) {
-    if (bill.endedAt !== null) continue;
+    if (bill.endedAt !== null || bill.type !== 'expense') continue;
     const usual = usualAmount(bill, await recurring.paidAmounts(bill.id, USUAL_WINDOW)).amountMinor;
     const dates = new Set(open.filter((row) => row.recurringId === bill.id && row.dueDate <= until).map((row) => row.dueDate));
     const latest = await recurring.latestDueDate(bill.id);
@@ -662,7 +664,7 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
       const states = await potStates(habit, today);
       const split = await currentSplit(habit, today);
       const recurring = createRecurringRepository(deps.db);
-      const bills = (await recurring.listBills()).filter((bill) => bill.endedAt === null);
+      const bills = (await recurring.listBills()).filter((bill) => bill.endedAt === null && bill.type === 'expense');
       const subscriptions = [];
       for (const bill of bills) {
         const usual = usualAmount(bill, await recurring.paidAmounts(bill.id, USUAL_WINDOW)).amountMinor;

@@ -11,6 +11,7 @@ import { MotionView } from '@/components/motion-view';
 import { StateView } from '@/components/state-view';
 import { addDays, toLocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
+import { addAgainParams, canCopyEntry, repeatParams } from '@/domain/transaction/entry-copy';
 import type { TransactionDetail } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
@@ -222,6 +223,27 @@ export function TransactionDetailScreen() {
           </Surface>
         </MotionView>
 
+        {canCopyEntry(transaction) ? (
+          <MotionView entering={enter(2)} style={styles.copy}>
+            <Button
+              mode="outlined"
+              icon="plus-box-multiple-outline"
+              style={styles.action}
+              testID="detail-again"
+              onPress={() => router.push({ pathname: '/transaction/new', params: addAgainParams(transaction) })}>
+              {t('entry.menu.again')}
+            </Button>
+            <Button
+              mode="outlined"
+              icon="calendar-sync-outline"
+              style={styles.action}
+              testID="detail-repeat"
+              onPress={() => router.push({ pathname: '/bills/edit', params: repeatParams(transaction, category, today) })}>
+              {t('entry.menu.repeat')}
+            </Button>
+          </MotionView>
+        ) : null}
+
         <ReceiptsSection transaction={transaction} title={title} money={money} onChanged={load} />
       </ScrollView>
 
@@ -293,6 +315,11 @@ const styles = StyleSheet.create({
   heroAmount: {
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  copy: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
   typeBadge: {
     flexDirection: 'row',

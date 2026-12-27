@@ -13,8 +13,10 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { rowActionProps, type RowMenuItem } from '@/components/row-menu';
 import { SkeletonGroup, SkeletonRows } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
+import { SwipeRow, type SwipeAction } from '@/components/swipe-row';
 import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -42,6 +44,7 @@ import { useAppColors } from '@/theme/theme';
 import { systemClock } from '@/utils/clock';
 
 import { SOURCE_ICON } from './detail-screen';
+import { useEntryActions } from './entry-actions';
 import { TransactionFilters } from './transaction-filters';
 import { useUndone } from './undo-snackbar';
 const SEARCH_DELAY_MS = 300;
@@ -117,9 +120,18 @@ export function TransactionsScreen() {
   }, [ledger]);
 
   const loadFirst = useCallback(
-    (current: TransactionFilter) => {
+    (current: TransactionFilter, atLeast = 0) => {
       const token = ++request.current;
-      Promise.all([ledger.listTransactions(current, null), ledger.summarizeTransactions(current)]).then(
+      // As many rows as were loaded, so a change further down the list does not lose the user's place.
+      const pages = async () => {
+        let page = await ledger.listTransactions(current, null);
+        while (page.nextCursor !== null && page.items.length < atLeast && token === request.current) {
+          const more = await ledger.listTransactions(current, page.nextCursor);
+          page = { items: [...page.items, ...more.items], nextCursor: more.nextCursor };
+        }
+        return page;
+      };
+      Promise.all([pages(), ledger.summarizeTransactions(current)]).then(
         ([page, summary]) => {
           if (token !== request.current) return;
           setList({ status: 'ready', filter: current, items: page.items, summary, nextCursor: page.nextCursor, more: 'idle' });
@@ -141,7 +153,20 @@ export function TransactionsScreen() {
       loadFirst(filter);
     }, [loadFirst, filter]),
   );
-  useUndone(() => loadFirst(filter));
+  const loaded = list.status === 'ready' && list.filter === filter ? list.items.length : 0;
+  // One more: an undone delete comes back into the rows that were loaded.
+  useUndone(() => loadFirst(filter, loaded + 1));
+  const rows = useEntryActions({
+    onChanged: () => loadFirst(filter, loaded),
+    onRemoved: (id) => {
+      // The row leaves at once; the totals follow from the database.
+      setList((current) => (current.status === 'ready' ? { ...current, items: current.items.filter((item) => item.id !== id) } : current));
+      ledger.summarizeTransactions(filter).then(
+        (summary) => setList((current) => (current.status === 'ready' && current.filter === filter ? { ...current, summary } : current)),
+        () => undefined,
+      );
+    },
+  });
 
   const loadMore = () => {
     if (list.status !== 'ready' || list.nextCursor === null || list.more === 'loading') return;
@@ -252,6 +277,9 @@ export function TransactionsScreen() {
               last={row.last}
               money={money}
               onOpen={() => router.push({ pathname: '/transaction/[id]', params: { id: row.item.id } })}
+              menuItems={() => rows.itemsFor(row.item)}
+              onMenu={() => rows.open(row.item)}
+              swipe={{ icon: 'delete-outline', label: t('detail.delete'), tone: 'danger', run: () => rows.remove(row.item) }}
             />
           )
         }
@@ -289,6 +317,7 @@ export function TransactionsScreen() {
       />
       <ProgressBar indeterminate visible={pending} style={styles.progress} />
       <View style={styles.flex}>{content}</View>
+      {rows.sheets}
     </View>
   );
 }
@@ -391,6 +420,9 @@ export function TransactionRow({
   money,
   flush,
   onOpen,
+  menuItems,
+  onMenu,
+  swipe = null,
 }: {
   item: TransactionListItem;
   first: boolean;
@@ -399,6 +431,11 @@ export function TransactionRow({
   /** For a screen whose content already has 16 dp side padding (Home, Reports, Working, Ask). */
   flush?: boolean;
   onOpen: () => void;
+  /** The long-tap menu (D-254), also offered to screen readers as named actions. */
+  menuItems?: () => readonly RowMenuItem[];
+  onMenu?: () => void;
+  /** Only where nothing else uses a sideways swipe: not on Home or Reports. */
+  swipe?: SwipeAction | null;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
@@ -434,57 +471,58 @@ export function TransactionRow({
   const tint = item.categoryColor ?? theme.colors.outline;
 
   return (
-    <View
-      style={[
-        flush ? null : styles.rowCard,
-        { backgroundColor: theme.colors.elevation.level1 },
-        first ? styles.rowFirst : null,
-        last ? styles.rowLast : null,
-      ]}>
-      <TouchableRipple
-        style={[styles.ripple, first ? styles.rowFirst : null, last ? styles.rowLast : null]}
-        accessibilityRole="button"
-        accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
-        accessibilityHint={t('detail.open')}
-        testID={`transaction-${item.source}`}
-        onPress={onOpen}>
-        <View style={styles.row}>
-          <View style={[styles.icon, { backgroundColor: withAlpha(tint, 0.15) }]}>
-            <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
-          </View>
-          <View style={styles.flex}>
-            <Text variant="bodyLarge" numberOfLines={1} style={styles.title}>
-              {title}
-            </Text>
-            <View style={styles.details}>
-              <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
-              {receiptTag ? <Icon source="paperclip" size={14} color={theme.colors.onSurfaceVariant} /> : null}
-              <View style={[styles.categoryBadge, { backgroundColor: withAlpha(tint, 0.15) }]}>
-                <Text variant="labelSmall" numberOfLines={1} style={{ color: tint }}>
-                  {category}
+    <View style={flush ? null : styles.rowCard}>
+      <SwipeRow
+        rowKey={item.id}
+        action={swipe}
+        testID="transaction-swipe-delete"
+        style={[{ backgroundColor: theme.colors.elevation.level1 }, first ? styles.rowFirst : null, last ? styles.rowLast : null]}>
+        <TouchableRipple
+          style={[styles.ripple, first ? styles.rowFirst : null, last ? styles.rowLast : null]}
+          accessibilityRole="button"
+          accessibilityLabel={`${t(`transactions.type.${item.type}`)}, ${title}, ${amount}, ${formatDate(item.transactionDate, language)}, ${details.join(', ')}`}
+          accessibilityHint={t('detail.open')}
+          testID={`transaction-${item.source}`}
+          {...(menuItems !== undefined && onMenu !== undefined ? rowActionProps(menuItems, onMenu) : null)}
+          onPress={onOpen}>
+          <View style={styles.row}>
+            <View style={[styles.icon, { backgroundColor: withAlpha(tint, 0.15) }]}>
+              <Icon source={item.categoryIcon ?? 'help-circle-outline'} size={22} color={tint} />
+            </View>
+            <View style={styles.flex}>
+              <Text variant="bodyLarge" numberOfLines={1} style={styles.title}>
+                {title}
+              </Text>
+              <View style={styles.details}>
+                <Icon source={SOURCE_ICON[item.source]} size={14} color={theme.colors.onSurfaceVariant} />
+                {receiptTag ? <Icon source="paperclip" size={14} color={theme.colors.onSurfaceVariant} /> : null}
+                <View style={[styles.categoryBadge, { backgroundColor: withAlpha(tint, 0.15) }]}>
+                  <Text variant="labelSmall" numberOfLines={1} style={{ color: tint }}>
+                    {category}
+                  </Text>
+                </View>
+                {extras.length > 0 ? (
+                  <Text variant="bodySmall" numberOfLines={2} style={[styles.extras, { color: theme.colors.onSurfaceVariant }]}>
+                    {extras.join(' · ')}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <View style={styles.amount}>
+              <Text variant="titleMedium" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
+                {amount}
+              </Text>
+              <View style={styles.type}>
+                <Icon source={expense ? 'arrow-top-right' : 'arrow-bottom-left'} size={12} color={theme.colors.onSurfaceVariant} />
+                <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {t(`transactions.type.${item.type}`)}
                 </Text>
               </View>
-              {extras.length > 0 ? (
-                <Text variant="bodySmall" numberOfLines={2} style={[styles.extras, { color: theme.colors.onSurfaceVariant }]}>
-                  {extras.join(' · ')}
-                </Text>
-              ) : null}
             </View>
           </View>
-          <View style={styles.amount}>
-            <Text variant="titleMedium" style={[styles.amountText, { color: expense ? colors.expense : colors.income }]}>
-              {amount}
-            </Text>
-            <View style={styles.type}>
-              <Icon source={expense ? 'arrow-top-right' : 'arrow-bottom-left'} size={12} color={theme.colors.onSurfaceVariant} />
-              <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                {t(`transactions.type.${item.type}`)}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </TouchableRipple>
-      {last ? null : <Divider style={styles.divider} />}
+        </TouchableRipple>
+        {last ? null : <Divider style={styles.divider} />}
+      </SwipeRow>
     </View>
   );
 }

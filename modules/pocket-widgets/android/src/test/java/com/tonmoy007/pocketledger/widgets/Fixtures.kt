@@ -28,7 +28,7 @@ internal fun snapshotJson(date: String, hidden: Boolean = false, fill: Int = 41,
   val symbolJson = if (symbol == null) "" else "\"symbol\":\"$symbol\","
   val line = if (hidden) "3 entries today" else "This month ${prefix}18,450"
   return """{"v":1,"hidden":$hidden,$symbolJson"labels":{"spentToday":"Spent today","expense":"Expense","scan":"Scan","income":"Income",
-    "addExpense":"Add an expense","scanReceipt":"Scan receipt","addIncome":"Add income","openTitle":"Open PocketLedger to update",
+    "addExpense":"Add an expense","scanReceipt":"Scan receipt","addIncome":"Add income","openTitle":"Open Pocket Ledger to update",
     "openBody":"You can still add an expense."},"items":[${itemJson.joinToString(",")}],
     "days":[{"date":"$date","amount":"$amount","line":"$line","share":"$fill% of this month’s income",
     "shareShort":"Month: $fill% of income","fill":$fill,"tone":"$tone","spoken":"Spent today, $amount."}]}"""

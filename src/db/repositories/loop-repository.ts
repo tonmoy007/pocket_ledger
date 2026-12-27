@@ -467,7 +467,7 @@ export function createLoopRepository(db: SqlExecutor): LoopRepository {
     async weekCounts(from, to) {
       const row = await db.getFirst<{ checks: number; bills: number }>(
         `SELECT (SELECT count(*) FROM pocket_checks WHERE deleted_at IS NULL AND as_of_date >= ?1 AND as_of_date <= ?2) AS checks,
-                (SELECT count(*) FROM transactions WHERE deleted_at IS NULL AND source = 'recurring'
+                (SELECT count(*) FROM transactions WHERE deleted_at IS NULL AND source = 'recurring' AND type = 'expense'
                    AND transaction_date >= ?1 AND transaction_date <= ?2) AS bills`,
         [from, to],
       );

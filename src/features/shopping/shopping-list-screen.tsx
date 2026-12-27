@@ -7,7 +7,9 @@ import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-re
 
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { MotionView } from '@/components/motion-view';
+import { RowMenu, rowActionProps, type RowMenuItem } from '@/components/row-menu';
 import { StateView } from '@/components/state-view';
+import { SwipeRow } from '@/components/swipe-row';
 import { formatAmount } from '@/domain/money/money';
 import type { ItemAmount } from '@/domain/shopping/amount';
 import { itemDisplayName } from '@/domain/shopping/item-list';
@@ -62,6 +64,7 @@ export function ShoppingListScreen() {
   const [offers, setOffers] = useState<readonly ItemOffer[]>([]);
   const [onList, setOnList] = useState<{ readonly row: RowView; readonly more: ItemAmount | null } | null>(null);
   const [editing, setEditing] = useState<RowView | null>(null);
+  const [menuFor, setMenuFor] = useState<RowView | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [pricing, setPricing] = useState(false);
   const adding = useRef(false);
@@ -103,9 +106,9 @@ export function ShoppingListScreen() {
     if (text.trim().length > 0) take(service.add(text));
   };
 
-  const remove = (row: RowView) => {
+  const remove = (row: RowView): Promise<boolean> => {
     setEditing(null);
-    service.remove(row.id).then(() => {
+    return service.remove(row.id).then(() => {
       reload();
       useToastStore.getState().show({
         message: t('shopping.removed', { name: itemDisplayName(row.item, language) }),
@@ -113,8 +116,18 @@ export function ShoppingListScreen() {
         testID: 'shopping-toast',
         action: { label: t('common.undo'), testID: 'shopping-undo', onPress: () => void service.restore(row.id).then(changed, failed) },
       });
-    }, failed);
+      return true;
+    }, () => {
+      failed();
+      return false;
+    });
   };
+  const openItem = (row: RowView) => router.push({ pathname: '/shopping/item/[id]', params: { id: row.item.id } });
+  const menuItems = (row: RowView): readonly RowMenuItem[] => [
+    { key: 'edit', icon: 'pencil', label: t('shopping.menu.edit'), onPress: () => setEditing(row) },
+    { key: 'item', icon: 'tag-outline', label: t('shopping.row.item'), onPress: () => openItem(row) },
+    ...(row.state === 'open' ? [{ key: 'remove', icon: 'delete-outline', label: t('shopping.row.remove'), danger: true, onPress: () => void remove(row) }] : []),
+  ];
 
   const notNow = (item: ItemView) => {
     service.notNow(item.id).then(({ before, untilBought }) => {
@@ -178,49 +191,56 @@ export function ShoppingListScreen() {
     const amount = entry.amount === null ? null : amountText(entry.amount, t, language);
     return (
       <MotionView key={entry.id} entering={ENTER} exiting={EXIT} layout={LAYOUT}>
-        <View style={[styles.row, { borderColor: theme.colors.outlineVariant }]}>
-          <TouchableRipple
-            style={styles.flex}
-            rippleColor={SUBTLE_RIPPLE}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: done }}
-            accessibilityLabel={amount === null ? name : `${name}, ${amount}`}
-            testID={`shopping-row-${entry.id}`}
-            onPress={() => {
-              tapped();
-              void save(done ? service.untick(entry.id) : service.tick(entry.id));
-            }}>
-            <View style={styles.main}>
-              <Icon source={done ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={done ? theme.colors.primary : theme.colors.onSurfaceVariant} />
-              <ItemPicture item={entry.item} image={images.get(entry.item.id)} />
-              <View style={styles.flex}>
-                <Text variant="bodyLarge" style={done ? [styles.done, { color: theme.colors.onSurfaceVariant }] : undefined}>
-                  {name}
-                </Text>
-                {entry.brand !== null ? (
-                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {entry.brand}
+        <SwipeRow
+          rowKey={entry.id}
+          action={done ? null : { icon: 'delete-outline', label: t('common.remove'), tone: 'danger', run: () => remove(entry) }}
+          testID={`shopping-swipe-${entry.id}`}
+          style={{ backgroundColor: theme.colors.background }}>
+          <View style={[styles.row, { borderColor: theme.colors.outlineVariant }]}>
+            <TouchableRipple
+              style={styles.flex}
+              rippleColor={SUBTLE_RIPPLE}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: done }}
+              accessibilityLabel={amount === null ? name : `${name}, ${amount}`}
+              testID={`shopping-row-${entry.id}`}
+              {...rowActionProps(() => menuItems(entry), () => setMenuFor(entry))}
+              onPress={() => {
+                tapped();
+                void save(done ? service.untick(entry.id) : service.tick(entry.id));
+              }}>
+              <View style={styles.main}>
+                <Icon source={done ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={done ? theme.colors.primary : theme.colors.onSurfaceVariant} />
+                <ItemPicture item={entry.item} image={images.get(entry.item.id)} />
+                <View style={styles.flex}>
+                  <Text variant="bodyLarge" style={done ? [styles.done, { color: theme.colors.onSurfaceVariant }] : undefined}>
+                    {name}
                   </Text>
-                ) : null}
+                  {entry.brand !== null ? (
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                      {entry.brand}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
-            </View>
-          </TouchableRipple>
-          <TouchableRipple
-            style={styles.amount}
-            rippleColor={SUBTLE_RIPPLE}
-            accessibilityRole="button"
-            accessibilityLabel={t('shopping.row.edit', { name })}
-            testID={`shopping-edit-${entry.id}`}
-            onPress={() => setEditing(entry)}>
-            {amount === null ? (
-              <Icon source="pencil-outline" size={20} color={theme.colors.onSurfaceVariant} />
-            ) : (
-              <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                {amount}
-              </Text>
-            )}
-          </TouchableRipple>
-        </View>
+            </TouchableRipple>
+            <TouchableRipple
+              style={styles.amount}
+              rippleColor={SUBTLE_RIPPLE}
+              accessibilityRole="button"
+              accessibilityLabel={t('shopping.row.edit', { name })}
+              testID={`shopping-edit-${entry.id}`}
+              onPress={() => setEditing(entry)}>
+              {amount === null ? (
+                <Icon source="pencil-outline" size={20} color={theme.colors.onSurfaceVariant} />
+              ) : (
+                <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                  {amount}
+                </Text>
+              )}
+            </TouchableRipple>
+          </View>
+        </SwipeRow>
       </MotionView>
     );
   };
@@ -327,11 +347,24 @@ export function ShoppingListScreen() {
           setEditing(null);
           reload();
         }}
-        onRemove={remove}
+        onRemove={(entry) => void remove(entry)}
         onOpenItem={(entry) => {
           setEditing(null);
-          router.push({ pathname: '/shopping/item/[id]', params: { id: entry.item.id } });
+          openItem(entry);
         }}
+      />
+      <RowMenu
+        testID="shopping-menu"
+        menu={
+          menuFor === null
+            ? null
+            : {
+                title: itemDisplayName(menuFor.item, language),
+                ...(menuFor.amount === null ? {} : { detail: amountText(menuFor.amount, t, language) }),
+                items: menuItems(menuFor),
+              }
+        }
+        onDismiss={() => setMenuFor(null)}
       />
       <BasketSheet basket={basket} visible={pricing} onClose={() => setPricing(false)} />
       <FinishSheet
