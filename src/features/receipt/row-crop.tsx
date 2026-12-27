@@ -1,9 +1,9 @@
 import { Image, StyleSheet, View } from 'react-native';
 
+import { stripAround } from '@/domain/receipt/photo-crop';
 import type { RowBox } from '@/domain/receipt/types';
 import type { PreparedImage } from '@/services/receipt-scanner';
 
-const PAD_ROWS = 1.2;
 const MAX_HEIGHT = 140;
 
 /**
@@ -12,12 +12,7 @@ const MAX_HEIGHT = 140;
  */
 export function RowCrop({ image, box, width, outline }: { image: PreparedImage; box: RowBox; width: number; outline: string }) {
   const rowHeight = Math.max(1, box.bottom - box.top);
-  const padY = rowHeight * PAD_ROWS;
-  const padX = rowHeight;
-  const left = Math.max(0, box.left - padX);
-  const right = Math.min(image.width, box.right + padX);
-  const top = Math.max(0, box.top - padY);
-  const bottom = Math.min(image.height, box.bottom + padY);
+  const { left, right, top, bottom } = stripAround(box, image);
   const scale = width / Math.max(1, right - left);
   const height = Math.min(MAX_HEIGHT, (bottom - top) * scale);
 

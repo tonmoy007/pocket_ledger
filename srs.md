@@ -892,7 +892,7 @@ Live scan (default where text can be read on the device):
 - When the total has been read and the numbers add up, the screen says so and the review opens by itself after 0.6 s unless the user taps "Keep scanning". Done opens it at any time once something was read. Scanning can be paused and resumed.
 - Only the fewest photos that together show every row are kept, up to 12 (D-252). If one more would be needed, scanning stops and the user is asked to tap Done.
 - Every row read keeps its place on one of the kept photos, so the review can show the print behind each line. When a row was read more than once, a clean reading replaces a garbled one (D-254).
-- A scan started below the top of the receipt misses the header; the review shows those fields as missing.
+- A scan started below the top of the receipt misses the header; the review shows those fields as missing. When the camera then shows the part above, together with rows already read, it is added at the top (D-258).
 
 Manual capture (where text cannot be read on the device yet, or when the user chooses it):
 
@@ -918,8 +918,8 @@ Native document scanners (ML Kit Document Scanner, VisionKit) were considered an
 
 ### Joining
 
-- Each photo is read separately and its text is grouped into printed rows. Grouping allows for a tilted photo.
-- Consecutive photos are joined by finding the printed rows they share. The comparison is on the text of the rows, so the photos do not need the same distance, angle or lighting, and no image stitching is needed.
+- Each photo is read separately and its text is grouped into printed rows. Grouping allows for a tilted photo and for paper that curves, where the tilt changes from top to bottom (D-258).
+- Consecutive photos are joined by finding the printed rows they share. The comparison is on the text of the rows, so the photos do not need the same distance, angle or lighting, and no image stitching is needed. A row that only one of the two photos shows, or that one of them split in two, does not break the join (D-258).
 - Rows count as the same when their text is nearly identical, which tolerates a character read differently in the two photos.
 - An overlap is accepted only when at least two rows with real text match in sequence. Separator lines and a single matching row are not enough, because identical rows are common on receipts.
 - Of the shared rows, the upper photo's are kept for the first half and the lower photo's for the second half, because rows at the edge of a photo are the ones most often cut off or blurred.
@@ -2442,6 +2442,7 @@ The owner asked for research on making receipt scanning smoother, then chose to 
 |---|---|---|
 | §8.7 | Scanning no longer starts at once: Start, or one second of holding still. Movable frame, photo strip with missing parts, retake, remove and crop for one photo, Scan again (2026-12-27, D-252, D-253) | Owner; details default |
 | §8.7 | Every line keeps a place on a saved photo; a clean reading of a row replaces a garbled one (2026-12-27, D-254) | Owner; details default |
+| §8.7 | Rows on curved paper, joins that step over a row, and the part above a scan started too low (2026-12-27, D-258) | Owner; details default |
 | §3 constraint 4 | Only the Latin and Devanagari recognizers are bundled; the Play-services document scanner is switched off | Owner (session pick); default (detail) |
 | §8.7 | Scanning starts by itself; steadiness gate and capture size; hint hold, ribbon, haptics, throttled announcements; light prompt; 0.6 s before the review opens, with Keep scanning; launcher shortcut | Owner (session pick); default (detail) |
 | §8.4 | Ready state and one-tap save; needs-a-look list with the photo strip; quick fixes on tap with undo; date chips and picker; category chips; inline duplicate notice; save with Undo instead of leaving for the list | Owner (session pick); default (detail) |

@@ -6,6 +6,8 @@ const MAX_SKEW_DEG = 20;
 /** Two fragments share a row when their centres differ by less than this share of the text height. */
 const SAME_ROW_TOLERANCE = 0.5;
 const MIN_TEXT_HEIGHT = 4;
+/** Fragments whose angles are averaged around each one: about three printed rows. */
+const NEIGHBOURS = 12;
 
 interface PlacedLine {
   readonly text: string;
@@ -35,11 +37,30 @@ function mean(values: readonly number[]): number {
 }
 
 /**
+ * The tilt around each fragment: the median over the fragments nearest in height, so paper that
+ * curves is followed while one badly measured text changes nothing.
+ */
+function localAngles(lines: readonly { readonly top: number; readonly height: number; readonly angleDeg?: number }[]): number[] {
+  const measured = lines
+    .flatMap((line) =>
+      typeof line.angleDeg === 'number' && Number.isFinite(line.angleDeg) && Math.abs(line.angleDeg) <= MAX_SKEW_DEG
+        ? [{ y: line.top + line.height / 2, angle: line.angleDeg }]
+        : [],
+    );
+  if (measured.length === 0) return lines.map(() => 0);
+  return lines.map((line) => {
+    const y = line.top + line.height / 2;
+    const near = [...measured].sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y)).slice(0, NEIGHBOURS);
+    return median(near.map((other) => other.angle));
+  });
+}
+
+/**
  * Groups recognized text fragments into printed rows, top to bottom, each row left to right.
  *
  * OCR engines often return the item name and the price of one printed row as separate
  * fragments. A hand-held photo is also rarely straight, so positions are first rotated
- * back by the median text angle before fragments are matched by height on the page.
+ * back by the text angle around them before fragments are matched by height on the page.
  */
 export function groupRows(page: OcrPage, part = 0): ReceiptRow[] {
   const lines = withoutSidewaysText(page.lines)
@@ -47,16 +68,14 @@ export function groupRows(page: OcrPage, part = 0): ReceiptRow[] {
     .filter((line) => line.text.length > 0 && line.width > 0 && line.height > 0);
   if (lines.length === 0) return [];
 
-  const angles = lines
-    .map((line) => line.angleDeg)
-    .filter((angle): angle is number => typeof angle === 'number' && Number.isFinite(angle) && Math.abs(angle) <= MAX_SKEW_DEG);
-  const skew = angles.length > 0 ? (median(angles) * Math.PI) / 180 : 0;
-  const cos = Math.cos(skew);
-  const sin = Math.sin(skew);
-  const absSin = Math.abs(sin);
-  const cos2 = cos * cos - sin * sin;
-
-  const placed: PlacedLine[] = lines.map((line) => {
+  const angles = localAngles(lines);
+  const middle = page.width / 2;
+  const placed: PlacedLine[] = lines.map((line, index) => {
+    const skew = ((angles[index] ?? 0) * Math.PI) / 180;
+    const cos = Math.cos(skew);
+    const sin = Math.sin(skew);
+    const absSin = Math.abs(sin);
+    const cos2 = cos * cos - sin * sin;
     const centreX = line.left + line.width / 2;
     const centreY = line.top + line.height / 2;
     // The reported box is axis-aligned, so a tilted line has an inflated height. Undo that.
@@ -64,12 +83,12 @@ export function groupRows(page: OcrPage, part = 0): ReceiptRow[] {
     const trueWidth = (line.width * cos - line.height * absSin) / cos2;
     const height = Math.max(MIN_TEXT_HEIGHT, Number.isFinite(trueHeight) ? trueHeight : line.height);
     const width = Math.max(0, Number.isFinite(trueWidth) ? trueWidth : line.width);
-    const rotatedCentreX = centreX * cos + centreY * sin;
     return {
       text: line.text,
       box: { left: line.left, top: line.top, right: line.left + line.width, bottom: line.top + line.height },
-      x: rotatedCentreX - width / 2,
-      y: -centreX * sin + centreY * cos,
+      x: centreX * cos + centreY * sin - width / 2,
+      // Where the row crosses the middle of the photo, so rows of different tilt can be compared.
+      y: centreY - (centreX - middle) * Math.tan(skew),
       height,
     };
   });

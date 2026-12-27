@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { ReceiptRow } from './types';
+import type { ReceiptRow, RowBox } from './types';
 
 /**
  * The part of a photo that is read: from `top` to `bottom`, as shares of the photo's height.
@@ -72,4 +72,21 @@ export function rowsInCrop(rows: readonly ReceiptRow[], crop: Crop, photoHeight:
     const middle = (row.origin.box.top + row.origin.box.bottom) / 2;
     return middle >= crop.top * photoHeight && middle <= crop.bottom * photoHeight;
   });
+}
+
+/** A strip shows at least this share of the photo's width, so a short piece such as "0 00" keeps the print around it. */
+const MIN_STRIP_WIDTH = 0.7;
+const STRIP_PAD_ROWS = 1.2;
+
+/** The part of a photo shown to check a line against the print: the line, some rows around it, never hugely enlarged. */
+export function stripAround(box: RowBox, photo: { readonly width: number; readonly height: number }): RowBox {
+  const rowHeight = Math.max(1, box.bottom - box.top);
+  const width = Math.min(photo.width, Math.max(box.right - box.left + rowHeight * 2, photo.width * MIN_STRIP_WIDTH));
+  const left = Math.min(photo.width - width, Math.max(0, (box.left + box.right - width) / 2));
+  return {
+    left,
+    right: left + width,
+    top: Math.max(0, box.top - rowHeight * STRIP_PAD_ROWS),
+    bottom: Math.min(photo.height, box.bottom + rowHeight * STRIP_PAD_ROWS),
+  };
 }
