@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, HelperText, Switch, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { widgetBridge, type WidgetKind } from '@/services/widget-bridge';
 import { useSettingsStore } from '@/stores/settings-store';
 
 const KINDS: readonly WidgetKind[] = ['today', 'quick_add'];
+const IPHONE = Platform.OS === 'ios';
 
 /** Settings › Widgets (D-199): show or hide amounts, and add a widget to the home screen. */
 export function WidgetsScreen() {
@@ -61,6 +62,11 @@ export function WidgetsScreen() {
           <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('widget.settings.amounts.body')}
           </Text>
+          {IPHONE ? (
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('widget.settings.amounts.iphone')}
+            </Text>
+          ) : null}
           <HelperText type="error" visible={saveFailed} padding="none">
             {t('settings.saveError')}
           </HelperText>
@@ -73,7 +79,7 @@ export function WidgetsScreen() {
             {t('widget.settings.add')}
           </Text>
           <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t(canPin ? 'widget.settings.add.body' : 'widget.settings.add.manual')}
+            {t(canPin ? 'widget.settings.add.body' : IPHONE ? 'widget.settings.add.iphone' : 'widget.settings.add.manual')}
           </Text>
           {canPin ? (
             <View style={styles.row}>

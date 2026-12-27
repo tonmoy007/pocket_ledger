@@ -2,9 +2,9 @@ import { requireOptionalNativeModule } from 'expo';
 
 export type WidgetKind = 'quick_add' | 'today';
 
-/** The Android side of the home screen widgets (`modules/pocket-widgets`). */
+/** The native side of the home screen widgets: `modules/pocket-widgets` here, `widget-bridge.ios.ts` on the iPhone. */
 export interface WidgetBridge {
-  /** Stores the text encrypted with a key held by the phone and redraws every widget. */
+  /** Stores the text and redraws every widget. Android encrypts it with a key held by the phone; the iPhone cannot (D-268). */
   setSnapshot(json: string): Promise<void>;
   /** Deletes the stored text; the widgets then ask for the app to be opened. */
   clear(): Promise<void>;
@@ -14,5 +14,5 @@ export interface WidgetBridge {
   pin(kind: WidgetKind): Promise<boolean>;
 }
 
-/** Null on iOS and in a build made before the widgets. */
+/** Null in a build made before the widgets. */
 export const widgetBridge: WidgetBridge | null = requireOptionalNativeModule<WidgetBridge>('PocketWidgets');
