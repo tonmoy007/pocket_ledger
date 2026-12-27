@@ -916,41 +916,44 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
   }
 
   return (
-    <Card mode="outlined" testID="reports-export">
-      <Card.Content style={styles.cardContent}>
-        <View style={styles.row}>
-          <Icon source="file-delimited-outline" size={20} color={theme.colors.primary} />
-          <Text variant="titleSmall" style={styles.flex} accessibilityRole="header">
-            {t('reports.export.title')}
+    <>
+      <Card mode="outlined" testID="reports-export">
+        <Card.Content style={styles.cardContent}>
+          <View style={styles.row}>
+            <Icon source="file-delimited-outline" size={20} color={theme.colors.primary} />
+            <Text variant="titleSmall" style={styles.flex} accessibilityRole="header">
+              {t('reports.export.title')}
+            </Text>
+          </View>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t(count === 1 ? 'reports.export.body.one' : 'reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
           </Text>
-        </View>
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t(count === 1 ? 'reports.export.body.one' : 'reports.export.body', { range: formatDateRange(range, language), n: formatCount(count, language) })}
-        </Text>
-        <ActionButton
-          kind="job"
-          mode="contained-tonal"
-          icon="export-variant"
-          label={t('reports.export.action')}
-          busyLabel={t('action.exporting')}
-          doneLabel={t('action.exported')}
-          failedLabel={t('action.exportFailed')}
-          status={csv.buttonStatus}
-          disabled={count === 0}
-          testID="reports-export-csv"
-          onPress={csv.ask}
-        />
-        {csv.doneText !== null ? (
-          <Text variant="bodySmall" style={{ color: theme.colors.primary }} testID="reports-export-done">
-            {csv.doneText}
-          </Text>
-        ) : null}
-        {csv.errorText !== null ? (
-          <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="reports-export-error">
-            {csv.errorText}
-          </Text>
-        ) : null}
-      </Card.Content>
+          <ActionButton
+            kind="job"
+            mode="contained-tonal"
+            icon="export-variant"
+            label={t('reports.export.action')}
+            busyLabel={t('action.exporting')}
+            doneLabel={t('action.exported')}
+            failedLabel={t('action.exportFailed')}
+            status={csv.buttonStatus}
+            disabled={count === 0}
+            testID="reports-export-csv"
+            onPress={csv.ask}
+          />
+          {csv.doneText !== null ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.primary }} testID="reports-export-done">
+              {csv.doneText}
+            </Text>
+          ) : null}
+          {csv.errorText !== null ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="reports-export-error">
+              {csv.errorText}
+            </Text>
+          ) : null}
+        </Card.Content>
+      </Card>
+      {/* Beside the card, not in it: Paper gives the content its bottom padding only as the last child. */}
       <CsvWarningDialog
         csv={csv}
         testID="reports-export-dialog"
@@ -958,7 +961,7 @@ function ExportCard({ range, count }: { range: DateRange; count: number }) {
         saveTestID="reports-export-save"
         confirmTestID="reports-export-confirm"
       />
-    </Card>
+    </>
   );
 }
 

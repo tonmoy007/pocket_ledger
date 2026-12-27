@@ -50,33 +50,35 @@ export function GoBackCard() {
   };
 
   return (
-    <Card mode="outlined" testID="currency-go-back-card">
-      <Card.Content style={styles.card}>
-        <View style={styles.row}>
-          <Icon source="history" size={22} color={theme.colors.primary} />
-          <Text variant="titleSmall" style={styles.flex}>
-            {t('currency.back.title', { currency, date: date(copy.at) })}
+    <>
+      <Card mode="outlined" testID="currency-go-back-card">
+        <Card.Content style={styles.card}>
+          <View style={styles.row}>
+            <Icon source="history" size={22} color={theme.colors.primary} />
+            <Text variant="titleSmall" style={styles.flex}>
+              {t('currency.back.title', { currency, date: date(copy.at) })}
+            </Text>
+          </View>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('currency.back.until', { date: date(copy.expiresAt) })}
           </Text>
-        </View>
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('currency.back.until', { date: date(copy.expiresAt) })}
-        </Text>
-        <ActionButton
-          kind="confirm"
-          mode="outlined"
-          icon="undo-variant"
-          label={t('currency.back.action', { currency })}
-          busyLabel={t('currency.back.working')}
-          status={state}
-          testID="currency-go-back"
-          onPress={ask}
-        />
-        {problem !== null ? (
-          <HelperText type="error" testID="currency-go-back-error">
-            {t(problem)}
-          </HelperText>
-        ) : null}
-      </Card.Content>
+          <ActionButton
+            kind="confirm"
+            mode="outlined"
+            icon="undo-variant"
+            label={t('currency.back.action', { currency })}
+            busyLabel={t('currency.back.working')}
+            status={state}
+            testID="currency-go-back"
+            onPress={ask}
+          />
+          {problem !== null ? (
+            <HelperText type="error" testID="currency-go-back-error">
+              {t(problem)}
+            </HelperText>
+          ) : null}
+        </Card.Content>
+      </Card>
       <Portal>
         <Dialog visible={touched !== null} onDismiss={() => setTouched(null)} testID="currency-go-back-dialog">
           <Dialog.Title>{t('currency.back.action', { currency })}</Dialog.Title>
@@ -96,7 +98,7 @@ export function GoBackCard() {
           </Dialog.Actions>
         </Dialog>
       </Portal>
-    </Card>
+    </>
   );
 }
 
