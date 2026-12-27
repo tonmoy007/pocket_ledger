@@ -69,6 +69,8 @@ export async function fillLedger(db: SqlExecutor): Promise<void> {
       { id: 'm-2', name: 'bKash 1', kind: 'bkash', ...stamps },
       { id: 'm-3', name: 'Bank 1', kind: 'bank', ...stamps },
     ]);
+    await insert(tx, 'wallet_transfers', [{ id: 'wt-1', from_place_id: 'm-3', to_place_id: 'm-1', amount_minor: 55_555, transfer_date: '2026-12-06', ...stamps }]);
+    await tx.run("UPDATE transactions SET money_place_id = 'm-1' WHERE id IN ('t-credit', 't-tiny')", []);
     await insert(tx, 'pocket_checks', [{ id: 'c-1', as_of_date: '2026-12-04', counted_at: NOW, total_minor: 100_000, expected_minor: 112_345, ...stamps }]);
     await insert(tx, 'balance_snapshots', [
       { id: 's-1', check_id: 'c-1', money_place_id: 'm-1', amount_minor: 33_333, created_at: NOW },

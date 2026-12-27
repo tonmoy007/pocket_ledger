@@ -1,4 +1,5 @@
 import type { LocalDate } from '@/domain/date/local-date';
+import type { MoneyPlaceKind } from '@/domain/habit/pocket-check';
 
 export type TransactionType = 'income' | 'expense';
 /**
@@ -28,6 +29,8 @@ export interface NewTransaction {
   readonly sphere?: Sphere;
   /** SHA-256 hex of a pasted message's reference, never the text (SRS §23.5.12). */
   readonly externalRefHash?: string | null;
+  /** The wallet (money place) that paid or got the money; null or left out is "Not set" (D-262). */
+  readonly moneyPlaceId?: string | null;
 }
 
 export interface TransactionListItem {
@@ -134,4 +137,8 @@ export interface TransactionDetail extends TransactionListItem {
   readonly updatedAt: string;
   /** Live receipts linked to the entry, oldest link first (D-91). */
   readonly receipts: readonly LinkedReceipt[];
+  /** The wallet that paid or got the money (D-262); null is "Not set". */
+  readonly moneyPlace: { readonly id: string; readonly name: string; readonly kind: MoneyPlaceKind } | null;
+  /** Bought on shop credit: no wallet has paid yet (SRS §23.5.7). */
+  readonly onShopCredit: boolean;
 }

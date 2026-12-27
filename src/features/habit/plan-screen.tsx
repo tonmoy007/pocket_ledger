@@ -19,6 +19,9 @@ import { AnimatedBar, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatWeekdayShort } from '@/localization/format';
 import { PlanHub, ZakatHelper } from '@/features/loop/plan-hub';
+import { PlanWallets } from '@/features/wallets/plan-wallets';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { useTranslation } from '@/localization/i18n';
 import type { PlanOverview, PotOverview } from '@/services/habit-service';
 import { useHabitService, useRecurringService, useSettingsService } from '@/services/use-services';
@@ -33,8 +36,8 @@ const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
 
 /**
- * The Plan hub (SRS §23.6, P8.2): five labelled groups on one screen — savings goals (pots with
- * planned against actual), salary allocation (the split and the Pocket Check day), bills, shopping plan
+ * The Plan hub (SRS §23.6, P8.2): labelled groups on one screen — savings goals (pots with
+ * planned against actual), wallets with their balances (D-262), salary allocation (the split and the Pocket Check day), bills, shopping plan
  * (the 48-hour list) and commitments (Baki Khata, money lent, the "Still using it?" check of
  * subscriptions, the family pot suggestion) — then the quieter planning tools.
  */
@@ -147,6 +150,10 @@ export function PlanScreen() {
             {t('split.labelsNote')}
           </Text>
           {plan.pots.some((item) => item.pot.kind === 'giving') ? <ZakatHelper /> : null}
+        </Reveal>
+
+        <Reveal index={2}>
+          <PlanWallets money={money} />
         </Reveal>
 
         <Reveal index={2} style={styles.section}>
@@ -310,10 +317,10 @@ export function PlanScreen() {
           <RepayDialog
             row={repay}
             onDismiss={() => setRepay(null)}
-            onSave={(amountMinor) => {
+            onSave={(amountMinor, moneyPlaceId) => {
               const target = repay;
               setRepay(null);
-              service.recordRepaid(target.partyId, amountMinor, randomUUID()).then(load, () => setError(t('plan.saveFailed')));
+              service.recordRepaid(target.partyId, amountMinor, randomUUID(), moneyPlaceId).then(load, () => setError(t('plan.saveFailed')));
             }}
           />
         ) : null}
@@ -455,9 +462,10 @@ function PotDialog({
   );
 }
 
-function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][number]; onDismiss: () => void; onSave: (amountMinor: number) => void }) {
+function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][number]; onDismiss: () => void; onSave: (amountMinor: number, moneyPlaceId: string | null) => void }) {
   const { t, moneyFormat } = useTranslation();
   const [text, setText] = useState(formatAmountForInput(row.outstandingMinor));
+  const wallets = useWalletChoice('income');
   const amount = positiveAmount(parseAmountToMinor(text));
   const valid = amount !== null && amount <= row.outstandingMinor;
   return (
@@ -468,10 +476,11 @@ function RepayDialog({ row, onDismiss, onSave }: { row: PlanOverview['lent'][num
         <HelperText type={valid ? 'info' : 'error'} visible>
           {t('plan.lent.outstanding', { amount: formatAmount(row.outstandingMinor, moneyFormat) })}
         </HelperText>
+        {wallets.places.length > 0 ? <WalletPicker line label={t('wallet.receivedIn')} wallets={wallets} testID="plan-repay-wallet" /> : null}
       </Dialog.Content>
       <Dialog.Actions>
         <Button onPress={onDismiss}>{t('common.cancel')}</Button>
-        <Button mode="contained" disabled={!valid} testID="plan-repay-save" onPress={() => amount !== null && onSave(amount)}>
+        <Button mode="contained" disabled={!valid} testID="plan-repay-save" onPress={() => amount !== null && onSave(amount, wallets.value)}>
           {t('common.save')}
         </Button>
       </Dialog.Actions>

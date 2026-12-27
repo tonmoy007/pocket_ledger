@@ -19,6 +19,7 @@ export const actionEntityTypeSchema = z.enum([
   'pot_allocation',
   'pot_link',
   'money_place',
+  'wallet_transfer',
   'receipt_link',
   'item',
 ]);

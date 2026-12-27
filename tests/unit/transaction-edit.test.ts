@@ -34,6 +34,8 @@ function detail(overrides: Partial<TransactionDetail> = {}): TransactionDetail {
     createdAt: '2026-12-08T06:00:00.000Z',
     updatedAt: '2026-12-08T06:00:00.000Z',
     receipts: [],
+    moneyPlace: null,
+    onShopCredit: false,
     ...overrides,
   };
 }
@@ -48,6 +50,7 @@ describe('transaction edit', () => {
       merchant: 'Karim Tea Stall',
       description: '',
       notes: 'with friends',
+      moneyPlaceId: null,
     });
     expect(entryFormFromTransaction(detail({ amountMinor: 50000 })).amount).toBe('500');
   });

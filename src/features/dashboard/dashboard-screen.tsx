@@ -310,9 +310,9 @@ export function DashboardScreen() {
     <AmountSheet
       due={amountFor}
       onDismiss={() => setAmountFor(null)}
-      onSave={(due, amountMinor) => {
+      onSave={(due, amountMinor, moneyPlaceId) => {
         setAmountFor(null);
-        void billActions.paid(due, amountMinor);
+        void billActions.paid(due, amountMinor, moneyPlaceId);
       }}
     />
     </View>

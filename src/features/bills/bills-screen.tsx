@@ -284,9 +284,9 @@ export function BillsScreen() {
       <AmountSheet
         due={amountFor}
         onDismiss={() => setAmountFor(null)}
-        onSave={(due, amountMinor) => {
+        onSave={(due, amountMinor, moneyPlaceId) => {
           setAmountFor(null);
-          void actions.paid(due, amountMinor);
+          void actions.paid(due, amountMinor, moneyPlaceId);
         }}
       />
     </View>

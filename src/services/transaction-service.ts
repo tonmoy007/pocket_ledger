@@ -3,6 +3,7 @@ import { createCategoryRepository } from '@/db/repositories/category-repository'
 import { createHabitRepository } from '@/db/repositories/habit-repository';
 import { createLoopRepository } from '@/db/repositories/loop-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import { normalizeCategoryName } from '@/domain/category/category';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, restoreLinkAmounts, restoreLinksOfGroup } from '@/services/receipt-link-service';
@@ -27,6 +28,8 @@ export type TransactionSaveErrorCode =
   | 'NOT_FOUND'
   /** It changed after the user opened it; reload before trying again. */
   | 'CHANGED_ELSEWHERE'
+  /** The chosen wallet was removed meanwhile (D-262). */
+  | 'WALLET_NOT_FOUND'
   /** A field this source does not allow to change (a receipt's total, date or type). */
   | 'LOCKED_FIELD'
   /**
@@ -155,6 +158,9 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         if (!category || (category.type !== 'both' && category.type !== entry.type)) {
           throw new TransactionSaveError('CATEGORY_NOT_FOUND', ['categoryId']);
         }
+        if (entry.moneyPlaceId != null && !(await createWalletRepository(tx).isActive(entry.moneyPlaceId))) {
+          throw new TransactionSaveError('WALLET_NOT_FOUND', ['moneyPlaceId']);
+        }
 
         const transaction: NewTransaction = {
           id: entry.id,
@@ -169,6 +175,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           receiptId: null,
           sphere: entry.sphere ?? 'household',
           externalRefHash: entry.externalRefHash ?? null,
+          moneyPlaceId: entry.moneyPlaceId ?? null,
         };
         await transactions.insert(transaction, now);
         // A shop-credit purchase is one action: the expense and the payable, undone together.
@@ -237,6 +244,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           notes: edit.notes,
           transactionDate: edit.transactionDate,
           ...(edit.sphere === undefined ? {} : { sphere: edit.sphere }),
+          ...(edit.moneyPlaceId === undefined ? {} : { moneyPlaceId: edit.moneyPlaceId }),
         };
         if (sameChanges(changes, current)) return { status: 'unchanged' };
 
@@ -254,6 +262,14 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           if (!category || (category.type !== 'both' && category.type !== changes.type)) {
             throw new TransactionSaveError('CATEGORY_NOT_FOUND', ['categoryId']);
           }
+        }
+
+        // A removed wallet may stay on an entry that already names it; a new choice must be in use.
+        if (changes.moneyPlaceId != null && changes.moneyPlaceId !== (current.moneyPlaceId ?? null)) {
+          if (current.source === 'reconcile' || (await createLoopRepository(tx).iousOfTransaction(current.id)).length > 0) {
+            throw new TransactionSaveError('LOCKED_FIELD', ['moneyPlaceId']);
+          }
+          if (!(await createWalletRepository(tx).isActive(changes.moneyPlaceId))) throw new TransactionSaveError('WALLET_NOT_FOUND', ['moneyPlaceId']);
         }
 
         // D-98: lowering the amount below what the receipts cover lowers the links, after asking.

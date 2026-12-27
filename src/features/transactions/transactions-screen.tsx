@@ -19,6 +19,7 @@ import { StateView } from '@/components/state-view';
 import { SwipeRow, type SwipeAction } from '@/components/swipe-row';
 import { useStateToast } from '@/components/use-state-toast';
 import type { Category } from '@/domain/category/category';
+import type { MoneyPlace } from '@/domain/habit/pocket-check';
 import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
@@ -37,7 +38,7 @@ import type { TransactionListItem } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount, formatDate, formatDateRange } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
-import { useLedgerService } from '@/services/use-services';
+import { useLedgerService, useWalletService } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { withAlpha } from '@/theme/color';
 import { useAppColors } from '@/theme/theme';
@@ -94,6 +95,8 @@ export function TransactionsScreen() {
     setFilter(routeFilter);
   }
   const [categories, setCategories] = useState<readonly Category[]>([]);
+  const walletService = useWalletService();
+  const [wallets, setWallets] = useState<readonly MoneyPlace[]>([]);
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const request = useRef(0);
@@ -118,6 +121,22 @@ export function TransactionsScreen() {
       cancelled = true;
     };
   }, [ledger]);
+
+  // Read again on every visit: wallets are added and renamed on other screens.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      walletService.choices('expense').then(
+        (found) => {
+          if (!cancelled) setWallets(found.places);
+        },
+        () => undefined,
+      );
+      return () => {
+        cancelled = true;
+      };
+    }, [walletService]),
+  );
 
   const loadFirst = useCallback(
     (current: TransactionFilter, atLeast = 0) => {
@@ -311,6 +330,7 @@ export function TransactionsScreen() {
         filter={filter}
         searchText={searchText}
         categories={categories}
+        wallets={wallets}
         onSearchText={setSearchText}
         onChange={setFilter}
         onClear={clearFilters}

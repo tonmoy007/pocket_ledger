@@ -57,6 +57,8 @@ export const saveReceiptInputSchema = z.object({
   merchant: optionalText(120),
   receiptDate: z.string().refine(isValidLocalDate, 'Not a calendar date'),
   categoryId: id,
+  /** The wallet that paid (D-262). */
+  moneyPlaceId: id.nullable().optional(),
   items: z.array(receiptItemInputSchema).max(MAX_RECEIPT_ITEMS),
   subtotalMinor: amount.nullable(),
   taxMinor: amount.nullable(),
@@ -80,7 +82,7 @@ export type SaveReceiptInput = z.infer<typeof saveReceiptInputSchema>;
  * screen read, and the answer on "Which is right?".
  */
 export const attachReceiptInputSchema = saveReceiptInputSchema
-  .omit({ transactionId: true, categoryId: true })
+  .omit({ transactionId: true, categoryId: true, moneyPlaceId: true })
   .extend({
     entryId: id,
     expectedUpdatedAt: z.string().min(1).max(40),

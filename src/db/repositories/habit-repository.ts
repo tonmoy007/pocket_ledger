@@ -2,6 +2,7 @@ import type { LocalDate } from '@/domain/date/local-date';
 import type { CountAnchor, IouKind, MoneyMove } from '@/domain/habit/money-on-hand';
 import type { MoneyPlace, MoneyPlaceKind } from '@/domain/habit/pocket-check';
 import type { Allocation, Pot, PotKind } from '@/domain/habit/pots';
+import type { WalletMove } from '@/domain/habit/wallets';
 
 import type { SqlExecutor } from '../sql-executor';
 
@@ -93,6 +94,8 @@ export interface HabitRepository {
       checkId: string | null;
       note?: string | null;
       transactionId?: string | null;
+      /** The wallet the money went out of or came into (D-262). */
+      moneyPlaceId?: string | null;
     },
     now: string,
   ): Promise<void>;
@@ -102,7 +105,7 @@ export interface HabitRepository {
   findIou(id: string): Promise<{ id: string; deletedAt: string | null } | null>;
 
   /** Live entries and lending records dated in `[from, to]`, with the count that made them. */
-  moves(from: LocalDate, to: LocalDate): Promise<MoneyMove[]>;
+  moves(from: LocalDate, to: LocalDate): Promise<WalletMove[]>;
   /** Live expenses in `[from, to]` without reconcile entries. */
   spendBetween(from: LocalDate, to: LocalDate): Promise<number>;
   todayExpenses(today: LocalDate): Promise<TodayExpense[]>;
@@ -289,9 +292,9 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
 
     async insertIou(row, now) {
       await db.run(
-        `INSERT INTO iou_entries (id, party_id, kind, amount_minor, entry_date, check_id, note, transaction_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, row.partyId, row.kind, row.amountMinor, row.date, row.checkId, row.note ?? null, row.transactionId ?? null, now, now],
+        `INSERT INTO iou_entries (id, party_id, kind, amount_minor, entry_date, check_id, note, transaction_id, money_place_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, row.partyId, row.kind, row.amountMinor, row.date, row.checkId, row.note ?? null, row.transactionId ?? null, row.moneyPlaceId ?? null, now, now],
       );
     },
 
@@ -316,12 +319,12 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
     },
 
     async moves(from, to) {
-      const rows = await db.getAll<{ id: string; kind: MoneyMove['kind']; amount_minor: number; date: string; created_at: string; check_id: string | null }>(
-        `SELECT t.id, t.type AS kind, t.amount_minor, t.transaction_date AS date, t.created_at, l.check_id
+      const rows = await db.getAll<{ id: string; kind: MoneyMove['kind']; amount_minor: number; date: string; created_at: string; check_id: string | null; money_place_id: string | null }>(
+        `SELECT t.id, t.type AS kind, t.amount_minor, t.transaction_date AS date, t.created_at, l.check_id, t.money_place_id
            FROM transactions t LEFT JOIN reconcile_links l ON l.transaction_id = t.id
           WHERE t.deleted_at IS NULL AND t.transaction_date >= ? AND t.transaction_date <= ?
          UNION ALL
-         SELECT i.id, i.kind, i.amount_minor, i.entry_date AS date, i.created_at, i.check_id
+         SELECT i.id, i.kind, i.amount_minor, i.entry_date AS date, i.created_at, i.check_id, i.money_place_id
            FROM iou_entries i
           WHERE i.deleted_at IS NULL AND i.entry_date >= ? AND i.entry_date <= ?`,
         [from, to, from, to],
@@ -333,6 +336,7 @@ export function createHabitRepository(db: SqlExecutor): HabitRepository {
         date: row.date,
         createdAt: row.created_at,
         checkId: row.check_id,
+        placeId: row.money_place_id,
       }));
     },
 

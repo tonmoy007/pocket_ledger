@@ -16,6 +16,8 @@ import { formatAmount, parseAmountToMinor } from '@/domain/money/money';
 import { normalizeCategoryName } from '@/domain/category/category';
 import { amountInputText } from '@/domain/transaction/manual-entry';
 import { formatDate } from '@/localization/format';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { useTranslation } from '@/localization/i18n';
 import { LoopError } from '@/services/loop-service';
 import { useLoopService } from '@/services/use-services';
@@ -56,6 +58,8 @@ export function BakiEntryScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  const incoming = kind === 'borrowed' || kind === 'repaid_to_me';
+  const wallets = useWalletChoice(incoming ? 'income' : 'expense');
   const load = useCallback(() => loop.baki(), [loop]);
   const { state } = useLoaded(load);
 
@@ -75,7 +79,7 @@ export function BakiEntryScreen() {
     setSaving(true);
     setError(null);
     try {
-      await loop.recordIou({ id, kind, partyId, partyName: partyId === null ? name : null, partyKind: 'person', amountMinor, date, note: note.length === 0 ? null : note });
+      await loop.recordIou({ id, kind, partyId, partyName: partyId === null ? name : null, partyKind: 'person', amountMinor, date, note: note.length === 0 ? null : note, moneyPlaceId: wallets.value });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       // From a person's page, back to it; from the entry form or the list, to Baki Khata itself.
       if (one(params.partyId).length > 0) router.back();
@@ -163,6 +167,8 @@ export function BakiEntryScreen() {
           ) : null}
           {showErrors && !amountOk ? <HelperText type="error">{t('entry.amount.invalid')}</HelperText> : null}
         </View>
+
+        <WalletPicker label={t(incoming ? 'wallet.receivedIn' : 'wallet.paidFrom')} wallets={wallets} testID="baki-wallet" />
 
         <View style={styles.chips}>
           {[

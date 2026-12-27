@@ -13,7 +13,7 @@ export function canCopyEntry(entry: Pick<TransactionListItem, 'source'>): boolea
 }
 
 /** Route parameters that open a new entry filled like this one, dated today. Receipts and references stay with the original. */
-export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'sphere'>): Record<string, string> {
+export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'sphere' | 'moneyPlace'>): Record<string, string> {
   return {
     type: entry.type,
     amount: amountInputText(entry.amountMinor),
@@ -22,6 +22,7 @@ export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMi
     ...(entry.description === null ? {} : { description: entry.description }),
     ...(entry.notes === null ? {} : { notes: entry.notes }),
     ...(entry.sphere === undefined ? {} : { sphere: entry.sphere }),
+    ...(entry.moneyPlace === null ? {} : { moneyPlaceId: entry.moneyPlace.id }),
   };
 }
 

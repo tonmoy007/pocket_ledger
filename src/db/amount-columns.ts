@@ -20,6 +20,7 @@ export const AMOUNT_COLUMNS = {
   shopping_items: ['expected_minor'],
   transaction_receipts: ['amount_minor'],
   transactions: ['amount_minor'],
+  wallet_transfers: ['amount_minor'],
   wishes: ['amount_minor'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 

@@ -53,6 +53,7 @@ const ERASE = [
   'DELETE FROM pot_allocations',
   'DELETE FROM wishes',
   'DELETE FROM iou_entries',
+  'DELETE FROM wallet_transfers',
   'DELETE FROM balance_snapshots',
   'DELETE FROM pocket_checks',
   'DELETE FROM recurring_occurrences',

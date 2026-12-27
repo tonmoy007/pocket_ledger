@@ -127,10 +127,12 @@ interface PastedNoteProps {
   readonly feeAdded: boolean;
   readonly money: (minor: number) => string;
   readonly onAddFee: () => void;
+  /** The message is about the user's own money: record it as a move between wallets instead (D-264). */
+  readonly onMove: () => void;
 }
 
 /** What came from the message, the fee offer and a duplicate warning. */
-export function PastedNote({ fill, feeAdded, money, onAddFee }: PastedNoteProps) {
+export function PastedNote({ fill, feeAdded, money, onAddFee, onMove }: PastedNoteProps) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const { draft } = fill;
@@ -147,11 +149,18 @@ export function PastedNote({ fill, feeAdded, money, onAddFee }: PastedNoteProps)
           {t('paste.duplicate', { date: formatDate(fill.duplicateOf.date, language) })}
         </Text>
       ) : null}
-      {draft.feeMinor !== null && !draft.feeOnly && !feeAdded ? (
+      {(draft.feeMinor !== null && !draft.feeOnly && !feeAdded) || draft.move !== null ? (
         <View style={styles.chips}>
-          <Chip icon="plus" compact testID="entry-paste-fee" onPress={onAddFee}>
-            {t('paste.addFee', { amount: money(draft.feeMinor) })}
-          </Chip>
+          {draft.feeMinor !== null && !draft.feeOnly && !feeAdded ? (
+            <Chip icon="plus" compact testID="entry-paste-fee" onPress={onAddFee}>
+              {t('paste.addFee', { amount: money(draft.feeMinor) })}
+            </Chip>
+          ) : null}
+          {draft.move !== null ? (
+            <Chip icon="swap-horizontal" compact testID="entry-paste-move" onPress={onMove}>
+              {t('paste.move')}
+            </Chip>
+          ) : null}
         </View>
       ) : null}
     </MotionView>
@@ -162,10 +171,11 @@ interface ShortcutProps {
   readonly onLent: () => void;
   readonly onBorrowed: () => void;
   readonly onWish: () => void;
+  readonly onMove: () => void;
 }
 
-/** Not an expense? Lending, borrowing and a wish go to their own lists and never count as spending. */
-export function EntryShortcuts({ onLent, onBorrowed, onWish }: ShortcutProps) {
+/** Not an expense? Lending, borrowing, a wish and a move between wallets go to their own lists and never count as spending. */
+export function EntryShortcuts({ onLent, onBorrowed, onWish, onMove }: ShortcutProps) {
   const { t } = useTranslation();
   return (
     <View style={styles.chips}>
@@ -177,6 +187,9 @@ export function EntryShortcuts({ onLent, onBorrowed, onWish }: ShortcutProps) {
       </Chip>
       <Chip icon="timer-sand" compact testID="entry-to-wish" onPress={onWish}>
         {t('entry.shortcut.wish')}
+      </Chip>
+      <Chip icon="swap-horizontal" compact testID="entry-to-move" onPress={onMove}>
+        {t('entry.shortcut.move')}
       </Chip>
     </View>
   );

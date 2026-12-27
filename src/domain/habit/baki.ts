@@ -40,6 +40,8 @@ export const newIouInputSchema = z
       .max(IOU_NOTE_MAX)
       .nullable()
       .transform((value) => (value === null || value.length === 0 ? null : value)),
+    /** The wallet the money went out of or came into (D-262). */
+    moneyPlaceId: z.string().min(1).max(64).nullable().default(null),
   })
   .strict()
   .refine((value) => value.partyId !== null || (value.partyName !== null && value.partyName.length > 0), 'A party is needed');

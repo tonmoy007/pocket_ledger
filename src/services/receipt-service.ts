@@ -2,6 +2,7 @@ import { createActionLogRepository } from '@/db/repositories/action-log-reposito
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { toLocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
@@ -13,7 +14,7 @@ import { checkEntryTakes, coveredByLinks, insertLink, ReceiptLinkError } from '@
 import type { TransactionMatch } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
-export type ReceiptSaveErrorCode = 'INVALID_INPUT' | 'DATE_IN_FUTURE' | 'CATEGORY_NOT_FOUND' | 'IMAGE_STORE_FAILED';
+export type ReceiptSaveErrorCode = 'INVALID_INPUT' | 'DATE_IN_FUTURE' | 'CATEGORY_NOT_FOUND' | 'WALLET_NOT_FOUND' | 'IMAGE_STORE_FAILED';
 
 /** Messages are for diagnostics and never contain receipt content. */
 export class ReceiptSaveError extends Error {
@@ -170,6 +171,9 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
           if (!category || category.type === 'income') {
             throw new ReceiptSaveError('CATEGORY_NOT_FOUND', ['categoryId']);
           }
+          if (receipt.moneyPlaceId != null && !(await createWalletRepository(tx).isActive(receipt.moneyPlaceId))) {
+            throw new ReceiptSaveError('WALLET_NOT_FOUND', ['moneyPlaceId']);
+          }
 
           await receipts.insert(newReceipt(receipt, keep, paths), now);
 
@@ -184,6 +188,7 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
             transactionDate: receipt.receiptDate,
             source: 'receipt' as const,
             receiptId: receipt.receiptId,
+            moneyPlaceId: receipt.moneyPlaceId ?? null,
           };
           await createTransactionRepository(tx).insert(transaction, now);
           const groupId = deps.newId();

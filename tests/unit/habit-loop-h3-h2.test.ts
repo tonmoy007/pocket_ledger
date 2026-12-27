@@ -112,7 +112,7 @@ describe('Paste-a-Message (SRS §23.5.12)', () => {
 
   it('offers a send-money fee and never adds it silently', () => {
     const draft = draftOf(read(bkashSend), TODAY);
-    expect(draft).toEqual({ type: 'expense', amountMinor: 50_000, merchant: '01712345678', date: '2026-12-09', feeMinor: 500, feeOnly: false });
+    expect(draft).toEqual({ type: 'expense', amountMinor: 50_000, merchant: '01712345678', date: '2026-12-09', feeMinor: 500, feeOnly: false, provider: 'bkash', move: { direction: 'out', amountMinor: 50_000, chargeMinor: 500 } });
   });
 
   it('turns money received into income', () => {
@@ -120,7 +120,7 @@ describe('Paste-a-Message (SRS §23.5.12)', () => {
   });
 
   it('records only the fee of a cash out (the user moved their own money)', () => {
-    expect(draftOf(read(bkashCashOut), TODAY)).toEqual({ type: 'expense', amountMinor: 5_550, merchant: '01912345678', date: TODAY, feeMinor: null, feeOnly: true });
+    expect(draftOf(read(bkashCashOut), TODAY)).toEqual({ type: 'expense', amountMinor: 5_550, merchant: '01912345678', date: TODAY, feeMinor: null, feeOnly: true, provider: 'bkash', move: { direction: 'out', amountMinor: 300_000, chargeMinor: 5_550 } });
   });
 
   it('reads a Nagad message with its charge and TxnID', () => {

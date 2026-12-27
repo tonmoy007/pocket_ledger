@@ -52,6 +52,13 @@ export interface PasteDraft {
   readonly feeMinor: number | null;
   /** Cash out moves the user's own money: only its fee is spending. */
   readonly feeOnly: boolean;
+  /** Whose message it is, to pick that wallet (D-264). */
+  readonly provider: PasteProvider;
+  /**
+   * The amount as money moved between the user's own wallets (cash out, a deposit, a bank
+   * withdrawal), offered as a transfer. Null for a payment to a shop, which is never one.
+   */
+  readonly move: { readonly amountMinor: number; readonly chargeMinor: number | null; readonly direction: 'out' | 'in' } | null;
 }
 
 const MONTHS: Readonly<Record<string, number>> = {
@@ -306,15 +313,19 @@ export function readPastedMessages(input: string): PasteManyResult {
 export function draftOf(message: PastedMessage, today: LocalDate): PasteDraft {
   const date = message.date !== null && message.date <= today ? message.date : null;
   const income = message.kind === 'received' || message.kind === 'bank_credit';
+  const charge = income || message.feeMinor === null || message.feeMinor === 0 ? null : message.feeMinor;
+  const move = message.kind === 'payment' ? null : { amountMinor: message.amountMinor, chargeMinor: charge, direction: income ? ('in' as const) : ('out' as const) };
   if (message.kind === 'cash_out') {
-    return { type: 'expense', amountMinor: message.feeMinor ?? 0, merchant: message.counterparty, date, feeMinor: null, feeOnly: true };
+    return { type: 'expense', amountMinor: message.feeMinor ?? 0, merchant: message.counterparty, date, feeMinor: null, feeOnly: true, provider: message.provider, move };
   }
   return {
     type: income ? 'income' : 'expense',
     amountMinor: message.amountMinor,
     merchant: message.counterparty,
     date,
-    feeMinor: income || message.feeMinor === null || message.feeMinor === 0 ? null : message.feeMinor,
+    feeMinor: charge,
     feeOnly: false,
+    provider: message.provider,
+    move,
   };
 }

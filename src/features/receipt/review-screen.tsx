@@ -79,6 +79,8 @@ import { systemClock } from '@/utils/clock';
 
 import { AlreadyLoggedCard, AttachChip, WhichIsRightDialog, whichIsRightQuestions, type WhichIsRightRequest } from './attach-parts';
 import { categoryLabel } from './category-label';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { LimitMeters } from '@/features/limits/limit-meter';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 
@@ -234,6 +236,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [groupOf, setGroupOf] = useState<ReadonlyMap<string, string>>(new Map());
   /** Lines the user placed or confirmed, by item id. They win over the detector and are learned on save. */
   const [picks, setPicks] = useState<ReadonlyMap<string, LineCategory>>(new Map());
+  const wallets = useWalletChoice('expense');
   const [learnToast, setLearnToast] = useState<{ readonly lineId: string; readonly previous: LineCategory | undefined; readonly key: string; readonly categoryId: string } | null>(null);
   const [printedName, setPrintedName] = useState<string | null>(null);
   const merchantTouched = useRef(false);
@@ -574,6 +577,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         ...receiptFields(evaluation.totalMinor),
         transactionId: ids.transactionId,
         categoryId: receiptCategoryId,
+        moneyPlaceId: wallets.value,
       });
       learnAfterSave();
       if (splitRequested.current && result.savedAt !== null) {
@@ -872,6 +876,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
               ) : null}
             </View>
             )}
+            {target === null ? <WalletPicker line label={t('wallet.paidFrom')} wallets={wallets} testID="review-wallet" /> : null}
           </Surface>
         </MotionView>
 

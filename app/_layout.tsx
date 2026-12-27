@@ -58,6 +58,8 @@ export default function RootLayout() {
                 <Stack.Screen name="today" options={{ title: t('today.title') }} />
                 <Stack.Screen name="pocket-check" options={{ title: t('pocket.title') }} />
                 <Stack.Screen name="plan/split" options={{ title: t('split.title') }} />
+                <Stack.Screen name="plan/transfer" options={{ title: t('wallet.move') }} />
+                <Stack.Screen name="plan/wallet/[id]" options={{ title: t('wallet.one') }} />
                 <Stack.Screen name="baki/index" options={{ title: t('baki.title') }} />
                 <Stack.Screen name="baki/new" options={{ title: t('baki.entry.title') }} />
                 <Stack.Screen name="baki/[id]" options={{ title: t('baki.party.title') }} />

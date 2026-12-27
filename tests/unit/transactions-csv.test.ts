@@ -13,6 +13,7 @@ const LABELS: CsvLabels = {
     source: 'Source',
     receipts: 'Receipts',
     id: 'ID',
+    wallet: 'Wallet',
   },
   types: { income: 'Income', expense: 'Expense' },
   sources: { manual: 'Typed', voice: 'Voice', receipt: 'Receipt', recurring: 'Bill paid', reconcile: 'Pocket Check', paste: 'Pasted' },
@@ -30,6 +31,7 @@ const row = (patch: Partial<ExportRow> = {}): ExportRow => ({
   notes: null,
   source: 'manual',
   receiptCount: 0,
+  walletName: null,
   ...patch,
 });
 
@@ -80,9 +82,9 @@ describe('buildTransactionsCsv', () => {
     );
     expect(csv.startsWith('﻿')).toBe(true);
     expect(csv.slice(1).split('\r\n')).toEqual([
-      'Date,Type,Amount,Currency,Category,Merchant,Description,Notes,Source,Receipts,ID',
-      '2026-12-10,Expense,1250.50,BDT,Groceries,Agora,,,Typed,0,t1',
-      '2026-12-10,Income,0.05,BDT,বেতন,,,,Receipt,0,t2',
+      'Date,Type,Amount,Currency,Category,Merchant,Description,Notes,Source,Receipts,ID,Wallet',
+      '2026-12-10,Expense,1250.50,BDT,Groceries,Agora,,,Typed,0,t1,',
+      '2026-12-10,Income,0.05,BDT,বেতন,,,,Receipt,0,t2,',
       '',
     ]);
   });

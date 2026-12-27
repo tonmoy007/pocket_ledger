@@ -18,6 +18,9 @@ export type PeriodChoice = PeriodPreset | 'custom';
 /** Sources the list can filter by (the ones a user can create today). */
 export const FILTER_SOURCES = ['manual', 'voice', 'receipt', 'recurring', 'reconcile', 'paste'] as const satisfies readonly TransactionSource[];
 
+/** Filters by "Not set" instead of one wallet. Ids are UUIDs, so it never names a real one. */
+export const NO_WALLET = 'none';
+
 /** What the user chose on the list screen. */
 export interface TransactionFilter {
   readonly type: TransactionType | null;
@@ -29,6 +32,8 @@ export interface TransactionFilter {
   readonly search: string;
   /** Ghor or Dokan; only offered in business mode (SRS §23.5.13). Missing means both. */
   readonly sphere?: Sphere | null;
+  /** A wallet's id, or `NO_WALLET` for entries without one (D-265). Missing means all. */
+  readonly moneyPlaceId?: string | null;
 }
 
 export const NO_FILTER: TransactionFilter = {
@@ -47,6 +52,7 @@ export function isFiltered(filter: TransactionFilter): boolean {
     filter.period !== 'all' ||
     filter.source !== null ||
     (filter.sphere ?? null) !== null ||
+    (filter.moneyPlaceId ?? null) !== null ||
     normalizeSearch(filter.search) !== null
   );
 }
@@ -111,6 +117,7 @@ export const transactionQuerySchema = z
     search: z.string().min(1).max(MAX_SEARCH_LENGTH).nullable(),
     source: z.enum(FILTER_SOURCES).nullable(),
     sphere: z.enum(SPHERES).nullable().optional(),
+    moneyPlaceId: z.string().min(1).max(64).nullable().optional(),
   })
   .strict()
   .refine((query) => query.from === null || query.to === null || query.from <= query.to, {
@@ -138,6 +145,7 @@ export function toQuery(filter: TransactionFilter, today: LocalDate): Transactio
     search: normalizeSearch(filter.search),
     source: filter.source,
     ...(filter.sphere == null ? {} : { sphere: filter.sphere }),
+    ...(filter.moneyPlaceId == null ? {} : { moneyPlaceId: filter.moneyPlaceId }),
   });
 }
 
@@ -152,6 +160,7 @@ const filterParamsSchema = z
     from: localDate.optional(),
     to: localDate.optional(),
     source: z.enum(FILTER_SOURCES).optional(),
+    moneyPlaceId: z.string().min(1).max(64).optional(),
   })
   .refine((params) => (params.from === undefined) === (params.to === undefined), { message: 'A range needs both ends' });
 
@@ -163,11 +172,12 @@ export function filterFromParams(params: Readonly<Record<string, string | string
     from: single(params.from),
     to: single(params.to),
     source: single(params.source),
+    moneyPlaceId: single(params.moneyPlaceId),
   });
   if (!parsed.success) return null;
-  const { type, categoryId, from, to, source } = parsed.data;
-  if (type === undefined && categoryId === undefined && from === undefined && source === undefined) return null;
-  const base: TransactionFilter = { ...NO_FILTER, type: type ?? null, categoryId: categoryId ?? null, source: source ?? null };
+  const { type, categoryId, from, to, source, moneyPlaceId } = parsed.data;
+  if (type === undefined && categoryId === undefined && from === undefined && source === undefined && moneyPlaceId === undefined) return null;
+  const base: TransactionFilter = { ...NO_FILTER, type: type ?? null, categoryId: categoryId ?? null, source: source ?? null, ...(moneyPlaceId === undefined ? {} : { moneyPlaceId }) };
   return from !== undefined && to !== undefined ? customRangeFilter(base, from, to) : base;
 }
 

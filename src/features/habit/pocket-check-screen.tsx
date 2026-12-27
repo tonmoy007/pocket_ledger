@@ -6,7 +6,6 @@ import { Button, Card, Chip, Dialog, HelperText, Icon, IconButton, Portal, Radio
 import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { FormDialog } from '@/components/form-dialog';
-import { SelectChip } from '@/components/select-chip';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
 import { MotionView } from '@/components/motion-view';
@@ -14,8 +13,6 @@ import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import {
   compareCount,
-  MONEY_PLACE_KINDS,
-  MONEY_PLACE_NAME_MAX,
   needsRecheck,
   PARTY_NAME_MAX,
   type BackdatedOffer,
@@ -28,6 +25,8 @@ import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain
 import { positiveAmount } from '@/domain/recurring/bill';
 import { shortDate } from '@/features/bills/bill-text';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { WalletDialog } from '@/features/wallets/wallet-dialog';
+import { WALLET_ICON } from '@/features/wallets/wallet-icon';
 import { useTranslation } from '@/localization/i18n';
 import { HabitError, type PocketCheckStart } from '@/services/habit-service';
 import { useHabitService } from '@/services/use-services';
@@ -52,14 +51,6 @@ type State =
   | { status: 'saved'; result: CheckResult | null; countedMinor: number; undoGroupId: string | null; undone: boolean };
 
 type PartDialog = { kind: 'category'; category: Category } | { kind: 'lent' } | null;
-
-const PLACE_ICON: Record<MoneyPlaceKind, string> = {
-  cash: 'cash',
-  bkash: 'cellphone',
-  nagad: 'cellphone',
-  bank: 'bank-outline',
-  other: 'wallet-outline',
-};
 
 /**
  * Pocket Check (SRS §23.5.2): type what is in each money place; the app shows what went untracked
@@ -213,23 +204,29 @@ export function PocketCheckScreen() {
           <Card.Content style={styles.card}>
             {places.map((place, index) => (
               <MotionView key={place.id} layout={LAYOUT} entering={ENTER} style={styles.placeRow}>
-                <Icon source={PLACE_ICON[place.kind]} size={22} color={theme.colors.primary} />
-                <TextInput
-                  mode="outlined"
-                  dense
-                  style={styles.flex}
-                  label={place.name}
-                  value={amounts[place.id] ?? ''}
-                  keyboardType="decimal-pad"
-                  left={<TextInput.Affix text={moneyFormat.symbol} />}
-                  placeholder={start.lastCounts.has(place.id) ? formatAmountForInput(start.lastCounts.get(place.id) ?? 0) : undefined}
-                  autoFocus={index === 0}
-                  testID={`pocket-amount-${index}`}
-                  onChangeText={(value) => {
-                    setAmounts((current) => ({ ...current, [place.id]: value }));
-                    setParts([]);
-                  }}
-                />
+                <Icon source={WALLET_ICON[place.kind]} size={22} color={theme.colors.primary} />
+                <View style={styles.flex}>
+                  <TextInput
+                    mode="outlined"
+                    dense
+                    label={place.name}
+                    value={amounts[place.id] ?? ''}
+                    keyboardType="decimal-pad"
+                    left={<TextInput.Affix text={moneyFormat.symbol} />}
+                    placeholder={start.lastCounts.has(place.id) ? formatAmountForInput(start.lastCounts.get(place.id) ?? 0) : undefined}
+                    autoFocus={index === 0}
+                    testID={`pocket-amount-${index}`}
+                    onChangeText={(value) => {
+                      setAmounts((current) => ({ ...current, [place.id]: value }));
+                      setParts([]);
+                    }}
+                  />
+                  {start.expectedByPlace.has(place.id) ? (
+                    <HelperText type="info" padding="none" style={styles.amount} testID={`pocket-expected-${index}`}>
+                      {t('wallet.expected', { amount: money(start.expectedByPlace.get(place.id) ?? 0) })}
+                    </HelperText>
+                  ) : null}
+                </View>
                 <IconButton
                   hitSlop={8}
                   icon="pencil-outline"
@@ -309,18 +306,19 @@ export function PocketCheckScreen() {
           />
         ) : null}
         {placeDialog !== null ? (
-          <PlaceDialogView
-            place={placeDialog === 'new' ? null : placeDialog}
+          <WalletDialog
+            wallet={placeDialog === 'new' ? null : placeDialog}
             onDismiss={() => setPlaceDialog(null)}
             onSave={(draft) => {
               setPlaceDialog(null);
+              const renamed = () => setPlaces((current) => current.map((item) => (item.id === draft.id ? { ...item, name: draft.name } : item)));
               if (placeDialog === 'new') {
                 setPlaces((current) => [...current, { ...draft, isNew: true }]);
-              } else if (draft.isNew) {
-                setPlaces((current) => current.map((item) => (item.id === draft.id ? draft : item)));
+              } else if (placeDialog.isNew) {
+                renamed();
               } else {
                 service.renamePlace(draft.id, draft.name).then(
-                  () => setPlaces((current) => current.map((item) => (item.id === draft.id ? draft : item))),
+                  renamed,
                   () => setError(t('pocket.saveFailed')),
                 );
               }
@@ -507,57 +505,6 @@ function PartDialogView({ dialog, left, onDismiss, onAdd }: { dialog: Exclude<Pa
         <Button onPress={onDismiss}>{t('common.cancel')}</Button>
         <Button mode="contained" disabled={!valid} testID="pocket-part-add" onPress={add}>
           {t('pocket.part.add')}
-        </Button>
-      </Dialog.Actions>
-    </FormDialog>
-  );
-}
-
-function PlaceDialogView({
-  place,
-  canRemove,
-  onDismiss,
-  onSave,
-  onRemove,
-}: {
-  place: PlaceDraft | null;
-  canRemove: boolean;
-  onDismiss: () => void;
-  onSave: (draft: PlaceDraft) => void;
-  onRemove: (draft: PlaceDraft) => void;
-}) {
-  const { t } = useTranslation();
-  const [name, setName] = useState(place?.name ?? '');
-  const [kind, setKind] = useState<MoneyPlaceKind>(place?.kind ?? 'other');
-  const clean = name.trim();
-  return (
-    <FormDialog visible onDismiss={onDismiss} testID="pocket-place-dialog">
-      <Dialog.Title>{t(place === null ? 'pocket.place.add' : 'pocket.place.editTitle')}</Dialog.Title>
-      <Dialog.Content style={styles.card}>
-        <TextInput mode="outlined" label={t('pocket.place.name')} value={name} maxLength={MONEY_PLACE_NAME_MAX} autoFocus testID="pocket-place-name" onChangeText={setName} />
-        {place === null ? (
-          <View style={styles.chips}>
-            {MONEY_PLACE_KINDS.map((option) => (
-              <SelectChip key={option} selected={kind === option} icon={PLACE_ICON[option]} onPress={() => setKind(option)}>
-                {t(`pocket.kind.${option}`)}
-              </SelectChip>
-            ))}
-          </View>
-        ) : null}
-      </Dialog.Content>
-      <Dialog.Actions>
-        {place !== null && canRemove ? (
-          <Button testID="pocket-place-remove" onPress={() => onRemove(place)}>
-            {t('pocket.place.remove')}
-          </Button>
-        ) : null}
-        <Button onPress={onDismiss}>{t('common.cancel')}</Button>
-        <Button
-          mode="contained"
-          disabled={clean.length === 0}
-          testID="pocket-place-save"
-          onPress={() => onSave({ id: place?.id ?? randomUUID(), name: clean, kind, isNew: place?.isNew ?? true })}>
-          {t('common.save')}
         </Button>
       </Dialog.Actions>
     </FormDialog>

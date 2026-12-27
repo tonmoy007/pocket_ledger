@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button, HelperText, IconButton, SegmentedButtons, Text } from 'react-native-paper';
 import { withTiming, type EntryExitAnimationFunction } from 'react-native-reanimated';
 
@@ -18,6 +18,8 @@ import { KEYPAD_KEYS, keypadDisplay, keypadMinor, pressKey, type KeypadKey } fro
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { PressableScale } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLedgerService, useTransactionServices, useWorkflowRunner } from '@/services/use-services';
@@ -45,6 +47,9 @@ const digitIn: EntryExitAnimationFunction = () => {
 };
 
 type Categories = { readonly status: 'loading' } | { readonly status: 'error' } | { readonly status: 'ready'; readonly list: readonly Category[] };
+
+/** Below this window height (dp) the keys are 48 dp, still a full touch target. */
+const SHORT_WINDOW = 700;
 
 /**
  * Quick add (docs/ui-rules.md §5): amount on a keypad, one of the most used categories, Save.
@@ -79,6 +84,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
   const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
   const [type, setType] = useState<TransactionType>(preset?.type ?? initialType);
   const [amount, setAmount] = useState(preset === undefined ? '' : amountInputText(preset.defaultAmountMinor));
+  const wallets = useWalletChoice(type);
   const [categories, setCategories] = useState<Categories>({ status: 'loading' });
   const [categoryId, setCategoryId] = useState<string | null>(preset?.categoryId ?? null);
   const [saving, setSaving] = useState(false);
@@ -110,6 +116,9 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
     };
   }, [ledger, type, presetCategoryId]);
 
+  const short = useWindowDimensions().height < SHORT_WINDOW;
+  // Its chips may be scrolled out of view on a short screen, so the line above the amount names it.
+  const wallet = wallets.places.find((place) => place.id === wallets.value);
   const minor = keypadMinor(amount);
   const chips = categories.status === 'ready' ? categories.list.slice(0, CHIP_COUNT) : [];
   const picked = categories.status === 'ready' ? categories.list.find((category) => category.id === categoryId) : undefined;
@@ -144,6 +153,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
       params: {
         ...(minor === null ? {} : { amount: formatAmountForInput(minor) }),
         ...(categoryId === null ? {} : { categoryId }),
+        ...(wallets.value === null ? {} : { moneyPlaceId: wallets.value }),
         ...(preset === undefined
           ? {}
           : {
@@ -177,7 +187,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
           return;
         }
       }
-      await transactions.addManual(input);
+      await transactions.addManual({ ...input, moneyPlaceId: wallets.value });
       if (type === 'income') {
         workflows.runAll('salary_day', 'income_logged', [async () => ({ entry: id }), async () => undefined]).catch(() => undefined);
       }
@@ -199,7 +209,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
   const display = keypadDisplay(amount, language);
 
   return (
-    <View testID="quick-add">
+    <View style={styles.body} testID="quick-add">
       <View style={styles.top}>
         <IconButton hitSlop={8} icon="arrow-left" accessibilityLabel={t('quick.add.back')} testID="quick-add-back" onPress={openCapture} />
         {preset === undefined ? (
@@ -246,6 +256,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
         <Text variant="labelLarge" style={{ color: colors.onSurfaceVariant }}>
           {t(type === 'expense' ? 'quick.add.title.expense' : 'quick.add.title.income')}
           {pickedName.length > 0 ? ` · ${pickedName}` : ''}
+          {short && wallet !== undefined ? ` · ${wallet.name}` : ''}
         </Text>
         <View style={styles.amountRow} testID="quick-add-amount">
           <Text variant="headlineMedium" style={[styles.symbol, { color: tone }]}>
@@ -264,39 +275,49 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
         </Text>
       </View>
 
-      {preset !== undefined ? (
-        categories.status === 'error' ? (
-          <HelperText type="error" testID="quick-add-categories-error">
-            {t('quick.add.categoriesError')}
-          </HelperText>
-        ) : (
-          <HelperText type={presetMissing ? 'error' : 'info'} testID="quick-add-preset-note">
-            {t(presetMissing ? 'quick.add.preset.missingCategory' : 'quick.add.preset.onlyAmount')}
-          </HelperText>
-        )
-      ) : (
-        <View style={styles.chips}>
-          {categories.status === 'error' ? (
-            <HelperText type="error">{t('quick.add.categoriesError')}</HelperText>
+      {/* On a short screen this part scrolls, so the keypad and Save are always in view. */}
+      <ScrollView style={styles.choices} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {preset !== undefined ? (
+          categories.status === 'error' ? (
+            <HelperText type="error" testID="quick-add-categories-error">
+              {t('quick.add.categoriesError')}
+            </HelperText>
           ) : (
-            chips.map((category) => (
-              <SelectChip
-                key={category.id}
-                mode="outlined"
-                icon={category.icon}
-                selected={category.id === categoryId}
-                compact
-                testID={`quick-add-category-${category.id}`}
-                onPress={() => {
-                  setCategoryId(category.id);
-                  setDuplicateSeen(false);
-                }}>
-                {categoryLabel(category, t, category.name)}
-              </SelectChip>
-            ))
-          )}
-        </View>
-      )}
+            <HelperText type={presetMissing ? 'error' : 'info'} testID="quick-add-preset-note">
+              {t(presetMissing ? 'quick.add.preset.missingCategory' : 'quick.add.preset.onlyAmount')}
+            </HelperText>
+          )
+        ) : (
+          <View style={styles.chips}>
+            {categories.status === 'error' ? (
+              <HelperText type="error">{t('quick.add.categoriesError')}</HelperText>
+            ) : (
+              chips.map((category) => (
+                <SelectChip
+                  key={category.id}
+                  mode="outlined"
+                  icon={category.icon}
+                  selected={category.id === categoryId}
+                  compact
+                  testID={`quick-add-category-${category.id}`}
+                  onPress={() => {
+                    setCategoryId(category.id);
+                    setDuplicateSeen(false);
+                  }}>
+                  {categoryLabel(category, t, category.name)}
+                </SelectChip>
+              ))
+            )}
+          </View>
+        )}
+
+        {/* Only once there are wallets: the keypad stays short for everyone else. */}
+        {wallets.places.length > 0 ? (
+          <View style={styles.wallet}>
+            <WalletPicker line label={t(type === 'expense' ? 'wallet.paidFrom' : 'wallet.receivedIn')} wallets={wallets} testID="quick-add-wallet" />
+          </View>
+        ) : null}
+      </ScrollView>
 
       {duplicateSeen ? (
         <HelperText type="info" testID="quick-add-duplicate">
@@ -313,7 +334,7 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
         {KEYPAD_KEYS.map((key) => (
           <View key={key} style={styles.keyCell}>
             <PressableScale
-              style={[styles.key, { backgroundColor: colors.surfaceVariant }]}
+              style={[styles.key, short && styles.shortKey, { backgroundColor: colors.surfaceVariant }]}
               accessibilityRole="button"
               accessibilityLabel={key === 'back' ? t('quick.add.key.back') : key === '.' ? t('quick.add.key.point') : key}
               testID={`quick-add-key-${key === '.' ? 'point' : key}`}
@@ -356,6 +377,8 @@ function QuickAddBody({ initialType, preset }: { initialType: TransactionType; p
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  body: { flexShrink: 1 },
+  choices: { flexGrow: 0, flexShrink: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   amountBlock: { alignItems: 'center', marginTop: 12, gap: 2 },
   amountRow: { flexDirection: 'row', alignItems: 'baseline', minHeight: 64 },
@@ -363,9 +386,11 @@ const styles = StyleSheet.create({
   digits: { fontWeight: '700', fontVariant: ['tabular-nums'] },
   tabular: { fontVariant: ['tabular-nums'] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, justifyContent: 'center' },
+  wallet: { marginTop: 10 },
   keys: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, marginHorizontal: -3 },
   keyCell: { width: '33.333%', padding: 3 },
   key: { height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  shortKey: { height: 48 },
   noMargin: { margin: 0 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   saveContent: { height: 48 },
