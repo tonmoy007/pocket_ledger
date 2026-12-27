@@ -3,14 +3,6 @@ import type { OcrLine } from './types';
 /** Text turned further than this from upright is printed sideways, not tilted by the hand. */
 const SIDEWAYS_DEG = 45;
 
-/**
- * The angle without its direction of reading: 178° is -2°. An engine sometimes reports a short
- * piece such as "0.00" upside down, though it stands in its row like the others.
- */
-function uprightAngle(angleDeg: number): number {
-  return angleDeg > 90 ? angleDeg - 180 : angleDeg < -90 ? angleDeg + 180 : angleDeg;
-}
-
 /** Tilt beyond this is noise (the same limit as `groupRows`). */
 const MAX_ANGLE_DEG = 20;
 /** Text at least this many times wider than high has a baseline worth measuring. */
@@ -29,7 +21,7 @@ const ALIGNED_SHARE = 0.2;
  * sideways the photo itself is turned, and everything is kept.
  */
 export function withoutSidewaysText<Line extends Pick<OcrLine, 'angleDeg'>>(lines: readonly Line[]): readonly Line[] {
-  const upright = lines.filter((line) => line.angleDeg === undefined || !Number.isFinite(line.angleDeg) || Math.abs(uprightAngle(line.angleDeg)) <= SIDEWAYS_DEG);
+  const upright = lines.filter((line) => line.angleDeg === undefined || !Number.isFinite(line.angleDeg) || Math.abs(line.angleDeg) <= SIDEWAYS_DEG);
   return upright.length * 2 > lines.length ? upright : lines;
 }
 

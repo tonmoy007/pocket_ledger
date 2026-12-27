@@ -503,8 +503,8 @@ export function splitUnreadRow(text: string): UnreadRowParts {
 /** An amount too damaged to read: "61?.00", "135 6", ",12.0l", "$4.00", "SI >". */
 function looksLikeDamagedAmount(tokens: readonly string[]): boolean {
   const text = tokens.join('');
-  // Two whole numbers: the amount is printed with two decimals, so its point was lost.
-  if (tokens.length === 2 && tokens.every((token) => /^\d{1,6}$/.test(token))) return true;
+  // Whole numbers only: the amount is printed with two decimals, so its point and perhaps a digit was lost.
+  if (tokens.length >= 1 && tokens.length <= 3 && tokens.every((token) => /^\d{1,6}$/.test(token))) return true;
   if (tokens.length === 1 && /^\$[\d.,]+$/.test(text)) return true;
   if (tokens.every((token) => readNumber(token) !== null)) return false;
   // So faint that no digit was read: a few marks, not a word.
@@ -543,8 +543,9 @@ function suggestAmount(tail: RowTail, hasDiscountColumn: boolean): RowTail | nul
   const minor = Math.round((quantity.value.scaled * price.value.minor) / QUANTITY_SCALE);
   const [only] = rest;
   const read = rest.length === 1 && only !== undefined ? readNumber(only) : null;
-  const lostPoint = read !== null && read.decimals === 0 && read.scaled === minor * QUANTITY_SCALE;
-  if (rest.length > 0 && !lostPoint && !looksLikeDamagedAmount(rest)) return null;
+  // A shop that prints whole amounts: "50" for 50.00 is read, not damaged.
+  if (read !== null && read.minor === minor) return null;
+  if (rest.length > 0 && !looksLikeDamagedAmount(rest)) return null;
   const amount: PositionedNumber = { value: { minor, scaled: minor * (QUANTITY_SCALE / 100), decimals: 2, negative: false }, tokenIndex: start + 3 };
   return { tokens: [...tail.tokens.slice(0, start + 3), ''], numbers: [...numbers, amount], suggested: true };
 }

@@ -66,8 +66,38 @@ export function misreadLetters(text: string): number {
   return (text.match(/(?!\p{Script=Bengali})(?![A-Za-z])\p{L}/gu) ?? []).length;
 }
 
-/** The row to keep of two readings of the same printed row: `usual`, unless the other is clearly cleaner. */
+/**
+ * Whether the numbers of a weighed or counted row prove each other: quantity × price is the amount,
+ * before or after the discount. Null for a row without a quantity of three or four decimals.
+ */
+function numbersAgree(text: string): boolean | null {
+  const tokens = toAsciiDigits(text).replace(/,(?=\d{3}(?!\d))/g, '').split(/\s+/);
+  const at = tokens.findIndex((token, index) => /^\d{1,4}\.\d{3,4}$/.test(token) && /^\d+\.\d{2}$/.test(tokens[index + 1] ?? ''));
+  if (at < 0) return null;
+  const minor = (token: string | undefined) => (token !== undefined && /^\d+\.\d{2}$/.test(token) ? Number(token.replace('.', '')) : null);
+  const [whole = '', decimals = ''] = (tokens[at] ?? '').split('.');
+  const product = Math.round((Number(whole + decimals.padEnd(4, '0')) * (minor(tokens[at + 1]) ?? 0)) / 10_000);
+  const rest = tokens.slice(at + 2);
+  const amount = minor(rest[rest.length - 1]);
+  const discount = rest.length === 2 ? minor(rest[0]) : 0;
+  if (product === 0 || amount === null || discount === null || rest.length > 2) return false;
+  return amount === product || amount === product - discount;
+}
+
+/** True when another photo of the same row may read it better. */
+export function isDoubtful(row: ReceiptRow): boolean {
+  return misreadLetters(row.text) > 0 || numbersAgree(row.text) === false;
+}
+
+/**
+ * The row to keep of two readings of the same printed row: `usual`, unless only the other one's
+ * numbers prove each other or it is clearly cleaner.
+ */
 export function cleanerRow(usual: ReceiptRow, other: ReceiptRow | undefined): ReceiptRow {
+  if (other !== undefined) {
+    const [here, there] = [numbersAgree(usual.text) === true, numbersAgree(other.text) === true];
+    if (here !== there) return there ? other : usual;
+  }
   return other !== undefined && misreadLetters(other.text) < misreadLetters(usual.text) ? other : usual;
 }
 

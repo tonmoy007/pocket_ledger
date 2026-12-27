@@ -159,6 +159,12 @@ describe('letters and lines that are not part of the receipt text', () => {
     expect(read.lines.map((line) => line.text)).toEqual(['TOP', 'MAP', '\u0416\u0423\u041A']);
   });
 
+  it('turns an empty discount that was read upside down, and leaves out other turned numbers', () => {
+    const row = (top: number, zero: string, amount: string) => [line('Tulip Soap', 60, top, 330), line('35.00', 500, top, 80), line(zero, 700, top, 70, 30, 179), line(amount, 900, top, 80, 30, -178)];
+    const read = toOcrPage(page(...row(100, "00'0", 'OO SE'), ...row(150, '00°0', '06 OZT'), at('GREEN BASKET', 20), at('Sub Total: 70.00', 200), at('Net Amount: 70.00', 250)));
+    expect(groupRows(read).map((item) => item.text)).toEqual(['GREEN BASKET', 'Tulip Soap 35.00 0.00', 'Tulip Soap 35.00 0.00', 'Sub Total: 70.00', 'Net Amount: 70.00']);
+  });
+
   it('drops text printed sideways along the edge', () => {
     const read = toOcrPage(page(at('AMOUNT TK 340.00', 100), at('TULIP SWEETS', 200), at('SAMPLE BANK PLC', 100, -90)));
     expect(read.lines.map((line) => line.text)).toEqual(['AMOUNT TK 340.00', 'TULIP SWEETS']);

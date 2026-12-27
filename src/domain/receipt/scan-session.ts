@@ -6,7 +6,7 @@ import { FULL_CROP, rowsInCrop, type Crop } from './photo-crop';
 import { MAX_RECEIPT_PARTS } from './receipt-input';
 import { reconcileReceipt } from './reconcile';
 import { groupRows, withPart } from './rows';
-import { cleanerRow, findAlignment, joinRows, mergeSharedRows, misreadLetters, normalizeRowText, rowSimilarity } from './stitch';
+import { cleanerRow, findAlignment, joinRows, mergeSharedRows, isDoubtful, normalizeRowText, rowSimilarity } from './stitch';
 import type { OcrPage, ReceiptRow, StitchJoin } from './types';
 
 const MIN_ROW_CHARS = 4;
@@ -155,10 +155,10 @@ function stay(state: ScanSessionState): ScanSessionState {
   return { ...state, pending: null, misses: 0, verdict: 'nothing_new', hint: state.progress.ready ? 'ready' : 'move_down' };
 }
 
-/** A photo that adds no rows can still show a garbled one clearly. Only such rows are replaced. */
+/** A photo that adds no rows can still show a doubtful one clearly. Only such rows are replaced. */
 function readAgain(state: ScanSessionState, segmentStart: number, frameRows: readonly ReceiptRow[]): ScanSessionState {
   const segment = state.rows.slice(segmentStart);
-  const alignment = segment.some((row) => misreadLetters(row.text) > 0) ? findAlignment(segment, frameRows) : null;
+  const alignment = segment.some(isDoubtful) ? findAlignment(segment, frameRows) : null;
   if (!alignment) return state;
   const again = new Map(alignment.steps.map((step) => [step.upper, step.lower]));
   const rows = state.rows.map((row, index) => {
