@@ -48,6 +48,8 @@ export const manualEntryFieldsSchema = z
      * named in `merchant` until it is settled. Expenses only.
      */
     shopCredit: z.boolean().optional(),
+    /** The wallet that paid or got the money (D-262). Null is "Not set"; left out in an edit means unchanged. */
+    moneyPlaceId: z.string().min(1).max(64).nullable().optional(),
   })
   .strict();
 
@@ -56,6 +58,7 @@ export const manualEntryInputSchema = manualEntryFieldsSchema
     message: 'Shop credit needs an expense and a shop name',
     path: ['merchant'],
   })
+  .refine((value) => value.shopCredit !== true || value.moneyPlaceId == null, { message: 'Shop credit is not paid from a wallet yet', path: ['moneyPlaceId'] })
   .refine((value) => value.externalRefHash == null || value.pasted === true, { message: 'Only a pasted entry has a reference', path: ['externalRefHash'] });
 
 export type ManualEntryInput = z.infer<typeof manualEntryInputSchema>;
@@ -71,6 +74,8 @@ export interface EntryForm {
   readonly notes: string;
   /** Dokan / Ghor; only shown in business mode (SRS §23.5.13). */
   readonly sphere?: Sphere;
+  /** Paid from / Received in (D-262); null is "Not set". */
+  readonly moneyPlaceId?: string | null;
 }
 
 export type EntryField = 'amount' | 'category' | 'date';

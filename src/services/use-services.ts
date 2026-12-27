@@ -43,6 +43,7 @@ import { createSettingsService, type SettingsService } from './settings-service'
 import { createReceiptMatchService, type ReceiptMatchService } from './receipt-match-service';
 import { createShoppingService, type ShoppingService } from './shopping-service';
 import { createTransactionService, type TransactionService } from './transaction-service';
+import { createWalletService, type WalletService } from './wallet-service';
 
 export function useSettingsService(): SettingsService {
   const { executor } = useDatabase();
@@ -90,6 +91,11 @@ export function useRecurringService(): RecurringService {
 export function useHabitService(): HabitService {
   const { executor } = useDatabase();
   return useMemo(() => createHabitService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useWalletService(): WalletService {
+  const { executor } = useDatabase();
+  return useMemo(() => createWalletService({ db: executor, newId: randomUUID }), [executor]);
 }
 
 export function useLoopService(): LoopService {

@@ -1,3 +1,4 @@
+import type { MoneyPlaceKind } from '@/domain/habit/pocket-check';
 import type { Working } from '@/domain/insights/working';
 import type { CategoryTotal } from '@/domain/dashboard/dashboard';
 import type { KeyedTotals } from '@/domain/report/report';
@@ -5,6 +6,7 @@ import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import {
   ALL_TRANSACTIONS,
   MAX_PAGE_SIZE,
+  NO_WALLET,
   type DateRange,
   type TransactionCursor,
   type TransactionPage,
@@ -14,6 +16,7 @@ import {
 import type { TransactionChanges, TransactionSnapshot } from '@/domain/transaction/transaction-edit';
 import {
   type NewTransaction,
+  type Sphere,
   type TransactionDetail,
   type TransactionListItem,
   type TransactionMatch,
@@ -60,6 +63,11 @@ interface KeyedRow {
 }
 
 interface DetailRow extends ListRow {
+  sphere: Sphere;
+  place_id: string | null;
+  place_name: string | null;
+  place_kind: MoneyPlaceKind | null;
+  on_credit: number;
   notes: string | null;
   updated_at: string;
 }
@@ -78,6 +86,7 @@ interface SnapshotRow {
   updated_at: string;
   deleted_at: string | null;
   sphere: 'household' | 'business';
+  money_place_id: string | null;
 }
 
 interface SummaryRow {
@@ -186,6 +195,12 @@ function whereFor(query: TransactionQuery): { sql: string; params: SqlValue[] } 
     clauses.push('t.sphere = ?');
     params.push(query.sphere);
   }
+  if (query.moneyPlaceId === NO_WALLET) {
+    clauses.push('t.money_place_id IS NULL');
+  } else if (query.moneyPlaceId != null) {
+    clauses.push('t.money_place_id = ?');
+    params.push(query.moneyPlaceId);
+  }
   if (query.search !== null) {
     const pattern = `%${escapeLike(query.search)}%`;
     clauses.push("(t.merchant LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\')");
@@ -239,6 +254,7 @@ function toSnapshot(row: SnapshotRow): TransactionSnapshot {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     sphere: row.sphere,
+    moneyPlaceId: row.money_place_id,
   };
 }
 
@@ -248,8 +264,8 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       await db.run(
         `INSERT INTO transactions
            (id, type, amount_minor, currency, category_id, merchant, merchant_key, description, notes,
-            transaction_date, source, receipt_id, sphere, external_ref_hash, created_at, updated_at)
-         VALUES (?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            transaction_date, source, receipt_id, sphere, external_ref_hash, money_place_id, created_at, updated_at)
+         VALUES (?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           transaction.id,
           transaction.type,
@@ -264,6 +280,7 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
           transaction.receiptId,
           transaction.sphere ?? 'household',
           transaction.externalRefHash ?? null,
+          transaction.moneyPlaceId ?? null,
           now,
           now,
         ],
@@ -440,7 +457,9 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async findDetail(id) {
       const row = await db.getFirst<DetailRow>(
         `SELECT t.id, t.type, t.amount_minor, t.category_id, t.merchant, t.description, t.notes, t.transaction_date,
-                t.source, t.receipt_id, t.created_at, t.updated_at,
+                t.source, t.receipt_id, t.created_at, t.updated_at, t.sphere,
+                p.id AS place_id, p.name AS place_name, p.kind AS place_kind,
+                EXISTS (SELECT 1 FROM iou_entries i WHERE i.transaction_id = t.id AND i.deleted_at IS NULL) AS on_credit,
                 c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                 c.is_default AS category_is_default,
                 (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
@@ -449,16 +468,24 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
+           LEFT JOIN money_places p ON p.id = t.money_place_id
           WHERE t.id = ? AND t.deleted_at IS NULL`,
         [id],
       );
-      return row === null ? null : { ...toListItem(row), notes: row.notes, updatedAt: row.updated_at };
+      return row === null ? null : {
+            ...toListItem(row),
+            sphere: row.sphere,
+            notes: row.notes,
+            updatedAt: row.updated_at,
+            moneyPlace: row.place_id === null || row.place_name === null || row.place_kind === null ? null : { id: row.place_id, name: row.place_name, kind: row.place_kind },
+            onShopCredit: row.on_credit === 1,
+          };
     },
 
     async findSnapshot(id) {
       const row = await db.getFirst<SnapshotRow>(
         `SELECT id, type, amount_minor, category_id, merchant, description, notes, transaction_date, source,
-                receipt_id, updated_at, deleted_at, sphere
+                receipt_id, updated_at, deleted_at, sphere, money_place_id
            FROM transactions WHERE id = ?`,
         [id],
       );
@@ -469,7 +496,8 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
       await db.run(
         `UPDATE transactions
             SET type = ?, amount_minor = ?, category_id = ?, merchant = ?, merchant_key = ?, description = ?,
-                notes = ?, transaction_date = ?, sphere = COALESCE(?, sphere), updated_at = ?
+                notes = ?, transaction_date = ?, sphere = COALESCE(?, sphere),
+                money_place_id = CASE WHEN ? THEN ? ELSE money_place_id END, updated_at = ?
           WHERE id = ?`,
         [
           changes.type,
@@ -481,6 +509,8 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
           changes.notes,
           changes.transactionDate,
           changes.sphere ?? null,
+          changes.moneyPlaceId === undefined ? 0 : 1,
+          changes.moneyPlaceId ?? null,
           now,
           id,
         ],

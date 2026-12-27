@@ -10,6 +10,7 @@ export interface ListLink {
   readonly from?: LocalDate;
   readonly to?: LocalDate;
   readonly source?: TransactionSource;
+  readonly moneyPlaceId?: string;
 }
 
 /**

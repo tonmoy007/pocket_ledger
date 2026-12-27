@@ -4,6 +4,8 @@ import { Button, Dialog, HelperText, Portal, Text, TextInput } from 'react-nativ
 
 import { FormDialog } from '@/components/form-dialog';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { useTranslation } from '@/localization/i18n';
 import { positiveAmount } from '@/domain/recurring/bill';
 import type { DueBill } from '@/services/recurring-service';
@@ -18,14 +20,15 @@ export function AmountSheet({
 }: {
   due: DueBill | null;
   onDismiss: () => void;
-  onSave: (due: DueBill, amountMinor: number) => void;
+  onSave: (due: DueBill, amountMinor: number, moneyPlaceId: string | null) => void;
 }) {
   return <Portal>{due === null ? null : <AmountDialog key={due.occurrenceId} due={due} onDismiss={onDismiss} onSave={onSave} />}</Portal>;
 }
 
-function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () => void; onSave: (due: DueBill, amountMinor: number) => void }) {
+function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () => void; onSave: (due: DueBill, amountMinor: number, moneyPlaceId: string | null) => void }) {
   const { t, moneyFormat } = useTranslation();
   const words = billText(due.bill.type);
+  const wallets = useWalletChoice(due.bill.type, { billId: due.bill.id });
   // A variable bill starts empty: the usual amount is only a hint there.
   const [text, setText] = useState(() => (due.usual.isVariable ? '' : formatAmountForInput(due.usual.amountMinor)));
   const [touched, setTouched] = useState(false);
@@ -54,7 +57,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
             setText(value);
           }}
           onSubmitEditing={() => {
-            if (amountMinor !== null) onSave(due, amountMinor);
+            if (amountMinor !== null) onSave(due, amountMinor, wallets.value);
           }}
         />
         <View>
@@ -62,6 +65,9 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
             {touched && amountMinor === null ? t('bills.editor.amount.invalid') : hint}
           </HelperText>
         </View>
+        {wallets.places.length > 0 ? (
+          <WalletPicker line label={t(due.bill.type === 'expense' ? 'wallet.paidFrom' : 'wallet.receivedIn')} wallets={wallets} testID="bills-wallet" />
+        ) : null}
       </Dialog.Content>
       <Dialog.Actions>
         <Button onPress={onDismiss} testID="bills-amount-cancel">
@@ -72,7 +78,7 @@ function AmountDialog({ due, onDismiss, onSave }: { due: DueBill; onDismiss: () 
           disabled={amountMinor === null}
           testID="bills-amount-save"
           onPress={() => {
-            if (amountMinor !== null) onSave(due, amountMinor);
+            if (amountMinor !== null) onSave(due, amountMinor, wallets.value);
           }}>
           {t(words.amountSave)}
         </Button>

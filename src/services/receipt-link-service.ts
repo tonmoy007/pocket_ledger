@@ -569,6 +569,8 @@ export function createReceiptLinkService(deps: ReceiptLinkServiceDeps): ReceiptL
               transactionDate: entry.transactionDate,
               source: 'receipt',
               receiptId: receipt.id,
+              // The parts of one receipt were paid together.
+              moneyPlaceId: entry.moneyPlaceId ?? null,
             };
             await transactions.insert(created, now);
             await logs.insert(

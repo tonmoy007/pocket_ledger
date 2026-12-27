@@ -43,6 +43,7 @@ export const BACKED_UP_TABLES = [
   'transaction_receipts',
   'transaction_tags',
   'transactions',
+  'wallet_transfers',
   'wishes',
 ] as const;
 

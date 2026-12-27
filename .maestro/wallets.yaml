@@ -1,0 +1,70 @@
+# Wallets (D-262, D-266): add two on Plan, and move money between them with a charge.
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first,
+# so never run it on a phone that holds real entries.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "tab-plan"
+- scrollUntilVisible:
+    element:
+      id: "plan-wallet-add"
+    direction: DOWN
+- tapOn:
+    id: "plan-wallet-add"
+- tapOn:
+    id: "pocket-place-name"
+- inputText: "Cash"
+- tapOn:
+    id: "pocket-place-save"
+- extendedWaitUntil:
+    visible:
+      id: "plan-wallet-0"
+    timeout: 10000
+- tapOn:
+    id: "plan-wallet-add"
+- tapOn:
+    id: "pocket-place-name"
+- inputText: "City Bank"
+- tapOn:
+    id: "pocket-place-save"
+- scrollUntilVisible:
+    element:
+      id: "plan-wallet-move"
+    direction: DOWN
+- takeScreenshot: wallets-1-plan
+- tapOn:
+    id: "plan-wallet-move"
+- tapOn:
+    id: "transfer-from-1"
+- tapOn:
+    id: "transfer-to-0"
+- tapOn:
+    id: "transfer-amount"
+- inputText: "3000"
+- tapOn:
+    id: "transfer-charge"
+- inputText: "15"
+- hideKeyboard
+- takeScreenshot: wallets-2-move
+- tapOn:
+    id: "transfer-save"
+- extendedWaitUntil:
+    visible:
+      id: "plan-wallet-0"
+    timeout: 10000
+
+# The wallet's page lists the move.
+- tapOn:
+    id: "plan-wallet-0"
+- extendedWaitUntil:
+    visible:
+      id: "wallet-row-transfer"
+    timeout: 10000
+- takeScreenshot: wallets-3-page

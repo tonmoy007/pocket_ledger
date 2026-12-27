@@ -5,10 +5,12 @@ import { Chip, Menu, Searchbar, useTheme } from 'react-native-paper';
 import { DateRangeDialog } from '@/components/date-range-dialog';
 import { SelectChip } from '@/components/select-chip';
 import type { Category } from '@/domain/category/category';
+import type { MoneyPlace } from '@/domain/habit/pocket-check';
 import { categoriesFor } from '@/domain/transaction/manual-entry';
-import { FILTER_SOURCES, PERIOD_PRESETS, customRangeFilter, isFiltered, type TransactionFilter } from '@/domain/transaction/transaction-query';
+import { FILTER_SOURCES, NO_WALLET, PERIOD_PRESETS, customRangeFilter, isFiltered, type TransactionFilter } from '@/domain/transaction/transaction-query';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { WALLET_ICON } from '@/features/wallets/wallet-icon';
 import { formatDateRange } from '@/localization/format';
 import { SPHERES } from '@/domain/transaction/transaction';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -20,18 +22,21 @@ interface TransactionFiltersProps {
   readonly filter: TransactionFilter;
   readonly searchText: string;
   readonly categories: readonly Category[];
+  readonly wallets: readonly MoneyPlace[];
   readonly onSearchText: (text: string) => void;
   readonly onChange: (filter: TransactionFilter) => void;
   readonly onClear: () => void;
 }
 
 /** Search, type, period and category. Every choice is a chip that says what it filters by. */
-export function TransactionFilters({ filter, searchText, categories, onSearchText, onChange, onClear }: TransactionFiltersProps) {
+export function TransactionFilters({ filter, searchText, categories, wallets, onSearchText, onChange, onClear }: TransactionFiltersProps) {
   const { t, language } = useTranslation();
   const theme = useTheme();
-  const [menu, setMenu] = useState<'period' | 'category' | 'source' | 'sphere' | null>(null);
+  const [menu, setMenu] = useState<'period' | 'category' | 'source' | 'sphere' | 'wallet' | null>(null);
   const businessMode = useSettingsStore((state) => state.businessMode);
   const sphere = filter.sphere ?? null;
+  const walletId = filter.moneyPlaceId ?? null;
+  const wallet = wallets.find((place) => place.id === walletId) ?? null;
   const [rangeOpen, setRangeOpen] = useState(false);
 
   const offered = filter.type === null ? categories : categoriesFor(filter.type, categories);
@@ -237,6 +242,56 @@ export function TransactionFilters({ filter, searchText, categories, onSearchTex
             />
           ))}
         </Menu>
+
+        {wallets.length > 0 ? (
+          <Menu
+            visible={menu === 'wallet'}
+            onDismiss={() => setMenu(null)}
+            anchorPosition="bottom"
+            anchor={
+              <SelectChip
+                {...chip(walletId !== null)}
+                icon={wallet === null ? 'wallet-outline' : WALLET_ICON[wallet.kind]}
+                keepIcon
+                closeIcon="menu-down"
+                onClose={() => setMenu('wallet')}
+                testID="transactions-filter-wallet"
+                onPress={() => setMenu('wallet')}>
+                {walletId === null ? t('wallet.filter') : (wallet?.name ?? t(walletId === NO_WALLET ? 'wallet.filter.none' : 'wallet.filter'))}
+              </SelectChip>
+            }>
+            <Menu.Item
+              leadingIcon={walletId === null ? 'check' : undefined}
+              title={t('wallet.filter.all')}
+              testID="transactions-wallet-all"
+              onPress={() => {
+                setMenu(null);
+                onChange({ ...filter, moneyPlaceId: null });
+              }}
+            />
+            {wallets.map((place, index) => (
+              <Menu.Item
+                key={place.id}
+                leadingIcon={walletId === place.id ? 'check' : WALLET_ICON[place.kind]}
+                title={place.name}
+                testID={`transactions-wallet-${index}`}
+                onPress={() => {
+                  setMenu(null);
+                  onChange({ ...filter, moneyPlaceId: place.id });
+                }}
+              />
+            ))}
+            <Menu.Item
+              leadingIcon={walletId === NO_WALLET ? 'check' : 'help-circle-outline'}
+              title={t('wallet.filter.none')}
+              testID="transactions-wallet-none"
+              onPress={() => {
+                setMenu(null);
+                onChange({ ...filter, moneyPlaceId: NO_WALLET });
+              }}
+            />
+          </Menu>
+        ) : null}
 
         {isFiltered(filter) || searchText.trim().length > 0 ? (
           <Chip mode="outlined" icon="filter-remove-outline" testID="transactions-filter-clear" onPress={onClear}>

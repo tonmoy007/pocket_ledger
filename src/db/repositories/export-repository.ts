@@ -17,6 +17,7 @@ export interface ExportSourceRow {
   readonly source: TransactionSource;
   /** Live receipts linked to the entry (D-99). */
   readonly receiptCount: number;
+  readonly walletName: string | null;
 }
 
 interface Row {
@@ -33,6 +34,7 @@ interface Row {
   notes: string | null;
   source: TransactionSource;
   receipt_count: number;
+  wallet_name: string | null;
 }
 
 export interface ExportRepository {
@@ -49,11 +51,12 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
       const rows = await db.getAll<Row>(
         `SELECT t.id, t.transaction_date, t.type, t.amount_minor, t.currency, t.category_id,
                 c.name AS category_name, c.is_default AS category_is_default,
-                t.merchant, t.description, t.notes, t.source,
+                t.merchant, t.description, t.notes, t.source, p.name AS wallet_name,
                 (SELECT count(*) FROM transaction_receipts l
                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
+           LEFT JOIN money_places p ON p.id = t.money_place_id
           WHERE t.deleted_at IS NULL
             AND (? IS NULL OR t.transaction_date >= ?) AND (? IS NULL OR t.transaction_date <= ?)
           ORDER BY t.transaction_date, t.created_at, t.id`,
@@ -71,6 +74,7 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
         notes: row.notes,
         source: row.source,
         receiptCount: row.receipt_count,
+        walletName: row.wallet_name,
       }));
     },
   };

@@ -27,6 +27,7 @@ import { normalizeCategoryName, type Category } from '@/domain/category/category
 import { guessIcon } from '@/domain/category/category-ranking';
 import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
+import { canHaveWallet, walletForProvider } from '@/domain/habit/wallets';
 import { addDays, isValidLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import {
@@ -56,6 +57,8 @@ import { suggestionText } from '@/features/categories/suggestion-text';
 import { LimitMeters } from '@/features/limits/limit-meter';
 import { AMOUNT_MAX_FONT_SCALE, amountFontSize } from '@/features/transactions/amount-size';
 import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
@@ -102,6 +105,7 @@ interface EntryParams {
   readonly categoryId?: string;
   readonly sphere?: string;
   readonly wishId?: string;
+  readonly moneyPlaceId?: string;
   [key: string]: string | string[] | undefined;
 }
 
@@ -155,6 +159,11 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   );
   const [form, setForm] = useState<EntryForm>(initial);
   const locked = editing ? lockedFields(editing.source) : NOTHING_LOCKED;
+  const wallets = useWalletChoice(form.type, {
+    initial: editing ? (editing.moneyPlace?.id ?? null) : typeof params.moneyPlaceId === 'string' ? params.moneyPlaceId : undefined,
+    ...(editing?.moneyPlace == null ? {} : { keepId: editing.moneyPlace.id }),
+  });
+  const walletFits = editing === undefined || canHaveWallet(editing);
   const [loaded, setLoaded] = useState<CategoriesState>({ status: 'loading' });
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -276,7 +285,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     }
   };
 
-  const dirty = editing ? hasEntryChanged(form, initial) : isEntryDirty(form);
+  const dirty = editing ? hasEntryChanged({ ...form, moneyPlaceId: wallets.value }, initial) : isEntryDirty(form);
   usePreventRemove(exit === null && handoff === null && dirty, () => setConfirmDiscard(true));
 
   useEffect(() => {
@@ -303,6 +312,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     if (shopCredit && form.type === 'expense' && base.merchant === null) return;
     const input = {
       ...base,
+      // Shop credit is paid later, so no wallet has paid yet; Baki Khata asks when it is settled.
+      ...(walletFits ? { moneyPlaceId: shopCredit && form.type === 'expense' ? null : wallets.value } : {}),
       ...(pasted === null ? {} : { pasted: true, externalRefHash: pasted.hash }),
       ...(shopCredit && form.type === 'expense' ? { shopCredit: true } : {}),
     };
@@ -433,6 +444,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
               onFill={(fill) => {
                 setPasted(fill);
                 setFeeAdded(false);
+                // Two wallets of the sender's kind, or none: the user says which.
+                wallets.choose(walletForProvider(fill.draft.provider, wallets.places)?.id ?? null);
                 // Cash out fills only its fee (D-153); with no fee the amount stays empty for the user.
                 const amountMinor = fill.draft.amountMinor;
                 setForm((current) => {
@@ -454,6 +467,24 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
                 fill={pasted}
                 feeAdded={feeAdded}
                 money={money}
+                onMove={() => {
+                  const { move, provider } = pasted.draft;
+                  if (move === null) return;
+                  const own = walletForProvider(provider, wallets.places)?.id;
+                  const cash = wallets.places.filter((place) => place.kind === 'cash');
+                  const other = cash.length === 1 && cash[0]?.id !== own ? cash[0]?.id : undefined;
+                  const [from, to] = move.direction === 'out' ? [own, other] : [undefined, own];
+                  setHandoff({
+                    pathname: '/plan/transfer',
+                    params: {
+                      amount: amountInputText(move.amountMinor),
+                      ...(move.chargeMinor === null || move.chargeMinor === 0 ? {} : { charge: amountInputText(move.chargeMinor) }),
+                      ...(from === undefined ? {} : { from }),
+                      ...(to === undefined ? {} : { to }),
+                      ...(pasted.draft.date === null ? {} : { date: pasted.draft.date }),
+                    },
+                  });
+                }}
                 onAddFee={() => {
                   const fee = pasted.draft.feeMinor;
                   if (fee === null) return;
@@ -464,6 +495,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             ) : null}
             {form.type === 'expense' && pasted === null ? (
               <EntryShortcuts
+                onMove={() => setHandoff({ pathname: '/plan/transfer', params: { amount: form.amount } })}
                 onLent={() => setHandoff({ pathname: '/baki/new', params: { kind: 'lent', amount: form.amount } })}
                 onBorrowed={() => setHandoff({ pathname: '/baki/new', params: { kind: 'borrowed', amount: form.amount } })}
                 onWish={() => setHandoff({ pathname: '/wishes', params: { amount: form.amount, name: form.description || form.merchant } })}
@@ -489,6 +521,10 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             <ShopCreditSwitch value={shopCredit} merchantMissing={showErrors && form.merchant.trim().length === 0} onChange={setShopCredit} />
           ) : null}
         </View>
+
+        {walletFits && !(shopCredit && form.type === 'expense') ? (
+          <WalletPicker label={t(form.type === 'expense' ? 'wallet.paidFrom' : 'wallet.receivedIn')} wallets={wallets} keep={editing?.moneyPlace ?? null} testID="entry-wallet" />
+        ) : null}
 
         <View style={styles.section}>
           <Text variant="titleSmall">{t('entry.category')}</Text>

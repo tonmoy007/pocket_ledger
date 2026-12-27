@@ -2140,7 +2140,8 @@ A weekly cash count that finds the money that went unrecorded. This is what keep
 - **Lent or on credit:** a "Lent / gave on credit" chip records the gap, or part of it, as money lent to a named party (§23.5.7) rather than as an expense. It is available from H1.
 - **Guardrails:** skipping changes nothing and shows no reminder until the next week. The first check only sets the baseline. A gap above 50% of the week's logged spending, or above ৳500 when little was logged, asks the user to recheck the count before saving. The check, its snapshots and its reconcile entries are saved and undone together.
 - **Reconcile entries in analysis:** they count in totals, the balance and budgets. They are left out of spending patterns, anomaly baselines, recurring and bill detection, Worth it?, duplicate warnings and the category suggester's training, and are labelled in reports. "Untracked" is a seeded category that cannot be merged into and is not offered in the manual picker.
-- **Data:** `money_places`, `balance_snapshots`, a `reconcile` value for `transactions.source`.
+- **Wallets (2026-12-27, D-262 to D-266):** each money place is a wallet with a running balance: the last count, plus what came in, minus what went out since. An entry can name its wallet (Paid from, Received in); without one it is "Not set". Moving money between wallets is neither income nor spending. The next count corrects every balance. The app never contacts a bank or wallet.
+- **Data:** `money_places`, `balance_snapshots`, a `reconcile` value for `transactions.source`, `money_place_id` on entries and debts, `wallet_transfers`.
 
 ### 23.5.3 Beton Din 60 (salary-day 60 seconds). Phase H1
 
@@ -2333,6 +2334,7 @@ New tables and columns, added by migration in the phase that first needs them. C
 | `transaction_tags` | H2 | Worth it? tag, kept apart from `transactions` |
 | `story_log` | H2 | Facts shown each week and the rule chosen |
 | `habit_rules` | H2 | The user's weekly rule |
+| `transactions.money_place_id`, `iou_entries.money_place_id`, `wallet_transfers` | Migration 015 | The wallet of an entry or debt, and moves between wallets |
 | `parties`, `iou_entries` | H3 | People and shops; lent, borrowed, shop credit, repayments |
 | `wishes` | H3 | 48-hour list |
 | `transactions.external_ref_hash` | H3 | Duplicate warning for pasted messages |
@@ -2440,6 +2442,7 @@ The owner asked for research on making receipt scanning smoother, then chose to 
 
 | Section | Change | Decided by |
 |---|---|---|
+| §23.5.2, §23.9 | Wallets with a running balance, the wallet of an entry, moves between wallets (2026-12-27, D-262 to D-266) | Owner; details default |
 | §8.7 | Scanning no longer starts at once: Start, or one second of holding still. Movable frame, photo strip with missing parts, retake, remove and crop for one photo, Scan again (2026-12-27, D-252, D-253) | Owner; details default |
 | §8.7 | Every line keeps a place on a saved photo; a clean reading of a row replaces a garbled one (2026-12-27, D-254) | Owner; details default |
 | §8.7 | Rows on curved paper, joins that step over a row, and the part above a scan started too low (2026-12-27, D-258) | Owner; details default |

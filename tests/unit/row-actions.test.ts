@@ -54,10 +54,13 @@ describe('making an entry again, or repeating it (D-255, D-256)', () => {
     notes: null,
     transactionDate: '2026-11-30',
     source: 'manual',
+    moneyPlace: null,
   } as const;
 
   it('fills a new entry without its date', () => {
     expect(addAgainParams(entry)).toEqual({ type: 'expense', amount: '1200.50', categoryId: 'cat_utilities', merchant: 'Link3', description: 'Internet' });
+    // The same wallet again; the form refuses it if it was removed since.
+    expect(addAgainParams({ ...entry, moneyPlace: { id: 'bkash', name: 'bKash', kind: 'bkash' } })).toMatchObject({ moneyPlaceId: 'bkash' });
   });
 
   it('fills the repeat form and survives the trip through route parameters', () => {

@@ -53,12 +53,13 @@ export function entryFormFromTransaction(transaction: TransactionDetail): EntryF
     description: transaction.description ?? '',
     notes: transaction.notes ?? '',
     ...(transaction.sphere === undefined ? {} : { sphere: transaction.sphere }),
+    moneyPlaceId: transaction.moneyPlace?.id ?? null,
   };
 }
 
 /** True when the form differs from what it started as, ignoring surrounding spaces. */
 export function hasEntryChanged(form: EntryForm, initial: EntryForm): boolean {
-  const keys: readonly (keyof EntryForm)[] = ['type', 'amount', 'categoryId', 'date', 'merchant', 'description', 'notes', 'sphere'];
+  const keys: readonly (keyof EntryForm)[] = ['type', 'amount', 'categoryId', 'date', 'merchant', 'description', 'notes', 'sphere', 'moneyPlaceId'];
   return keys.some((key) => {
     const a = form[key];
     const b = initial[key];
@@ -119,6 +120,8 @@ export const transactionSnapshotSchema = z
     deletedAt: z.string().min(1).nullable(),
     /** Absent in logs written before H3. */
     sphere: z.enum(['household', 'business']).optional(),
+    /** Absent in logs written before wallets (D-262). */
+    moneyPlaceId: z.string().min(1).max(64).nullable().optional(),
   })
   .strict();
 
@@ -127,7 +130,7 @@ export type TransactionSnapshot = z.infer<typeof transactionSnapshotSchema>;
 /** The editable fields of a snapshot, as an update writes them. */
 export type TransactionChanges = Pick<
   TransactionSnapshot,
-  'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'transactionDate' | 'sphere'
+  'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'transactionDate' | 'sphere' | 'moneyPlaceId'
 >;
 
 export function changesOf(snapshot: TransactionChanges): TransactionChanges {
@@ -140,14 +143,16 @@ export function changesOf(snapshot: TransactionChanges): TransactionChanges {
     notes: snapshot.notes,
     transactionDate: snapshot.transactionDate,
     ...(snapshot.sphere === undefined ? {} : { sphere: snapshot.sphere }),
+    ...(snapshot.moneyPlaceId === undefined ? {} : { moneyPlaceId: snapshot.moneyPlaceId }),
   };
 }
 
 export function sameChanges(a: TransactionChanges, b: TransactionChanges): boolean {
   const x = changesOf(a);
   const y = changesOf(b);
-  const keys = (Object.keys(x) as (keyof TransactionChanges)[]).filter((key) => key !== 'sphere');
-  // A missing sphere means "unchanged", so an older log or form never resets it.
+  const keys = (Object.keys(x) as (keyof TransactionChanges)[]).filter((key) => key !== 'sphere' && key !== 'moneyPlaceId');
+  // A missing sphere or wallet means "unchanged", so an older log or form never resets it.
   const sphereSame = x.sphere === undefined || y.sphere === undefined || x.sphere === y.sphere;
-  return sphereSame && keys.every((key) => x[key] === y[key]);
+  const placeSame = x.moneyPlaceId === undefined || y.moneyPlaceId === undefined || x.moneyPlaceId === y.moneyPlaceId;
+  return sphereSame && placeSame && keys.every((key) => x[key] === y[key]);
 }

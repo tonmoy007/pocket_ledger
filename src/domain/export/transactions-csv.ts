@@ -20,6 +20,8 @@ export interface ExportRow {
   readonly source: TransactionSource;
   /** Live receipts linked to the entry (D-99). */
   readonly receiptCount: number;
+  /** The wallet that paid or got the money (D-262); null when not set. */
+  readonly walletName: string | null;
 }
 
 export interface CsvLabels {
@@ -35,6 +37,7 @@ export interface CsvLabels {
     readonly source: string;
     readonly receipts: string;
     readonly id: string;
+    readonly wallet: string;
   };
   readonly types: Readonly<Record<TransactionType, string>>;
   readonly sources: Readonly<Record<TransactionSource, string>>;
@@ -73,7 +76,7 @@ function line(cells: readonly string[]): string {
 export function buildTransactionsCsv(rows: readonly ExportRow[], labels: CsvLabels): string {
   const h = labels.headers;
   const out: string[] = [
-    line([h.date, h.type, h.amount, h.currency, h.category, h.merchant, h.description, h.notes, h.source, h.receipts, h.id]),
+    line([h.date, h.type, h.amount, h.currency, h.category, h.merchant, h.description, h.notes, h.source, h.receipts, h.id, h.wallet]),
   ];
   for (const row of rows) {
     out.push(
@@ -89,6 +92,8 @@ export function buildTransactionsCsv(rows: readonly ExportRow[], labels: CsvLabe
         labels.sources[row.source],
         String(row.receiptCount),
         row.id,
+        // Last, so a sheet made from an earlier export keeps its columns.
+        row.walletName ?? '',
       ]),
     );
   }

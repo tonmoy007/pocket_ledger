@@ -23,6 +23,8 @@ import { useUndoStore } from '@/stores/undo-store';
 import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
+import { canHaveWallet } from '@/domain/habit/wallets';
+import { WALLET_ICON } from '@/features/wallets/wallet-icon';
 import { ReceiptsSection } from './receipts-section';
 import { useUndone } from './undo-snackbar';
 
@@ -133,6 +135,15 @@ export function TransactionDetailScreen() {
       icon: expense ? 'storefront-outline' : 'account-arrow-left-outline',
       label: t(expense ? 'detail.paidTo' : 'detail.receivedFrom'),
       value: transaction.merchant,
+    });
+  }
+  // An older entry says "Not set" too: that is why it is in no wallet's balance.
+  if (transaction.onShopCredit || canHaveWallet(transaction)) {
+    rows.push({
+      key: 'wallet',
+      icon: transaction.moneyPlace === null ? 'wallet-outline' : WALLET_ICON[transaction.moneyPlace.kind],
+      label: t(expense ? 'wallet.paidFrom' : 'wallet.receivedIn'),
+      value: transaction.onShopCredit ? t('wallet.onShopCredit') : (transaction.moneyPlace?.name ?? t('wallet.notSet')),
     });
   }
   if (transaction.description !== null) {

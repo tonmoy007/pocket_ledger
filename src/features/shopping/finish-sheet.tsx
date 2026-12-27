@@ -14,6 +14,8 @@ import { formatAmountForInput, MAX_AMOUNT_MINOR, parseAmountToMinor } from '@/do
 import { basketEstimate } from '@/domain/shopping/basket';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
+import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
+import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { BasketView, ShoppingTrip } from '@/services/shopping-service';
@@ -121,6 +123,7 @@ function FinishForm({
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const { transactions } = useTransactionServices();
+  const wallets = useWalletChoice('expense');
   const [id] = useState(randomUUID);
   // What was bought when the sheet opened: saving clears the list underneath.
   const [bought] = useState(lines);
@@ -147,7 +150,7 @@ function FinishForm({
         return;
       }
       const description = tripSummary(bought.map((line) => itemDisplayName(line.row.item, language)), t, language);
-      const addTo = (categoryId: string) => transactions.addManual({ id, type: 'expense', amountMinor, categoryId, transactionDate: date, merchant, description, notes: null });
+      const addTo = (categoryId: string) => transactions.addManual({ id, type: 'expense', amountMinor, categoryId, transactionDate: date, merchant, description, notes: null, moneyPlaceId: wallets.value });
       const [first, second] = CATEGORY_IDS;
       await addTo(first).catch((error: unknown) => {
         if (error instanceof TransactionSaveError && error.code === 'CATEGORY_NOT_FOUND') return addTo(second);
@@ -200,6 +203,7 @@ function FinishForm({
             ))}
           </ScrollView>
         ) : null}
+        <WalletPicker line label={t('wallet.paidFrom')} wallets={wallets} testID="shopping-finish-wallet" />
         <Button mode="outlined" icon="calendar" contentStyle={styles.date} testID="shopping-finish-date" onPress={onPickDate}>
           {formatDate(date, language)}
         </Button>

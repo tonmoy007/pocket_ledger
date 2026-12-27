@@ -62,7 +62,8 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `recurring_expenses` | Bills and other regular payments the user created or confirmed (SRS §6.5) | `merchant_key`; `interval_days` required only for `custom`; `start_date` is the schedule's first due date (moved when the user changes the schedule, D-82); `next_due_date` is the first due date not yet written; `is_variable`, `remind_days_before` (0 to 14), `ended_at` (stopped tracking, history kept) since migration 007. `amount_minor` is the expected amount the user set; the usual amount is derived from payments |
 | `recurring_occurrences` | One row per bill and due date (D-56, migration 007) | `state` open / paid / skipped / lapsed; `transaction_id` set exactly when paid, unique per entry; UNIQUE (`recurring_id`, `due_date`). Written only up to today plus the bill's lead time; older passed due dates are lapsed, never paid. Backed up; `ledger_version` triggers |
 | `insight_dismissals` | Dismissed insight keys | SRS §9.4. Also holds dismissed bill suggestions, keyed `recurring:<group>:<interval>` (D-80) |
-| `money_places` | Where money is held (migration 008) | `kind` cash / bkash / nagad / bank / other; `sort_order`; `archived_at`. Not an account ledger: only counts are stored per place |
+| `money_places` | Where money is held (migration 008) | `kind` cash / bkash / nagad / bank / other; `sort_order`; `archived_at`. Shown to the user as wallets (D-262). Balances are computed, never stored |
+| `wallet_transfers` | The user's own money moved between two wallets (migration 015, D-266) | `from_place_id` and `to_place_id` (different), `amount_minor` above 0, `transfer_date`, `note`, `deleted_at` (undo). Never part of an income or spending total |
 | `pocket_checks` | One count of money on hand (migration 008) | `as_of_date` (local), `counted_at` (UTC), `total_minor`, `expected_minor` (`null` for the baseline), `deleted_at` (undo). The latest live count is the anchor of money on hand (D-49) |
 | `balance_snapshots` | The amount counted in each place for one count | UNIQUE (`check_id`, `money_place_id`) |
 | `reconcile_links` | The entries a count created (`source = reconcile`) | `transaction_id` primary key, `check_id`. These entries belong to their count and are never "after" it |
@@ -122,6 +123,7 @@ Schema facts that shape these migrations:
 | 11 | `011-helpers-workflows.ts` | `workflow_runs` (CHECKs on workflow, trigger and status; `refs` JSON of ids and photo file names, at most 4,000 characters; indexes on status and workflow) and `helper_stats` (primary key helper and day, WITHOUT ROWID). Both on the backup exclusion list, no `ledger_version` triggers |
 | 13 | `013-shopping-list.ts` | `items`, `item_names`, `item_images`, `items_kept_apart`, `shopping_items`, `item_purchases` with their unique indexes. All STRICT, backed up, with `ledger_version` triggers (D-216 to D-223) |
 | 14 | `014-receipt-names.ts` | `receipt_names` with an index on its item. STRICT, backed up, with `ledger_version` triggers (D-224) |
+| 15 | `015-wallets.ts` | Nullable `money_place_id` on `transactions` and `iou_entries`, with partial indexes, and `wallet_transfers` with its indexes. STRICT, backed up, with `ledger_version` triggers (D-262, D-266). No existing row changes |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.

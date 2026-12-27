@@ -6,6 +6,7 @@ import { getSchemaVersion } from '@/db/migrate';
 import { BETA_WINDOW_DAYS, untrackedShare, type UntrackedShare } from '@/domain/beta/report';
 import { createRecurringRepository } from '@/db/repositories/recurring-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { fitsType, type Category } from '@/domain/category/category';
 import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
@@ -43,6 +44,7 @@ import { dueDatesBetween, timesPerYear } from '@/domain/recurring/schedule';
 import { MAX_AMOUNT_MINOR } from '@/domain/money/money';
 import type { OpeningBalance } from '@/domain/settings/settings';
 import type { NewTransaction } from '@/domain/transaction/transaction';
+import { readWalletBalances } from '@/services/wallet-service';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 import { createDerivedCache, type DerivedCache } from './derived-cache';
@@ -110,6 +112,8 @@ export interface PocketCheckStart {
   /** Money on hand from the last count; null before the first count, which only sets the baseline. */
   readonly expectedMinor: number | null;
   readonly onHand: MoneyOnHand;
+  /** What the records say is in each place now (D-262); a place not counted last time is left out. */
+  readonly expectedByPlace: ReadonlyMap<string, number>;
   readonly weekSpendMinor: number;
   /** The user's most common everyday categories, for one-tap chips. */
   readonly chips: readonly Category[];
@@ -184,7 +188,7 @@ export interface HabitService {
   linkToPot(potId: string, target: { readonly categoryId: string } | { readonly recurringId: string }): Promise<void>;
   unlink(linkId: string): Promise<void>;
   /** "Got it back": a repayment of money lent, dated today. */
-  recordRepaid(partyId: string, amountMinor: number, newId: string): Promise<{ readonly undoGroupId: string }>;
+  recordRepaid(partyId: string, amountMinor: number, newId: string, moneyPlaceId?: string | null): Promise<{ readonly undoGroupId: string }>;
   undo(groupId: string): Promise<void>;
   /** Counts for the beta report over the last three weeks; no amounts or names (docs/beta). */
   betaUsage(): Promise<{ readonly counts: UsageCounts; readonly schemaVersion: number; readonly share: UntrackedShare }>;
@@ -411,6 +415,7 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
       const lastCheck = await habit.latestCheck();
       const lastCounts = new Map(lastCheck === null ? [] : (await habit.snapshotsOf(lastCheck.id)).map((row) => [row.placeId, row.amountMinor]));
       const onHand = await readOnHand(habit, today, context.openingBalance);
+      const { balances } = await readWalletBalances(deps.db, places, today);
       const weekSpendMinor = await habit.spendBetween(addDays(today, -6), today);
 
       const categories = createCategoryRepository(deps.db);
@@ -430,6 +435,7 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
         lastCounts,
         expectedMinor: onHand.kind === 'counted' ? onHand.amountMinor : null,
         onHand,
+        expectedByPlace: new Map([...balances].flatMap(([placeId, balance]) => (balance.kind === 'counted' ? [[placeId, balance.balanceMinor] as const] : []))),
         weekSpendMinor,
         chips,
         offers: await listOffers(habit),
@@ -750,7 +756,7 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
       await createHabitRepository(deps.db).deleteLink(linkId);
     },
 
-    async recordRepaid(partyId, amountMinor, newId) {
+    async recordRepaid(partyId, amountMinor, newId, moneyPlaceId = null) {
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > MAX_AMOUNT_MINOR || newId.length === 0) {
         throw new HabitError('INVALID_INPUT');
       }
@@ -760,7 +766,8 @@ export function createHabitService(deps: HabitServiceDeps): HabitService {
         const habit = createHabitRepository(tx);
         const groupId = deps.newId();
         if ((await habit.findIou(newId)) !== null) return { undoGroupId: groupId };
-        await habit.insertIou({ id: newId, partyId, kind: 'repaid_to_me', amountMinor, date: today, checkId: null }, now);
+        if (moneyPlaceId !== null && !(await createWalletRepository(tx).isActive(moneyPlaceId))) throw new HabitError('NOT_FOUND');
+        await habit.insertIou({ id: newId, partyId, kind: 'repaid_to_me', amountMinor, date: today, checkId: null, moneyPlaceId }, now);
         await log(tx, 'iou_entry', newId, 'create', null, { id: newId }, groupId, now);
         return { undoGroupId: groupId };
       });

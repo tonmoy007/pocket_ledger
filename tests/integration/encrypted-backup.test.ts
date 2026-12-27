@@ -227,6 +227,23 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(await attachedSchemas(main.executor)).toEqual(['main']);
   });
 
+  it('brings wallets, the wallet of each entry and moves between wallets back (D-262)', async () => {
+    const run = main.executor.run.bind(main.executor);
+    for (const [id, kind] of [['w-cash', 'cash'], ['w-bank', 'bank']]) {
+      await run('INSERT INTO money_places (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [id ?? '', id ?? '', kind ?? '', NOW, NOW]);
+    }
+    await run("UPDATE transactions SET money_place_id = 'w-cash' WHERE id = 'a-t1'", []);
+    await run("INSERT INTO wallet_transfers (id, from_place_id, to_place_id, amount_minor, transfer_date, created_at, updated_at) VALUES ('m1', 'w-bank', 'w-cash', 5000, '2026-12-09', ?, ?)", [NOW, NOW]);
+    const before = await fingerprint(main.executor);
+    await write();
+    await run('DELETE FROM wallet_transfers', []);
+    await run('UPDATE transactions SET money_place_id = NULL', []);
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    expect(await fingerprint(main.executor)).toEqual(before);
+    expect(await main.executor.getFirst("SELECT money_place_id AS w FROM transactions WHERE id = 'a-t1'", [])).toEqual({ w: 'w-cash' });
+    expect(await main.executor.getFirst('SELECT from_place_id AS f, to_place_id AS t, amount_minor AS a FROM wallet_transfers', [])).toEqual({ f: 'w-bank', t: 'w-cash', a: 5000 });
+  });
+
   it('brings item photos back on a fresh install (D-219)', async () => {
     await main.executor.run("INSERT INTO items (id, name, created_at, updated_at) VALUES ('i1', 'Tea', ?, ?)", [NOW, NOW]);
     await main.executor.run("INSERT INTO item_images (item_id, jpeg_base64, updated_at) VALUES ('i1', '/9j/4AAQSkZJRg==', ?)", [NOW]);

@@ -4,6 +4,7 @@ import { createCategoryRepository } from '@/db/repositories/category-repository'
 import { createHabitRepository } from '@/db/repositories/habit-repository';
 import { createLoopRepository, type LoopRepository } from '@/db/repositories/loop-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { normalizeCategoryName } from '@/domain/category/category';
 import type { Weekday } from '@/domain/dashboard/dashboard';
@@ -371,6 +372,7 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
       return deps.db.transaction(async (tx) => {
         const habit = createHabitRepository(tx);
         const repo = createLoopRepository(tx);
+        if (data.moneyPlaceId !== null && !(await createWalletRepository(tx).isActive(data.moneyPlaceId))) throw new LoopError('NOT_FOUND');
         const groupId = deps.newId();
         if ((await habit.findIou(data.id)) !== null) return { undoGroupId: groupId };
         let partyId = data.partyId;
@@ -388,7 +390,7 @@ export function createLoopService(deps: LoopServiceDeps): LoopService {
         const balance = partyBalance(party, await repo.listIous(partyId), data.date);
         const problem = repaymentProblem(data.kind, data.amountMinor, balance);
         if (problem !== null) throw new LoopError(problem);
-        await habit.insertIou({ id: data.id, partyId, kind: data.kind, amountMinor: data.amountMinor, date: data.date, checkId: null, note: data.note }, now);
+        await habit.insertIou({ id: data.id, partyId, kind: data.kind, amountMinor: data.amountMinor, date: data.date, checkId: null, note: data.note, moneyPlaceId: data.moneyPlaceId }, now);
         await log(tx, 'iou_entry', data.id, 'create', null, { id: data.id }, groupId, now);
         return { undoGroupId: groupId };
       });

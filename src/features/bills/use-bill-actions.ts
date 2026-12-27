@@ -20,7 +20,8 @@ export interface BillActions {
   /** The occurrence being written, so its buttons show a spinner and other taps wait. */
   readonly busyId: string | null;
   readonly notice: BillNotice | null;
-  paid(due: DueBill, amountMinor?: number): Promise<void>;
+  /** `moneyPlaceId` left out: the wallet that paid it last time (D-263). */
+  paid(due: DueBill, amountMinor?: number, moneyPlaceId?: string | null): Promise<void>;
   link(due: DueBill): Promise<void>;
   skip(due: DueBill): Promise<void>;
   undo(): Promise<void>;
@@ -71,9 +72,9 @@ export function useBillActions(onChanged: () => void): BillActions {
   return {
     busyId,
     notice,
-    paid: (due, amountMinor) =>
+    paid: (due, amountMinor, moneyPlaceId) =>
       run(due.occurrenceId, async () => {
-        const result = await service.markPaid({ occurrenceId: due.occurrenceId, transactionId: due.payTransactionId, amountMinor });
+        const result = await service.markPaid({ occurrenceId: due.occurrenceId, transactionId: due.payTransactionId, amountMinor, moneyPlaceId });
         // The same step a typed income starts: the offer to split it into pots (D-134).
         if (due.bill.type === 'income' && result.status === 'paid') {
           workflows
@@ -81,7 +82,9 @@ export function useBillActions(onChanged: () => void): BillActions {
             .catch(() => undefined);
         }
         const amount = formatAmount(amountMinor ?? due.usual.amountMinor, moneyFormat, { alwaysShowFraction: false });
-        return { message: t(billText(due.bill.type).donePaid, { name: due.bill.name, amount }), undoGroupId: result.undoGroupId };
+        const done = t(billText(due.bill.type).donePaid, { name: due.bill.name, amount });
+        const wallet = result.moneyPlaceName;
+        return { message: wallet === null ? done : `${done} ${t(due.bill.type === 'expense' ? 'wallet.done.from' : 'wallet.done.in', { wallet })}`, undoGroupId: result.undoGroupId };
       }),
     link: (due) =>
       run(due.occurrenceId, async () => {

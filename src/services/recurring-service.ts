@@ -1,7 +1,9 @@
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createRecurringRepository, type PaymentRecord, type RecurringRepository } from '@/db/repositories/recurring-repository';
+import { createHabitRepository } from '@/db/repositories/habit-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
+import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { fitsType, type Category } from '@/domain/category/category';
 import { addDays, daysBetween, toLocalDate, type LocalDate } from '@/domain/date/local-date';
@@ -106,6 +108,8 @@ export interface PaidResult {
   readonly transactionId: string;
   /** Pass to `undo`. Null when nothing was written. */
   readonly undoGroupId: string | null;
+  /** The wallet it was recorded from; null when none is set. */
+  readonly moneyPlaceName: string | null;
 }
 
 export interface RecurringService {
@@ -123,7 +127,7 @@ export interface RecurringService {
    * payee, `source = recurring`, and marks the due date paid, in one transaction. The tap is the
    * user's confirmation.
    */
-  markPaid(input: { readonly occurrenceId: string; readonly transactionId: string; readonly amountMinor?: number }): Promise<PaidResult>;
+  markPaid(input: { readonly occurrenceId: string; readonly transactionId: string; readonly amountMinor?: number; readonly moneyPlaceId?: string | null }): Promise<PaidResult>;
   /** "Looks paid on the 4th?" Yes: links that entry to the due date. Never called without the tap. */
   linkPayment(occurrenceId: string, transactionId: string): Promise<{ readonly undoGroupId: string }>;
   /** Not this time: the due date is skipped and no entry is made. */
@@ -489,13 +493,19 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
         const transactions = createTransactionRepository(tx);
         // The id was made when the card was built: a second tap finds it and writes nothing.
         if (await transactions.exists(input.transactionId)) {
-          return { status: 'already_paid', transactionId: input.transactionId, undoGroupId: null };
+          return { status: 'already_paid', transactionId: input.transactionId, undoGroupId: null, moneyPlaceName: null };
         }
         const occurrence = await openOccurrence(tx, input.occurrenceId);
         const repo = createRecurringRepository(tx);
         const bill = await repo.findBill(occurrence.recurringId);
         if (bill === null) throw new RecurringError('NOT_FOUND');
         const usual = usualAmount(bill, await repo.paidAmounts(bill.id, USUAL_WINDOW));
+
+        // One tap asks nothing: the wallet that paid it last time, or the last used one. The message
+        // after the tap names it, and the entry's page changes it (D-263).
+        const wallets = createWalletRepository(tx);
+        if (input.moneyPlaceId != null && !(await wallets.isActive(input.moneyPlaceId))) throw new RecurringError('INVALID_INPUT');
+        const moneyPlaceId = input.moneyPlaceId !== undefined ? input.moneyPlaceId : ((await wallets.lastUsedForBill(bill.id)) ?? (await wallets.lastUsed(bill.type)));
 
         const transaction: NewTransaction = {
           id: input.transactionId,
@@ -508,6 +518,7 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
           transactionDate: today,
           source: 'recurring',
           receiptId: null,
+          moneyPlaceId,
         };
         const groupId = deps.newId();
         await transactions.insert(transaction, now);
@@ -517,7 +528,8 @@ export function createRecurringService(deps: RecurringServiceDeps): RecurringSer
           now,
         );
         await logOccurrence(tx, occurrence, { id: occurrence.id, state: 'paid', transactionId: transaction.id }, groupId, now);
-        return { status: 'paid', transactionId: transaction.id, undoGroupId: groupId };
+        const place = (await createHabitRepository(tx).listPlaces(false)).find((item) => item.id === moneyPlaceId);
+        return { status: 'paid', transactionId: transaction.id, undoGroupId: groupId, moneyPlaceName: place?.name ?? null };
       });
     },
 
