@@ -1,4 +1,3 @@
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -6,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, IconButton, Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
+import { DatePicker } from '@/components/date-picker';
 import { SelectChip } from '@/components/select-chip';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { ActionButton } from '@/components/action-button';
@@ -15,7 +15,7 @@ import { useStateToast } from '@/components/use-state-toast';
 import { normalizeCategoryName, type Category } from '@/domain/category/category';
 import { CATEGORY_COLORS } from '@/domain/category/category-style';
 import { guessIcon } from '@/domain/category/category-ranking';
-import { addDays, makeLocalDate, toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 import { DEFAULT_REMIND_DAYS, positiveAmount, REMIND_DAYS_MAX, VARIABLE_HINT_CATEGORIES } from '@/domain/recurring/bill';
 import { FREQUENCIES, MAX_INTERVAL_DAYS, type Frequency } from '@/domain/recurring/schedule';
@@ -199,13 +199,6 @@ function EditorForm({
     }
   };
 
-  const onPick = (event: DateTimePickerEvent, picked?: Date) => {
-    setPicking(false);
-    if (event.type !== 'set' || !picked) return;
-    const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
-    if (date !== null) set({ nextDueDate: date });
-  };
-
   useStateToast(error === null ? null : { key: error, message: error, tone: 'error', testID: 'bill-editor-error' }, () => setError(null));
 
   const remindLabel =
@@ -304,7 +297,17 @@ function EditorForm({
           <Button mode="outlined" icon="calendar" contentStyle={styles.dateButton} testID="bill-editor-next-due" onPress={() => setPicking(true)}>
             {shortDate(form.nextDueDate, language, today)}
           </Button>
-          {picking ? <DateTimePicker value={new Date(`${form.nextDueDate}T12:00:00`)} mode="date" onChange={onPick} /> : null}
+          <DatePicker
+            visible={picking}
+            value={form.nextDueDate}
+            title={t('bills.editor.nextDue')}
+            shortcuts={false}
+            onDismiss={() => setPicking(false)}
+            onPick={(nextDueDate) => {
+              setPicking(false);
+              set({ nextDueDate });
+            }}
+          />
         </View>
 
         <View style={styles.switchRow}>

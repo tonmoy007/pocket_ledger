@@ -1,9 +1,9 @@
+import { DatePicker } from '@/components/date-picker';
 import { useKeyboardOverlap } from '@/components/use-keyboard-overlap';
 import { SelectChip } from '@/components/select-chip';
 import { foreignCurrencyMark } from '@/domain/receipt/currency-mark';
 import { receiptTolerance } from '@/domain/receipt/reconcile';
 import { currencyNameKey } from '@/features/currency/currency-labels';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -37,7 +37,7 @@ import type { CategorySuggestion } from '@/domain/category/category-suggestion';
 import type { CategoryGroup } from '@/domain/category/groups';
 import { categoryShares, invoiceCategory, splitOffer, userLineCategory, type DetectLine, type LineCategory } from '@/domain/lines/detector';
 import { lineKey } from '@/domain/lines/normalize';
-import { makeLocalDate, toLocalDate } from '@/domain/date/local-date';
+import { toLocalDate } from '@/domain/date/local-date';
 import { formatAmount, formatAmountForInput } from '@/domain/money/money';
 import {
   emptyItemDraft,
@@ -623,13 +623,6 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
     setEditing(after ? { draft: after, isNew: false } : null);
   };
 
-  const onPickDate = (event: DateTimePickerEvent, picked?: Date) => {
-    setPickingDate(false);
-    if (event.type !== 'set' || !picked) return;
-    const date = makeLocalDate(picked.getFullYear(), picked.getMonth() + 1, picked.getDate());
-    if (date) set({ date });
-  };
-
   const failureKey: TranslationKey | null =
     outcome.failure === 'no_text'
       ? 'review.failure.no_text'
@@ -1044,14 +1037,16 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
         </View>
       </Surface>
 
-      {pickingDate ? (
-        <DateTimePicker
-          value={new Date(`${form.date}T12:00:00`)}
-          mode="date"
-          maximumDate={new Date(`${today}T12:00:00`)}
-          onChange={onPickDate}
-        />
-      ) : null}
+      <DatePicker
+        visible={pickingDate}
+        value={form.date}
+        max={today}
+        onDismiss={() => setPickingDate(false)}
+        onPick={(date) => {
+          setPickingDate(false);
+          set({ date });
+        }}
+      />
 
       <Portal>
         <Dialog visible={confirmDiscard} onDismiss={() => setConfirmDiscard(false)}>

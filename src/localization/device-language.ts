@@ -8,6 +8,15 @@ export function getDeviceLanguage(): Language {
   return primary.languageCode === 'bn' ? 'bn' : 'en';
 }
 
+/**
+ * The locale the iPhone calendar is drawn in: the app's language, with the device's region for the
+ * first day of the week.
+ */
+export function getPickerLocale(language: Language): string {
+  const [primary] = getLocales();
+  return `${language}_${primary?.regionCode ?? 'BD'}`;
+}
+
 /** The device calendar's first day of the week, 0 = Sunday … 6 = Saturday; null when unknown. */
 export function getDeviceFirstWeekday(): Weekday | null {
   const [calendar] = getCalendars();

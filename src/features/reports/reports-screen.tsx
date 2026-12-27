@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import {
   Button,
   Card,
@@ -17,10 +18,11 @@ import {
 
 import { SelectChip } from '@/components/select-chip';
 import { ActionButton } from '@/components/action-button';
+import { DateRangeDialog } from '@/components/date-range-dialog';
 import { KeyboardScreen } from '@/components/keyboard-screen';
 import { StateView } from '@/components/state-view';
 import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown } from '@/domain/dashboard/dashboard';
-import { dayOfWeek, type LocalDate } from '@/domain/date/local-date';
+import { addDays, dayOfWeek, daysBetween, type LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import { REPORT_PERIODS, shiftRange, type Bucket, type GroupTotal, type ReportPeriod, type ReportSnapshot } from '@/domain/report/report';
 import type { Limit } from '@/domain/limits/limits';
@@ -51,7 +53,9 @@ import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useBackupService, useLimitService, useReportService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { PeriodPicker } from './period-picker';
 import { ReportChart, type ChartColumn } from './report-chart';
+import { usePeriodSwipe } from './use-period-swipe';
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -64,7 +68,7 @@ type Language = 'en' | 'bn';
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /**
- * Reports (SRS §6.4): a week, month or year at a glance. What was spent and received, how it
+ * Reports (SRS §6.4): a week, month, year or any range of days at a glance. What was spent and received, how it
  * compares with the period before, each day or month as a bar (tap one for its entries), the trend
  * over recent periods, every category, the largest expenses, and a CSV of the period.
  */
@@ -76,6 +80,10 @@ export function ReportsScreen() {
   const weekStartSetting = useSettingsStore((state) => state.weekStart);
   const [period, setPeriod] = useState<ReportPeriod>('month');
   const [anchor, setAnchor] = useState<LocalDate | null>(null);
+  /** The picked first and last day; while set, it is shown instead of `period`. */
+  const [custom, setCustom] = useState<DateRange | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -86,7 +94,7 @@ export function ReportsScreen() {
   const scroll = useRef<ScrollViewInstance>(null);
   const askTop = useRef(0);
   const weekStart = resolveWeekStart(weekStartSetting, getDeviceFirstWeekday());
-  const requestKey = `${period}:${anchor ?? 'today'}:${weekStart}`;
+  const requestKey = custom !== null ? `custom:${custom.from}:${custom.to}` : `${period}:${anchor ?? 'today'}:${weekStart}`;
 
   // Ticks for category limits on the category bars, when the report period is the limit's (D-115).
   const limitService = useLimitService();
@@ -94,7 +102,7 @@ export function ReportsScreen() {
   const load = useCallback(() => {
     const token = ++request.current;
     limitService.listLimits().then(setLimitList, () => setLimitList([]));
-    reports.load({ period, anchor, weekStart }).then(
+    reports.load(custom !== null ? { period: 'custom', range: custom, weekStart } : { period, anchor, weekStart }).then(
       (snapshot) => {
         if (token !== request.current) return;
         setState({ status: 'ready', snapshot, key: requestKey });
@@ -106,7 +114,7 @@ export function ReportsScreen() {
         setRefreshing(false);
       },
     );
-  }, [reports, limitService, period, anchor, weekStart, requestKey]);
+  }, [reports, limitService, period, anchor, custom, weekStart, requestKey]);
 
   // Reload when the tab is shown (entries may have changed) and whenever the period changes.
   useFocusEffect(load);
@@ -115,16 +123,24 @@ export function ReportsScreen() {
 
   const step = (snapshot: ReportSnapshot, by: number) => {
     setSelected(null);
-    setAnchor(shiftRange(snapshot.period, snapshot.range, by, weekStart).from);
+    const range = shiftRange(snapshot.period, snapshot.range, by, weekStart);
+    if (snapshot.period === 'custom') setCustom(range);
+    else setAnchor(range.from);
   };
 
   const choosePeriod = (value: string) => {
+    // The range is picked first: closing the dialog keeps what was on screen.
+    if (value === 'custom') {
+      setRangeOpen(true);
+      return;
+    }
     const next = REPORT_PERIODS.find((option) => option === value);
     if (next === undefined) return;
     setSelected(null);
     setPeriod(next);
+    setCustom(null);
     // Keep looking at the same time: the week or year around the month being shown.
-    if (state.status === 'ready' && !state.snapshot.isCurrent) setAnchor(state.snapshot.range.from);
+    if (state.status === 'ready') setAnchor(state.snapshot.isCurrent ? null : state.snapshot.range.from);
   };
 
   let body;
@@ -166,20 +182,23 @@ export function ReportsScreen() {
     body = (
       <>
         <ProgressBar indeterminate visible={pending} style={styles.progress} />
-        <Reveal index={0}>
-          <PeriodNavigator
-            snapshot={snapshot}
-            onPrevious={() => step(snapshot, -1)}
-            onNext={() => step(snapshot, 1)}
-            onToday={() => {
-              setSelected(null);
-              setAnchor(null);
-            }}
-          />
-        </Reveal>
-        <Reveal index={1}>
-          <SummaryCard snapshot={snapshot} money={money} onOpen={() => openRange(snapshot.range)} />
-        </Reveal>
+        <PeriodSwipe onPrevious={() => step(snapshot, -1)} onNext={snapshot.canGoForward ? () => step(snapshot, 1) : null}>
+          <Reveal index={0}>
+            <PeriodNavigator
+              snapshot={snapshot}
+              onPick={() => (snapshot.period === 'custom' ? setRangeOpen(true) : setPicking(true))}
+              onPrevious={() => step(snapshot, -1)}
+              onNext={() => step(snapshot, 1)}
+              onToday={() => {
+                setSelected(null);
+                setAnchor(null);
+              }}
+            />
+          </Reveal>
+          <Reveal index={1}>
+            <SummaryCard snapshot={snapshot} money={money} onOpen={() => openRange(snapshot.range)} />
+          </Reveal>
+        </PeriodSwipe>
         <View
           onLayout={(event) => {
             askTop.current = event.nativeEvent.layout.y;
@@ -197,16 +216,19 @@ export function ReportsScreen() {
             onOpen={(bucket) => openRange(bucket.range)}
           />
         </Reveal>
-        <Reveal index={3}>
-          <TrendCard
-            snapshot={snapshot}
-            money={money}
-            onOpenPeriod={(range) => {
-              setSelected(null);
-              setAnchor(range.from);
-            }}
-          />
-        </Reveal>
+        {snapshot.period !== 'custom' ? (
+          <Reveal index={3}>
+            <TrendCard
+              snapshot={snapshot}
+              period={snapshot.period}
+              money={money}
+              onOpenPeriod={(range) => {
+                setSelected(null);
+                setAnchor(range.from);
+              }}
+            />
+          </Reveal>
+        ) : null}
         <Reveal index={4}>
           <CategoriesCard
             breakdowns={snapshot.categories}
@@ -255,6 +277,20 @@ export function ReportsScreen() {
         <Reveal index={6}>
           <ExportCard range={snapshot.range} count={snapshot.totals.count} />
         </Reveal>
+        {snapshot.period !== 'custom' ? (
+          <PeriodPicker
+            period={snapshot.period}
+            visible={picking}
+            selected={snapshot.range.from}
+            today={snapshot.today}
+            onDismiss={() => setPicking(false)}
+            onPick={(date) => {
+              setPicking(false);
+              setSelected(null);
+              setAnchor(date);
+            }}
+          />
+        ) : null}
       </>
     );
   }
@@ -263,9 +299,9 @@ export function ReportsScreen() {
     <KeyboardScreen style={[styles.fill, { backgroundColor: theme.colors.background }]} testID="reports-screen">
       <View style={styles.periods}>
         <SegmentedButtons
-          value={period}
+          value={custom !== null ? 'custom' : period}
           onValueChange={choosePeriod}
-          buttons={REPORT_PERIODS.map((option) => ({
+          buttons={([...REPORT_PERIODS, 'custom'] as const).map((option) => ({
             value: option,
             label: t(`reports.period.${option}`),
             testID: `reports-period-${option}`,
@@ -287,6 +323,17 @@ export function ReportsScreen() {
         }>
         {body}
       </ScrollView>
+      <DateRangeDialog
+        testID="reports-range"
+        visible={rangeOpen}
+        initial={state.status === 'ready' ? state.snapshot.range : null}
+        onDismiss={() => setRangeOpen(false)}
+        onApply={(range) => {
+          setRangeOpen(false);
+          setSelected(null);
+          setCustom(range);
+        }}
+      />
     </KeyboardScreen>
   );
 }
@@ -294,6 +341,7 @@ export function ReportsScreen() {
 function periodTitle(snapshot: ReportSnapshot, language: Language): string {
   switch (snapshot.period) {
     case 'week':
+    case 'custom':
       return formatDateRange(snapshot.range, language);
     case 'month':
       return formatMonth(snapshot.range.from, language);
@@ -306,13 +354,25 @@ function periodTitle(snapshot: ReportSnapshot, language: Language): string {
   }
 }
 
+/** The period and its figures: a sideways swipe on them moves one period. */
+function PeriodSwipe({ onPrevious, onNext, children }: { onPrevious: () => void; onNext: (() => void) | null; children: ReactNode }) {
+  const swipe = usePeriodSwipe(onPrevious, onNext);
+  return (
+    <GestureDetector gesture={swipe}>
+      <View style={styles.swipe}>{children}</View>
+    </GestureDetector>
+  );
+}
+
 function PeriodNavigator({
   snapshot,
+  onPick,
   onPrevious,
   onNext,
   onToday,
 }: {
   snapshot: ReportSnapshot;
+  onPick: () => void;
   onPrevious: () => void;
   onNext: () => void;
   onToday: () => void;
@@ -320,6 +380,7 @@ function PeriodNavigator({
   const { t, language } = useTranslation();
   const theme = useTheme();
   const title = periodTitle(snapshot, language);
+  const days = daysBetween(snapshot.range.from, snapshot.range.to) + 1;
   return (
     <View style={styles.navigator}>
       <IconButton
@@ -332,11 +393,27 @@ function PeriodNavigator({
       />
       <View style={styles.navigatorTitle} accessibilityLiveRegion="polite">
         <FadeSwap swapKey={title}>
-          <Text variant="titleLarge" style={styles.center} numberOfLines={1} adjustsFontSizeToFit testID="reports-period-title">
-            {title}
-          </Text>
+          <TouchableRipple
+            borderless
+            style={styles.titleTap}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityHint={t('reports.pick.hint')}
+            testID="reports-pick-open"
+            onPress={onPick}>
+            <View style={styles.titleRow}>
+              <Text variant="titleLarge" style={[styles.center, styles.shrink]} numberOfLines={1} adjustsFontSizeToFit testID="reports-period-title">
+                {title}
+              </Text>
+              <Icon source="menu-down" size={24} color={theme.colors.onSurfaceVariant} />
+            </View>
+          </TouchableRipple>
         </FadeSwap>
-        {snapshot.isCurrent ? (
+        {snapshot.period === 'custom' ? (
+          <Text variant="labelMedium" style={[styles.center, { color: theme.colors.onSurfaceVariant }]} testID="reports-days">
+            {days === 1 ? t('reports.days.one') : t('reports.days', { n: formatCount(days, language) })}
+          </Text>
+        ) : snapshot.isCurrent ? (
           <Text variant="labelMedium" style={[styles.center, { color: theme.colors.primary }]} testID="reports-current">
             {t(`reports.current.${snapshot.period}`)}
           </Text>
@@ -454,18 +531,29 @@ function Figure({ label, value, color, testID }: { label: string; value: string;
 }
 
 function bucketLabel(bucket: Bucket, snapshot: ReportSnapshot, language: Language): string {
-  if (snapshot.unit === 'month') return formatMonthShort(bucket.range.from, language);
+  const count = snapshot.buckets.length;
+  if (snapshot.unit === 'year') return count <= 8 || Number(bucket.range.from.slice(0, 4)) % 5 === 0 ? formatYear(bucket.range.from, language) : '';
+  // Past a year of month bars, only the quarters have room for a name.
+  if (snapshot.unit === 'month') return count <= 12 || Number(bucket.range.from.slice(5, 7)) % 3 === 1 ? formatMonthShort(bucket.range.from, language) : '';
   if (snapshot.period === 'week') return formatWeekdayShort(dayOfWeek(bucket.range.from), language);
   const day = Number(bucket.range.from.slice(8, 10));
   // A month has up to 31 bars: label the 1st and every 5th day so the labels never collide.
-  return day === 1 || day % 5 === 0 ? formatDayOfMonth(bucket.range.from, language) : '';
+  return count <= 10 || day === 1 || day % 5 === 0 ? formatDayOfMonth(bucket.range.from, language) : '';
 }
 
 function bucketName(bucket: Bucket, snapshot: ReportSnapshot, language: Language): string {
-  return snapshot.unit === 'month' ? formatMonth(bucket.range.from, language) : formatDate(bucket.range.from, language);
+  const { from, to } = bucket.range;
+  if (snapshot.unit === 'day') return formatDate(from, language);
+  // A bar at the end of a custom range can cover part of its month or year: then its days are named.
+  const start = snapshot.unit === 'month' ? '-01' : '-01-01';
+  if (!from.endsWith(start) || !addDays(to, 1).endsWith(start)) return formatDateRange(bucket.range, language);
+  return snapshot.unit === 'month' ? formatMonth(from, language) : formatYear(from, language);
 }
 
-/** One bar per day (week, month) or month (year). Tap a bar for its figures and its entries. */
+const BY_UNIT = { day: 'reports.byDay', month: 'reports.byMonth', year: 'reports.byYear' } as const;
+const TAP_UNIT = { day: 'reports.tapDay', month: 'reports.tapMonth', year: 'reports.tapYear' } as const;
+
+/** One bar per day (week, month), month (year) or, in a long custom range, year. Tap a bar for its figures and its entries. */
 function BucketsCard({
   snapshot,
   money,
@@ -502,7 +590,7 @@ function BucketsCard({
       <Card.Content style={styles.cardContent}>
         <View style={styles.row}>
           <Text variant="titleSmall" accessibilityRole="header" style={styles.flex}>
-            {t(snapshot.unit === 'day' ? 'reports.byDay' : 'reports.byMonth')}
+            {t(BY_UNIT[snapshot.unit])}
           </Text>
           <TypeToggle value={show} onChange={setShow} testID="reports-buckets-type" />
         </View>
@@ -528,7 +616,7 @@ function BucketsCard({
           </View>
         ) : (
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t(snapshot.unit === 'day' ? 'reports.tapDay' : 'reports.tapMonth')}
+            {t(TAP_UNIT[snapshot.unit])}
           </Text>
         )}
       </Card.Content>
@@ -572,15 +660,15 @@ function trendLabel(range: DateRange, period: ReportPeriod, language: Language):
 }
 
 /** Spent and received over the last few periods; tap one to open it. */
-function TrendCard({ snapshot, money, onOpenPeriod }: { snapshot: ReportSnapshot; money: Money; onOpenPeriod: (range: DateRange) => void }) {
+function TrendCard({ snapshot, period, money, onOpenPeriod }: { snapshot: ReportSnapshot; period: ReportPeriod; money: Money; onOpenPeriod: (range: DateRange) => void }) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const columns: ChartColumn[] = snapshot.trend.map((bucket) => ({
     key: bucket.range.from,
     values: [bucket.expenseMinor, bucket.incomeMinor],
-    label: trendLabel(bucket.range, snapshot.period, language),
+    label: trendLabel(bucket.range, period, language),
     accessibilityLabel: t('reports.bar.label', {
-      name: snapshot.period === 'week' ? formatDateRange(bucket.range, language) : trendLabel(bucket.range, snapshot.period, language),
+      name: period === 'week' ? formatDateRange(bucket.range, language) : trendLabel(bucket.range, period, language),
       spent: money(bucket.expenseMinor),
       received: money(bucket.incomeMinor),
     }),
@@ -591,7 +679,7 @@ function TrendCard({ snapshot, money, onOpenPeriod }: { snapshot: ReportSnapshot
     <Card mode="contained" testID="reports-trend">
       <Card.Content style={styles.cardContent}>
         <Text variant="titleSmall" accessibilityRole="header">
-          {t(`reports.trend.${snapshot.period}`)}
+          {t(`reports.trend.${period}`)}
         </Text>
         <ReportChart
           columns={columns}
@@ -876,6 +964,10 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 16, paddingBottom: 40 },
   section: { gap: 8 },
   navigator: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  swipe: { gap: 16 },
+  titleTap: { borderRadius: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingLeft: 8 },
+  shrink: { flexShrink: 1 },
   navigatorTitle: { flex: 1, alignItems: 'center', gap: 2 },
   todayChip: { alignSelf: 'center' },
   hero: { padding: 20, paddingTop: 16, borderRadius: 28, gap: 12 },

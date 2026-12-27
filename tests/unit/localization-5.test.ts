@@ -12,11 +12,9 @@ describe('Accessibility and localization pass (PR 5)', () => {
   const sheet = readFileSync(join(root, 'src', 'features', 'capture', 'capture-sheet.tsx'), 'utf8');
 
   it('offers a date picker in entry and shows the localized date on the field', () => {
-    expect(entry).toContain("import DateTimePicker");
     expect(entry).toContain("testID=\"entry-date\"");
     expect(entry).toContain('formatDate(form.date, language)');
-    expect(entry).toContain('<DateTimePicker');
-    expect(entry).toContain('makeLocalDate(picked.getFullYear()');
+    expect(entry).toContain('<DatePicker');
     const dateField = entry.slice(entry.indexOf('testID="entry-date"') - 400, entry.indexOf('testID="entry-date"') + 500);
     expect(dateField).toContain('<Button');
     expect(dateField).not.toContain('<TextInput');
