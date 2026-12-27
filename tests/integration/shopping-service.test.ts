@@ -102,7 +102,7 @@ describe('shopping list (P5 step 1)', () => {
     expect((await service.list()).open.find((row) => row.item.id === itemId)?.amount).toEqual({ base: 5000, unit: 'kg' });
   });
 
-  it('adds several items typed at once, and Undo takes off only what is still open (D-258)', async () => {
+  it('adds several items typed at once, and Undo takes off only what is still open (D-259)', async () => {
     const milk = added(await service.add('milk'));
     const result = await service.addMany('eggs 12, দুধ, chal 5 kg; dim 6, ');
     expect(result.addedRowIds).toHaveLength(2);
@@ -121,7 +121,7 @@ describe('shopping list (P5 step 1)', () => {
     await expect(service.addMany(' , ;')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
-  it('finishes a trip with its day and shop, and Undo puts both back (D-259)', async () => {
+  it('finishes a trip with its day and shop, and Undo puts both back (D-260)', async () => {
     const rice = added(await service.add('rice 5 kg'));
     await service.tick(rice.rowId);
     now = new Date(2026, 11, 2, 9);

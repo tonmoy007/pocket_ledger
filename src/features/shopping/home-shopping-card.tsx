@@ -57,7 +57,7 @@ export function useHomeShopping(version: number): HomeShopping {
 }
 
 /**
- * The shopping list on Home whenever something is on it (D-258): the first three items, ticked right
+ * The shopping list on Home whenever something is on it (D-259): the first three items, ticked right
  * here. A tick is the same as on the list itself, so Undo takes it back.
  */
 export function HomeListCard({ shopping, money }: { shopping: HomeShopping; money: (minor: number) => string }) {

@@ -132,7 +132,7 @@ appId: com.tonmoy007.pocketledger
 - back
 - back
 
-# The list on Home, ticked there (D-258).
+# The list on Home, ticked there (D-259).
 - tapOn:
     id: "tab-home"
 - scrollUntilVisible:

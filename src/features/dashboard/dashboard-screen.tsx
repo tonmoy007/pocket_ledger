@@ -216,7 +216,7 @@ export function DashboardScreen() {
         <HomeMemorySlot version={limitVersion} money={money} />
         {snapshot.hasTransactions ? (
           <>
-            {/* With nothing spent before, there is nothing to compare with (D-260). */}
+            {/* With nothing spent before, there is nothing to compare with (D-261). */}
             {snapshot.comparison.previous.expenseMinor > 0 ? (
               <Reveal index={3}>
                 <ComparisonCard snapshot={snapshot} period={period} money={money} />

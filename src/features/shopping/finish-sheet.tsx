@@ -32,7 +32,7 @@ interface Defaults {
 const CATEGORY_IDS = ['cat_groceries', 'cat_other'] as const;
 
 /**
- * After shopping (D-221, D-259): the total as an expense with its shop, day and what was bought, a
+ * After shopping (D-221, D-260): the total as an expense with its shop, day and what was bought, a
  * receipt scan, or neither. The list itself never writes an entry; this one is saved only by "Add
  * expense", through the normal entry service.
  */

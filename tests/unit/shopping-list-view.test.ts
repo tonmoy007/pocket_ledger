@@ -6,7 +6,7 @@ import { groupRows, listGroup } from '@/domain/shopping/list-groups';
 import { splitItems } from '@/domain/shopping/parse-input';
 import { tripSummary } from '@/features/shopping/shopping-text';
 
-describe('several items in one go (D-258)', () => {
+describe('several items in one go (D-259)', () => {
   it('splits at commas, semicolons and new lines, not inside a number', () => {
     expect(splitItems('eggs 12, milk, rice 5 kg')).toEqual(['eggs 12', 'milk', 'rice 5 kg']);
     expect(splitItems('ডিম ১২,দুধ;চাল ৫ কেজি\nলবণ')).toEqual(['ডিম ১২', 'দুধ', 'চাল ৫ কেজি', 'লবণ']);
@@ -17,7 +17,7 @@ describe('several items in one go (D-258)', () => {
   });
 });
 
-describe('the list by kind (D-258)', () => {
+describe('the list by kind (D-259)', () => {
   it('knows a group for every kind and keeps the order of the rows', () => {
     for (const kind of ITEM_KINDS) expect(listGroup(kind)).toBeDefined();
     expect(listGroup(null)).toBe('other');
@@ -32,7 +32,7 @@ describe('the list by kind (D-258)', () => {
   });
 });
 
-describe('what a saved trip is called (D-259)', () => {
+describe('what a saved trip is called (D-260)', () => {
   const t = (_key: string, params?: Readonly<Record<string, string | number>>) => `${params?.names} and ${params?.n} more`;
   it('names up to four items, or three and the rest', () => {
     expect(tripSummary(['Rice'], t, 'en')).toBe('Rice');
@@ -45,7 +45,7 @@ describe('what a saved trip is called (D-259)', () => {
   });
 });
 
-it('shows the comparison on Home only when there is something to compare with (D-260)', () => {
+it('shows the comparison on Home only when there is something to compare with (D-261)', () => {
   const source = readFileSync(join(__dirname, '../../src/features/dashboard/dashboard-screen.tsx'), 'utf8');
   expect(source).toMatch(/previous\.expenseMinor > 0 \? \(\s*<Reveal index=\{3\}>\s*<ComparisonCard/);
 });

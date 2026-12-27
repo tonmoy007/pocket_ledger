@@ -1,6 +1,6 @@
 # Better shopping, with the list on Home (2026-12-27)
 
-Third batch from the owner's iPhone feedback of 2026-12-26: "improve shopping experience" and "reflect shopping items in dashboard". Decisions D-258 to D-260. No schema change, no migration, no new permission or library.
+Third batch from the owner's iPhone feedback of 2026-12-26: "improve shopping experience" and "reflect shopping items in dashboard". Decisions D-259 to D-261. No schema change, no migration, no new permission or library.
 
 **Status: built, not accepted. Not run on an iPhone, an Android phone or an emulator.**
 

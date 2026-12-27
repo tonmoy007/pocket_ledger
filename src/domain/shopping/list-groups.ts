@@ -1,6 +1,6 @@
 import { ITEM_KINDS, type ItemKind } from '@/domain/lines/item-kinds';
 
-/** The parts of a bazaar the list is grouped by, in the order they are usually walked (D-258). */
+/** The parts of a bazaar the list is grouped by, in the order they are usually walked (D-259). */
 export const LIST_GROUPS = ['vegetables', 'fishMeat', 'dryGoods', 'household', 'other'] as const;
 export type ListGroup = (typeof LIST_GROUPS)[number];
 
