@@ -476,6 +476,12 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-281 | 2026-12-29 | Plan: tiles in two equal columns, one left over takes the row; cards are outlined, not grey slabs. "Still using these?" asks once, one row per bill, three at a time with "Show more" | Owner (align, beautify); design default |
 | D-282 | 2026-12-29 | Home's Up next, prompt cards and "Where your money went" are compact: rows of 40 and 48, one line of text on a prompt, day and month without the year | Owner (more compact); sizes default |
 | D-283 | 2026-12-29 | The totals card on Transactions leads with one figure: Net when money went both ways, else Spent or Received alone. Below Net, two tiles with icons and a bar of the two as lengths | Owner (icons, grid or a better idea); design default |
+| D-284 | 2026-12-29 | Reports is redesigned in the style of D-280 to D-283: compact outlined cards in one order (figures, Ask, chart, categories, largest, insights, export). Each card is its own file | Owner (redesign the page); design default |
+| D-285 | 2026-12-29 | The summary leads with Spent, then Received, Net and Per day as tiles. The comparison is two bars with their dates and amounts in place of a sentence, and is left out when nothing was spent before | Design default |
+| D-286 | 2026-12-29 | One chart card in place of two: a switch between the period's own bars and the last few periods, spent or received one at a time in their own colour. Day bars of spending carry the daily average as a line | Design default |
+| D-287 | 2026-12-29 | Where the money went: one switch for Category, Group and Income; the five largest rows, the rest behind "Show more" | Design default |
+| D-288 | 2026-12-29 | Ask is one line until it is tapped; note, examples and answer open below it. Ideas show one at a time with "Show more" | Design default |
+| D-289 | 2026-12-29 | Home has no greeting. The date alone heads the page, on one line with the settings button | Owner (remove the text); date as heading default |
 
 ## 4. M0-S report format
 

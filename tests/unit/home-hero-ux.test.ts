@@ -15,6 +15,8 @@ describe('Home top section follows UX-01a', () => {
     expect(header).toContain('testID="home-open-settings"');
     expect(header).not.toContain('mode="outlined"');
     expect(header).not.toContain('home-toggle-amounts');
+    expect(header).toContain('testID="home-date"');
+    expect(header).not.toContain('greeting');
     expect(card).toContain('testID="home-toggle-amounts"');
   });
 

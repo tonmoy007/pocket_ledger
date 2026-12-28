@@ -77,7 +77,7 @@ describe('PR 3b polish', () => {
       const bills = read('bills', 'home-bills.tsx');
       expect(bills).not.toContain('`−${money(');
       expect(bills).not.toContain('`+${money(');
-      const reports = read('reports', 'reports-screen.tsx');
+      const reports = read('reports', 'summary-card.tsx');
       expect(reports).not.toContain('`+${money(');
       expect(reports).toContain("value={money(totals.incomeMinor)}");
       expect(reports).toContain('return minor < 0 ? `−${money(-minor)}` : money(minor);');

@@ -85,6 +85,19 @@ appId: com.tonmoy007.pocketledger
     element:
       id: "reports-chart"
 - takeScreenshot: reports-2-month
+# The same card shows the last six months.
+- tapOn:
+    id: "reports-time-trend"
+- extendedWaitUntil:
+    visible:
+      id: "reports-trend-chart"
+    timeout: 5000
+- tapOn:
+    id: "reports-time-inside"
+- extendedWaitUntil:
+    visible:
+      id: "reports-chart"
+    timeout: 5000
 
 # Week and year show the same entries. The chart scroll left the figures above: scroll back up.
 - tapOn:

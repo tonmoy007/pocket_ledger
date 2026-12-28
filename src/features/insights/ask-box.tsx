@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, Text, TextInput, useTheme } from 'react-native-paper';
+import { Keyboard, StyleSheet, View } from 'react-native';
+import { Button, Chip, Text, TextInput, useTheme } from 'react-native-paper';
 import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
@@ -37,6 +37,8 @@ export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; mone
   const ledger = useLedgerService();
   const openWorking = useOpenWorking();
   const names = useNameBook(null);
+  /** Folded to one line until it is tapped (D-288); the cross folds it again. */
+  const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [state, setState] = useState<State>({ status: 'idle' });
   const categories = useRef<AskCategory[]>([]);
@@ -76,36 +78,45 @@ export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; mone
   const context: CopyContext = { t, language, money, names };
 
   return (
-    <Card mode="contained" testID="ask-box">
-      <Card.Content style={styles.content}>
-        <Text variant="titleSmall" accessibilityRole="header">
-          {t('ask.title')}
-        </Text>
-        <TextInput
-          mode="outlined"
-          dense
-          value={question}
-          maxLength={ASK_MAX_QUESTION}
-          placeholder={t('ask.placeholder')}
-          onChangeText={setQuestion}
-          onSubmitEditing={() => submit(question)}
-          onFocus={onFocus}
-          returnKeyType="search"
-          autoCorrect={false}
-          testID="ask-input"
-          right={
-            question.length > 0 ? (
-              <TextInput.Icon
-                icon="close"
-                accessibilityLabel={t('ask.clear')}
-                onPress={() => {
-                  setQuestion('');
-                  setState({ status: 'idle' });
-                }}
-              />
-            ) : undefined
-          }
-        />
+    <View style={[styles.box, { backgroundColor: theme.colors.elevation.level1, borderColor: theme.colors.outlineVariant }]} testID="ask-box">
+      <TextInput
+        mode="flat"
+        dense
+        value={question}
+        maxLength={ASK_MAX_QUESTION}
+        placeholder={t(open ? 'ask.placeholder' : 'ask.title')}
+        accessibilityLabel={t('ask.title')}
+        onChangeText={setQuestion}
+        onSubmitEditing={() => submit(question)}
+        onFocus={() => {
+          setOpen(true);
+          onFocus?.();
+        }}
+        returnKeyType="search"
+        autoCorrect={false}
+        testID="ask-input"
+        style={styles.input}
+        underlineStyle={styles.noLine}
+        left={<TextInput.Icon icon="comment-question-outline" color={theme.colors.primary} accessible={false} />}
+        right={
+          open ? (
+            <TextInput.Icon
+              icon="close"
+              accessibilityLabel={t('ask.clear')}
+              testID="ask-clear"
+              onPress={() => {
+                Keyboard.dismiss();
+                token.current++;
+                setQuestion('');
+                setState({ status: 'idle' });
+                setOpen(false);
+              }}
+            />
+          ) : undefined
+        }
+      />
+      {open ? (
+        <View style={styles.content}>
         <View style={styles.row}>
           <Text variant="labelSmall" style={[styles.flex, { color: theme.colors.onSurfaceVariant }]}>
             {t('ask.note')}
@@ -136,7 +147,7 @@ export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; mone
           </View>
         ) : null}
         {state.status === 'working' ? (
-          <SkeletonGroup label={t('ask.working')} style={styles.content} testID="ask-working">
+          <SkeletonGroup label={t('ask.working')} style={styles.answer} testID="ask-working">
             <View style={styles.skeleton}>
               <SkeletonBlock width="35%" height={12} />
               <SkeletonBlock width="60%" height={28} radius={10} />
@@ -170,7 +181,7 @@ export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; mone
           </View>
         ) : null}
         {state.status === 'done' && state.answer.status === 'answer' ? (
-          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.content} testID="ask-answer">
+          <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.answer} testID="ask-answer">
             <AnswerBody answer={state.answer} context={context} onOpen={openWorking} onOpenEntry={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })} />
             {state.answer.assumedRange ? (
               <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -179,8 +190,9 @@ export function AskBox({ weekStart, money, onFocus }: { weekStart: Weekday; mone
             ) : null}
           </MotionView>
         ) : null}
-      </Card.Content>
-    </Card>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -276,7 +288,11 @@ function AnswerBody({
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 8 },
+  box: { borderWidth: 1, borderRadius: 24, overflow: 'hidden' },
+  input: { backgroundColor: 'transparent' },
+  noLine: { display: 'none' },
+  content: { gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+  answer: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },

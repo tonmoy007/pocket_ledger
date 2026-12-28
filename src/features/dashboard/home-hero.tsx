@@ -11,7 +11,6 @@ import { splitAmount } from '@/domain/money/money';
 import type { TransactionSummary } from '@/domain/transaction/transaction-query';
 import { shortDate } from '@/features/bills/bill-text';
 import { formatCount, formatDate, formatWeekdayShort } from '@/localization/format';
-import { greetingKey } from '@/localization/greeting';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { DashboardSnapshot } from '@/services/dashboard-service';
 import { useCaptureStore } from '@/stores/capture-store';
@@ -60,7 +59,7 @@ type IconName = ComponentProps<typeof Icon>['source'];
 export type HeroRange = 'today' | DashboardPeriod;
 export const HERO_RANGES: readonly HeroRange[] = ['today', 'week', 'month'];
 
-/** Short date and greeting on the left, one quiet settings button on the right (UX-01a). */
+/** Today's date on the left, one quiet settings button on the right (UX-01a). The owner had the greeting removed (D-289). */
 export function HomeHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t, language } = useTranslation();
   const colors = useAppColors();
@@ -69,15 +68,10 @@ export function HomeHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const date = t('home.header.date', { weekday: formatWeekdayShort(now.getDay(), language), date: shortDate(today, language, today) });
   return (
     <View style={styles.header}>
-      <View style={styles.flex}>
-        <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }} testID="home-date">
-          {date}
-        </Text>
-        <Text variant="headlineSmall" accessibilityRole="header" style={styles.greeting}>
-          {t(greetingKey(now.getHours()))}
-        </Text>
-      </View>
-      <IconButton hitSlop={8} icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} />
+      <Text variant="titleLarge" accessibilityRole="header" style={[styles.flex, styles.date]} testID="home-date">
+        {date}
+      </Text>
+      <IconButton hitSlop={8} icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} style={styles.noMargin} />
     </View>
   );
 }
@@ -338,8 +332,8 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   noMargin: { margin: 0 },
   muted: { opacity: 0.6 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingTop: 8 },
-  greeting: { fontWeight: '600' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4 },
+  date: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
   amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },

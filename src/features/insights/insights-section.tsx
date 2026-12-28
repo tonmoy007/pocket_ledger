@@ -42,6 +42,7 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [version, setVersion] = useState(0);
   const [hidden, setHidden] = useState(false);
+  const [allIdeas, setAllIdeas] = useState(false);
   const request = useRef(0);
   const names = useNameBook(version);
 
@@ -94,7 +95,7 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
         {t('insights.subtitle')}
       </Text>
       {patterns.status === 'not_enough_data' ? (
-        <Card mode="outlined" testID="insights-not-enough">
+        <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }} testID="insights-not-enough">
           <Card.Content style={styles.row}>
             <Icon source="sprout-outline" size={20} />
             <Text variant="bodyMedium" style={styles.flex}>
@@ -104,7 +105,8 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
         </Card>
       ) : (
         <Card
-          mode="contained"
+          mode="outlined"
+          style={{ borderColor: theme.colors.outlineVariant }}
           testID="insights-patterns"
           accessibilityHint={t('insights.seeEntries')}
           onPress={() => openWorking({ type: 'expense', from: patterns.range.from, to: patterns.range.to, categoryIds: null, merchantKey: null, transactionIds: null })}>
@@ -138,7 +140,7 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('ideas.subtitle')}
           </Text>
-          {view.ideas.map((traced) => (
+          {(allIdeas ? view.ideas : view.ideas.slice(0, 1)).map((traced) => (
             <MotionView key={traced.key} entering={enter} exiting={leave} layout={layout}>
               <IdeaCard
                 traced={traced}
@@ -151,6 +153,11 @@ export function InsightsSection({ weekStart, money }: { weekStart: Weekday; mone
               />
             </MotionView>
           ))}
+          {!allIdeas && view.ideas.length > 1 ? (
+            <Button compact icon="chevron-down" style={styles.more} testID="ideas-more" onPress={() => setAllIdeas(true)}>
+              {t('plan.subs.more', { n: formatCount(view.ideas.length - 1, language) })}
+            </Button>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -179,7 +186,7 @@ export function InsightCard({
   const theme = useTheme();
   const { t } = context;
   return (
-    <Card mode="contained" testID={testID}>
+    <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }} testID={testID}>
       <Card.Content style={styles.content}>
         <View style={styles.row}>
           <Icon source={INSIGHT_ICON[traced.item.type]} size={20} />
@@ -190,15 +197,15 @@ export function InsightCard({
         <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {insightEvidence(traced.item, context)}
         </Text>
+        <View style={styles.actions}>
+          <Button compact onPress={onNotNow} testID={`${testID}-not-now`}>
+            {t('insights.notNow')}
+          </Button>
+          <Button compact mode="contained-tonal" labelStyle={styles.label} onPress={onOpen} testID={`${testID}-open`}>
+            {t('insights.seeEntries')}
+          </Button>
+        </View>
       </Card.Content>
-      <Card.Actions>
-        <Button onPress={onNotNow} testID={`${testID}-not-now`}>
-          {t('insights.notNow')}
-        </Button>
-        <Button mode="contained-tonal" onPress={onOpen} testID={`${testID}-open`}>
-          {t('insights.seeEntries')}
-        </Button>
-      </Card.Actions>
     </Card>
   );
 }
@@ -224,7 +231,7 @@ function IdeaCard({
   const testID = `idea-${idea.type}`;
   const fromReceipts = idea.type === 'kind';
   return (
-    <Card mode="outlined" testID={testID}>
+    <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }} testID={testID}>
       <Card.Content style={styles.content}>
         {fromReceipts ? (
           <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -237,27 +244,30 @@ function IdeaCard({
             {ideaText(idea, context)}
           </Text>
         </View>
-      </Card.Content>
-      <Card.Actions>
-        <Button onPress={onNotNow} testID={`${testID}-not-now`}>
-          {t('insights.notNow')}
-        </Button>
-        <Button onPress={onOpen} testID={`${testID}-open`}>
-          {t('insights.seeEntries')}
-        </Button>
-        {idea.type === 'budget' ? (
-          <Button mode="contained-tonal" onPress={() => onAction(idea)} testID={`${testID}-action`}>
-            {t('ideas.budget.action')}
+        <View style={styles.actions}>
+          <Button compact onPress={onNotNow} testID={`${testID}-not-now`}>
+            {t('insights.notNow')}
           </Button>
-        ) : null}
-      </Card.Actions>
+          <Button compact onPress={onOpen} testID={`${testID}-open`}>
+            {t('insights.seeEntries')}
+          </Button>
+          {idea.type === 'budget' ? (
+            <Button compact mode="contained-tonal" labelStyle={styles.label} onPress={() => onAction(idea)} testID={`${testID}-action`}>
+              {t('ideas.budget.action')}
+            </Button>
+          ) : null}
+        </View>
+      </Card.Content>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
-  content: { gap: 6 },
+  content: { gap: 6, paddingVertical: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 4, marginTop: 2 },
+  label: { marginHorizontal: 12 },
+  more: { alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
 });
