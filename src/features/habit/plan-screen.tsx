@@ -308,7 +308,7 @@ export function PlanScreen() {
                     {t('family.suggest')}
                   </Text>
                 </View>
-                <Button compact mode="contained-tonal" style={styles.start} testID="plan-family-add" onPress={() => setEditing('new')}>
+                <Button mode="contained-tonal" style={styles.start} testID="plan-family-add" onPress={() => setEditing('new')}>
                   {t('family.suggest.add')}
                 </Button>
               </Card.Content>
