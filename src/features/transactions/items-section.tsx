@@ -1,7 +1,6 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Divider, HelperText, Icon, IconButton, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, HelperText, Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
@@ -13,10 +12,13 @@ import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { EntryCategoryError } from '@/services/entry-category-service';
 import type { ItemOffer } from '@/services/shopping-service';
-import { itemDisplayName } from '@/domain/shopping/item-list';
+import { ItemPicture } from '@/features/shopping/item-picture';
+import { ItemRow, ROW_PICTURE } from '@/features/shopping/item-row';
+import { picturedLine, useItemSheet } from '@/features/shopping/use-item-sheet';
+import { quantityText } from '@/features/receipt/quantity-text';
 import { useLoaded } from '@/features/loop/use-loaded';
 import { useReloadOnShoppingChange } from '@/stores/shopping-store';
-import { useEntryCategoryService, useReceiptMatchService } from '@/services/use-services';
+import { useEntryCategoryService, useReceiptMatchService, useShoppingService } from '@/services/use-services';
 import { withAlpha } from '@/theme/color';
 
 /** Up to this many items the groups start open; a long receipt starts with its categories only. */
@@ -24,7 +26,8 @@ const OPEN_ITEMS = 8;
 
 /**
  * An entry's items, from its receipts or typed by hand (D-271), under the categories they count in, with what each category counts
- * (D-270). Tapping an item changes its category; the entry can also count whole under its own.
+ * (D-270). A tapped item opens its category, prices and picture (D-297); the entry can also count whole
+ * under its own.
  */
 export function ItemsSection({ transaction, money, onChanged }: { transaction: TransactionDetail; money: (minor: number) => string; onChanged: () => void }) {
   const { t, language } = useTranslation();
@@ -34,15 +37,16 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const saving = useRef(false);
-  const router = useRouter();
   const match = useReceiptMatchService();
+  const shopping = useShoppingService();
+  const sheet = useItemSheet();
   const receiptIds = transaction.receipts.map((receipt) => receipt.id).join(' ');
-  // Which item each line is. Without it the section works as before, only without the way to the item.
+  // Which item each line is, and the photos of items. Without them a line shows the picture its own name gives.
   const loadItems = useCallback(async () => {
     const found = new Map<string, ItemOffer>();
     for (const id of receiptIds.split(' ').filter((part) => part.length > 0)) for (const [lineId, item] of await match.lineItems(id)) found.set(lineId, item);
-    return found;
-  }, [match, receiptIds]);
+    return { items: found, images: await shopping.images() };
+  }, [match, shopping, receiptIds]);
   const { state: matched, reload } = useLoaded(loadItems);
   useReloadOnShoppingChange(reload);
 
@@ -69,10 +73,6 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
   const ownName = lookOf(own).name;
   const mixed = new Set(items.map((item) => countedCategory({ categoryId: item.categoryId, band: item.categoryBand }, own))).size > 1;
   const unsure = items.filter((item) => item.categoryBand === 'unsure').length;
-  const summary = groups
-    .filter((group) => group.lines.length > 0)
-    .map((group) => `${formatCount(group.lines.length, language)} ${lookOf(group.categoryId).name}`)
-    .join(', ');
   const isOpen = (id: string) => items.length <= OPEN_ITEMS !== toggled.has(id);
   const toggle = (id: string) =>
     setToggled((current) => {
@@ -107,25 +107,31 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
           : 'items.note.parts'
         : null;
   const shown = problem ?? line.problem;
+  const itemOf = (lineId: string) => (matched.status === 'ready' ? matched.value.items.get(lineId) : undefined);
+  const images: ReadonlyMap<string, string> = matched.status === 'ready' ? matched.value.images : NO_IMAGES;
+  const openLine = (item: ReceiptLine) => {
+    const known = itemOf(item.id);
+    sheet.open({
+      name: item.name,
+      amount: signedMoney(item.totalMinor, money),
+      itemKind: item.itemKind,
+      item: known,
+      image: known?.itemId != null ? images.get(known.itemId) : undefined,
+      receiptId: transaction.receipts.find((receipt) => receipt.items.some(({ id }) => id === item.id))?.id ?? null,
+      categoryName: lookOf(countedCategory({ categoryId: item.categoryId, band: item.categoryBand }, own)).name,
+      onCategory: () => line.open(item),
+    });
+  };
 
   return (
     <Surface elevation={0} style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]} testID="detail-items">
-      <View style={styles.header}>
-        <Text variant="titleSmall" accessibilityRole="header">
-          {t('items.title')}
-        </Text>
-        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="detail-items-summary">
-          {groups.length > 1 ? `${itemCount(items.length)}: ${summary}` : itemCount(items.length)}
-        </Text>
-        {unsure > 0 && !transaction.oneCategory ? (
+      {unsure > 0 && !transaction.oneCategory ? (
           <Text variant="bodySmall" style={{ color: theme.colors.tertiary }} testID="detail-items-unsure">
             {t(unsure === 1 ? 'items.unsure.one' : 'items.unsure', { n: formatCount(unsure, language), category: ownName })}
           </Text>
-        ) : null}
-      </View>
-      {groups.map((group, index) => (
+      ) : null}
+      {groups.map((group) => (
         <View key={group.categoryId}>
-          {index > 0 ? <Divider /> : null}
           <CategoryItems
             group={group}
             look={lookOf(group.categoryId)}
@@ -133,9 +139,9 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
             open={isOpen(group.categoryId)}
             money={money}
             onToggle={() => toggle(group.categoryId)}
-            onPick={line.open}
-            itemOf={(lineId) => (matched.status === 'ready' ? matched.value.get(lineId) : undefined)}
-            onOpenItem={(id) => router.push({ pathname: '/shopping/item/[id]', params: { id } })}
+            onOpen={openLine}
+            itemOf={itemOf}
+            images={images}
           />
         </View>
       ))}
@@ -159,9 +165,16 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
           {transaction.oneCategory ? t('items.byItems') : t('items.whole', { category: ownName })}
         </Button>
       ) : null}
+      {sheet.sheet}
       {line.dialog}
     </Surface>
   );
+}
+
+const NO_IMAGES: ReadonlyMap<string, string> = new Map();
+
+function signedMoney(minor: number, money: (minor: number) => string): string {
+  return minor < 0 ? `−${money(-minor)}` : money(minor);
 }
 
 function CategoryItems({
@@ -171,9 +184,9 @@ function CategoryItems({
   open,
   money,
   onToggle,
-  onPick,
+  onOpen,
   itemOf,
-  onOpenItem,
+  images,
 }: {
   group: ItemGroup<ReceiptLine>;
   look: { readonly name: string; readonly icon: string; readonly color: string };
@@ -181,13 +194,13 @@ function CategoryItems({
   open: boolean;
   money: (minor: number) => string;
   onToggle: () => void;
-  onPick: (line: ReceiptLine) => void;
+  onOpen: (line: ReceiptLine) => void;
   itemOf: (lineId: string) => ItemOffer | undefined;
-  onOpenItem: (itemId: string) => void;
+  images: ReadonlyMap<string, string>;
 }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
-  const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
+  const signed = (minor: number) => signedMoney(minor, money);
   const hasLines = group.lines.length > 0;
   return (
     <>
@@ -204,61 +217,37 @@ function CategoryItems({
           <View style={[styles.icon, { backgroundColor: withAlpha(look.color, 0.15) }]}>
             <Icon source={look.icon} size={18} color={look.color} />
           </View>
-          <View style={styles.flex}>
-            <Text variant="bodyLarge" numberOfLines={1}>
+          <View style={styles.title}>
+            <Text variant="bodyLarge" numberOfLines={1} style={styles.shrink}>
               {look.name}
             </Text>
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
               {hasLines ? countText : t('items.rest')}
             </Text>
+            {/* Next to the name, so every amount of the card ends at the same edge. */}
+            {hasLines ? <Icon source={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.onSurfaceVariant} /> : null}
           </View>
           <Text variant="titleSmall" style={styles.tabular} testID={`detail-items-${group.categoryId}-amount`}>
             {money(group.amountMinor)}
           </Text>
-          {hasLines ? <Icon source={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.colors.onSurfaceVariant} /> : null}
         </View>
       </TouchableRipple>
       {open && hasLines ? (
-        <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.lines}>
+        <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
           {group.lines.map((item) => {
             const known = itemOf(item.id);
-            const itemId = known?.itemId ?? null;
             return (
-              <View key={item.id} style={styles.line}>
-                <TouchableRipple
-                  borderless
-                  style={[styles.touch, styles.flex]}
-                  accessibilityRole="button"
-                  accessibilityHint={t('items.change.hint')}
-                  testID={`detail-item-${item.id}`}
-                  onPress={() => onPick(item)}>
-                  <View style={styles.row}>
-                    <Text variant="bodyMedium" style={styles.flex} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                    {item.categoryBand === 'unsure' ? (
-                      <Text variant="labelMedium" style={{ color: theme.colors.tertiary }}>
-                        {t('lines.check')}
-                      </Text>
-                    ) : null}
-                    <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                      {signed(item.totalMinor)}
-                    </Text>
-                    <Icon source="pencil-outline" size={16} color={theme.colors.onSurfaceVariant} />
-                  </View>
-                </TouchableRipple>
-                {known !== undefined && itemId !== null ? (
-                  <IconButton
-                    icon="chevron-right"
-                    size={20}
-                    hitSlop={6}
-                    style={styles.open}
-                    accessibilityLabel={t('shopping.item.openNamed', { name: itemDisplayName(known, language) })}
-                    testID={`detail-item-open-${item.id}`}
-                    onPress={() => onOpenItem(itemId)}
-                  />
-                ) : null}
-              </View>
+              <ItemRow
+                key={item.id}
+                picture={<ItemPicture item={picturedLine(item, known)} image={known?.itemId != null ? images.get(known.itemId) : undefined} size={ROW_PICTURE} />}
+                name={item.name}
+                detail={quantityText(item, money, language)}
+                check={item.categoryBand === 'unsure'}
+                amount={signed(item.totalMinor)}
+                hint={t('items.open.hint')}
+                testID={`detail-item-${item.id}`}
+                onPress={() => onOpen(item)}
+              />
             );
           })}
         </MotionView>
@@ -268,15 +257,12 @@ function CategoryItems({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  title: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 6 },
+  shrink: { flexShrink: 1 },
   card: { borderRadius: 20, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
-  header: { gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  touch: { borderRadius: 12, paddingVertical: 4 },
-  icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  lines: { paddingLeft: 44 },
-  line: { flexDirection: 'row', alignItems: 'center' },
-  open: { margin: 0, marginRight: -8 },
+  touch: { borderRadius: 12 },
+  icon: { width: ROW_PICTURE, height: ROW_PICTURE, borderRadius: ROW_PICTURE / 2, alignItems: 'center', justifyContent: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
   whole: { alignSelf: 'flex-start' },
 });

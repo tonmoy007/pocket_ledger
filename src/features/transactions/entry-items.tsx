@@ -12,7 +12,6 @@ import type { CategoryGroup } from '@/domain/category/groups';
 import { toLocalDate } from '@/domain/date/local-date';
 import { reasonKey } from '@/features/receipt/line-categories';
 import type { LineReason } from '@/domain/lines/detector';
-import { toBengaliDigits } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { itemNameKey } from '@/domain/shopping/item-name';
 import {
@@ -26,12 +25,17 @@ import {
   type ItemDraftProblem,
 } from '@/domain/transaction/entry-items';
 import { offerPastItems, type ItemOffer, type PastItem } from '@/domain/transaction/past-items';
+import { ItemPicture } from '@/features/shopping/item-picture';
+import { ItemRow, ROW_PICTURE } from '@/features/shopping/item-row';
+import { picturedLine } from '@/features/shopping/use-item-sheet';
+import { quantityText } from '@/features/receipt/quantity-text';
 import { CategoryPickDialog } from '@/features/receipt/category-pick-dialog';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { LineDetector } from '@/services/line-category-service';
-import { useEntryItemsService, useGroupService, useLineCategoryService, useShoppingService, useTransactionServices } from '@/services/use-services';
+import type { ItemOffer as ShoppingItemOffer } from '@/services/shopping-service';
+import { useEntryItemsService, useGroupService, useLineCategoryService, useReceiptMatchService, useShoppingService, useTransactionServices } from '@/services/use-services';
 import { systemClock } from '@/utils/clock';
 import { DURATION, SUBTLE_RIPPLE } from '@/theme/motion';
 
@@ -72,6 +76,34 @@ function useItemHelp() {
   return { past, detector, groups };
 }
 
+interface ItemLooks {
+  readonly items: ReadonlyMap<string, ShoppingItemOffer>;
+  readonly images: ReadonlyMap<string, string>;
+}
+const NO_LOOKS: ItemLooks = { items: new Map(), images: new Map() };
+
+/** The item behind each typed name, so a picture the user gave it shows here too (D-296). */
+function useItemLooks(items: readonly EntryItem[]): ItemLooks {
+  const match = useReceiptMatchService();
+  const shopping = useShoppingService();
+  const [looks, setLooks] = useState(NO_LOOKS);
+  const names = items.map(({ name }) => name).join('\n');
+  useEffect(() => {
+    if (names.length === 0) return undefined;
+    let cancelled = false;
+    Promise.all([match.itemsByName(names.split('\n')), shopping.images()]).then(
+      ([found, images]) => {
+        if (!cancelled) setLooks({ items: found, images });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [match, shopping, names]);
+  return looks;
+}
+
 /** Where a typed name belongs, when that is sure; otherwise it counts under the entry's category. */
 function fileByName(detector: LineDetector | null, name: string): Filed {
   if (detector === null || name.trim().length === 0) return NOT_FILED;
@@ -107,6 +139,7 @@ export function EntryItemsCard({
   const { t, language } = useTranslation();
   const theme = useTheme();
   const help = useItemHelp();
+  const look = useItemLooks(items);
   const [open, setOpen] = useState<{ readonly item: EntryItem | null; readonly round: number; readonly another?: boolean } | null>(null);
   // The sheet keeps its content while it slides out.
   const [shown, setShown] = useState<typeof open>(null);
@@ -150,35 +183,15 @@ export function EntryItemsCard({
           <View>
             {items.map((item, index) => (
               <MotionView key={item.id} entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}>
-                <TouchableRipple
-                  borderless
-                  rippleColor={SUBTLE_RIPPLE}
-                  style={styles.touch}
-                  accessibilityRole="button"
-                  accessibilityHint={t('review.item.edit')}
+                <ItemRow
+                  picture={<ItemPicture item={picturedLine(item, look.items.get(item.name))} image={look.images.get(look.items.get(item.name)?.itemId ?? '')} size={ROW_PICTURE} />}
+                  name={item.name}
+                  detail={[nameOf(item.categoryId ?? entryCategoryId), quantityText(item, money, language)].filter((part) => part !== null).join(' · ')}
+                  amount={money(item.totalMinor)}
+                  hint={t('review.item.edit')}
                   testID={`entry-item-${index}`}
-                  onPress={() => setOpen({ item, round: (shown?.round ?? 0) + 1 })}>
-                  <View style={styles.row}>
-                    <Icon
-                      source={categories.find(({ id }) => id === (item.categoryId ?? entryCategoryId))?.icon ?? 'shape-outline'}
-                      size={20}
-                      color={theme.colors.onSurfaceVariant}
-                    />
-                    <View style={styles.flex}>
-                      <Text variant="bodyLarge" numberOfLines={2}>
-                        {item.name}
-                      </Text>
-                      <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                        {[nameOf(item.categoryId ?? entryCategoryId), item.quantity === null ? null : `× ${language === 'bn' ? toBengaliDigits(String(item.quantity)) : item.quantity}`]
-                          .filter((part) => part !== null)
-                          .join(' · ')}
-                      </Text>
-                    </View>
-                    <Text variant="bodyLarge" style={styles.tabular}>
-                      {money(item.totalMinor)}
-                    </Text>
-                  </View>
-                </TouchableRipple>
+                  onPress={() => setOpen({ item, round: (shown?.round ?? 0) + 1 })}
+                />
               </MotionView>
             ))}
           </View>

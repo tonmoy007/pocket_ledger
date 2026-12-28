@@ -22,6 +22,7 @@ import { basketEstimate, PRICE_MAX_AGE_DAYS, rowPrice, type BasketEstimate, type
 import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemReport, type ItemReportPeriod } from '@/domain/shopping/item-report';
 import { itemPrices, type ItemPrices } from '@/domain/shopping/item-prices';
 import { isItemIcon } from '@/domain/shopping/item-icons';
+import { isItemPicture } from '@/domain/shopping/item-pictures';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { MAX_ITEMS_AT_ONCE, parseItemInput, resolveAmount, splitItems } from '@/domain/shopping/parse-input';
@@ -83,6 +84,7 @@ export interface ItemOffer {
   readonly builtinKey: string | null;
   readonly name: string | null;
   readonly icon: string | null;
+  readonly itemKind: string | null;
 }
 
 export interface ItemSummary {
@@ -463,11 +465,11 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const candidates: { offer: ItemOffer; names: string[] }[] = [];
       for (const [itemId, own] of namesByItem(names)) {
         const item = items.get(itemId);
-        if (item !== undefined) candidates.push({ offer: { key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon }, names: own.map((name) => name.nameKey) });
+        if (item !== undefined) candidates.push({ offer: { key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon, itemKind: item.itemKind }, names: own.map((name) => name.nameKey) });
       }
       for (const builtin of builtinItems()) {
         const keys = builtinLabels(builtin).flatMap((label) => itemNameKey(label) ?? []);
-        if (!keys.some((key) => taken.has(key))) candidates.push({ offer: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null }, names: keys });
+        if (!keys.some((key) => taken.has(key))) candidates.push({ offer: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null, itemKind: builtin.kind }, names: keys });
       }
       return candidates
         .flatMap(({ offer, names: own }) => {
@@ -730,7 +732,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
 
     setIcon(itemId, icon) {
       return write(async (repo, now) => {
-        if (icon !== null && !isItemIcon(icon)) throw new ShoppingError('INVALID_INPUT');
+        if (icon !== null && !isItemPicture(icon) && !isItemIcon(icon)) throw new ShoppingError('INVALID_INPUT');
         await itemOrThrow(repo, itemId);
         await repo.setItemIcon(itemId, icon, now);
         await repo.deleteImage(itemId);

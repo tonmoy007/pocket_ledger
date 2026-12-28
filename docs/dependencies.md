@@ -143,3 +143,5 @@ Consequences (SRS §3, constraints 9 and 11):
 - `whisper.rn` 0.7.4 predates Expo SDK 58 / RN 0.88; 0.8.0-rc.4 is the fallback candidate. Fallback for both: Expo SDK 57 (RN 0.86.3).
 
 2026-12-13: no dependency added or removed. The model is no longer bundled (D-179); `expo-file-system`'s picker, file handles and native SHA-256 digest import a GGUF the user picks (D-178).
+
+2026-12-29: no package added. `assets/item-pictures/` holds artwork from Microsoft Fluent Emoji (flat, MIT; licence next to the sources) and 24 drawings made for the app (D-296). `scripts/render-item-pictures.mjs` renders the SVG sources to PNG; it is not part of the build.

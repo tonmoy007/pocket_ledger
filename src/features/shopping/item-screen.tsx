@@ -27,6 +27,7 @@ import { ItemPicture } from './item-picture';
 import { NamesSheet } from './names-sheet';
 import { PurchaseRows } from './purchase-rows';
 import { boughtText, coverageText, fromUsualText } from './shopping-text';
+import { useItemImages } from './use-item-images';
 import { useMergeItems } from './use-merge-items';
 
 const NAMES_SHOWN = 3;
@@ -377,6 +378,7 @@ function MergeChoices({ itemId, onPick }: { itemId: string; onPick: (other: Item
   const { t, language } = useTranslation();
   const theme = useTheme();
   const service = useShoppingService();
+  const images = useItemImages();
   const load = useCallback(() => service.items(), [service]);
   const { state } = useLoaded(load);
   if (state.status !== 'ready') return <View style={styles.choices} />;
@@ -387,7 +389,7 @@ function MergeChoices({ itemId, onPick }: { itemId: string; onPick: (other: Item
       {others.map(({ item }) => (
         <TouchableRipple key={item.id} rippleColor={SUBTLE_RIPPLE} accessibilityRole="button" testID={`shopping-merge-${item.id}`} onPress={() => onPick(item)}>
           <View style={[styles.choice, { borderColor: theme.colors.outlineVariant }]}>
-            <ItemPicture item={item} />
+            <ItemPicture item={item} image={images.get(item.id)} />
             <Text variant="bodyLarge" style={styles.flex}>
               {itemDisplayName(item, language)}
             </Text>

@@ -21,6 +21,7 @@ import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { ItemPicker, type Picked } from './item-picker';
 import { ItemPicture } from './item-picture';
+import { useItemImages } from './use-item-images';
 
 const SECTIONS = ['guess', 'unknown', 'matched', 'left'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -58,6 +59,7 @@ export function MatchScreen() {
   useReloadOnShoppingChange(reload);
   const [picks, setPicks] = useState<ReadonlyMap<string, Picked>>(new Map());
   const [picking, setPicking] = useState<MatchGroup | null>(null);
+  const images = useItemImages();
   const [status, setStatus] = useState<ActionStatus>('idle');
 
   if (state.status === 'loading') return <StateView loading skeleton="list" title={t('shopping.match.title')} />;
@@ -174,7 +176,7 @@ export function MatchScreen() {
           testID={`shopping-match-row-${group.key}`}
           onPress={() => setPicking(group)}>
           <View style={styles.main}>
-            <ItemPicture item={item ?? { name: '?', builtinKey: null, icon: 'help' }} />
+            <ItemPicture item={item ?? { name: '?', builtinKey: null, icon: 'help' }} image={item?.itemId == null ? undefined : images.get(item.itemId)} />
             <View style={styles.flex}>
               <Text variant="bodyLarge" style={{ color: left || name === null ? theme.colors.onSurfaceVariant : theme.colors.onSurface }}>
                 {caption}

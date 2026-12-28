@@ -13,6 +13,7 @@ import { useShoppingService } from '@/services/use-services';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { ItemPicture } from './item-picture';
+import { useItemImages } from './use-item-images';
 
 /** An answer not saved yet, with the item to show for it. Null when the name is left out. */
 export interface Picked {
@@ -37,13 +38,14 @@ function PickerForm({ group, onPick }: { group: MatchGroup; onPick: (picked: Pic
   const { t, language } = useTranslation();
   const theme = useTheme();
   const service = useShoppingService();
+  const images = useItemImages();
   const [text, setText] = useState('');
   const [offers, setOffers] = useState<readonly ItemOffer[]>([]);
   const typed = itemNameKey(text);
 
   useEffect(() => {
     let cancelled = false;
-    const search = typed === null ? service.items().then(({ items }) => items.map(({ item }) => ({ key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon }))) : service.offers(text);
+    const search = typed === null ? service.items().then(({ items }) => items.map(({ item }) => ({ key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon, itemKind: item.itemKind }))) : service.offers(text);
     search.then(
       (found) => {
         if (!cancelled) setOffers(found);
@@ -74,7 +76,7 @@ function PickerForm({ group, onPick }: { group: MatchGroup; onPick: (picked: Pic
             rippleColor={SUBTLE_RIPPLE}
             accessibilityRole="button"
             testID="shopping-picker-new"
-            onPress={() => onPick({ choice: { kind: 'name', name }, item: { key: name, itemId: null, builtinKey: null, name, icon: null } })}>
+            onPress={() => onPick({ choice: { kind: 'name', name }, item: { key: name, itemId: null, builtinKey: null, name, icon: null, itemKind: null } })}>
             <View style={[styles.choice, { borderColor: theme.colors.outlineVariant }]}>
               <View style={styles.plus}>
                 <Icon source="plus" size={24} color={theme.colors.primary} />
@@ -93,7 +95,7 @@ function PickerForm({ group, onPick }: { group: MatchGroup; onPick: (picked: Pic
             testID={`shopping-picker-${offer.builtinKey ?? offer.key}`}
             onPress={() => onPick({ choice: { kind: 'offer', itemId: offer.itemId, builtinKey: offer.builtinKey }, item: offer })}>
             <View style={[styles.choice, { borderColor: theme.colors.outlineVariant }]}>
-              <ItemPicture item={offer} />
+              <ItemPicture item={offer} image={offer.itemId === null ? undefined : images.get(offer.itemId)} />
               <Text variant="bodyLarge" style={styles.flex}>
                 {itemDisplayName(offer, language)}
               </Text>

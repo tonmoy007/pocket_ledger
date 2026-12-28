@@ -69,6 +69,8 @@ export interface ReceiptMatchService {
   countOpen(): Promise<number>;
   /** The item of each matched line of a receipt. */
   lineItems(receiptId: string): Promise<ReadonlyMap<string, ItemOffer>>;
+  /** The item each typed name stands for, for lines that are not saved yet. Names of no item are left out. */
+  itemsByName(names: readonly string[]): Promise<ReadonlyMap<string, ItemOffer>>;
   /** Moves every line with an answered name to its item, remembers it, and clears the bought rows. */
   confirm(input: ConfirmInput): Promise<Confirmed>;
   undoConfirm(confirmed: Confirmed): Promise<void>;
@@ -91,7 +93,7 @@ interface NamedLine {
 }
 
 function toOffer(item: ItemRecord): ItemOffer {
-  return { key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon };
+  return { key: item.id, itemId: item.id, builtinKey: item.builtinKey, name: item.name, icon: item.icon, itemKind: item.itemKind };
 }
 
 /** Lines with their keys. The shop's own code is found per receipt. */
@@ -212,7 +214,7 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
         ...builtinItems().flatMap((builtin) => {
           const names = builtinLabels(builtin).flatMap((label) => itemNameKey(label) ?? []);
           if (names.some((name) => taken.has(name))) return [];
-          return [{ value: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null }, kind: builtin.kind as string, names }];
+          return [{ value: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null, itemKind: builtin.kind }, kind: builtin.kind as string, names }];
         }),
       ];
       const item = guessItem(words, line.itemKind ?? matchLineList(line.name)?.kind ?? null, candidates);
@@ -278,6 +280,21 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
         if (item !== undefined) matched.set(line.lineId, item);
       }
       return matched;
+    },
+
+    async itemsByName(names) {
+      const repo = createShoppingRepository(deps.db);
+      const items = new Map((await repo.listItems()).map((item) => [item.id, toOffer(item)]));
+      const owners = new Map((await repo.listNames()).map((entry) => [entry.nameKey, entry.itemId]));
+      const remembered = await repo.receiptNames();
+      const found = new Map<string, ItemOffer>();
+      for (const name of new Set(names)) {
+        const { key, exact } = lineNames(name, null);
+        const itemId = (key === null ? undefined : remembered.get(key)) ?? exact.map((nameKey) => owners.get(nameKey)).find((id) => id !== undefined) ?? null;
+        const item = itemId === null ? undefined : items.get(itemId);
+        if (item !== undefined) found.set(name, item);
+      }
+      return found;
     },
 
     confirm({ receiptId, answers }) {

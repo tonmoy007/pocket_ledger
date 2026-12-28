@@ -309,6 +309,8 @@ describe('shopping list (P5 step 1)', () => {
     const { itemId } = added(await service.add('onion'));
     await service.setImage(itemId, 'QUJD');
     expect((await service.images()).get(itemId)).toBe('QUJD');
+    await service.setIcon(itemId, 'radish');
+    expect((await service.item(itemId)).item.icon).toBe('radish');
     await service.setIcon(itemId, 'leaf');
     expect((await service.item(itemId)).item.icon).toBe('leaf');
     expect((await service.images()).size).toBe(0);

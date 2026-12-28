@@ -23,7 +23,8 @@ export const itemListSchema = z.object({
         bn: z.string().min(1).max(60),
         kind: z.enum(ITEM_KINDS),
         unit: z.enum(ITEM_UNITS),
-        icon: z.string().min(1).max(60).optional(),
+        /** One of `ITEM_PICTURES` (D-296). */
+        picture: z.string().min(1).max(60),
         names: z.array(z.string().min(1).max(60)),
       }),
     )
@@ -76,10 +77,4 @@ export function itemDisplayName(item: { readonly name: string | null; readonly b
   if (item.name !== null) return item.name;
   const builtin = item.builtinKey === null ? null : builtinItem(item.builtinKey);
   return builtin === null ? '' : builtin[language];
-}
-
-/** The icon the user picked, else the bundled one, else none (a letter is shown). */
-export function itemIcon(item: { readonly icon: string | null; readonly builtinKey: string | null }): string | null {
-  if (item.icon !== null) return item.icon;
-  return item.builtinKey === null ? null : (builtinItem(item.builtinKey)?.icon ?? null);
 }
