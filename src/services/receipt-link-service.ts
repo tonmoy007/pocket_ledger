@@ -241,7 +241,8 @@ export async function deleteLinksOfEntry(tx: SqlExecutor, transactionId: string,
   }
 }
 
-async function removeLink(tx: SqlExecutor, link: ReceiptLinkSnapshot, groupId: string, newId: () => string, now: string): Promise<void> {
+/** Soft-deletes one link, and its receipt when this was the last. */
+export async function removeLink(tx: SqlExecutor, link: ReceiptLinkSnapshot, groupId: string, newId: () => string, now: string): Promise<void> {
   const links = createReceiptLinkRepository(tx);
   const logs = createActionLogRepository(tx);
   await links.setDeleted(link.id, now, now);
@@ -372,7 +373,7 @@ export async function restoreReceiptDate(tx: SqlExecutor, groupId: string, now: 
 
 /**
  * Checks that an entry may take one more receipt (D-92) and that the pair is new. Returns the
- * entry's snapshot and its live links.
+ * entry's snapshot and the live links to its receipts.
  */
 export async function checkEntryTakes(
   tx: SqlExecutor,
@@ -384,7 +385,9 @@ export async function checkEntryTakes(
   if (entry === null || entry.deletedAt !== null) throw new ReceiptLinkError('NOT_FOUND');
   if (expectedUpdatedAt !== null && entry.updatedAt !== expectedUpdatedAt) throw new ReceiptLinkError('CHANGED_ELSEWHERE');
   if (!canTakeReceipt(entry)) throw new ReceiptLinkError('CANNOT_TAKE_RECEIPT');
-  const links = await createReceiptLinkRepository(tx).listForTransaction(transactionId);
+  // A typed item list gives way to a receipt (D-271), so it does not count.
+  const typed = await createReceiptLinkRepository(tx).findTyped(transactionId);
+  const links = (await createReceiptLinkRepository(tx).listForTransaction(transactionId)).filter((link) => link.id !== typed?.id);
   if (receiptId !== null && links.some((link) => link.receiptId === receiptId)) throw new ReceiptLinkError('ALREADY_LINKED');
   if (links.length >= MAX_RECEIPTS_PER_ENTRY) throw new ReceiptLinkError('TOO_MANY_RECEIPTS');
   return { entry, links };
@@ -392,7 +395,7 @@ export async function checkEntryTakes(
 
 async function liveReceipt(tx: SqlExecutor, receiptId: string): Promise<ReceiptFacts> {
   const facts = await createReceiptRepository(tx).findFacts(receiptId);
-  if (facts === null || facts.deletedAt !== null) throw new ReceiptLinkError('NOT_FOUND');
+  if (facts === null || facts.deletedAt !== null || facts.typed) throw new ReceiptLinkError('NOT_FOUND');
   return facts;
 }
 
@@ -531,6 +534,8 @@ export function createReceiptLinkService(deps: ReceiptLinkServiceDeps): ReceiptL
         if (holders.length > 0 && request.amountMinor === null) throw new ReceiptLinkError('OVER_TOTAL');
 
         const groupId = deps.newId();
+        const typed = await links.findTyped(request.transactionId);
+        if (typed !== null) await removeLink(tx, typed, groupId, deps.newId, now);
         // A receipt held whole by one entry keeps what the new link leaves of it (D-91).
         const amounts: (number | null)[] = [];
         for (const holder of holders) {

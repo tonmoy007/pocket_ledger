@@ -10,6 +10,7 @@ import { attachReceiptInputSchema, saveReceiptInputSchema, type SaveReceiptInput
 import { compareAttach, entryChangesFor } from '@/domain/receipt-link/compare';
 import { changesOf, lockedFields } from '@/domain/transaction/transaction-edit';
 import type { NewReceipt } from '@/db/repositories/receipt-repository';
+import { removeTypedList } from '@/services/entry-items-service';
 import { checkEntryTakes, coveredByLinks, insertLink, ReceiptLinkError } from '@/services/receipt-link-service';
 import type { TransactionMatch } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
@@ -242,6 +243,8 @@ export function createReceiptService(deps: ReceiptServiceDeps): ReceiptService {
           const { entry, links } = await checkEntryTakes(tx, receipt.entryId, receipt.expectedUpdatedAt, null);
           const groupId = deps.newId();
           const logs = createActionLogRepository(tx);
+          // The receipt says what was bought, so it takes the place of items typed by hand (D-271).
+          await removeTypedList(tx, entry.id, groupId, deps.newId, now);
 
           await receipts.insert(newReceipt(receipt, keep, paths), now);
           await logs.insert(

@@ -430,6 +430,27 @@ describeSqlcipher('encrypted backup and restore on SQLCipher', () => {
     expect(existsSync(scratchPath)).toBe(false);
   });
 
+  it('brings typed item lists back without counting them as receipts, also next to a backup from before them (D-271)', async () => {
+    const before = (await write()).receiptCount;
+    await main.executor.transaction(async (tx) => {
+      await tx.run("INSERT INTO receipts (id, total_minor, ocr_status, typed, created_at, updated_at) VALUES ('ty-r', 700, 'completed', 1, ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO receipt_items (id, receipt_id, line_no, name, total_minor, category_id, created_at) VALUES ('ty-1', 'ty-r', 1, 'Rice', 700, 'cat_household', ?)", [NOW]);
+      await tx.run("INSERT INTO transactions (id, type, amount_minor, category_id, transaction_date, source, created_at, updated_at) VALUES ('ty-t', 'expense', 1000, 'cat_groceries', '2026-01-03', 'manual', ?, ?)", [NOW, NOW]);
+      await tx.run("INSERT INTO transaction_receipts (id, transaction_id, receipt_id, created_at, updated_at) VALUES ('ty-l', 'ty-t', 'ty-r', ?, ?)", [NOW, NOW]);
+    });
+    await files.remove(backupPath);
+    expect((await write()).receiptCount).toBe(before);
+    expect((await inspectBackup(main.executor, files, backupPath, PASSPHRASE)).receiptCount).toBe(before);
+    const all = await fingerprint(main.executor);
+    await main.executor.run("UPDATE receipt_items SET name = 'x' WHERE id = 'ty-1'");
+    await restoreBackup(main.executor, files, { path: backupPath, passphrase: PASSPHRASE });
+    expect(await fingerprint(main.executor)).toEqual(all);
+    expect(await main.executor.getAll("SELECT category_id AS c, amount_minor AS v FROM category_spending WHERE transaction_id = 'ty-t' ORDER BY 1")).toEqual([
+      { c: 'cat_groceries', v: 300 },
+      { c: 'cat_household', v: 700 },
+    ]);
+  });
+
   it('refuses a short passphrase and an existing target file', async () => {
     await expectBackupError(write('short'), 'PASSPHRASE_INVALID');
     await expectBackupError(write(`x'${'ab'.repeat(32)}'`), 'PASSPHRASE_INVALID');

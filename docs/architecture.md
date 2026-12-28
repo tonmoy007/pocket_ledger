@@ -111,6 +111,10 @@ Transactions tab (src/features/transactions/transactions-screen.tsx, transaction
 - The totals card sums all matching rows in SQL, not only the loaded pages, and is labelled "Net" (SRS §6.1: no "Balance" before an opening balance exists).
 - After a save, the entry screen returns to the Transactions tab with the type and the new entry's id as route parameters. The tab shows "Expense saved" or "Income saved" once per id.
 
+### Items on a typed entry (D-271 to D-273)
+
+`EntryItemsCard` edits a plain list; nothing is written until Save. `TransactionService.addManual` and `update` hand the list to `src/services/entry-items-service.ts`, which stores it in the entry's own transaction as a `receipts` row with `typed = 1`, its items and one link. The migration 016 triggers then count it by category. Lists are never changed in place: an edit writes a new one and removes the old one under the same action group. The rules are pure: `entry-items.ts` (drafts, sum, amount) and `past-items.ts` (suggestions) in `src/domain/transaction`.
+
 ## Ledger: detail, edit, delete and undo
 
 ```text

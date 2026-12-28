@@ -26,8 +26,12 @@ type Money = (minor: number) => string;
 
 const enter = (index: number) => FadeInDown.duration(240).delay(40 * index).reduceMotion(ReduceMotion.System);
 
+/** Its receipts without a list of items typed by hand, which a receipt takes the place of (D-271). */
+const realReceipts = (transaction: TransactionDetail) => transaction.receipts.filter((receipt) => !receipt.typed);
+
 /** The entry as the scanner's attach target (D-94). */
 export function attachTargetFor(transaction: TransactionDetail, title: string): AttachTarget {
+  const receipts = realReceipts(transaction);
   return {
     transactionId: transaction.id,
     expectedUpdatedAt: transaction.updatedAt,
@@ -35,8 +39,8 @@ export function attachTargetFor(transaction: TransactionDetail, title: string): 
     amountMinor: transaction.amountMinor,
     transactionDate: transaction.transactionDate,
     merchant: transaction.merchant,
-    coveredMinor: transaction.receipts.reduce((sum, receipt) => sum + receipt.coveredMinor, 0),
-    receiptCount: transaction.receipts.length,
+    coveredMinor: receipts.reduce((sum, receipt) => sum + receipt.coveredMinor, 0),
+    receiptCount: receipts.length,
     locked: transaction.source === 'receipt',
   };
 }
@@ -114,19 +118,19 @@ export function ReceiptsSection({
     }
   };
 
-  const receipts = transaction.receipts;
+  const receipts = realReceipts(transaction);
   const full = receipts.length >= MAX_RECEIPTS_PER_ENTRY;
 
   return (
     <View style={styles.section} testID="detail-receipts">
       {receipts.length === 0 ? (
         <MotionView entering={enter(2)}>
-          <AddReceiptCard onScan={() => void scan('camera')} onGallery={() => void scan('gallery')} />
+          <AddReceiptCard replacesItems={transaction.receipts.length > 0} onScan={() => void scan('camera')} onGallery={() => void scan('gallery')} />
         </MotionView>
       ) : (
         <>
           <MotionView entering={enter(2)}>
-            <ReceiptsBar transaction={transaction} money={money} />
+            <ReceiptsBar amountMinor={transaction.amountMinor} receipts={receipts} money={money} />
           </MotionView>
           {receipts.map((receipt, index) => (
             <MotionView key={receipt.linkId} entering={enter(3 + index)} layout={LinearTransition.reduceMotion(ReduceMotion.System)}>
@@ -178,7 +182,7 @@ export function ReceiptsSection({
   );
 }
 
-function AddReceiptCard({ onScan, onGallery }: { onScan: () => void; onGallery: () => void }) {
+function AddReceiptCard({ replacesItems, onScan, onGallery }: { replacesItems: boolean; onScan: () => void; onGallery: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
   return (
@@ -189,7 +193,7 @@ function AddReceiptCard({ onScan, onGallery }: { onScan: () => void; onGallery: 
       <View style={styles.flex}>
         <Text variant="titleSmall">{t('receipts.add.title')}</Text>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-          {t('receipts.add.body')}
+          {t(replacesItems ? 'receipts.add.replaces' : 'receipts.add.body')}
         </Text>
       </View>
       <View style={styles.addActions}>
@@ -205,11 +209,10 @@ function AddReceiptCard({ onScan, onGallery }: { onScan: () => void; onGallery: 
 }
 
 /** "Receipts cover ৳X of ৳Y": what the receipts explain, never a change to the entry (D-93). */
-function ReceiptsBar({ transaction, money }: { transaction: TransactionDetail; money: Money }) {
+function ReceiptsBar({ amountMinor: amount, receipts, money }: { amountMinor: number; receipts: readonly LinkedReceipt[]; money: Money }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
-  const covered = transaction.receipts.reduce((sum, receipt) => sum + receipt.coveredMinor, 0);
-  const amount = transaction.amountMinor;
+  const covered = receipts.reduce((sum, receipt) => sum + receipt.coveredMinor, 0);
   const gap = amount - covered;
   const status: TranslationKey = gap === 0 ? 'receipts.bar.matches' : gap > 0 ? 'receipts.bar.notCovered' : 'receipts.bar.over';
   return (
@@ -217,7 +220,7 @@ function ReceiptsBar({ transaction, money }: { transaction: TransactionDetail; m
       <View style={styles.row}>
         <Icon source="receipt-text-check-outline" size={20} color={theme.colors.onSurfaceVariant} />
         <Text variant="titleSmall" style={styles.flex}>
-          {t(transaction.receipts.length === 1 ? 'receipts.bar.title.one' : 'receipts.bar.title', { n: formatCount(transaction.receipts.length, language) })}
+          {t(receipts.length === 1 ? 'receipts.bar.title.one' : 'receipts.bar.title', { n: formatCount(receipts.length, language) })}
         </Text>
         <Text variant="labelLarge" style={styles.tabular}>
           {t('receipts.bar.covers', { covered: money(covered), amount: money(amount) })}

@@ -145,7 +145,7 @@ export function createCurrencyChangeRepository(db: SqlExecutor): CurrencyChangeR
     async counts() {
       const row = await db.getFirst<CurrencyChangeCounts>(
         `SELECT (SELECT count(*) FROM transactions WHERE deleted_at IS NULL) AS entries,
-                (SELECT count(*) FROM receipts WHERE deleted_at IS NULL) AS receipts,
+                (SELECT count(*) FROM receipts WHERE deleted_at IS NULL AND typed = 0) AS receipts,
                 (SELECT count(*) FROM recurring_expenses WHERE deleted_at IS NULL) AS bills,
                 (SELECT count(*) FROM budgets WHERE deleted_at IS NULL) AS limits,
                 (SELECT count(*) FROM iou_entries WHERE deleted_at IS NULL) AS debts,

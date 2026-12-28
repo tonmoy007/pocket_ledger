@@ -5,10 +5,13 @@ import { createLoopRepository } from '@/db/repositories/loop-repository';
 import { createTransactionRepository } from '@/db/repositories/transaction-repository';
 import { createWalletRepository } from '@/db/repositories/wallet-repository';
 import { normalizeCategoryName } from '@/domain/category/category';
+import { createReceiptLinkRepository } from '@/db/repositories/receipt-link-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { coveredByLinks, deleteLinksOfEntry, lowerLinksTo, moveReceiptDate, restoreLinkAmounts, restoreLinksOfGroup, restoreReceiptDate } from '@/services/receipt-link-service';
+import { coveredByItems, findTypedList, insertTypedList, removeListsOfGroup, removeTypedList, unusableCategory } from '@/services/entry-items-service';
 import { moveLinesWithEntry, restoreMovedLines } from '@/services/entry-category-service';
 import { relinkAfterRestore, reopenForDeletedEntry } from '@/services/recurring-service';
+import { sameItems } from '@/domain/transaction/entry-items';
 import { manualEntryInputSchema } from '@/domain/transaction/manual-entry';
 import {
   changesOf,
@@ -19,6 +22,7 @@ import {
   type TransactionChanges,
   type TransactionSnapshot,
 } from '@/domain/transaction/transaction-edit';
+import { canTakeReceipt } from '@/domain/receipt-link/link-rules';
 import type { NewTransaction, TransactionMatch, TransactionType } from '@/domain/transaction/transaction';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
@@ -74,8 +78,8 @@ export class UndoError extends Error {
 }
 
 export type UpdateTransactionResult =
-  /** `undoId` names the action log entry to pass to `undo`. */
-  | { readonly status: 'updated'; readonly undoId: string }
+  /** `undoId` names the action log entry to pass to `undo`; `itemListId` the item list written, if one was. */
+  | { readonly status: 'updated'; readonly undoId: string; readonly itemListId: string | null }
   /** Nothing differed from what is stored, so nothing was written. */
   | { readonly status: 'unchanged' };
 
@@ -93,6 +97,8 @@ export interface AddTransactionResult {
   /** `already_saved`: this id was saved earlier, so nothing was written again. */
   readonly status: 'saved' | 'already_saved';
   readonly transactionId: string;
+  /** The list its typed items were saved in (D-271), for matching them to items. */
+  readonly itemListId: string | null;
 }
 
 export interface TransactionService {
@@ -151,9 +157,11 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
       const entry = parsed.data;
       const now = toUtcTimestamp(clock());
 
-      const status = await deps.db.transaction(async (tx) => {
+      const items = entry.items ?? [];
+
+      return deps.db.transaction(async (tx): Promise<AddTransactionResult> => {
         const transactions = createTransactionRepository(tx);
-        if (await transactions.exists(entry.id)) return 'already_saved' as const;
+        if (await transactions.exists(entry.id)) return { status: 'already_saved', transactionId: entry.id, itemListId: null };
 
         const category = await createCategoryRepository(tx).findActiveById(entry.categoryId);
         if (!category || (category.type !== 'both' && category.type !== entry.type)) {
@@ -162,6 +170,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         if (entry.moneyPlaceId != null && !(await createWalletRepository(tx).isActive(entry.moneyPlaceId))) {
           throw new TransactionSaveError('WALLET_NOT_FOUND', ['moneyPlaceId']);
         }
+        if ((await unusableCategory(tx, items, [])) !== null) throw new TransactionSaveError('CATEGORY_NOT_FOUND', ['items']);
 
         const transaction: NewTransaction = {
           id: entry.id,
@@ -179,8 +188,8 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           moneyPlaceId: entry.moneyPlaceId ?? null,
         };
         await transactions.insert(transaction, now);
-        // A shop-credit purchase is one action: the expense and the payable, undone together.
-        const groupId = entry.shopCredit === true ? deps.newId() : undefined;
+        // One action with its item list, and with the payable of a shop-credit purchase.
+        const groupId = entry.shopCredit === true || items.length > 0 ? deps.newId() : undefined;
         await createActionLogRepository(tx).insert(
           {
             id: deps.newId(),
@@ -193,7 +202,18 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           },
           now,
         );
-        if (groupId !== undefined && entry.merchant !== null) {
+        const itemListId =
+          groupId === undefined || items.length === 0
+            ? null
+            : await insertTypedList(
+                tx,
+                { entryId: entry.id, amountMinor: entry.amountMinor, date: entry.transactionDate, merchant: entry.merchant },
+                items,
+                groupId,
+                deps.newId,
+                now,
+              );
+        if (groupId !== undefined && entry.shopCredit === true && entry.merchant !== null) {
           const habit = createHabitRepository(tx);
           const name = normalizeCategoryName(entry.merchant);
           const key = name.toLocaleLowerCase('en');
@@ -213,10 +233,8 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
             now,
           );
         }
-        return 'saved' as const;
+        return { status: 'saved', transactionId: entry.id, itemListId };
       });
-
-      return { status, transactionId: entry.id };
     },
 
     async update(input, options) {
@@ -247,7 +265,28 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           ...(edit.sphere === undefined ? {} : { sphere: edit.sphere }),
           ...(edit.moneyPlaceId === undefined ? {} : { moneyPlaceId: edit.moneyPlaceId }),
         };
-        if (sameChanges(changes, current)) return { status: 'unchanged' };
+        // D-271: a typed list says what this entry bought, so it takes the entry's new date, shop and category too.
+        const list = await findTypedList(tx, current.id);
+        const items =
+          changes.type === 'income'
+            ? []
+            : (edit.items ??
+              list?.items.map((item) => (item.categoryId !== null && item.categoryId === current.categoryId ? { ...item, categoryId: changes.categoryId } : item)) ??
+              []);
+        const newList =
+          list === null
+            ? items.length > 0
+            : !sameItems(items, list.items) ||
+              list.list.receiptDate !== changes.transactionDate ||
+              list.list.merchant !== changes.merchant ||
+              list.amountMinor !== coveredByItems(items, changes.amountMinor);
+        if (sameChanges(changes, current) && !newList) return { status: 'unchanged' };
+        if (newList && items.length > 0) {
+          const receipts = (await createReceiptLinkRepository(tx).listForTransaction(current.id)).filter((link) => link.id !== list?.linkId);
+          // Its receipts already say what was bought.
+          if (receipts.length > 0 || !canTakeReceipt(current)) throw new TransactionSaveError('INVALID_INPUT', ['items']);
+          if ((await unusableCategory(tx, items, list?.items ?? [])) !== null) throw new TransactionSaveError('CATEGORY_NOT_FOUND', ['items']);
+        }
 
         const locked = lockedFields(current.source);
         const lockedChanged = [
@@ -274,7 +313,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
 
         // D-98: lowering the amount below what the receipts cover lowers the links, after asking.
         let groupId: string | undefined;
-        if (changes.amountMinor < current.amountMinor) {
+        if (list === null && changes.amountMinor < current.amountMinor) {
           const covered = await coveredByLinks(tx, current.id);
           if (covered > changes.amountMinor && covered <= current.amountMinor) {
             if (options?.lowerReceiptLinks !== true) throw new TransactionSaveError('BELOW_RECEIPTS', ['amountMinor']);
@@ -292,12 +331,21 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
         }
 
         // D-270: the receipt lines filed under the entry's old category follow it to the new one.
-        if (current.categoryId !== null && changes.categoryId !== null && changes.categoryId !== current.categoryId) {
+        if (list === null && current.categoryId !== null && changes.categoryId !== null && changes.categoryId !== current.categoryId) {
           const lineGroup = groupId ?? deps.newId();
           if (await moveLinesWithEntry(tx, current.id, current.categoryId, changes.categoryId, lineGroup, deps.newId, now)) groupId = lineGroup;
         }
 
         await transactions.update(current.id, changes, now);
+        let itemListId: string | null = null;
+        if (newList) {
+          groupId ??= deps.newId();
+          await removeTypedList(tx, current.id, groupId, deps.newId, now);
+          if (items.length > 0) {
+            const facts = { entryId: current.id, amountMinor: changes.amountMinor, date: changes.transactionDate, merchant: changes.merchant };
+            itemListId = await insertTypedList(tx, facts, items, groupId, deps.newId, now);
+          }
+        }
         const next: TransactionSnapshot = { ...current, ...changes, updatedAt: now };
         const undoId = deps.newId();
         await createActionLogRepository(tx).insert(
@@ -312,7 +360,7 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
           },
           now,
         );
-        return { status: 'updated', undoId };
+        return { status: 'updated', undoId, itemListId };
       });
     },
 
@@ -376,6 +424,8 @@ export function createTransactionService(deps: TransactionServiceDeps): Transact
             await restoreLinkAmounts(tx, log.groupId, now);
             await restoreReceiptDate(tx, log.groupId, now);
             await restoreMovedLines(tx, log.groupId);
+            await removeListsOfGroup(tx, log.groupId, now);
+            await restoreLinksOfGroup(tx, log.groupId, now);
           }
         } else {
           await transactions.setDeleted(current.id, null, now);

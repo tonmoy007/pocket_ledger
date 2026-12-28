@@ -1,0 +1,62 @@
+# Lists two items on an expense typed by hand: the amount follows them, the entry stays one entry,
+# and the next entry offers what was bought before (D-271 to D-273).
+#
+# Needs: an emulator or device with a release build installed. The app's data is cleared first.
+appId: com.tonmoy007.pocketledger
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-quick-actions"
+    timeout: 60000
+- tapOn:
+    id: "home-add"
+- tapOn:
+    id: "quick-add-more"
+- extendedWaitUntil:
+    visible:
+      id: "entry-amount"
+    timeout: 10000
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "entry-items-add"
+- tapOn:
+    id: "entry-items-add"
+- extendedWaitUntil:
+    visible:
+      id: "entry-item-name"
+    timeout: 10000
+- tapOn:
+    id: "entry-item-name"
+- inputText: "Rice"
+- tapOn:
+    id: "entry-item-amount"
+- inputText: "400"
+- tapOn:
+    id: "entry-item-next"
+- tapOn:
+    id: "entry-item-name"
+- inputText: "Soap"
+- tapOn:
+    id: "entry-item-amount"
+- inputText: "65"
+- takeScreenshot: entry-items-1-sheet
+- tapOn:
+    id: "entry-item-done"
+- extendedWaitUntil:
+    visible:
+      id: "entry-items-sum"
+    timeout: 5000
+- assertVisible:
+    id: "entry-items-sum"
+    text: "৳465"
+- takeScreenshot: entry-items-2-card
+- tapOn:
+    id: "entry-save"
+- extendedWaitUntil:
+    visible:
+      id: "transactions-saved"
+    timeout: 10000
+- assertVisible: "৳465.00"

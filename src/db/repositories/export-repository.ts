@@ -54,7 +54,7 @@ export function createExportRepository(db: SqlExecutor): ExportRepository {
         `SELECT t.id, t.transaction_date, t.type, t.amount_minor, t.currency, t.category_id,
                 c.name AS category_name, c.is_default AS category_is_default,
                 t.merchant, t.description, t.notes, t.source, p.name AS wallet_name,
-                (SELECT count(*) FROM transaction_receipts l
+                (SELECT count(*) FROM transaction_receipts l JOIN receipts r ON r.id = l.receipt_id AND r.typed = 0
                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id

@@ -18,7 +18,7 @@ import { withAlpha } from '@/theme/color';
 const OPEN_ITEMS = 8;
 
 /**
- * An entry's receipt items under the categories they count in, with what each category counts
+ * An entry's items, from its receipts or typed by hand (D-271), under the categories they count in, with what each category counts
  * (D-270). Tapping an item changes its category; the entry can also count whole under its own.
  */
 export function ItemsSection({ transaction, money, onChanged }: { transaction: TransactionDetail; money: (minor: number) => string; onChanged: () => void }) {
@@ -86,7 +86,9 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
         ? 'items.note.shared'
         : 'items.note.unread'
       : mixed
-        ? 'items.note.parts'
+        ? transaction.receipts.every((receipt) => receipt.typed)
+          ? 'items.note.typed'
+          : 'items.note.parts'
         : null;
   const shown = problem ?? line.problem;
 

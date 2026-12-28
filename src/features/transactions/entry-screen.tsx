@@ -44,6 +44,7 @@ import {
   type EntryForm,
   type EntryProblem,
 } from '@/domain/transaction/manual-entry';
+import { amountAfterItems, itemsFromLines, itemsSum, mainItemCategory, sameItems, toItemInputs, type EntryItem } from '@/domain/transaction/entry-items';
 import type { Sphere, TransactionDetail, TransactionType } from '@/domain/transaction/transaction';
 import {
   entryFormFromTransaction,
@@ -56,10 +57,11 @@ import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categorie
 import { suggestionText } from '@/features/categories/suggestion-text';
 import { LimitMeters } from '@/features/limits/limit-meter';
 import { AMOUNT_MAX_FONT_SCALE, amountFontSize } from '@/features/transactions/amount-size';
+import { EntryItemsCard } from '@/features/transactions/entry-items';
 import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
 import { WalletPicker } from '@/features/wallets/wallet-picker';
-import { editedParts } from '@/domain/lines/category-parts';
+import { categoryPartsOf, editedParts } from '@/domain/lines/category-parts';
 import { useLimitMeters } from '@/features/limits/use-limit-meters';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { formatDate } from '@/localization/format';
@@ -71,12 +73,15 @@ import {
   useCategorySuggester,
   useHelperStats,
   useLedgerService,
+  useLineCategoryService,
   useLoopService,
+  useReceiptMatchService,
   useSettingsService,
   useTransactionServices,
   useWorkflowRunner,
 } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useShoppingStore } from '@/stores/shopping-store';
 import { useUndoStore } from '@/stores/undo-store';
 import { systemClock } from '@/utils/clock';
 
@@ -106,6 +111,8 @@ interface EntryParams {
   readonly sphere?: string;
   readonly wishId?: string;
   readonly moneyPlaceId?: string;
+  /** "Add again": the entry whose typed items come along (D-271). */
+  readonly itemsFrom?: string;
   [key: string]: string | string[] | undefined;
 }
 
@@ -165,6 +172,14 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     ...(editing?.moneyPlace == null ? {} : { keepId: editing.moneyPlace.id }),
   });
   const walletFits = editing === undefined || canHaveWallet(editing);
+  // What was bought (D-271). A receipt already says it, so an entry that holds one has no list to type.
+  const canHaveItems = editing === undefined || (editing.source !== 'receipt' && editing.source !== 'reconcile' && editing.receipts.every((receipt) => receipt.typed));
+  const [initialItems] = useState<readonly EntryItem[]>(() => (editing !== undefined && canHaveItems ? itemsFromLines(editing.receipts.flatMap((receipt) => receipt.items)) : []));
+  const [items, setItems] = useState(initialItems);
+  const itemsFrom = editing === undefined && typeof params.itemsFrom === 'string' ? params.itemsFrom : null;
+  const lineService = useLineCategoryService();
+  const itemMatch = useReceiptMatchService();
+  const shoppingChanged = useShoppingStore((state) => state.changed);
   const [loaded, setLoaded] = useState<CategoriesState>({ status: 'loading' });
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -184,8 +199,25 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const workflows = useWorkflowRunner();
   const helperStats = useHelperStats();
   const [suggestions, setSuggestions] = useState<readonly CategorySuggestion[]>([]);
+  const itemsPlaced = form.type === 'expense' && mainItemCategory(items) !== null;
   // Once the user picks a category (or it came with the entry), suggestions never change it.
   const [categoryTouched, setCategoryTouched] = useState(editing !== undefined || initial.categoryId !== null);
+
+  // "Add again" brings the typed items along; without them the entry can still be typed.
+  useEffect(() => {
+    if (itemsFrom === null) return undefined;
+    let cancelled = false;
+    Promise.all([ledger.getTransaction(itemsFrom), ledger.listExpenseCategories()]).then(
+      ([from, live]) => {
+        const copied = itemsFromLines((from?.receipts ?? []).filter((receipt) => receipt.typed).flatMap((receipt) => receipt.items));
+        if (!cancelled) setItems((current) => (current.length > 0 ? current : copied.map((item) => ({ ...item, id: newId(), categoryId: live.some((category) => category.id === item.categoryId) ? item.categoryId : null }))));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ledger, itemsFrom, newId]);
 
   // Suggest from the payee and description a moment after typing stops.
   useEffect(() => {
@@ -196,7 +228,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
           if (cancelled) return;
           setSuggestions(found);
           const top = found[0];
-          if (!categoryTouched && top !== undefined && top.confidence === 'high') {
+          // The items say more about the entry than its shop does.
+          if (!categoryTouched && !itemsPlaced && top !== undefined && top.confidence === 'high') {
             setForm((current) => (current.type === form.type ? { ...current, categoryId: top.categoryId } : current));
           }
         },
@@ -210,7 +243,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [suggester, form.type, form.merchant, form.description, categoryTouched]);
+  }, [suggester, form.type, form.merchant, form.description, categoryTouched, itemsPlaced]);
 
   const evaluation = useMemo(() => evaluateEntry(form, today), [form, today]);
   const categories = loaded.status === 'ready' ? loaded.categories : [];
@@ -286,7 +319,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     }
   };
 
-  const dirty = editing ? hasEntryChanged({ ...form, moneyPlaceId: wallets.value }, initial) : isEntryDirty(form);
+  const itemsChanged = !sameItems(items, initialItems);
+  const dirty = itemsChanged || (editing ? hasEntryChanged({ ...form, moneyPlaceId: wallets.value }, initial) : isEntryDirty(form));
   usePreventRemove(exit === null && handoff === null && dirty, () => setConfirmDiscard(true));
 
   useEffect(() => {
@@ -304,6 +338,25 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     setSaveError(null);
   };
 
+  const changeItems = (next: readonly EntryItem[]) => {
+    setItems(next);
+    const main = mainItemCategory(next);
+    const category = categoryTouched || !categories.some((entry) => entry.id === main) ? {} : { categoryId: main };
+    set({ amount: amountAfterItems(form.amount, items, next), ...category });
+  };
+
+  /** After a save: remembers where the user put items, and counts them as bought (D-108, D-224). Never blocks. */
+  const followItems = (itemListId: string | null) => {
+    if (itemListId === null) return;
+    itemMatch.matchSure(itemListId).then(shoppingChanged, () => undefined);
+    const before = new Map(initialItems.map((item) => [item.id, item]));
+    const taught = items.flatMap(({ id: itemId, name, categoryId, itemKind, categorySource }) => {
+      const was = before.get(itemId);
+      return categorySource !== 'user' || categoryId === null || (was?.name === name && was.categoryId === categoryId) ? [] : [{ name, categoryId, itemKind }];
+    });
+    if (taught.length > 0) lineService.learn(taught).catch(() => undefined);
+  };
+
   const save = async (duplicateAccepted: boolean, lowerReceiptLinks = false) => {
     setConfirmDuplicate(false);
     setAskLowerLinks(false);
@@ -317,6 +370,7 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
       ...(walletFits ? { moneyPlaceId: shopCredit && form.type === 'expense' ? null : wallets.value } : {}),
       ...(pasted === null ? {} : { pasted: true, externalRefHash: pasted.hash }),
       ...(shopCredit && form.type === 'expense' ? { shopCredit: true } : {}),
+      ...(canHaveItems ? { items: form.type === 'expense' ? toItemInputs(items) : [] } : {}),
     };
     setSaving(true);
     setSaveError(null);
@@ -335,10 +389,11 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
         // Offered only once the change is in the database.
         if (result.status === 'updated') {
           offerUndo({ undoId: result.undoId, kind: 'updated', type: input.type, transactionId: id });
+          followItems(result.itemListId);
         }
         setExit({ kind: 'edited' });
       } else {
-        await transactions.addManual(input);
+        followItems((await transactions.addManual(input)).itemListId);
         // The entry is saved; the rest only follows it and never holds it up.
         if (wishId !== null) loop.markWishBought(wishId, input.id).catch(() => undefined);
         if (form.sphere !== undefined && form.sphere !== lastSphere) settingsService.setLastSphere(form.sphere).catch(() => undefined);
@@ -389,7 +444,15 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     parts:
       form.type !== 'expense' || form.categoryId === null || evaluation.amountMinor === null
         ? null
-        : editedParts(saved?.parts ?? [], editing?.categoryId ?? null, form.categoryId, evaluation.amountMinor),
+        : items.length > 0 && editing?.oneCategory !== true
+          ? categoryPartsOf(evaluation.amountMinor, form.categoryId, {
+              lines: items.map((item) => ({ categoryId: item.categoryId, band: null, totalMinor: item.totalMinor })),
+              taxMinor: null,
+              discountMinor: null,
+              roundingMinor: null,
+              totalMinor: itemsSum(items),
+            })
+          : editedParts(itemsChanged ? [] : (saved?.parts ?? []), editing?.categoryId ?? null, form.categoryId, evaluation.amountMinor),
     saved,
   });
 
@@ -532,6 +595,19 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
 
         {walletFits && !(shopCredit && form.type === 'expense') ? (
           <WalletPicker label={t(form.type === 'expense' ? 'wallet.paidFrom' : 'wallet.receivedIn')} wallets={wallets} keep={editing?.moneyPlace ?? null} testID="entry-wallet" />
+        ) : null}
+
+        {canHaveItems && form.type === 'expense' ? (
+          <EntryItemsCard
+            items={items}
+            amountMinor={evaluation.amountMinor}
+            entryCategoryId={form.categoryId}
+            merchant={form.merchant}
+            categories={categories}
+            money={money}
+            onChange={changeItems}
+            onUseSum={() => set({ amount: amountInputText(itemsSum(items)) })}
+          />
         ) : null}
 
         <View style={styles.section}>

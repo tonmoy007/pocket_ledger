@@ -4,6 +4,7 @@ import type { Category } from '@/domain/category/category';
 import { isValidLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { MAX_AMOUNT_MINOR, formatAmountForInput, parseAmountToMinor } from '@/domain/money/money';
 
+import { entryItemsSchema } from './entry-items';
 import type { Sphere, TransactionType } from './transaction';
 
 export const ENTRY_TEXT_LIMITS = { merchant: 120, description: 200, notes: 1000 } as const;
@@ -50,6 +51,8 @@ export const manualEntryFieldsSchema = z
     shopCredit: z.boolean().optional(),
     /** The wallet that paid or got the money (D-262). Null is "Not set"; left out in an edit means unchanged. */
     moneyPlaceId: z.string().min(1).max(64).nullable().optional(),
+    /** What was bought (D-271), expenses only. Empty takes the list off; left out in an edit means unchanged. */
+    items: entryItemsSchema.optional(),
   })
   .strict();
 
@@ -59,6 +62,7 @@ export const manualEntryInputSchema = manualEntryFieldsSchema
     path: ['merchant'],
   })
   .refine((value) => value.shopCredit !== true || value.moneyPlaceId == null, { message: 'Shop credit is not paid from a wallet yet', path: ['moneyPlaceId'] })
+  .refine((value) => value.type === 'expense' || (value.items ?? []).length === 0, { message: 'Only an expense has items', path: ['items'] })
   .refine((value) => value.externalRefHash == null || value.pasted === true, { message: 'Only a pasted entry has a reference', path: ['externalRefHash'] });
 
 export type ManualEntryInput = z.infer<typeof manualEntryInputSchema>;

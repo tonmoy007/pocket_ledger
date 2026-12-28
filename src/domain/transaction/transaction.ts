@@ -1,4 +1,6 @@
 import type { LocalDate } from '@/domain/date/local-date';
+import type { CategorySource } from '@/domain/lines/detector';
+import type { ItemKind } from '@/domain/lines/item-kinds';
 import type { MoneyPlaceKind } from '@/domain/habit/pocket-check';
 
 export type TransactionType = 'income' | 'expense';
@@ -47,9 +49,9 @@ export interface TransactionListItem {
   readonly transactionDate: LocalDate;
   readonly source: TransactionSource;
   readonly receiptId: string | null;
-  /** Number of item lines on the entry's live receipts; 0 without a receipt. */
+  /** Number of items: lines on its live receipts, or typed by hand; 0 without any. */
   readonly receiptItemCount: number;
-  /** Number of live receipts linked to the entry (D-91). */
+  /** Number of live receipts linked to the entry (D-91); a typed item list is not one. */
   readonly receiptCount: number;
   /** Categories its receipt items count under besides its own (D-270). */
   readonly otherCategoryCount: number;
@@ -78,6 +80,9 @@ export interface ReceiptLine {
   readonly categoryId: string | null;
   /** `unsure` until the user confirms it: it counts under the entry's own category till then. */
   readonly categoryBand: 'sure' | 'unsure' | null;
+  /** Which layer chose the category (D-105); null for older lines and lines that follow the entry. */
+  readonly categorySource: CategorySource | null;
+  readonly itemKind: ItemKind | null;
   /** Photo the line was read from, 1 = top; null for older receipts (D-100). */
   readonly sourcePart: number | null;
   /** Where on that photo, as fractions of its width and height; null for older receipts. */
@@ -95,6 +100,8 @@ export interface ReceiptSourceBox {
 /** A saved receipt with its lines and kept photos. */
 export interface ReceiptDetail {
   readonly id: string;
+  /** A list of items the user typed, not a receipt (D-271). */
+  readonly typed: boolean;
   readonly merchant: string | null;
   readonly receiptDate: LocalDate | null;
   readonly subtotalMinor: number | null;
