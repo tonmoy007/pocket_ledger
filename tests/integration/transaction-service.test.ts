@@ -40,7 +40,7 @@ describe('transaction service: manual entry', () => {
   afterEach(() => db.close());
 
   it('saves an expense with its merchant key and an action log entry', async () => {
-    await expect(service.addManual(entry())).resolves.toEqual({ status: 'saved', transactionId: 'tx-1' });
+    await expect(service.addManual(entry())).resolves.toEqual({ status: 'saved', transactionId: 'tx-1', itemListId: null });
 
     const row = await db.executor.getFirst<Record<string, unknown>>('SELECT * FROM transactions');
     expect(row).toMatchObject({
@@ -104,7 +104,7 @@ describe('transaction service: manual entry', () => {
 
   it('writes a retried save only once', async () => {
     await service.addManual(entry());
-    await expect(service.addManual(entry({ amountMinor: 99900 }))).resolves.toEqual({ status: 'already_saved', transactionId: 'tx-1' });
+    await expect(service.addManual(entry({ amountMinor: 99900 }))).resolves.toEqual({ status: 'already_saved', transactionId: 'tx-1', itemListId: null });
     expect(await count('transactions')).toBe(1);
     expect(await count('action_logs')).toBe(1);
     const row = await db.executor.getFirst<{ amount_minor: number }>('SELECT amount_minor FROM transactions');

@@ -14,8 +14,9 @@ import { shoppingList } from './013-shopping-list';
 import { receiptNames } from './014-receipt-names';
 import { wallets } from './015-wallets';
 import { itemCategories } from './016-item-categories';
+import { typedItems } from './017-typed-items';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
 
-export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks, lineCategories, helpersWorkflows, habitLoopH3H2, shoppingList, receiptNames, wallets, itemCategories];
+export const MIGRATIONS: readonly Migration[] = [initialSchema, merchantKey, receiptParts, categoryOrder, safeLedger, derivedCache, recurringBills, habitLoopH1, receiptLinks, lineCategories, helpersWorkflows, habitLoopH3H2, shoppingList, receiptNames, wallets, itemCategories, typedItems];

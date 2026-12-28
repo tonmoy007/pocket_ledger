@@ -99,7 +99,7 @@ describe('transaction service: edit, delete and undo', () => {
       const result = await service.update(
         await edit({ type: 'income', amountMinor: 5_000_000, categoryId: 'cat_salary', merchant: '  Rahim  Traders ', notes: ' paid late ' }),
       );
-      expect(result).toEqual({ status: 'updated', undoId: expect.any(String) });
+      expect(result).toEqual({ status: 'updated', undoId: expect.any(String), itemListId: null });
 
       expect(await row()).toMatchObject({
         type: 'income',

@@ -12,14 +12,20 @@ import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { amountText } from './shopping-text';
 
-/** The days an item was bought, newest first. A purchase from a receipt opens it. */
+/** The days an item was bought, newest first. A purchase from a receipt, or from the items of an entry, opens it. */
 export function PurchaseRows({ purchases, today }: { purchases: ItemDetail['purchases']; today: LocalDate }) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
   return purchases.map((purchase) => {
-    const { receiptId } = purchase;
+    const { receiptId, entryId } = purchase;
     const date = shortDate(purchase.boughtOn, language, today);
+    const open =
+      receiptId !== null
+        ? () => router.push({ pathname: '/receipt/[id]', params: { id: receiptId } })
+        : entryId !== null
+          ? () => router.push({ pathname: '/transaction/[id]', params: { id: entryId } })
+          : null;
     const gap = purchase.gapDays === null ? null : t(purchase.gapDays === 1 ? 'shopping.item.gap.one' : 'shopping.item.gap', { n: formatCount(purchase.gapDays, language) });
     const details = [purchase.merchant, gap].filter((part) => part !== null).join(' · ');
     const amount = purchase.amount === null ? null : amountText(purchase.amount, t, language);
@@ -28,11 +34,11 @@ export function PurchaseRows({ purchases, today }: { purchases: ItemDetail['purc
       <TouchableRipple
         key={purchase.id}
         rippleColor={SUBTLE_RIPPLE}
-        disabled={receiptId === null}
-        accessibilityRole={receiptId === null ? undefined : 'button'}
-        accessibilityHint={receiptId === null ? undefined : t('shopping.item.openReceipt', { date })}
+        disabled={open === null}
+        accessibilityRole={open === null ? undefined : 'button'}
+        accessibilityHint={open === null ? undefined : t(receiptId === null ? 'shopping.item.openEntry' : 'shopping.item.openReceipt', { date })}
         testID={`shopping-purchase-${purchase.id}`}
-        onPress={receiptId === null ? undefined : () => router.push({ pathname: '/receipt/[id]', params: { id: receiptId } })}>
+        onPress={open ?? undefined}>
         <View style={[styles.purchase, { borderColor: theme.colors.outlineVariant }]}>
           <View style={styles.flex}>
             <Text variant="bodyLarge" style={styles.tabular}>

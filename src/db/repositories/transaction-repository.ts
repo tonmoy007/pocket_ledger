@@ -153,7 +153,7 @@ interface Where {
 const RECEIPT_COUNTS = `
                  (SELECT count(*) FROM transaction_receipts l JOIN receipt_items i ON i.receipt_id = l.receipt_id
                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_item_count,
-                 (SELECT count(*) FROM transaction_receipts l
+                 (SELECT count(*) FROM transaction_receipts l JOIN receipts r ON r.id = l.receipt_id AND r.typed = 0
                    WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count,
                  (SELECT count(*) FROM entry_categories e
                    WHERE e.transaction_id = t.id AND e.category_id <> t.category_id) AS other_category_count`;

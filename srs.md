@@ -361,6 +361,7 @@ Suggested default categories:
 | part_count | INTEGER | Number of photos the receipt was read from |
 | raw_ocr_text | TEXT | The text that was read, one printed row per line |
 | ocr_status | TEXT | pending / completed / failed |
+| typed | INTEGER | 1 for the items of an entry typed by hand (§6.2); not a receipt to the user |
 | created_at | TEXT | Timestamp |
 
 A receipt row is written only when the user confirms (§8.1). Phase 1 stores no drafts. `completed` means OCR produced the data the user reviewed. `failed` means OCR failed and the user typed the receipt in. `pending` is reserved and not written in Phase 1.
@@ -483,6 +484,13 @@ Requirements:
 - Support both income and expense.
 - Validate before saving.
 - Save without requiring network connectivity.
+
+Items (D-271 to D-273). An expense can list what was bought, up to 100 items, each with a name, an optional quantity, what was paid and its own category:
+
+- It stays one entry and counts under the categories of its items, as a receipt does (§8.8).
+- The amount follows the items until the user types another. A typed amount is never changed silently; the difference is shown.
+- Items bought before are suggested with their last price, those from this shop first. A suggestion only fills the fields.
+- Attaching a receipt replaces the typed items, with undo.
 
 ## 6.3 Transaction management
 
@@ -2440,6 +2448,7 @@ Three designs of 2026-12-10 joined to the plan: receipts and entries, auto categ
 | §6.6 | Budgets become category or group limits, monthly or weekly, with calm alerts; levels not yet confirmed | Proposed (D-113 to D-118) |
 | §8.4, §8.8 | "Already logged this?", attach, receipt screen | Proposed (D-91 to D-102) |
 | §8.8, §8.9 | One receipt is one entry, counted by its items; split removed | Owner (D-270) |
+| §5.3, §6.2 | Items with categories on entries typed by hand; suggestions from items bought before | Owner (request); detail default (D-271 to D-273) |
 | §8.9 | Seven parent groups, three new categories, line categories, shop reader | Owner (groups, categories, keep as one); rest proposed (D-103 to D-123) |
 | §17 M3b, M4b; §22 | New milestone M3b; M4b gains limits, category ideas and the helper foundation; phased order with receipt-dependent work after the receipts | Proposed (D-140) |
 | §23.4, §23.9 | Model calls become helpers; `item_aliases` moves to migration 010 | Proposed (D-124, D-141) |

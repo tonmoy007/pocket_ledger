@@ -440,7 +440,7 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
       amountMinor: row.amountMinor,
       transactionDate: row.transactionDate,
       merchant: row.merchant,
-      coveredMinor: held.reduce((sum, receipt) => sum + receipt.coveredMinor, 0),
+      coveredMinor: held.reduce((sum, receipt) => sum + (receipt.typed ? 0 : receipt.coveredMinor), 0),
       receiptCount: row.receiptCount,
       locked: row.source === 'receipt',
     };

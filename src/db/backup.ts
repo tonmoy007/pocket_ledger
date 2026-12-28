@@ -70,6 +70,9 @@ export interface BackupSummary {
   readonly currency: CurrencyCode;
 }
 
+/** Backups from before this schema have no `receipts.typed` (D-271). */
+const TYPED_LISTS_SINCE = 17;
+
 /** A separate keyed connection, used only to migrate an older backup on a scratch copy. */
 export interface ScratchDatabaseOpener {
   open(path: string, keyHex: string): Promise<{ executor: SqlExecutor; close(): Promise<void> }>;
@@ -241,7 +244,7 @@ async function readSummary(db: SqlExecutor, schema: typeof BACKUP_SCHEMA): Promi
   try {
     totals = await db.getFirst(
       `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last,
-              (SELECT count(*) FROM ${schema}.receipts WHERE deleted_at IS NULL) AS receipts,
+              (SELECT count(*) FROM ${schema}.receipts WHERE deleted_at IS NULL${schemaVersion >= TYPED_LISTS_SINCE ? ' AND typed = 0' : ''}) AS receipts,
               ${ledgerCurrencySql(schema)} AS currency
          FROM ${schema}.transactions WHERE deleted_at IS NULL`,
     );
@@ -495,7 +498,7 @@ export interface LedgerSummary {
 export async function summarizeLedger(db: SqlExecutor): Promise<LedgerSummary> {
   const row = await db.getFirst<{ n: number; first: string | null; last: string | null; receipts: number }>(
     `SELECT count(*) AS n, min(transaction_date) AS first, max(transaction_date) AS last,
-            (SELECT count(*) FROM receipts WHERE deleted_at IS NULL) AS receipts
+            (SELECT count(*) FROM receipts WHERE deleted_at IS NULL AND typed = 0) AS receipts
        FROM transactions WHERE deleted_at IS NULL`,
   );
   return {

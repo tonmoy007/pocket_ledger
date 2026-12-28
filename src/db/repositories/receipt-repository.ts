@@ -1,3 +1,4 @@
+import { CATEGORY_SOURCES, type CategorySource } from '@/domain/lines/detector';
 import { isItemKind, type ItemKind } from '@/domain/lines/item-kinds';
 import type { ReceiptStateSnapshot } from '@/domain/receipt-link/link-snapshot';
 import type { ReceiptDetail, ReceiptSourceBox } from '@/domain/transaction/transaction';
@@ -8,6 +9,8 @@ import { LEDGER_CURRENCY_SQL } from './ledger-currency';
 
 export interface NewReceipt {
   readonly id: string;
+  /** A list of items typed by hand, not a receipt (D-271). */
+  readonly typed?: boolean;
   readonly merchant: string | null;
   readonly receiptDate: string;
   readonly subtotalMinor: number | null;
@@ -67,11 +70,26 @@ export interface ReceiptRepository {
   setDate(id: string, receiptDate: string, now: string): Promise<void>;
   /** Soft-deletes (`deletedAt` set) or restores (`null`) a receipt. */
   setDeleted(id: string, deletedAt: string | null, now: string): Promise<void>;
+  /** Lines of every live receipt and typed list that cost something, newest first, at most `limit`. */
+  boughtLines(limit: number): Promise<BoughtLine[]>;
   /** Total, date and delete state of any receipt. Null when missing. */
   findFacts(id: string): Promise<ReceiptFacts | null>;
 }
 
+/** A line bought earlier, for suggestions while typing (D-273). */
+export interface BoughtLine {
+  readonly name: string;
+  readonly quantity: number | null;
+  readonly totalMinor: number;
+  /** Null when it has none of its own, or one still to check. */
+  readonly categoryId: string | null;
+  readonly itemKind: ItemKind | null;
+  readonly boughtOn: string;
+  readonly merchant: string | null;
+}
+
 export interface ReceiptFacts extends ReceiptStateSnapshot {
+  readonly typed: boolean;
   readonly totalMinor: number | null;
   readonly receiptDate: string | null;
   readonly merchant: string | null;
@@ -79,6 +97,7 @@ export interface ReceiptFacts extends ReceiptStateSnapshot {
 
 interface ReceiptDetailRow {
   id: string;
+  typed: number;
   merchant: string | null;
   receipt_date: string | null;
   created_at: string;
@@ -96,6 +115,8 @@ interface ReceiptLineRow {
   name: string;
   category_id: string | null;
   category_band: 'sure' | 'unsure' | null;
+  category_source: string | null;
+  item_kind: string | null;
   source_part: number | null;
   source_box: string | null;
   quantity: number | null;
@@ -112,14 +133,14 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
 
     async findDetail(id) {
       const row = await db.getFirst<ReceiptDetailRow>(
-        `SELECT id, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
+        `SELECT id, typed, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
                 part_count, created_at, deleted_at
            FROM receipts WHERE id = ?`,
         [id],
       );
       if (row === null) return null;
       const lines = await db.getAll<ReceiptLineRow>(
-        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, category_band, source_part, source_box
+        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, category_band, category_source, item_kind, source_part, source_box
            FROM receipt_items WHERE receipt_id = ? ORDER BY line_no`,
         [id],
       );
@@ -129,6 +150,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       );
       return {
         id: row.id,
+        typed: row.typed === 1,
         merchant: row.merchant,
         receiptDate: row.receipt_date,
         subtotalMinor: row.subtotal_minor,
@@ -145,6 +167,8 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           totalMinor: line.total_minor,
           categoryId: line.category_id,
           categoryBand: line.category_band,
+          categorySource: toSource(line.category_source),
+          itemKind: toKind(line.item_kind),
           sourcePart: line.source_part,
           sourceBox: parseBox(line.source_box),
         })),
@@ -160,7 +184,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           WHERE i.id = ? AND r.deleted_at IS NULL`,
         [lineId],
       );
-      return row === null ? null : { id: row.id, name: row.name, itemKind: row.item_kind !== null && isItemKind(row.item_kind) ? row.item_kind : null };
+      return row === null ? null : { id: row.id, name: row.name, itemKind: toKind(row.item_kind) };
     },
 
     async setLineCategory(lineId, categoryId) {
@@ -192,19 +216,50 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       ]);
     },
 
+    async boughtLines(limit) {
+      const rows = await db.getAll<{
+        name: string;
+        quantity: number | null;
+        total_minor: number;
+        category_id: string | null;
+        item_kind: string | null;
+        bought_on: string;
+        merchant: string | null;
+      }>(
+        `SELECT i.name, i.quantity, i.total_minor, CASE WHEN i.category_band IS 'unsure' THEN NULL ELSE i.category_id END AS category_id,
+                i.item_kind, COALESCE(r.receipt_date, substr(r.created_at, 1, 10)) AS bought_on, r.merchant
+           FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+          WHERE r.deleted_at IS NULL AND i.total_minor > 0
+          ORDER BY bought_on DESC, r.created_at DESC, r.id, i.line_no
+          LIMIT ?`,
+        [limit],
+      );
+      return rows.map((row) => ({
+        name: row.name,
+        quantity: row.quantity,
+        totalMinor: row.total_minor,
+        categoryId: row.category_id,
+        itemKind: toKind(row.item_kind),
+        boughtOn: row.bought_on,
+        merchant: row.merchant,
+      }));
+    },
+
     async findFacts(id) {
       const row = await db.getFirst<{
         id: string;
+        typed: number;
         total_minor: number | null;
         receipt_date: string | null;
         merchant: string | null;
         updated_at: string;
         deleted_at: string | null;
-      }>('SELECT id, total_minor, receipt_date, merchant, updated_at, deleted_at FROM receipts WHERE id = ?', [id]);
+      }>('SELECT id, typed, total_minor, receipt_date, merchant, updated_at, deleted_at FROM receipts WHERE id = ?', [id]);
       return row === null
         ? null
         : {
             id: row.id,
+            typed: row.typed === 1,
             totalMinor: row.total_minor,
             receiptDate: row.receipt_date,
             merchant: row.merchant,
@@ -224,11 +279,12 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
     async insert(receipt, now) {
       await db.run(
         `INSERT INTO receipts
-           (id, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
+           (id, typed, merchant, receipt_date, subtotal_minor, tax_minor, discount_minor, rounding_minor, total_minor,
             currency, image_path, raw_ocr_text, ocr_status, part_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${LEDGER_CURRENCY_SQL}, ?, ?, ?, ?, ?, ?)`,
         [
           receipt.id,
+          receipt.typed === true ? 1 : 0,
           receipt.merchant,
           receipt.receiptDate,
           receipt.subtotalMinor,
@@ -277,6 +333,14 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       }
     },
   };
+}
+
+function toKind(value: string | null): ItemKind | null {
+  return value !== null && isItemKind(value) ? value : null;
+}
+
+function toSource(value: string | null): CategorySource | null {
+  return CATEGORY_SOURCES.find((source) => source === value) ?? null;
 }
 
 /** A stored box is shown only when it is four fractions in order; anything else is ignored. */

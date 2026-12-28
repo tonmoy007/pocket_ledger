@@ -63,6 +63,12 @@ describe('making an entry again, or repeating it (D-255, D-256)', () => {
     expect(addAgainParams({ ...entry, moneyPlace: { id: 'bkash', name: 'bKash', kind: 'bkash' } })).toMatchObject({ moneyPlaceId: 'bkash' });
   });
 
+  it('brings items typed by hand along, never those of a receipt (D-271)', () => {
+    const receipt = (typed: boolean) => ({ ...entry, id: 'e', receipts: [{ typed }] }) as unknown as Parameters<typeof addAgainParams>[0];
+    expect(addAgainParams(receipt(true))).toMatchObject({ itemsFrom: 'e' });
+    expect(addAgainParams(receipt(false))).not.toHaveProperty('itemsFrom');
+  });
+
   it('fills the repeat form and survives the trip through route parameters', () => {
     const params = repeatParams(entry, 'Utilities', '2026-12-27');
     expect(parsePrefill(params)).toEqual({

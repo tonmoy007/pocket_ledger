@@ -12,8 +12,8 @@ export function canCopyEntry(entry: Pick<TransactionListItem, 'source'>): boolea
   return entry.source !== 'reconcile';
 }
 
-/** Route parameters that open a new entry filled like this one, dated today. Receipts and references stay with the original. */
-export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'sphere' | 'moneyPlace'>): Record<string, string> {
+/** Route parameters that open a new entry filled like this one, dated today. Items typed by hand come along; receipts and references stay with the original. */
+export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMinor' | 'categoryId' | 'merchant' | 'description' | 'notes' | 'sphere' | 'moneyPlace'> & Partial<Pick<TransactionDetail, 'id' | 'receipts'>>): Record<string, string> {
   return {
     type: entry.type,
     amount: amountInputText(entry.amountMinor),
@@ -23,6 +23,7 @@ export function addAgainParams(entry: Pick<TransactionDetail, 'type' | 'amountMi
     ...(entry.notes === null ? {} : { notes: entry.notes }),
     ...(entry.sphere === undefined ? {} : { sphere: entry.sphere }),
     ...(entry.moneyPlace === null ? {} : { moneyPlaceId: entry.moneyPlace.id }),
+    ...(entry.id !== undefined && (entry.receipts ?? []).some((receipt) => receipt.typed) ? { itemsFrom: entry.id } : {}),
   };
 }
 

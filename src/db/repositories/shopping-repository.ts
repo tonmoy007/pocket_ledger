@@ -84,6 +84,8 @@ export interface ShownPurchase extends Purchase {
   readonly merchant: string | null;
   readonly merchantKey: string | null;
   readonly receiptId: string | null;
+  /** The entry whose typed item list it is on (D-271). */
+  readonly entryId: string | null;
   /** The list row it was ticked from. */
   readonly rowId: string | null;
 }
@@ -155,6 +157,7 @@ interface ShownPurchaseRow extends PurchaseRow {
   merchant: string | null;
   merchant_key: string | null;
   receipt_id: string | null;
+  entry_id: string | null;
   row_id: string | null;
 }
 
@@ -193,7 +196,8 @@ const SHOWN_PURCHASES = `(
          CASE WHEN r.deleted_at IS NULL THEN p.paid_minor END AS paid_minor,
          CASE WHEN r.deleted_at IS NULL THEN p.merchant END AS merchant,
          CASE WHEN r.deleted_at IS NULL THEN p.merchant_key END AS merchant_key,
-         CASE WHEN r.deleted_at IS NULL THEN r.id END AS receipt_id
+         CASE WHEN r.deleted_at IS NULL AND r.typed = 0 THEN r.id END AS receipt_id,
+         CASE WHEN r.deleted_at IS NULL AND r.typed = 1 THEN (SELECT x.transaction_id FROM transaction_receipts x WHERE x.receipt_id = r.id AND x.deleted_at IS NULL) END AS entry_id
     FROM item_purchases p
     LEFT JOIN receipt_items l ON l.id = p.receipt_item_id
     LEFT JOIN receipts r ON r.id = l.receipt_id
@@ -307,10 +311,10 @@ async function forgetSkips(db: SqlExecutor, itemId: string, boughtOn: string): P
   );
 }
 
-const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id, row_id';
+const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id, entry_id, row_id';
 
 function toShownPurchase(row: ShownPurchaseRow): ShownPurchase {
-  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id, rowId: row.row_id };
+  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id, entryId: row.entry_id, rowId: row.row_id };
 }
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {

@@ -51,6 +51,7 @@ npm run beta:apk                                            # sideloaded beta AP
 sh scripts/fetch-eval-model.sh                              # Qwen3.5 0.8B GGUF into git-ignored models/ for desktop evals only, checked by SHA-256 (D-174)
 npm run eval:build && npm run eval:helpers                  # helper accuracy with a GGUF model on this computer, against the +10 point gate (D-174; needs cmake)
 npm run e2e:quick-add                                       # Maestro: pill tab bar, quick-add keypad, Undo toast, Capture sheet income
+npm run e2e:entry-items                                     # Maestro: items on a typed expense, amount follows them, suggestion, edit (clears the app's data)
 npm run e2e:currency                                        # Maestro: currency symbol picker, preview and Home
 npm run e2e:currency-change                                 # Maestro: change currency: warning, convert, go back, start fresh (clears the app's data)
 npm run e2e:reset                                           # Maestro: reset all data: typed word, last dialog, empty app (clears the app's data)

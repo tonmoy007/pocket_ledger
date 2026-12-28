@@ -49,6 +49,8 @@ export interface ReceiptLinkRepository {
   findLive(transactionId: string, receiptId: string): Promise<ReceiptLinkSnapshot | null>;
   /** Live links of an entry, oldest first. */
   listForTransaction(transactionId: string): Promise<ReceiptLinkSnapshot[]>;
+  /** The live link to the item list typed for an entry (D-271), if it has one. */
+  findTyped(transactionId: string): Promise<ReceiptLinkSnapshot | null>;
   /** Live links of a receipt whose entries are live too, oldest first. */
   listForReceipt(receiptId: string): Promise<ReceiptLinkSnapshot[]>;
   setAmount(id: string, amountMinor: number | null, now: string): Promise<void>;
@@ -131,6 +133,16 @@ export function createReceiptLinkRepository(db: SqlExecutor): ReceiptLinkReposit
       return rows.map(toSnapshot);
     },
 
+    async findTyped(transactionId) {
+      const row = await db.getFirst<LinkRow>(
+        `${COLUMNS} JOIN receipts r ON r.id = l.receipt_id
+          WHERE l.transaction_id = ? AND l.deleted_at IS NULL AND r.typed = 1 AND r.deleted_at IS NULL
+          ORDER BY l.rowid DESC LIMIT 1`,
+        [transactionId],
+      );
+      return row === null ? null : toSnapshot(row);
+    },
+
     async listForReceipt(receiptId) {
       const rows = await db.getAll<LinkRow>(
         `${COLUMNS} JOIN transactions t ON t.id = l.transaction_id
@@ -153,7 +165,7 @@ export function createReceiptLinkRepository(db: SqlExecutor): ReceiptLinkReposit
       const rows = await db.getAll<CandidateRow>(
         `SELECT t.id, t.amount_minor, t.transaction_date, t.merchant, t.merchant_key, t.category_id, t.source, t.updated_at,
                 c.name AS category_name, c.icon AS category_icon, c.is_default AS category_is_default,
-                (SELECT count(*) FROM transaction_receipts l
+                (SELECT count(*) FROM transaction_receipts l JOIN receipts r ON r.id = l.receipt_id AND r.typed = 0
                   WHERE l.transaction_id = t.id AND l.deleted_at IS NULL) AS receipt_count
            FROM transactions t
            LEFT JOIN categories c ON c.id = t.category_id
