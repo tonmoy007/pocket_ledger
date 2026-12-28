@@ -9,24 +9,26 @@ import { StateView } from '@/components/state-view';
 import type { Category } from '@/domain/category/category';
 import { toLocalDate } from '@/domain/date/local-date';
 import { conversionsSince } from '@/domain/money/currency-change';
-import { formatAmount, toBengaliDigits } from '@/domain/money/money';
+import { formatAmount } from '@/domain/money/money';
 import { highlightRect, itemCategoryShares, monthSeries, SEAM_GAP, stitchLayout } from '@/domain/receipt-link/receipt-view';
-import { itemDisplayName } from '@/domain/shopping/item-list';
 import type { ReceiptLine } from '@/domain/transaction/transaction';
 import { currencyNameKey, rateText } from '@/features/currency/currency-labels';
 import { ItemPicture } from '@/features/shopping/item-picture';
+import { ItemRow, ROW_PICTURE } from '@/features/shopping/item-row';
+import { picturedLine, useItemSheet } from '@/features/shopping/use-item-sheet';
 import { formatCount, formatDate, formatMonthShort } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { receiptPhotoUri } from '@/services/receipt-image-store';
 import { SHOP_ITEM_DAYS, SHOP_MONTHS, type ReceiptView, type ShopSummary } from '@/services/receipt-link-service';
 import type { ItemOffer } from '@/services/shopping-service';
-import { useLedgerService, useReceiptLinkService, useReceiptMatchService } from '@/services/use-services';
+import { useLedgerService, useReceiptLinkService, useReceiptMatchService, useShoppingService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useReloadOnShoppingChange } from '@/stores/shopping-store';
 import { withAlpha } from '@/theme/color';
 import { systemClock } from '@/utils/clock';
 
 import { categoryLabel } from './category-label';
+import { quantityText } from './quantity-text';
 import { useLineCategory } from './use-line-category';
 
 type Tab = 'copy' | 'items' | 'categories';
@@ -36,13 +38,7 @@ type Loaded =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'missing' }
-  | { readonly status: 'ready'; readonly view: ReceiptView; readonly categories: readonly Category[]; readonly lineItems: ReadonlyMap<string, ItemOffer> };
-
-/** Display only: quantity is never multiplied into money (SRS §5.4). */
-function formatQuantity(quantity: number, language: 'en' | 'bn'): string {
-  const text = String(Number(quantity.toFixed(4)));
-  return language === 'bn' ? toBengaliDigits(text) : text;
-}
+  | { readonly status: 'ready'; readonly view: ReceiptView; readonly categories: readonly Category[]; readonly lineItems: ReadonlyMap<string, ItemOffer>; readonly images: ReadonlyMap<string, string> };
 
 /**
  * One saved receipt (Flow D): the stitched scanned copy with its seams, the lines (tap one to see
@@ -55,14 +51,15 @@ export function ReceiptScreen() {
   const links = useReceiptLinkService();
   const ledger = useLedgerService();
   const match = useReceiptMatchService();
+  const shopping = useShoppingService();
   const [state, setState] = useState<Loaded>({ status: 'loading' });
 
   const load = useCallback(() => {
-    Promise.all([links.getReceipt(id), ledger.listCategories(), match.lineItems(id)]).then(
-      ([view, categories, lineItems]) => setState(view === null ? { status: 'missing' } : { status: 'ready', view, categories, lineItems }),
+    Promise.all([links.getReceipt(id), ledger.listCategories(), match.lineItems(id), shopping.images()]).then(
+      ([view, categories, lineItems, images]) => setState(view === null ? { status: 'missing' } : { status: 'ready', view, categories, lineItems, images }),
       () => setState({ status: 'error' }),
     );
-  }, [links, ledger, match, id]);
+  }, [links, ledger, match, shopping, id]);
 
   useEffect(load, [load]);
   useReloadOnShoppingChange(load);
@@ -78,10 +75,22 @@ export function ReceiptScreen() {
       />
     );
   }
-  return <ReceiptBody onChanged={load} view={state.view} categories={state.categories} lineItems={state.lineItems} />;
+  return <ReceiptBody onChanged={load} view={state.view} categories={state.categories} lineItems={state.lineItems} images={state.images} />;
 }
 
-function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: () => void; view: ReceiptView; categories: readonly Category[]; lineItems: ReadonlyMap<string, ItemOffer> }) {
+function ReceiptBody({
+  view,
+  categories,
+  lineItems,
+  images,
+  onChanged,
+}: {
+  onChanged: () => void;
+  view: ReceiptView;
+  categories: readonly Category[];
+  lineItems: ReadonlyMap<string, ItemOffer>;
+  images: ReadonlyMap<string, string>;
+}) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
@@ -92,6 +101,7 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
   const [selected, setSelected] = useState<string | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const line = useLineCategory(onChanged);
+  const sheet = useItemSheet();
   const scroll = useRef<ScrollViewInstance>(null);
   const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
   const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
@@ -112,6 +122,26 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
   }, [tab, rect]);
 
   const categoryOf = (id: string | null) => categories.find((category) => category.id === id);
+  const categoryNameOf = (id: string | null) => {
+    const category = categoryOf(id);
+    return category === undefined ? t('receipt.categories.unsorted') : categoryLabel(category, t, category.name);
+  };
+  const imageOf = (item: ItemOffer | undefined) => (item?.itemId != null ? images.get(item.itemId) : undefined);
+  const openLine = (item: ReceiptLine) => {
+    const known = lineItems.get(item.id);
+    const live = receipt.deletedAt === null;
+    sheet.open({
+      name: item.name,
+      amount: signed(item.totalMinor),
+      itemKind: item.itemKind,
+      item: known,
+      image: imageOf(known),
+      receiptId: live ? receipt.id : null,
+      categoryName: categoryNameOf(item.categoryId),
+      onCategory: live && holders.length > 0 ? () => line.open(item) : undefined,
+      onLocate: receipt.photos.length > 0 && item.sourceBox !== null ? () => showOnCopy(item) : undefined,
+    });
+  };
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} testID="receipt-screen">
@@ -261,37 +291,23 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
                 {t('detail.receipt.noItems')}
               </Text>
             ) : (
-              receipt.items.map((item, index) => (
-                <View key={item.id}>
-                  {index > 0 ? <Divider /> : null}
-                  <TouchableRipple
-                    borderless
-                    style={[styles.lineTouch, selected === item.id ? { backgroundColor: withAlpha(theme.colors.primary, 0.08) } : null]}
-                    accessibilityRole="button"
-                    accessibilityHint={item.sourceBox !== null && receipt.photos.length > 0 ? t('receipt.items.locateHint') : undefined}
+              receipt.items.map((item, index) => {
+                const known = lineItems.get(item.id);
+                return (
+                  <ItemRow
+                    key={item.id}
+                    picture={<ItemPicture item={picturedLine(item, known)} image={imageOf(known)} size={ROW_PICTURE} />}
+                    name={item.name}
+                    detail={[holders.length > 0 ? categoryNameOf(item.categoryId) : null, quantityText(item, money, language)].filter((part) => part !== null).join(' · ')}
+                    check={holders.length > 0 && item.categoryBand === 'unsure'}
+                    amount={signed(item.totalMinor)}
+                    selected={selected === item.id}
+                    hint={t('items.open.hint')}
                     testID={`receipt-item-${index}`}
-                    onPress={() => showOnCopy(item)}>
-                    <View style={styles.row}>
-                      <View style={styles.flex}>
-                        <Text variant="bodyMedium">{item.name}</Text>
-                        {item.quantity !== null && item.unitPriceMinor !== null ? (
-                          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                            {`${formatQuantity(item.quantity, language)} × ${money(item.unitPriceMinor)}`}
-                          </Text>
-                        ) : null}
-                        </View>
-                      <Text variant="bodyMedium" style={styles.tabular}>
-                        {signed(item.totalMinor)}
-                      </Text>
-                      {item.sourceBox !== null && receipt.photos.length > 0 ? <Icon source="crosshairs-gps" size={16} color={theme.colors.onSurfaceVariant} /> : null}
-                    </View>
-                  </TouchableRipple>
-                  {lineItems.has(item.id) ? <LineItem item={lineItems.get(item.id) as ItemOffer} /> : null}
-                  {receipt.deletedAt === null && holders.length > 0 ? (
-                    <LineCategoryChip category={categoryOf(item.categoryId)} unsure={item.categoryBand === 'unsure'} testID={`receipt-item-${index}-category`} onPress={() => line.open(item)} />
-                  ) : null}
-                </View>
-              ))
+                    onPress={() => openLine(item)}
+                  />
+                );
+              })
             )}
             {line.problem !== null ? (
               <Text variant="bodySmall" style={{ color: theme.colors.error }} testID="receipt-items-error">
@@ -310,54 +326,12 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
         {tab === 'categories' ? <CategoriesTab view={view} categories={categories} money={money} signed={signed} /> : null}
       </ScrollView>
 
+      {sheet.sheet}
       {line.dialog}
       {shopOpen && view.merchantKey !== null ? (
         <ShopSheet merchantKey={view.merchantKey} name={receipt.merchant ?? view.merchantKey} categories={categories} money={money} onClose={() => setShopOpen(false)} />
       ) : null}
     </View>
-  );
-}
-
-/** The category an item counts under (D-270); tapping it picks another. */
-function LineCategoryChip({ category, unsure, testID, onPress }: { category: Category | undefined; unsure: boolean; testID: string; onPress: () => void }) {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  const name = category === undefined ? t('receipt.categories.unsorted') : categoryLabel(category, t, category.name);
-  return (
-    <TouchableRipple borderless style={styles.lineCategory} hitSlop={6} accessibilityRole="button" accessibilityHint={t('items.change.hint')} testID={testID} onPress={onPress}>
-      <View style={styles.lineItem}>
-        <Icon source={category?.icon ?? 'shape-outline'} size={16} color={category?.color ?? theme.colors.onSurfaceVariant} />
-        <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-          {unsure ? `${name} · ${t('lines.check')}` : name}
-        </Text>
-        <Icon source="pencil-outline" size={14} color={theme.colors.onSurfaceVariant} />
-      </View>
-    </TouchableRipple>
-  );
-}
-
-/** The item a line counts for, under its printed name. */
-function LineItem({ item }: { item: ItemOffer }) {
-  const { t, language } = useTranslation();
-  const router = useRouter();
-  const theme = useTheme();
-  const name = itemDisplayName(item, language);
-  return (
-    <TouchableRipple
-      borderless
-      style={styles.lineItemTouch}
-      accessibilityRole="button"
-      accessibilityLabel={t('shopping.item.openNamed', { name })}
-      testID={`receipt-open-item-${item.key}`}
-      onPress={() => router.push({ pathname: '/shopping/item/[id]', params: { id: item.itemId ?? item.key } })}>
-      <View style={styles.lineItem}>
-        <ItemPicture item={item} size={18} />
-        <Text variant="labelMedium" style={{ color: theme.colors.primary }}>
-          {name}
-        </Text>
-        <Icon source="chevron-right" size={16} color={theme.colors.primary} />
-      </View>
-    </TouchableRipple>
   );
 }
 
@@ -597,10 +571,6 @@ const styles = StyleSheet.create({
   photoMissing: { alignItems: 'center', justifyContent: 'center', gap: 6 },
   highlight: { position: 'absolute', borderWidth: 2, borderRadius: 6 },
   copyNote: { marginTop: 8 },
-  lineTouch: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 4 },
-  lineCategory: { alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 4, paddingBottom: 8 },
-  lineItemTouch: { alignSelf: 'flex-start', borderRadius: 12, minHeight: 44, justifyContent: 'center' },
-  lineItem: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   match: { alignSelf: 'flex-start' },
   figures: { gap: 6, marginTop: 4 },
   bar: { flexDirection: 'row', height: 12, gap: 2, borderRadius: 6, overflow: 'hidden' },

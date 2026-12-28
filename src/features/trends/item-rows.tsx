@@ -13,6 +13,7 @@ import { AnimatedBar } from '@/features/dashboard/motion';
 import { visibleShares } from '@/features/reports/visible-shares';
 import { ItemPicture } from '@/features/shopping/item-picture';
 import { amountText } from '@/features/shopping/shopping-text';
+import { useItemImages } from '@/features/shopping/use-item-images';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { ItemTrends } from '@/services/item-trend-service';
@@ -86,6 +87,7 @@ export function ItemRows({
   const colors = useAppColors();
   const router = useRouter();
   const { state, reload } = useItemTrends(period, range, weekStart, stamp);
+  const images = useItemImages();
   const [all, setAll] = useState(false);
   const muted = { color: colors.onSurfaceVariant };
 
@@ -141,7 +143,7 @@ export function ItemRows({
             detail={[...much, t('trend.items.times', { n: count })].join(' · ')}
             spokenDetail={[...much, t(times === 1 ? 'shopping.report.times.one' : 'shopping.report.times', { n: count })].join(', ')}
             icon="basket"
-            picture={<ItemPicture item={item} size={28} />}
+            picture={<ItemPicture item={item} image={images.get(item.id)} size={28} />}
             color={colors.primary}
             compares={hasPast}
             hint={t('trend.items.openHint')}
@@ -158,6 +160,7 @@ export function ItemRows({
             label={entry.printed}
             detail={t('trend.items.unmatched')}
             icon="tag-outline"
+            picture={<ItemPicture item={{ name: entry.printed, builtinKey: null, icon: null }} size={28} />}
             color={colors.outline}
             compares={false}
             hint={t('trend.items.matchHint')}

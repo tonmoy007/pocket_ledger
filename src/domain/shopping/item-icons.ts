@@ -1,4 +1,4 @@
-/** Icons an item can have (MaterialCommunityIcons): food first, then the household. */
+/** Line icons an item can have next to the colour pictures (MaterialCommunityIcons): food first, then the household. */
 export const ITEM_ICONS = [
   'egg',
   'fish',
