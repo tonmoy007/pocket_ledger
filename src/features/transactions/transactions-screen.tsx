@@ -13,6 +13,7 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { MoneyText } from '@/components/money-text';
 import { rowActionProps, type RowMenuItem } from '@/components/row-menu';
 import { SkeletonGroup, SkeletonRows } from '@/components/skeleton';
 import { StateView } from '@/components/state-view';
@@ -28,6 +29,7 @@ import {
   groupByDay,
   toFeedRows,
   isFiltered,
+  leadingFigure,
   type DaySection,
   type FeedRow,
   type TransactionCursor,
@@ -342,7 +344,11 @@ export function TransactionsScreen() {
   );
 }
 
-/** Totals of everything the filter matches. Called "Net", never "Balance": a filtered total is not a balance. */
+/**
+ * Totals of everything the filter matches (D-283). One figure leads: Net when money went both ways,
+ * else the only side there is, since a Net of one side just repeats it. Called "Net", never
+ * "Balance": a filtered total is not a balance.
+ */
 function SummaryCard({
   summary,
   filter,
@@ -353,52 +359,72 @@ function SummaryCard({
   money: (minor: number) => string;
 }) {
   const { t, language } = useTranslation();
-  const theme = useTheme();
+  const colors = useAppColors();
   const periodLabel =
     filter.period === 'custom' && filter.customRange !== null
       ? formatDateRange(filter.customRange, language)
       : t(`transactions.period.${filter.period === 'custom' ? 'all' : filter.period}`);
   const net = summary.incomeMinor - summary.expenseMinor;
-  const all = [
-    { key: 'spent', label: t('transactions.summary.spent'), value: money(summary.expenseMinor), color: theme.colors.error },
-    { key: 'received', label: t('transactions.summary.received'), value: money(summary.incomeMinor), color: theme.colors.primary },
-    {
-      key: 'net',
-      label: t('transactions.summary.net'),
-      value: money(net),
-      color: theme.colors.onSurface,
-    },
-  ];
-  const figures =
-    filter.type === 'expense'
-      ? all.filter((figure) => figure.key === 'spent')
-      : filter.type === 'income'
-        ? all.filter((figure) => figure.key === 'received')
-        : all;
+  const spent = { key: 'spent', label: t('transactions.summary.spent'), value: money(summary.expenseMinor), icon: 'arrow-top-right', color: colors.expense };
+  const received = { key: 'received', label: t('transactions.summary.received'), value: money(summary.incomeMinor), icon: 'arrow-bottom-left', color: colors.income };
+  const difference = { key: 'net', label: t('transactions.summary.net'), value: money(net), icon: 'scale-balance', color: colors.onSurface };
+  const leading = leadingFigure(summary, filter.type);
+  const both = leading === 'net';
+  const lead = { net: difference, spent, received }[leading];
   return (
-    <Surface mode="flat" elevation={1} style={[styles.summary, { backgroundColor: theme.colors.primaryContainer }]} testID="transactions-summary">
-      <Text variant="labelLarge" style={{ color: theme.colors.onPrimaryContainer }} testID="transactions-summary-count">
-        {`${periodLabel} · ${t(summary.count === 1 ? 'transactions.summary.count.one' : 'transactions.summary.count', {
-          n: formatCount(summary.count, language),
-        })}`}
-      </Text>
-      <View style={styles.figures}>
-        {figures.map((figure) => (
-          <View key={figure.key} style={styles.figure} accessible accessibilityLabel={`${figure.label}, ${figure.value}`}>
-            <Text variant="labelMedium" style={{ color: theme.colors.onPrimaryContainer }}>
-              {figure.label}
-            </Text>
-            <Text
-              variant="titleMedium"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[styles.figureValue, { color: figure.key === 'net' ? theme.colors.onPrimaryContainer : figure.color }]}
-              testID={`transactions-summary-${figure.key}`}>
-              {figure.value}
-            </Text>
-          </View>
-        ))}
+    <Surface mode="flat" elevation={0} style={[styles.summary, { backgroundColor: colors.elevation.level1, borderColor: colors.outlineVariant }]} testID="transactions-summary">
+      <View style={styles.summaryTop}>
+        <View style={styles.summaryLabel}>
+          <Icon source={lead.icon} size={16} color={both ? colors.onSurfaceVariant : lead.color} />
+          <Text variant="labelLarge" style={{ color: colors.onSurfaceVariant }}>
+            {lead.label}
+          </Text>
+        </View>
+        <Text variant="bodySmall" style={[styles.summaryCount, { color: colors.onSurfaceVariant }]} testID="transactions-summary-count">
+          {`${periodLabel} · ${t(summary.count === 1 ? 'transactions.summary.count.one' : 'transactions.summary.count', {
+            n: formatCount(summary.count, language),
+          })}`}
+        </Text>
       </View>
+      <MoneyText
+        variant="headlineSmall"
+        value={lead.value}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.figureValue, { color: lead.color }]}
+        testID={`transactions-summary-${lead.key}`}
+      />
+      {both ? (
+        <>
+          <View style={styles.figures}>
+            {[spent, received].map((figure) => (
+              <View key={figure.key} style={[styles.figure, { backgroundColor: withAlpha(figure.color, 0.1) }]} accessible accessibilityLabel={`${figure.label}, ${figure.value}`}>
+                <View style={[styles.figureIcon, { backgroundColor: withAlpha(figure.color, 0.16) }]}>
+                  <Icon source={figure.icon} size={16} color={figure.color} />
+                </View>
+                <View style={styles.flex}>
+                  <Text variant="labelSmall" style={{ color: colors.onSurfaceVariant }}>
+                    {figure.label}
+                  </Text>
+                  <MoneyText
+                    variant="titleSmall"
+                    value={figure.value}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.figureValue, { color: figure.color }]}
+                    testID={`transactions-summary-${figure.key}`}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+          {/* The two amounts side by side, as lengths. The tiles above say the same in words. */}
+          <View style={styles.split} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden testID="transactions-summary-split">
+            <View style={[styles.splitPart, { flexGrow: summary.expenseMinor, backgroundColor: colors.expense }]} />
+            <View style={[styles.splitPart, { flexGrow: summary.incomeMinor, backgroundColor: colors.income }]} />
+          </View>
+        </>
+      ) : null}
     </Surface>
   );
 }
@@ -476,7 +502,7 @@ export function TransactionRow({
   const counted = item.partMinor < item.amountMinor ? t('transactions.part', { amount: money(item.partMinor) }) : null;
   const extras: string[] = [];
   if (item.receiptItemCount > 0) {
-    const label = t('transactions.items', { n: formatCount(item.receiptItemCount, language) });
+    const label = t(item.receiptItemCount === 1 ? 'transactions.items.one' : 'transactions.items', { n: formatCount(item.receiptItemCount, language) });
     details.push(label);
     extras.push(label);
   }
@@ -577,21 +603,61 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 4,
     marginBottom: 8,
-    padding: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderRadius: 20,
+    borderWidth: 1,
+  },
+  summaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
+  },
+  summaryLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  // A long date range wraps here instead of pushing the label out.
+  summaryCount: {
+    flex: 1,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   figures: {
     flexDirection: 'row',
     gap: 8,
+    marginTop: 8,
   },
   figure: {
     flex: 1,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 8,
+    borderRadius: 12,
+  },
+  figureIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   figureValue: {
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  split: {
+    flexDirection: 'row',
+    gap: 2,
+    height: 4,
+    marginTop: 10,
+  },
+  splitPart: {
+    flexBasis: 0,
+    minWidth: 4,
+    borderRadius: 2,
   },
   dayHeader: {
     flexDirection: 'row',

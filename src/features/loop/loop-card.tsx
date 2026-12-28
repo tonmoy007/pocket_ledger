@@ -13,7 +13,7 @@ import { useTranslation } from '@/localization/i18n';
 import type { ExtraLoopCard, WorthItem } from '@/services/loop-service';
 import { useLoopService } from '@/services/use-services';
 
-import { equivalentText, occasionName } from './loop-text';
+import { count, equivalentText, occasionName } from './loop-text';
 
 const ENTER = FadeIn.duration(240).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
@@ -71,7 +71,7 @@ export function LoopCard({
     case 'occasion': {
       const name = occasionName(card.bundledKey, card.name, t);
       icon = 'party-popper';
-      title = t('occasion.card.title', { name, weeks: card.weeks });
+      title = t(card.weeks === 1 ? 'occasion.card.title.one' : 'occasion.card.title', { name, weeks: count(card.weeks, language) });
       body = t('occasion.card.body', { date: date(card.date) });
       testID = 'home-occasion-card';
       actions = [
@@ -141,9 +141,10 @@ export function LoopCard({
           : { label: t('family.card.done'), mode: 'contained', icon: 'check', testID: 'home-family-done', onPress: () => void loop.familySent(card.potId, card.month).then(onDone, onDone) },
       ];
       break;
-    case 'baki':
+    case 'baki': {
+      const weeks = Math.floor(card.ageDays / 7);
       icon = 'account-cash-outline';
-      title = t('baki.card.title', { name: card.name, amount: money(card.openMinor), weeks: Math.floor(card.ageDays / 7) });
+      title = t(weeks === 1 ? 'baki.card.title.one' : 'baki.card.title', { name: card.name, amount: money(card.openMinor), weeks: count(weeks, language) });
       body = t('baki.card.body');
       testID = 'home-baki-card';
       actions = [
@@ -151,6 +152,7 @@ export function LoopCard({
         { label: t('baki.card.action'), mode: 'contained', icon: 'chevron-right', testID: 'home-baki-open', onPress: () => router.push({ pathname: '/baki/[id]', params: { id: card.partyId } }) },
       ];
       break;
+    }
     case 'rule_end':
       icon = 'flag-checkered';
       title = t('rule.end.title');
@@ -173,13 +175,13 @@ export function LoopCard({
       <Card mode="contained" style={{ backgroundColor: theme.colors.tertiaryContainer }} testID={testID}>
         <Card.Content style={styles.content}>
           <View style={styles.row}>
-            <Icon source={icon} size={22} color={fg} />
-            <Text variant="titleMedium" style={[styles.flex, { color: fg }]}>
+            <Icon source={icon} size={20} color={fg} />
+            <Text variant="titleSmall" style={[styles.flex, { color: fg }]}>
               {title}
             </Text>
           </View>
           {body !== null ? (
-            <Text variant="bodyMedium" style={{ color: fg }}>
+            <Text variant="bodySmall" style={{ color: fg }}>
               {body}
             </Text>
           ) : null}
@@ -189,6 +191,7 @@ export function LoopCard({
               <Button
                 key={action.testID}
                 compact
+                labelStyle={styles.actionLabel}
                 mode={action.mode}
                 icon={action.icon}
                 textColor={action.mode === 'text' ? fg : undefined}
@@ -277,8 +280,13 @@ function WorthRows({ items, money, onAllAnswered }: { items: readonly WorthItem[
 }
 
 const styles = StyleSheet.create({
+  // Short on purpose (D-282): title, one line, buttons 36 high whose touch area is 48.
   content: {
-    gap: 8,
+    gap: 4,
+    paddingVertical: 10,
+  },
+  actionLabel: {
+    marginVertical: 8,
   },
   row: {
     flexDirection: 'row',

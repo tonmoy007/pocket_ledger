@@ -135,7 +135,7 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
                     {receipt.merchant ?? t('detail.receipt.title')}
                   </Text>
                   <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {[receipt.receiptDate ? formatDate(receipt.receiptDate, language) : null, t('transactions.items', { n: formatCount(receipt.items.length, language) })]
+                    {[receipt.receiptDate ? formatDate(receipt.receiptDate, language) : null, t(receipt.items.length === 1 ? 'transactions.items.one' : 'transactions.items', { n: formatCount(receipt.items.length, language) })]
                       .filter((part): part is string => part !== null)
                       .join(' · ')}
                   </Text>
@@ -438,7 +438,7 @@ function CategoriesTab({ view, categories, money, signed }: { view: ReceiptView;
               <View style={[styles.swatch, { backgroundColor: colorOf(share.categoryId) }]} />
               <Text variant="bodyMedium" style={styles.flex}>
                 {nameOf(share.categoryId)}
-                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{`  ${t('transactions.items', { n: formatCount(share.lines, language) })}`}</Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{`  ${t(share.lines === 1 ? 'transactions.items.one' : 'transactions.items', { n: formatCount(share.lines, language) })}`}</Text>
               </Text>
               <Text variant="bodyMedium" style={styles.tabular}>
                 {money(share.totalMinor)}

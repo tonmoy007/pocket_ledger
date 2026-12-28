@@ -17,7 +17,7 @@ import { perLabel, shortDate } from '@/features/bills/bill-text';
 import { PlanBills } from '@/features/bills/plan-bills';
 import { AnimatedBar, Reveal } from '@/features/dashboard/motion';
 import { categoryLabel } from '@/features/receipt/category-label';
-import { formatWeekdayShort } from '@/localization/format';
+import { formatCount, formatWeekdayShort } from '@/localization/format';
 import { PlanHub, ZakatHelper } from '@/features/loop/plan-hub';
 import { PlanWallets } from '@/features/wallets/plan-wallets';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
@@ -32,6 +32,8 @@ import { POT_ICON } from './split-screen';
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: PlanOverview };
 const LAYOUT = LinearTransition.duration(200).reduceMotion(ReduceMotion.System);
 const EXIT = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
+/** Bills asked about at once in "Still using these?"; the rest wait behind "Show more" (D-281). */
+const SUBSCRIPTION_ROWS = 3;
 /** Saturday first, as the week is usually counted in Bangladesh; values are the setting's 0 = Sunday numbers. */
 const WEEKDAYS = [6, 0, 1, 2, 3, 4, 5] as const;
 
@@ -56,6 +58,7 @@ export function PlanScreen() {
   const [editing, setEditing] = useState<PotOverview | 'new' | null>(null);
   const [repay, setRepay] = useState<PlanOverview['lent'][number] | null>(null);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  const [allSubscriptions, setAllSubscriptions] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const money = (minor: number) => formatAmount(minor, moneyFormat);
@@ -89,8 +92,11 @@ export function PlanScreen() {
     );
   }
   const { plan } = state;
+  const outline = { borderColor: theme.colors.outlineVariant };
   const date = (value: string) => shortDate(value, language, plan.today);
   const pendingSubscriptions = plan.subscriptions.filter((item) => !answered.has(item.billId));
+  // The next ones move up as these are answered.
+  const shownSubscriptions = allSubscriptions ? pendingSubscriptions : pendingSubscriptions.slice(0, SUBSCRIPTION_ROWS);
 
   const answer = (billId: string, stillUsing: boolean) => {
     const next = new Set(answered).add(billId);
@@ -132,7 +138,7 @@ export function PlanScreen() {
             </Button>
           </View>
           {plan.pots.length === 0 ? (
-            <Card mode="contained">
+            <Card mode="outlined" style={outline}>
               <Card.Content>
                 <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
                   {t('plan.pots.empty')}
@@ -175,7 +181,7 @@ export function PlanScreen() {
               {t('plan.pots.splitAgain')}
             </Button>
           ) : null}
-          <Card mode="contained">
+          <Card mode="outlined" style={outline}>
             <Card.Content style={styles.card}>
               <Text variant="titleSmall">{t('pocket.title')}</Text>
               <Text variant="bodyMedium">
@@ -221,7 +227,7 @@ export function PlanScreen() {
           </Text>
           <PlanHub only={['baki']} />
           {plan.lent.length > 0 ? (
-            <Card mode="contained">
+            <Card mode="outlined" style={outline}>
               <Card.Content style={styles.card}>
                 <Text variant="titleSmall">{t('plan.lent.title')}</Text>
                 {plan.lent.map((row) => (
@@ -242,40 +248,59 @@ export function PlanScreen() {
             </Card>
           ) : null}
           {plan.subscriptionsCheckDue && pendingSubscriptions.length > 0 ? (
-            <Card mode="contained" testID="plan-subs">
+            <Card mode="outlined" style={outline} testID="plan-subs">
               <Card.Content style={styles.card}>
-                <Text variant="titleSmall">{t('plan.subs.title')}</Text>
-                {pendingSubscriptions.map((item) => (
-                  <MotionView key={item.billId} layout={LAYOUT} exiting={EXIT} style={styles.sub}>
-                    <Text variant="bodyMedium">
-                      {t('plan.subs.row', {
-                        name: item.name,
-                        amount: money(item.usualMinor),
-                        per: perLabel(item.frequency as Frequency, null, t, language),
-                        yearly: money(item.yearlyMinor),
-                      })}
-                    </Text>
-                    <View style={styles.row}>
-                      <Text variant="labelLarge" style={styles.flex}>
-                        {t('plan.subs.question')}
-                      </Text>
-                      <Button compact testID={`plan-subs-no-${item.billId}`} onPress={() => answer(item.billId, false)}>
-                        {t('common.no')}
-                      </Button>
-                      <Button compact mode="contained-tonal" testID={`plan-subs-yes-${item.billId}`} onPress={() => answer(item.billId, true)}>
-                        {t('common.yes')}
-                      </Button>
-                    </View>
-                  </MotionView>
-                ))}
-                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {t('plan.subs.note')}
-                </Text>
+                <View>
+                  <Text variant="titleSmall">{t('plan.subs.title')}</Text>
+                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {t('plan.subs.note')}
+                  </Text>
+                </View>
+                <View>
+                  {shownSubscriptions.map((item, index) => {
+                    const amounts =
+                      item.frequency === 'yearly'
+                        ? `${money(item.yearlyMinor)} ${t('bills.per.yearly')}`
+                        : t('plan.subs.amounts', {
+                            amount: money(item.usualMinor),
+                            per: perLabel(item.frequency as Frequency, null, t, language),
+                            yearly: money(item.yearlyMinor),
+                          });
+                    const question = `${item.name}. ${t('plan.subs.question')}`;
+                    return (
+                      <MotionView
+                        key={item.billId}
+                        layout={LAYOUT}
+                        exiting={EXIT}
+                        style={[styles.sub, index > 0 ? { borderTopColor: theme.colors.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth } : null]}>
+                        <View style={styles.flex}>
+                          <Text variant="bodyMedium" numberOfLines={1}>
+                            {item.name}
+                          </Text>
+                          <Text variant="bodySmall" style={[styles.amount, { color: theme.colors.onSurfaceVariant }]}>
+                            {amounts}
+                          </Text>
+                        </View>
+                        <Button compact accessibilityLabel={`${question} ${t('common.no')}`} testID={`plan-subs-no-${item.billId}`} onPress={() => answer(item.billId, false)}>
+                          {t('common.no')}
+                        </Button>
+                        <Button compact mode="contained-tonal" accessibilityLabel={`${question} ${t('common.yes')}`} testID={`plan-subs-yes-${item.billId}`} onPress={() => answer(item.billId, true)}>
+                          {t('common.yes')}
+                        </Button>
+                      </MotionView>
+                    );
+                  })}
+                </View>
+                {pendingSubscriptions.length > shownSubscriptions.length ? (
+                  <Button compact icon="chevron-down" style={styles.start} testID="plan-subs-more" onPress={() => setAllSubscriptions(true)}>
+                    {t('plan.subs.more', { n: formatCount(pendingSubscriptions.length - shownSubscriptions.length, language) })}
+                  </Button>
+                ) : null}
               </Card.Content>
             </Card>
           ) : null}
           {plan.pots.some((item) => item.pot.kind === 'family') ? null : (
-            <Card mode="outlined" testID="plan-family-suggest">
+            <Card mode="outlined" style={outline} testID="plan-family-suggest">
               <Card.Content style={styles.card}>
                 <View style={styles.row}>
                   <Icon source="home-heart" size={22} color={theme.colors.primary} />
@@ -332,10 +357,11 @@ export function PlanScreen() {
 function PotCard({ item, money, index, onPress }: { item: PotOverview; money: (minor: number) => string; index: number; onPress: () => void }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const outline = { borderColor: theme.colors.outlineVariant };
   const planned = item.plannedMinor;
   const percent = planned > 0 ? Number((BigInt(Math.min(item.actualMinor, planned)) * 100n) / BigInt(planned)) : 0;
   return (
-    <Card mode="contained" onPress={onPress} testID={`plan-pot-${index}`}>
+    <Card mode="outlined" style={outline} onPress={onPress} testID={`plan-pot-${index}`}>
       <Card.Content style={styles.card}>
         <View style={styles.row}>
           <Icon source={POT_ICON[item.pot.kind]} size={22} color={theme.colors.primary} />
@@ -494,11 +520,11 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    gap: 20,
+    gap: 24,
     paddingBottom: 40,
   },
   section: {
-    gap: 10,
+    gap: 8,
   },
   card: {
     gap: 10,
@@ -539,7 +565,11 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   sub: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    minHeight: 56,
+    paddingVertical: 4,
   },
   dialogArea: {
     maxHeight: 420,

@@ -54,7 +54,7 @@ export function PlanBills({ money }: { money: (minor: number) => string }) {
         </Button>
       </View>
       {overview !== null ? (
-        <Card mode="contained">
+        <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }}>
           {rows.length === 0 ? (
             <Card.Content style={styles.empty}>
               <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>

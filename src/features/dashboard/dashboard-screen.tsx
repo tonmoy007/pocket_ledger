@@ -399,8 +399,8 @@ function CategoryCard({
   }
   return (
     <Card mode="outlined" testID="home-categories">
-      <Card.Content style={styles.cardContent}>
-        <Text variant="titleSmall" accessibilityRole="header">
+      <Card.Content style={styles.categories}>
+        <Text variant="titleMedium" accessibilityRole="header" style={styles.categoriesTitle}>
           {t('home.categories.title')}
         </Text>
         {rows.length === 0 ? (
@@ -416,7 +416,7 @@ function CategoryCard({
               <>
                 <View style={styles.row}>
                   <View style={[styles.categoryIcon, { backgroundColor: withAlpha(row.color, 0.15) }]}>
-                    <Icon source={row.icon} size={18} color={row.color} />
+                    <Icon source={row.icon} size={16} color={row.color} />
                   </View>
                   <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
                     {row.label}
@@ -427,10 +427,10 @@ function CategoryCard({
                   <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
                     {share}
                   </Text>
-                  {categoryId !== null ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : null}
+                  {categoryId !== null ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : <View style={styles.noChevron} />}
                 </View>
                 <View style={styles.barIndent}>
-                  <AnimatedBar percent={Math.max(percent, 1)} color={row.color} track={theme.colors.surfaceVariant} />
+                  <AnimatedBar thin percent={Math.max(percent, 1)} color={row.color} track={theme.colors.surfaceVariant} />
                 </View>
               </>
             );
@@ -449,7 +449,7 @@ function CategoryCard({
                 accessibilityHint={t('home.categories.openHint')}
                 testID={`home-category-${row.key}`}
                 onPress={() => onOpen(categoryId)}>
-                <View style={styles.categoryRow}>{content}</View>
+                <View>{content}</View>
               </TouchableRipple>
             );
           })
@@ -583,24 +583,36 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
   },
+  // Rows of 48 with no gap: as close as they can be and still be easy to tap (D-282).
+  categories: {
+    paddingVertical: 10,
+  },
+  categoriesTitle: {
+    marginBottom: 4,
+  },
   categoryRow: {
-    gap: 6,
+    minHeight: 48,
+    justifyContent: 'center',
   },
   categoryTap: {
     borderRadius: 12,
     marginHorizontal: -8,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+  },
+  // Keeps the amounts in one column when a row opens nothing.
+  noChevron: {
+    width: 18,
   },
   categoryIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   barIndent: {
-    marginLeft: 40,
+    marginTop: 2,
+    marginLeft: 36,
   },
   tabular: {
     fontVariant: ['tabular-nums'],

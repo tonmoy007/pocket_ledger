@@ -208,6 +208,15 @@ export interface TransactionSummary {
   readonly incomeMinor: number;
 }
 
+/**
+ * The figure the totals card leads with (D-283): Net when money went both ways, else the one side
+ * there is, because Net would only repeat it.
+ */
+export function leadingFigure(summary: Pick<TransactionSummary, 'expenseMinor' | 'incomeMinor'>, type: TransactionType | null): 'net' | 'spent' | 'received' {
+  if (summary.expenseMinor > 0 && summary.incomeMinor > 0) return 'net';
+  return summary.incomeMinor > 0 || (type === 'income' && summary.expenseMinor === 0) ? 'received' : 'spent';
+}
+
 export interface DaySection {
   readonly date: LocalDate;
   readonly expenseMinor: number;
