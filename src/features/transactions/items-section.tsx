@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Divider, HelperText, Icon, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Divider, HelperText, Icon, IconButton, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { MotionView } from '@/components/motion-view';
@@ -11,7 +12,11 @@ import { useLineCategory } from '@/features/receipt/use-line-category';
 import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { EntryCategoryError } from '@/services/entry-category-service';
-import { useEntryCategoryService } from '@/services/use-services';
+import type { ItemOffer } from '@/services/shopping-service';
+import { itemDisplayName } from '@/domain/shopping/item-list';
+import { useLoaded } from '@/features/loop/use-loaded';
+import { useReloadOnShoppingChange } from '@/stores/shopping-store';
+import { useEntryCategoryService, useReceiptMatchService } from '@/services/use-services';
 import { withAlpha } from '@/theme/color';
 
 /** Up to this many items the groups start open; a long receipt starts with its categories only. */
@@ -29,6 +34,17 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const saving = useRef(false);
+  const router = useRouter();
+  const match = useReceiptMatchService();
+  const receiptIds = transaction.receipts.map((receipt) => receipt.id).join(' ');
+  // Which item each line is. Without it the section works as before, only without the way to the item.
+  const loadItems = useCallback(async () => {
+    const found = new Map<string, ItemOffer>();
+    for (const id of receiptIds.split(' ').filter((part) => part.length > 0)) for (const [lineId, item] of await match.lineItems(id)) found.set(lineId, item);
+    return found;
+  }, [match, receiptIds]);
+  const { state: matched, reload } = useLoaded(loadItems);
+  useReloadOnShoppingChange(reload);
 
   const own = transaction.categoryId;
   const items = transaction.receipts.flatMap((receipt) => receipt.items);
@@ -118,6 +134,8 @@ export function ItemsSection({ transaction, money, onChanged }: { transaction: T
             money={money}
             onToggle={() => toggle(group.categoryId)}
             onPick={line.open}
+            itemOf={(lineId) => (matched.status === 'ready' ? matched.value.get(lineId) : undefined)}
+            onOpenItem={(id) => router.push({ pathname: '/shopping/item/[id]', params: { id } })}
           />
         </View>
       ))}
@@ -154,6 +172,8 @@ function CategoryItems({
   money,
   onToggle,
   onPick,
+  itemOf,
+  onOpenItem,
 }: {
   group: ItemGroup<ReceiptLine>;
   look: { readonly name: string; readonly icon: string; readonly color: string };
@@ -162,8 +182,10 @@ function CategoryItems({
   money: (minor: number) => string;
   onToggle: () => void;
   onPick: (line: ReceiptLine) => void;
+  itemOf: (lineId: string) => ItemOffer | undefined;
+  onOpenItem: (itemId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const theme = useTheme();
   const signed = (minor: number) => (minor < 0 ? `−${money(-minor)}` : money(minor));
   const hasLines = group.lines.length > 0;
@@ -198,31 +220,47 @@ function CategoryItems({
       </TouchableRipple>
       {open && hasLines ? (
         <MotionView entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={styles.lines}>
-          {group.lines.map((item) => (
-            <TouchableRipple
-              key={item.id}
-              borderless
-              style={styles.touch}
-              accessibilityRole="button"
-              accessibilityHint={t('items.change.hint')}
-              testID={`detail-item-${item.id}`}
-              onPress={() => onPick(item)}>
-              <View style={styles.row}>
-                <Text variant="bodyMedium" style={styles.flex} numberOfLines={2}>
-                  {item.name}
-                </Text>
-                {item.categoryBand === 'unsure' ? (
-                  <Text variant="labelMedium" style={{ color: theme.colors.tertiary }}>
-                    {t('lines.check')}
-                  </Text>
+          {group.lines.map((item) => {
+            const known = itemOf(item.id);
+            const itemId = known?.itemId ?? null;
+            return (
+              <View key={item.id} style={styles.line}>
+                <TouchableRipple
+                  borderless
+                  style={[styles.touch, styles.flex]}
+                  accessibilityRole="button"
+                  accessibilityHint={t('items.change.hint')}
+                  testID={`detail-item-${item.id}`}
+                  onPress={() => onPick(item)}>
+                  <View style={styles.row}>
+                    <Text variant="bodyMedium" style={styles.flex} numberOfLines={2}>
+                      {item.name}
+                    </Text>
+                    {item.categoryBand === 'unsure' ? (
+                      <Text variant="labelMedium" style={{ color: theme.colors.tertiary }}>
+                        {t('lines.check')}
+                      </Text>
+                    ) : null}
+                    <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                      {signed(item.totalMinor)}
+                    </Text>
+                    <Icon source="pencil-outline" size={16} color={theme.colors.onSurfaceVariant} />
+                  </View>
+                </TouchableRipple>
+                {known !== undefined && itemId !== null ? (
+                  <IconButton
+                    icon="chevron-right"
+                    size={20}
+                    hitSlop={6}
+                    style={styles.open}
+                    accessibilityLabel={t('shopping.item.openNamed', { name: itemDisplayName(known, language) })}
+                    testID={`detail-item-open-${item.id}`}
+                    onPress={() => onOpenItem(itemId)}
+                  />
                 ) : null}
-                <Text variant="bodyMedium" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
-                  {signed(item.totalMinor)}
-                </Text>
-                <Icon source="pencil-outline" size={16} color={theme.colors.onSurfaceVariant} />
               </View>
-            </TouchableRipple>
-          ))}
+            );
+          })}
         </MotionView>
       ) : null}
     </>
@@ -237,6 +275,8 @@ const styles = StyleSheet.create({
   touch: { borderRadius: 12, paddingVertical: 4 },
   icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   lines: { paddingLeft: 44 },
+  line: { flexDirection: 'row', alignItems: 'center' },
+  open: { margin: 0, marginRight: -8 },
   tabular: { fontVariant: ['tabular-nums'] },
   whole: { alignSelf: 'flex-start' },
 });

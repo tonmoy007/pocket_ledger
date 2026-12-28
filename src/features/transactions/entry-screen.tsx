@@ -59,6 +59,9 @@ import { LimitMeters } from '@/features/limits/limit-meter';
 import { AMOUNT_MAX_FONT_SCALE, amountFontSize } from '@/features/transactions/amount-size';
 import { EntryItemsCard } from '@/features/transactions/entry-items';
 import { EntryShortcuts, PasteButton, PastedNote, ShopCreditSwitch, SphereToggle, type PastedFill } from '@/features/transactions/entry-extras';
+import { DescriptionOffers, PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
+import { usualWallet } from '@/domain/transaction/past-texts';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
 import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { categoryPartsOf, editedParts } from '@/domain/lines/category-parts';
@@ -167,7 +170,12 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
   const [form, setForm] = useState<EntryForm>(initial);
   const source = editing?.source ?? 'manual';
   const locked = useMemo(() => lockedFields(source), [source]);
+  const pastTexts = useEntryTexts(form.type);
+  const usualWalletId = useMemo(() => usualWallet(pastTexts.entries, form.merchant), [pastTexts, form.merchant]);
+  // The field last written in. Kept when it loses focus, so a tap on an offer always lands.
+  const [writing, setWriting] = useState<'merchant' | 'description' | null>(null);
   const wallets = useWalletChoice(form.type, {
+    usualId: usualWalletId,
     initial: editing ? (editing.moneyPlace?.id ?? null) : typeof params.moneyPlaceId === 'string' ? params.moneyPlaceId : undefined,
     ...(editing?.moneyPlace == null ? {} : { keepId: editing.moneyPlace.id }),
   });
@@ -419,6 +427,8 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
     }
   };
 
+  // A category the app guessed says nothing about who was paid.
+  const chosenCategoryId = categoryTouched ? form.categoryId : null;
   const topSuggestion = categoryTouched ? undefined : suggestions[0];
   const hinted = topSuggestion === undefined ? undefined : ranked.find((category) => category.id === topSuggestion.categoryId);
   const suggestionHint =
@@ -586,8 +596,12 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             value={form.merchant}
             maxLength={ENTRY_TEXT_LIMITS.merchant}
             testID="entry-merchant"
+            onFocus={() => setWriting('merchant')}
             onChangeText={(merchant) => set({ merchant })}
           />
+          {writing === 'merchant' || (editing === undefined && form.merchant.length === 0) ? (
+            <PayeeOffers history={pastTexts} text={form.merchant} categoryId={chosenCategoryId} testID="entry-merchant-offers" onPick={(merchant) => set({ merchant })} />
+          ) : null}
           {editing === undefined && form.type === 'expense' ? (
             <ShopCreditSwitch value={shopCredit} merchantMissing={showErrors && form.merchant.trim().length === 0} onChange={setShopCredit} />
           ) : null}
@@ -702,8 +716,19 @@ export function TransactionEntryScreen({ editing }: TransactionEntryScreenProps 
             value={form.description}
             maxLength={ENTRY_TEXT_LIMITS.description}
             testID="entry-description"
+            onFocus={() => setWriting('description')}
             onChangeText={(description) => set({ description })}
           />
+          {writing === 'description' || (editing === undefined && form.description.length === 0 && form.merchant.trim().length > 0) ? (
+            <DescriptionOffers
+              history={pastTexts}
+              text={form.description}
+              merchant={form.merchant}
+              categoryId={chosenCategoryId}
+              testID="entry-description-offers"
+              onPick={(description) => set({ description })}
+            />
+          ) : null}
           <TextInput
             mode="outlined"
             dense

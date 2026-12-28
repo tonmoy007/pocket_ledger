@@ -23,6 +23,8 @@ import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import type { Sphere, TransactionType } from '@/domain/transaction/transaction';
 import { CategoryBadge } from '@/features/categories/category-badge';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { DescriptionOffers, PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { useLedgerService, useSettingsService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -209,6 +211,7 @@ function QuickAddEditor({
   const initialType: TransactionType = editing?.type ?? 'expense';
   const [name, setName] = useState(editing?.name ?? '');
   const [type, setType] = useState<TransactionType>(initialType);
+  const pastTexts = useEntryTexts(type);
   const [categoryId, setCategoryId] = useState<string | null>(
     editing?.categoryId ?? categories.find((category) => fitsType(category.type, initialType))?.id ?? null,
   );
@@ -289,6 +292,17 @@ function QuickAddEditor({
             }}
             testID="quick-add-editor-name"
           />
+          {editing === null || name !== editing.name ? (
+            <PayeeOffers
+              history={pastTexts}
+              text={name}
+              testID="quick-add-editor-name-offers"
+              onPick={(value) => {
+                setName(value.slice(0, QUICK_ADD_NAME_MAX));
+                setError(null);
+              }}
+            />
+          ) : null}
           <Text variant="labelLarge">{t('quickAdd.editor.type')}</Text>
           <SegmentedButtons
             value={type}
@@ -338,6 +352,9 @@ function QuickAddEditor({
             onChangeText={setDescription}
             testID="quick-add-editor-description"
           />
+          {description.length > 0 || name.trim().length > 0 ? (
+            <DescriptionOffers history={pastTexts} text={description} merchant={name} categoryId={categoryId} testID="quick-add-editor-description-offers" onPick={setDescription} />
+          ) : null}
           <TextInput
             mode="outlined"
             label={t('quickAdd.editor.notes')}

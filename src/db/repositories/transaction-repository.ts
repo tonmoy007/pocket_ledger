@@ -13,6 +13,7 @@ import {
   type TransactionQuery,
   type TransactionSummary,
 } from '@/domain/transaction/transaction-query';
+import type { PastEntryText } from '@/domain/transaction/past-texts';
 import type { TransactionChanges, TransactionSnapshot } from '@/domain/transaction/transaction-edit';
 import {
   type NewTransaction,
@@ -102,6 +103,8 @@ export interface TransactionRepository {
   insert(transaction: NewTransaction, now: string): Promise<void>;
   /** True for any row with this id, deleted or not, so a retried save is not written twice. */
   exists(id: string): Promise<boolean>;
+  /** Payees and descriptions of the newest live entries of `type`, for suggestions (D-275). */
+  pastTexts(type: TransactionType, limit: number): Promise<PastEntryText[]>;
   /** Newest first. Soft-deleted transactions are left out. */
   listRecent(limit: number): Promise<TransactionListItem[]>;
   /**
@@ -339,6 +342,17 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
     async exists(id) {
       const row = await db.getFirst<{ found: number }>('SELECT 1 AS found FROM transactions WHERE id = ?', [id]);
       return row !== null;
+    },
+
+    async pastTexts(type, limit) {
+      return db.getAll<PastEntryText>(
+        `SELECT merchant, description, category_id AS categoryId, money_place_id AS moneyPlaceId, transaction_date AS date
+           FROM transactions
+          WHERE deleted_at IS NULL AND source <> 'reconcile' AND type = ? AND (merchant IS NOT NULL OR description IS NOT NULL)
+          ORDER BY transaction_date DESC, created_at DESC
+          LIMIT ?`,
+        [type, limit],
+      );
     },
 
     async listRecent(limit) {

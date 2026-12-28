@@ -16,6 +16,8 @@ import { RULE_TYPES, type HabitRule, type RuleType } from '@/domain/habit/rules'
 import { formatAmount, parseAmountToMinor } from '@/domain/money/money';
 import { amountInputText } from '@/domain/transaction/manual-entry';
 import { categoryLabel } from '@/features/receipt/category-label';
+import { PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
 import { formatCount, formatDate, formatWeekdayShort } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { LoopError } from '@/services/loop-service';
@@ -212,6 +214,7 @@ function RuleEditor({
   const [target, setTarget] = useState<'category' | 'shop'>(replacing?.merchant != null ? 'shop' : 'category');
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
   const [shop, setShop] = useState(replacing?.merchant ?? '');
+  const pastTexts = useEntryTexts('expense');
   const [cap, setCap] = useState(initialCap);
   const [error, setError] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -295,7 +298,10 @@ function RuleEditor({
             ))}
           </View>
         ) : (
-          <TextInput mode="outlined" dense label={t('rule.editor.shopName')} value={shop} maxLength={120} testID="rule-shop" onChangeText={setShop} />
+          <>
+            <TextInput mode="outlined" dense label={t('rule.editor.shopName')} value={shop} maxLength={120} testID="rule-shop" onChangeText={setShop} />
+            <PayeeOffers history={pastTexts} text={shop} testID="rule-shop-offers" onPick={setShop} />
+          </>
         )}
         {showErrors && !targetOk ? <HelperText type="error">{t('rule.editor.targetNeeded')}</HelperText> : null}
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

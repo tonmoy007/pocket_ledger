@@ -1,16 +1,22 @@
 import { createCategoryRepository } from '@/db/repositories/category-repository';
+import { createReceiptRepository } from '@/db/repositories/receipt-repository';
+import { createShoppingRepository } from '@/db/repositories/shopping-repository';
 import { createLineCategoryRepository, type ItemAlias, type MerchantAlias } from '@/db/repositories/line-category-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { fitsType } from '@/domain/category/category';
 import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import type { ShopType } from '@/domain/lines/builtin-list';
 import { detectLines, type DetectLine, type LineCategory, type LineModelPicker, type MemoryEntry } from '@/domain/lines/detector';
+import { buildItemHistory } from '@/domain/lines/history';
 import type { ItemKind } from '@/domain/lines/item-kinds';
 import { trainLearnedModel, type LearnedModel } from '@/domain/lines/learned';
 import { lineKey } from '@/domain/lines/normalize';
 import { nameAliasValue, readShop, type MerchantAliasKind, type ShopIds, type ShopReading } from '@/domain/lines/shop-reader';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
+
+/** How many earlier items the detector and the item suggestions look at. */
+export const PAST_LINES = 5_000;
 
 /**
  * Line categories on the phone (D-105 to D-108, D-119, D-120): loads what the user taught it,
@@ -73,11 +79,15 @@ export function createLineCategoryService(deps: LineCategoryServiceDeps): LineCa
   return {
     async prepare() {
       const lines = createLineCategoryRepository(deps.db);
-      const [categories, aliases, shops] = await Promise.all([
+      const [categories, aliases, shops, forgotten, past, names] = await Promise.all([
         createCategoryRepository(deps.db).listActive(),
         lines.listAliases(),
         lines.listMerchantAliases(),
+        lines.listForgottenKeys(),
+        createReceiptRepository(deps.db).boughtLines(PAST_LINES),
+        createShoppingRepository(deps.db).listNames(),
       ]);
+      const history = buildItemHistory(past, new Map(names.map((name) => [name.nameKey, name.itemId])), aliases, new Set(forgotten));
       const allowed = new Set(categories.filter((category) => fitsType(category.type, 'expense') && category.id !== UNTRACKED_CATEGORY_ID).map((c) => c.id));
       const memory = new Map<string, MemoryEntry>(aliases.map((alias) => [alias.aliasKey, { categoryId: alias.categoryId, itemKind: alias.itemKind }]));
       const learned: LearnedModel = trainLearnedModel(aliases.map((alias) => ({ key: alias.aliasKey, categoryId: alias.categoryId, weight: alias.useCount })));
@@ -86,7 +96,7 @@ export function createLineCategoryService(deps: LineCategoryServiceDeps): LineCa
       return {
         allowed,
         detect: (items, options) =>
-          detectLines(items, { allowed, memory, learned, model: deps.model ?? null, shopType: options.shopType, fallbackCategoryId: options.fallbackCategoryId }),
+          detectLines(items, { allowed, memory, history, learned, model: deps.model ?? null, shopType: options.shopType, fallbackCategoryId: options.fallbackCategoryId }),
         readShop: (rawText, parsedMerchant) =>
           readShop({
             lines: rawText.split('\n'),

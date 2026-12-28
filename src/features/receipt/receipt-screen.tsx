@@ -279,14 +279,14 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
                             {`${formatQuantity(item.quantity, language)} × ${money(item.unitPriceMinor)}`}
                           </Text>
                         ) : null}
-                        {lineItems.has(item.id) ? <LineItem item={lineItems.get(item.id) as ItemOffer} /> : null}
-                      </View>
+                        </View>
                       <Text variant="bodyMedium" style={styles.tabular}>
                         {signed(item.totalMinor)}
                       </Text>
                       {item.sourceBox !== null && receipt.photos.length > 0 ? <Icon source="crosshairs-gps" size={16} color={theme.colors.onSurfaceVariant} /> : null}
                     </View>
                   </TouchableRipple>
+                  {lineItems.has(item.id) ? <LineItem item={lineItems.get(item.id) as ItemOffer} /> : null}
                   {receipt.deletedAt === null && holders.length > 0 ? (
                     <LineCategoryChip category={categoryOf(item.categoryId)} unsure={item.categoryBand === 'unsure'} testID={`receipt-item-${index}-category`} onPress={() => line.open(item)} />
                   ) : null}
@@ -338,15 +338,26 @@ function LineCategoryChip({ category, unsure, testID, onPress }: { category: Cat
 
 /** The item a line counts for, under its printed name. */
 function LineItem({ item }: { item: ItemOffer }) {
-  const { language } = useTranslation();
+  const { t, language } = useTranslation();
+  const router = useRouter();
   const theme = useTheme();
+  const name = itemDisplayName(item, language);
   return (
-    <View style={styles.lineItem}>
-      <ItemPicture item={item} size={18} />
-      <Text variant="labelMedium" style={{ color: theme.colors.primary }}>
-        {itemDisplayName(item, language)}
-      </Text>
-    </View>
+    <TouchableRipple
+      borderless
+      style={styles.lineItemTouch}
+      accessibilityRole="button"
+      accessibilityLabel={t('shopping.item.openNamed', { name })}
+      testID={`receipt-open-item-${item.key}`}
+      onPress={() => router.push({ pathname: '/shopping/item/[id]', params: { id: item.itemId ?? item.key } })}>
+      <View style={styles.lineItem}>
+        <ItemPicture item={item} size={18} />
+        <Text variant="labelMedium" style={{ color: theme.colors.primary }}>
+          {name}
+        </Text>
+        <Icon source="chevron-right" size={16} color={theme.colors.primary} />
+      </View>
+    </TouchableRipple>
   );
 }
 
@@ -588,6 +599,7 @@ const styles = StyleSheet.create({
   copyNote: { marginTop: 8 },
   lineTouch: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 4 },
   lineCategory: { alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 4, paddingBottom: 8 },
+  lineItemTouch: { alignSelf: 'flex-start', borderRadius: 12, minHeight: 44, justifyContent: 'center' },
   lineItem: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   match: { alignSelf: 'flex-start' },
   figures: { gap: 6, marginTop: 4 },

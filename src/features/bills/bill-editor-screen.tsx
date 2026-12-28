@@ -23,6 +23,8 @@ import { nextAfterEntry } from '@/domain/transaction/entry-copy';
 import type { TransactionType } from '@/domain/transaction/transaction';
 import { CategoryPicker, type CreateCategoryOutcome } from '@/features/categories/category-picker';
 import { formatCount } from '@/localization/format';
+import { PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { CategoryError } from '@/services/category-service';
 import { RecurringError, type BillDetail } from '@/services/recurring-service';
@@ -158,6 +160,8 @@ function EditorForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [writingPayee, setWritingPayee] = useState(false);
+  const pastTexts = useEntryTexts(form.type);
   const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
   const text = billText(form.type);
   const categories = [...loadedCategories[form.type], ...added.filter((category) => category.type === form.type)];
@@ -285,8 +289,10 @@ function EditorForm({
             value={form.merchant}
             maxLength={100}
             testID="bill-editor-merchant"
+            onFocus={() => setWritingPayee(true)}
             onChangeText={(merchant) => set({ merchant })}
           />
+          {writingPayee ? <PayeeOffers history={pastTexts} text={form.merchant} categoryId={form.categoryId} testID="bill-editor-merchant-offers" onPick={(merchant) => set({ merchant })} /> : null}
         </MotionView>
 
         <View style={styles.section}>

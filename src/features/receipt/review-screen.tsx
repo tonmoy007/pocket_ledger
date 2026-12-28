@@ -80,6 +80,10 @@ import { systemClock } from '@/utils/clock';
 
 import { AlreadyLoggedCard, AttachChip, WhichIsRightDialog, whichIsRightQuestions, type WhichIsRightRequest } from './attach-parts';
 import { categoryLabel } from './category-label';
+import { ItemNameOffers } from '@/features/suggest/item-name-offers';
+import { PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
+import { usualWallet } from '@/domain/transaction/past-texts';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
 import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { LimitMeters } from '@/features/limits/limit-meter';
@@ -234,7 +238,9 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
   const [groupOf, setGroupOf] = useState<ReadonlyMap<string, string>>(new Map());
   /** Lines the user placed or confirmed, by item id. They win over the detector and are learned on save. */
   const [picks, setPicks] = useState<ReadonlyMap<string, LineCategory>>(new Map());
-  const wallets = useWalletChoice('expense');
+  const pastTexts = useEntryTexts('expense');
+  const [namingShop, setNamingShop] = useState(false);
+  const wallets = useWalletChoice('expense', { usualId: usualWallet(pastTexts.entries, form.merchant) });
   const [learnToast, setLearnToast] = useState<{ readonly lineId: string; readonly previous: LineCategory | undefined; readonly key: string; readonly categoryId: string } | null>(null);
   const [printedName, setPrintedName] = useState<string | null>(null);
   const merchantTouched = useRef(false);
@@ -792,7 +798,19 @@ function ReviewFormView({ outcome }: { outcome: ScanOutcome }) {
                 merchantTouched.current = true;
                 set({ merchant });
               }}
+              onFocus={() => setNamingShop(true)}
             />
+            {namingShop ? (
+              <PayeeOffers
+                history={pastTexts}
+                text={form.merchant}
+                testID="review-merchant-offers"
+                onPick={(merchant) => {
+                  merchantTouched.current = true;
+                  set({ merchant });
+                }}
+              />
+            ) : null}
             {shop !== null && (shop.source === 'header' || shop.source === 'none') ? (
               <ShopChips
                 chips={shop.chips}
@@ -1478,6 +1496,7 @@ function ItemSheet({
         testID="item-name"
         onChangeText={(name) => setDraft({ ...draft, name })}
       />
+      {draft.name !== initial.name || draft.name.length === 0 ? <ItemNameOffers text={draft.name} testID="item-name-offers" onPick={(name) => setDraft({ ...draft, name })} /> : null}
       <View style={styles.dialogRow}>
         <TextInput
           mode="outlined"

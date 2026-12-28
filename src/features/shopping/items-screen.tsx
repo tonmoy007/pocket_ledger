@@ -70,7 +70,7 @@ export function ItemsScreen() {
               {t('shopping.match.open')}
             </Button>
           ) : (
-            <Button mode="contained" onPress={() => router.back()}>
+            <Button mode="contained" onPress={() => router.dismissTo('/shopping')}>
               {t('shopping.items.empty.action')}
             </Button>
           )

@@ -76,6 +76,8 @@ export interface LineCategoryRepository {
   insertAlias(alias: { readonly id: string; readonly aliasKey: string; readonly categoryId: string; readonly itemKind: ItemKind | null }, now: string): Promise<void>;
   /** Moves an alias to a category (and kind); bumps its use count. */
   updateAlias(id: string, categoryId: string, itemKind: ItemKind | null, useCount: number, now: string): Promise<void>;
+  /** Keys the user made the app forget and has not taught again. */
+  listForgottenKeys(): Promise<string[]>;
   deleteAlias(id: string, now: string): Promise<void>;
   /** Puts back a forgotten alias, unless another live alias took its key since. Returns whether it came back. */
   restoreAlias(id: string, now: string): Promise<boolean>;
@@ -159,6 +161,14 @@ export function createLineCategoryRepository(db: SqlExecutor): LineCategoryRepos
         now,
         id,
       ]);
+    },
+
+    async listForgottenKeys() {
+      const rows = await db.getAll<{ alias_key: string }>(
+        `SELECT DISTINCT alias_key FROM item_aliases a WHERE deleted_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM item_aliases b WHERE b.alias_key = a.alias_key AND b.deleted_at IS NULL)`,
+      );
+      return rows.map((row) => row.alias_key);
     },
 
     async deleteAlias(id, now) {

@@ -44,6 +44,8 @@ export function reasonKey(reason: LineReason): { key: TranslationKey; params?: R
       return { key: `lines.reason.shop.${reason.shopType}` as TranslationKey };
     case 'learned':
       return { key: 'lines.reason.learned' };
+    case 'like':
+      return { key: 'lines.reason.like', params: { name: reason.name } };
     case 'model':
       return { key: 'lines.reason.model' };
     case 'user':

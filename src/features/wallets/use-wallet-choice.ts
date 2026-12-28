@@ -23,11 +23,17 @@ export interface WalletChoice {
  * user picks another or none. `initial` is what the form opened with: undefined means nothing was
  * said, so the last used one is offered; null means "Not set" on purpose, as when editing. `keepId` is
  * a wallet the entry already names, valid even when it was removed since. `billId` starts with the
- * wallet that paid that bill last time.
+ * wallet that paid that bill last time. `usualId` is the wallet usual for what is typed (D-275); it
+ * goes before the last used one.
  */
 export function useWalletChoice(
   type: TransactionType,
-  { initial, keepId, billId }: { readonly initial?: string | null; readonly keepId?: string; readonly billId?: string } = {},
+  {
+    initial,
+    keepId,
+    billId,
+    usualId,
+  }: { readonly initial?: string | null; readonly keepId?: string; readonly billId?: string; readonly usualId?: string | null } = {},
 ): WalletChoice {
   const service = useWalletService();
   const [choices, setChoices] = useState<WalletChoices | null>(null);
@@ -69,7 +75,7 @@ export function useWalletChoice(
   return {
     places,
     ready: choices !== null,
-    value: chosen === undefined || !known ? (choices?.suggestedId ?? null) : chosen,
+    value: chosen === undefined || !known ? (places.find((place) => place.id === usualId)?.id ?? choices?.suggestedId ?? null) : chosen,
     choose: setChosen,
     add,
   };

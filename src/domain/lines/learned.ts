@@ -24,6 +24,8 @@ export const LEARNED_MIN_EXAMPLES = 5;
 export const LEARNED_MIN_PROBABILITY = 0.6;
 /** At or above this it is offered as sure; between the two as "? Check". */
 export const LEARNED_SURE_PROBABILITY = 0.85;
+/** A name of mostly unseen letters says nothing; without this the smallest category would win it. */
+const MIN_KNOWN_GRAMS = 0.5;
 /** At most this many grams share one key, so a long line weighs the same as a short one. */
 const MAX_GRAMS = 60;
 
@@ -70,6 +72,8 @@ export function predictLearned(model: LearnedModel, key: string, allowed?: Reado
   if (model.docs < LEARNED_MIN_EXAMPLES || model.classes.size < 2) return null;
   const grams = charGrams(key);
   if (grams.length === 0) return null;
+  const known = grams.filter((gram) => [...model.classes.values()].some((entry) => entry.grams.has(gram))).length;
+  if (known < grams.length * MIN_KNOWN_GRAMS) return null;
   const scores: { categoryId: string; score: number }[] = [];
   for (const [categoryId, entry] of model.classes) {
     if (allowed !== undefined && !allowed.has(categoryId)) continue;

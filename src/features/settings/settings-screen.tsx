@@ -59,6 +59,15 @@ export function SettingsScreen() {
         onPress={() => router.push('/settings/categories')}
       />
       <List.Item
+        title={t('hub.items.title')}
+        description={t('hub.items.body')}
+        left={(props) => <List.Icon {...props} icon="basket-outline" />}
+        right={(props) => <List.Icon {...props} icon="chevron-right" />}
+        style={[styles.link, { backgroundColor: theme.colors.elevation.level1 }]}
+        testID="settings-items"
+        onPress={() => router.push('/shopping/items')}
+      />
+      <List.Item
         title={t('settings.limits')}
         description={t('settings.limits.body')}
         left={(props) => <List.Icon {...props} icon="gauge" />}

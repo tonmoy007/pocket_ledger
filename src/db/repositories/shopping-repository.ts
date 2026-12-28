@@ -225,6 +225,8 @@ export interface ShoppingRepository {
   findName(nameKey: string): Promise<ItemNameRecord | null>;
   /** Adds a name unless another item has it already. Returns whether it was added. */
   addName(name: ItemNameRecord, now: string): Promise<boolean>;
+  /** Takes one name off its item. */
+  deleteName(nameKey: string): Promise<void>;
   deleteNames(itemId: string): Promise<void>;
   moveName(nameKey: string, itemId: string): Promise<void>;
 
@@ -382,6 +384,9 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         now,
       ]);
       return result.changes === 1;
+    },
+    async deleteName(nameKey) {
+      await db.run('DELETE FROM item_names WHERE name_key = ?', [nameKey]);
     },
     async deleteNames(itemId) {
       await db.run('DELETE FROM item_names WHERE item_id = ?', [itemId]);

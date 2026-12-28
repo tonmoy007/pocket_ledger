@@ -57,6 +57,8 @@ describe('items bought before (D-273)', () => {
     itemKind: null,
     boughtOn,
     merchant,
+    basketId: boughtOn,
+    itemId: null,
   });
   const past = groupPastItems([
     line('Eggs', '2026-12-20', 16_000, 'Shwapno Ltd'),
@@ -67,10 +69,10 @@ describe('items bought before (D-273)', () => {
     line('Duck eggs', '2026-12-01', 20_000),
     line('***', '2026-12-01', 1),
   ]);
-  const offer = (text: string, merchant = '', taken: string[] = []) => offerPastItems(past, { text, merchant, taken, limit: 6 });
+  const offer = (text: string, merchant = '', taken: string[] = []) => offerPastItems(past, { text, merchant, taken, today: '2026-12-28', limit: 6 });
 
   it('keeps one item per name, with its last price, days and category', () => {
-    expect(past.map(({ key, name, totalMinor, times, categoryId }) => [key, name, totalMinor, times, categoryId])).toEqual([
+    expect(past.map(({ key, name, totalMinor, days, categoryId }) => [key, name, totalMinor, days.length, categoryId])).toEqual([
       ['eggs', 'Eggs', 16_000, 2, 'cat_groceries'],
       ['milk', 'Milk', 9_000, 1, null],
       ['soap', 'Soap', 6_000, 1, null],

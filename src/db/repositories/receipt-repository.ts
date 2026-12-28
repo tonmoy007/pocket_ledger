@@ -84,8 +84,15 @@ export interface BoughtLine {
   /** Null when it has none of its own, or one still to check. */
   readonly categoryId: string | null;
   readonly itemKind: ItemKind | null;
+  readonly categorySource: CategorySource | null;
+  /** For a typed item without a category of its own: the category of its entry. */
+  readonly entryCategoryId: string | null;
   readonly boughtOn: string;
   readonly merchant: string | null;
+  /** The receipt or typed list it is on. */
+  readonly basketId: string;
+  /** The item it was matched to, if any. */
+  readonly itemId: string | null;
 }
 
 export interface ReceiptFacts extends ReceiptStateSnapshot {
@@ -223,12 +230,21 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         total_minor: number;
         category_id: string | null;
         item_kind: string | null;
+        category_source: string | null;
+        entry_category_id: string | null;
         bought_on: string;
         merchant: string | null;
+        receipt_id: string;
+        item_id: string | null;
       }>(
         `SELECT i.name, i.quantity, i.total_minor, CASE WHEN i.category_band IS 'unsure' THEN NULL ELSE i.category_id END AS category_id,
-                i.item_kind, COALESCE(r.receipt_date, substr(r.created_at, 1, 10)) AS bought_on, r.merchant
+                i.item_kind, COALESCE(r.receipt_date, substr(r.created_at, 1, 10)) AS bought_on, r.merchant,
+                i.category_source, i.receipt_id, p.item_id,
+                CASE WHEN r.typed = 1 AND i.category_id IS NULL THEN
+                  (SELECT t.category_id FROM transaction_receipts x JOIN transactions t ON t.id = x.transaction_id
+                    WHERE x.receipt_id = r.id AND x.deleted_at IS NULL AND t.deleted_at IS NULL) END AS entry_category_id
            FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+           LEFT JOIN item_purchases p ON p.receipt_item_id = i.id
           WHERE r.deleted_at IS NULL AND i.total_minor > 0
           ORDER BY bought_on DESC, r.created_at DESC, r.id, i.line_no
           LIMIT ?`,
@@ -240,8 +256,12 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
         totalMinor: row.total_minor,
         categoryId: row.category_id,
         itemKind: toKind(row.item_kind),
+        categorySource: toSource(row.category_source),
+        entryCategoryId: row.entry_category_id,
         boughtOn: row.bought_on,
         merchant: row.merchant,
+        basketId: row.receipt_id,
+        itemId: row.item_id,
       }));
     },
 
