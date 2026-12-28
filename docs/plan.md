@@ -476,6 +476,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-281 | 2026-12-29 | Plan: tiles in two equal columns, one left over takes the row; cards are outlined, not grey slabs. "Still using these?" asks once, one row per bill, three at a time with "Show more" | Owner (align, beautify); design default |
 | D-282 | 2026-12-29 | Home's Up next, prompt cards and "Where your money went" are compact: rows of 40 and 48, one line of text on a prompt, day and month without the year | Owner (more compact); sizes default |
 | D-283 | 2026-12-29 | The totals card on Transactions leads with one figure: Net when money went both ways, else Spent or Received alone. Below Net, two tiles with icons and a bar of the two as lengths | Owner (icons, grid or a better idea); design default |
+| D-295 | 2026-12-29 | The Capture sheet: Expense and Income are two large tiles, then Scan receipt, Long invoice and Full form in one row, Shopping, Paid a bill, Pocket check and Baki in one row of icons, and Voice as a quiet last row. Saved entries are pills that scroll sideways. A stopped scan and the saved entries sit above the tiles, so nothing under the thumb moves when they load. Changes the grouping of UX-023, removes no action. D-284 to D-294 belong to work in other branches | Owner (redesign the quick entry panel); layout default |
 
 ## 4. M0-S report format
 
