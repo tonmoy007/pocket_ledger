@@ -298,7 +298,7 @@ function ReceiptBody({
                     key={item.id}
                     picture={<ItemPicture item={picturedLine(item, known)} image={imageOf(known)} size={ROW_PICTURE} />}
                     name={item.name}
-                    detail={[holders.length > 0 ? categoryNameOf(item.categoryId) : null, quantityText(item, money, language)].filter((part) => part !== null).join(' · ')}
+                    detail={[holders.length > 0 ? categoryNameOf(item.categoryId) : null, quantityText(item, money, language), item.discountMinor === null ? null : t('receipt.line.discount', { amount: money(item.discountMinor) })].filter((part) => part !== null).join(' · ')}
                     check={holders.length > 0 && item.categoryBand === 'unsure'}
                     amount={signed(item.totalMinor)}
                     selected={selected === item.id}

@@ -49,6 +49,11 @@ export function PurchaseRows({ purchases, today }: { purchases: ItemDetail['purc
                 {details}
               </Text>
             ) : null}
+            {purchase.printed !== null ? (
+              <Text variant="bodySmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }} testID={`shopping-purchase-${purchase.id}-printed`}>
+                {purchase.printed}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.figures}>
             {paid !== null || amount !== null ? (

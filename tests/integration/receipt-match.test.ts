@@ -8,7 +8,7 @@ import { createTransactionService, type TransactionService } from '@/services/tr
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
 
-type Line = readonly [name: string, quantity: number | null, totalMinor: number];
+type Line = readonly [name: string, quantity: number | null, totalMinor: number, discountMinor?: number];
 
 describe('receipt lines and items (P5 step 2)', () => {
   let db: TestDatabase;
@@ -36,7 +36,7 @@ describe('receipt lines and items (P5 step 2)', () => {
     now = new Date(2026, 11, n, 18);
   };
   async function scan(id: string, date: string, lines: readonly Line[], merchant = 'Test Shop') {
-    const totalMinor = lines.reduce((sum, line) => sum + line[2], 0);
+    const totalMinor = lines.reduce((sum, line) => sum + line[2] - (line[3] ?? 0), 0);
     const receipts = createReceiptService({
       db: db.executor,
       newId: () => `${id}-n${++ids}`,
@@ -50,10 +50,10 @@ describe('receipt lines and items (P5 step 2)', () => {
       merchant,
       receiptDate: date,
       categoryId: 'cat_groceries',
-      items: lines.map(([name, quantity, total], index) => ({ id: `${id}-${index}`, name, quantity, unitPriceMinor: null, totalMinor: total })),
+      items: lines.map(([name, quantity, total, discountMinor], index) => ({ id: `${id}-${index}`, name, quantity, unitPriceMinor: null, totalMinor: total, discountMinor })),
       subtotalMinor: null,
       taxMinor: null,
-      discountMinor: null,
+      discountMinor: lines.reduce((sum, line) => sum + (line[3] ?? 0), 0) || null,
       roundingMinor: null,
       totalMinor,
       ocrStatus: 'completed',
@@ -253,9 +253,16 @@ describe('receipt lines and items (P5 step 2)', () => {
 
     const potato = (await itemBy('potato'))?.item.id ?? '';
     const lines = await db.executor.getFirst<{ total: number }>("SELECT SUM(total_minor) AS total FROM receipt_items WHERE name = 'Potato' AND receipt_id <> 'old'");
-    const { report, purchases } = await shopping.report(potato, 'months3');
+    const { report, prices, purchases } = await shopping.report(potato, 'months3');
     expect(report).toMatchObject({ spentMinor: lines?.total, times: 4, pricedTimes: 3, amounts: [{ base: 5750, unit: 'kg' }] });
-    expect(report.prices).toMatchObject({ unit: 'kg', changeMinor: 2_000, days: [{ priceMinor: 8_000 }, { priceMinor: 9_000 }, { priceMinor: 10_000 }] });
+    expect(prices).toMatchObject({
+      unit: 'kg',
+      usualMinor: 9_000,
+      fromUsualMinor: 1_000,
+      points: [{ priceMinor: 8_000 }, { priceMinor: 9_000 }, { priceMinor: 10_000 }],
+      last: { date: '2026-12-05', priceMinor: 10_000, printed: ['Potato'] },
+      cheapest: { merchant: 'Other Shop', priceMinor: 9_000 },
+    });
     expect(purchases.map((purchase) => purchase.receiptId)).toEqual([null, 'r3', 'r3', 'r2', 'r1']);
     expect((await shopping.report(potato, 'year')).report.spentMinor).toBe(48_250);
 
@@ -265,6 +272,55 @@ describe('receipt lines and items (P5 step 2)', () => {
     expect(groceries).toEqual({ explainedMinor: 53_250, totalMinor: 88_250 });
     expect(await spending()).toEqual(before);
     await expect(shopping.report('nope', 'year')).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('takes the discount on a line off the price of its item only (D-300)', async () => {
+    await scan('r1', '2026-12-05', [['Eggs 12pcs', 2, 46_000, 4_000], ['Potato', 1, 9_000]]);
+    expect((await purchasesOf('egg'))[0]).toMatchObject({ paidMinor: 42_000, amount: { base: 24, unit: 'piece' }, printed: 'Eggs 12pcs' });
+    expect(await db.executor.getAll('SELECT total_minor, discount_minor FROM receipt_items ORDER BY line_no')).toEqual([
+      { total_minor: 46_000, discount_minor: 4_000 },
+      { total_minor: 9_000, discount_minor: null },
+    ]);
+    expect(await db.executor.getFirst('SELECT amount_minor FROM transactions')).toEqual({ amount_minor: 51_000 });
+  });
+
+  it('sets a very different price aside until the user says what it is (D-302)', async () => {
+    for (const [n, price] of [[1, 47_000], [2, 48_000], [3, 46_000]] as const) await scan(`r${n}`, `2026-12-0${n}`, [['Potato 1kg', 1, price]]);
+    await scan('big', '2026-12-04', [['Potato 1kg-2kg Special', 1.5, 205_500]]);
+    const potato = (await itemBy('potato'))?.item.id ?? '';
+    const left = (await groups(null))['Potato 1kg-2kg Special'];
+    await match.confirm({ receiptId: null, answers: [{ key: left?.key ?? '', choice: { kind: 'offer', itemId: potato, builtinKey: null } }] });
+    const prices = async (id = potato) => (await shopping.report(id, 'months3')).prices;
+    const before = await prices();
+    const [odd] = before?.odd ?? [];
+    expect(before).toMatchObject({ usualMinor: 47_000, last: { priceMinor: 46_000 }, odd: [{ priceMinor: 137_000, printed: 'Potato 1kg-2kg Special', lineId: 'big-0', ownName: true }] });
+
+    await shopping.setPriceChecked(odd?.purchaseId ?? '', true);
+    expect(await prices()).toMatchObject({ odd: [], last: { priceMinor: 137_000 } });
+    await shopping.setPriceChecked(odd?.purchaseId ?? '', false);
+    expect(await prices()).toEqual(before);
+    await expect(shopping.setPriceChecked('nope', true)).rejects.toThrow('NOT_FOUND');
+
+    await expect(match.separate({ lineId: 'big-0', name: 'potato', wholeName: true })).rejects.toThrow('NAME_TAKEN');
+    await expect(match.separate({ lineId: 'nope', name: 'Special potato', wholeName: true })).rejects.toThrow('NOT_FOUND');
+    const done = await match.separate({ lineId: 'big-0', name: 'Special potato', wholeName: true });
+    expect(await prices()).toMatchObject({ odd: [], usualMinor: 47_000 });
+    // The next receipt with that name goes to the new item by itself.
+    await scan('big2', '2026-12-05', [['Potato 1kg-2kg Special', 1.2, 166_800]]);
+    const own = (await shopping.items()).items.find((entry) => entry.item.name === 'Special potato');
+    expect(own?.times).toBe(2);
+    await match.undoConfirm(done);
+    expect(await prices()).toMatchObject({ odd: [{ lineId: 'big-0' }] });
+  });
+
+  it('moves only the odd line when normal prices have the same printed name', async () => {
+    for (const [n, price] of [[1, 47_000], [2, 48_000], [3, 46_000], [4, 137_000]] as const) await scan(`r${n}`, `2026-12-0${n}`, [['Potato 1kg', 1, price]]);
+    const potato = (await itemBy('potato'))?.item.id ?? '';
+    expect((await shopping.item(potato)).prices?.odd).toMatchObject([{ lineId: 'r4-0', ownName: false }]);
+    await match.separate({ lineId: 'r4-0', name: 'Seed potato', wholeName: false });
+    expect((await itemBy('potato'))?.times).toBe(3);
+    await scan('r5', '2026-12-05', [['Potato 1kg', 1, 47_500]]);
+    expect((await itemBy('potato'))?.times).toBe(4);
   });
 
   it('compares grocery lines with what counts as groceries: item by item, or the whole entry once the receipt is shared', async () => {

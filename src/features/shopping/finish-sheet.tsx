@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Text, TextInput, useTheme } from 'react-native-paper';
 
 import { ActionButton, type ActionStatus } from '@/components/action-button';
@@ -26,7 +26,7 @@ import { TransactionSaveError } from '@/services/transaction-service';
 import { useShoppingService, useTransactionServices } from '@/services/use-services';
 import { systemClock } from '@/utils/clock';
 
-import { tripSummary } from './shopping-text';
+import { amountText, tripSummary } from './shopping-text';
 
 interface Defaults {
   readonly boughtOn: LocalDate;
@@ -131,18 +131,29 @@ function FinishForm({
   // What was bought when the sheet opened: saving clears the list underneath.
   const [bought] = useState(lines);
   const [suggested] = useState(() => knownTotal(lines));
-  const [text, setText] = useState(suggested);
+  // Null until the user types a total: then the prices no longer change it.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [pricing, setPricing] = useState(false);
+  const [paid, setPaid] = useState<Readonly<Record<string, string>>>({});
   const [shop, setShop] = useState('');
   const wallets = useWalletChoice('expense', { usualId: usualWallet(pastTexts.entries, shop) });
   const [status, setStatus] = useState<ActionStatus>('idle');
   // The date and amount the warning was about; another date or amount is checked again.
   const [warned, setWarned] = useState<string | null>(null);
+  // A row that is on a receipt already has its price from there.
+  const unpriced = bought.filter((line) => line.price?.source !== 'paid');
+  const read = unpriced.map((line) => ({ rowId: line.row.id, text: (paid[line.row.id] ?? '').trim() })).map((row) => ({ ...row, paidMinor: row.text.length === 0 ? null : parseAmountToMinor(row.text) }));
+  const wrong = new Set(read.flatMap((row) => (row.text.length > 0 && (row.paidMinor === null || row.paidMinor <= 0) ? [row.rowId] : [])));
+  const prices = read.flatMap(({ rowId, paidMinor }) => (paidMinor !== null && paidMinor > 0 ? [{ rowId, paidMinor }] : []));
+  const allPriced = unpriced.length > 0 && prices.length === unpriced.length;
+  const priceTotal = bought.reduce((sum, line) => sum + (line.price?.source === 'paid' ? line.price.totalMinor : 0), 0) + prices.reduce((sum, price) => sum + price.paidMinor, 0);
+  const text = typed ?? (allPriced && priceTotal <= MAX_AMOUNT_MINOR ? formatAmountForInput(priceTotal) : suggested);
   const amountMinor = parseAmountToMinor(text);
-  const valid = amountMinor !== null && amountMinor > 0;
+  const valid = amountMinor !== null && amountMinor > 0 && wrong.size === 0;
   const checked = `${date} ${amountMinor ?? ''}`;
   const duplicate = warned === checked;
   const merchant = shop.trim().length === 0 ? null : shop.trim();
-  const trip: ShoppingTrip = { boughtOn: datePicked ? date : null, merchant };
+  const trip: ShoppingTrip = { boughtOn: datePicked ? date : null, merchant, prices };
 
   const save = async () => {
     if (amountMinor === null || amountMinor <= 0) return;
@@ -184,7 +195,7 @@ function FinishForm({
           left={<TextInput.Affix text={moneyFormat.symbol} />}
           testID="shopping-finish-amount"
           onChangeText={(value) => {
-            setText(value);
+            setTyped(value);
             setStatus('idle');
           }}
         />
@@ -192,7 +203,7 @@ function FinishForm({
           <HelperText type="info" visible testID="shopping-finish-duplicate">
             {t('shopping.finish.duplicate')}
           </HelperText>
-        ) : suggested.length > 0 && text === suggested ? (
+        ) : typed === null && text.length > 0 && !allPriced ? (
           <HelperText type="info" visible testID="shopping-finish-guess">
             {t('shopping.finish.amount.guess')}
           </HelperText>
@@ -210,6 +221,51 @@ function FinishForm({
             ))}
           </ScrollView>
         ) : null}
+        {unpriced.length > 0 ? (
+          <Button icon={pricing ? 'chevron-up' : 'chevron-down'} contentStyle={styles.date} accessibilityState={{ expanded: pricing }} testID="shopping-finish-prices" onPress={() => setPricing(!pricing)}>
+            {t('shopping.finish.prices')}
+          </Button>
+        ) : null}
+        {pricing ? (
+          <View style={styles.prices}>
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('shopping.finish.prices.help')}
+            </Text>
+            {unpriced.map(({ row }) => {
+              const name = itemDisplayName(row.item, language);
+              return (
+                <View key={row.id} style={styles.price}>
+                  <View style={styles.flex}>
+                    <Text variant="bodyLarge" numberOfLines={2}>
+                      {name}
+                    </Text>
+                    {row.amount !== null ? (
+                      <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                        {amountText(row.amount, t, language)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <TextInput
+                    mode="outlined"
+                    dense
+                    style={styles.priceInput}
+                    accessibilityLabel={t('shopping.finish.prices.paid', { name })}
+                    value={paid[row.id] ?? ''}
+                    error={wrong.has(row.id)}
+                    keyboardType="decimal-pad"
+                    maxLength={16}
+                    left={<TextInput.Affix text={moneyFormat.symbol} />}
+                    testID={`shopping-finish-price-${row.id}`}
+                    onChangeText={(value) => {
+                      setPaid((before) => ({ ...before, [row.id]: value }));
+                      setStatus('idle');
+                    }}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
         <WalletPicker line label={t('wallet.paidFrom')} wallets={wallets} testID="shopping-finish-wallet" />
         <Button mode="outlined" icon="calendar" contentStyle={styles.date} testID="shopping-finish-date" onPress={onPickDate}>
           {formatDate(date, language)}
@@ -217,7 +273,7 @@ function FinishForm({
         <Button mode="outlined" icon="line-scan" testID="shopping-finish-scan" onPress={onScan}>
           {t('shopping.finish.scan')}
         </Button>
-        <Button testID="shopping-finish-skip" onPress={() => onSkip(trip)}>
+        <Button testID="shopping-finish-skip" disabled={wrong.size > 0} onPress={() => onSkip(trip)}>
           {t('shopping.finish.skip')}
         </Button>
       </FormDialogScroll>
@@ -242,4 +298,9 @@ const styles = StyleSheet.create({
   shops: { flexGrow: 0 },
   chips: { gap: 8 },
   date: { justifyContent: 'flex-start' },
+  flex: { flex: 1 },
+  prices: { gap: 8 },
+  price: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  priceInput: { width: 128 },
+  tabular: { fontVariant: ['tabular-nums'] },
 });

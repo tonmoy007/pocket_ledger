@@ -130,7 +130,8 @@ function whole(base: number, unit: ItemUnit): ItemAmount | null {
  * 1.25 kg). A whole number without a size is trusted only for things counted one by one.
  */
 export function lineAmount(name: string, quantity: number | null, usualUnit: ItemUnit | null): ItemAmount | null {
-  const text = toAsciiDigits(name.normalize('NFKC'));
+  // A box of "12's" is 12s.
+  const text = toAsciiDigits(name.normalize('NFKC')).replace(/(\d)\s?['’‘`]\s?s(?![\p{L}\d])/giu, '$1s');
   if (MULTIPACK.test(text)) return null;
   const plain = text.replace(RANGE, ' ');
   const sizes = [...plain.matchAll(SIZE)];

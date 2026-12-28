@@ -15,6 +15,8 @@ export interface ItemDraft {
   readonly needsReview: boolean;
   /** The line total was worked out as quantity × unit price, because the printed one could not be read. */
   readonly totalSuggested?: true;
+  /** Printed on the line, for the total it was printed with: another total has no known discount (D-300). */
+  readonly discount?: { readonly minor: number; readonly ofTotal: string };
 }
 
 /** The receipt as shown on the review screen. Nothing here is saved until the user confirms. */
@@ -36,6 +38,8 @@ export interface ItemValues {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly totalMinor: number;
+  /** Printed on the line and not taken off `totalMinor` (D-300). */
+  readonly discountMinor?: number;
 }
 
 export type FormField = 'date' | 'category' | 'subtotal' | 'tax' | 'discount' | 'rounding' | 'total';
@@ -70,6 +74,7 @@ export function draftFromItem(item: ParsedItem, id: string): ItemDraft {
     total: amountText(item.totalMinor),
     needsReview: item.needsReview,
     ...(item.totalSuggested ? { totalSuggested: true as const } : {}),
+    ...(item.discountMinor === undefined ? {} : { discount: { minor: item.discountMinor, ofTotal: amountText(item.totalMinor) } }),
   };
 }
 
@@ -137,7 +142,7 @@ export function readItemDraft(draft: ItemDraft): ItemValues | null {
   const quantity = readQuantity(draft.quantity);
   const unitPrice = readOptionalAmount(draft.unitPrice, false);
   if (name.length === 0 || total === null || !quantity.valid || !unitPrice.valid) return null;
-  return { id: draft.id, name, quantity: quantity.value, unitPriceMinor: unitPrice.value, totalMinor: total };
+  return { id: draft.id, name, quantity: quantity.value, unitPriceMinor: unitPrice.value, totalMinor: total, ...(draft.discount?.ofTotal === draft.total ? { discountMinor: draft.discount.minor } : {}) };
 }
 
 /**

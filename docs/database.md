@@ -15,7 +15,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | Types | Every table is `STRICT`; SQLite rejects REAL/TEXT in INTEGER money columns. |
 | Integrity | `PRAGMA foreign_keys = ON` per connection (verified at startup). |
 | Category totals | Read from the view `category_spending` (D-270): an entry with receipt items counts under the categories of its items (`entry_categories`), every other entry under `transactions.category_id`. The parts of an entry always add up to its amount; `receipt_items.total_minor` is never added to a total itself. |
-| Receipt lines | `receipt_items.total_minor` is stored as read or edited. Never recompute it from `quantity × unit_price_minor` (`quantity` is REAL). |
+| Receipt lines | `receipt_items.total_minor` is stored as read or edited. Never recompute it from `quantity × unit_price_minor` (`quantity` is REAL). `discount_minor` is a discount printed on the line that `total_minor` is still without (D-300): only item prices take it off, never a receipt or spending total. |
 | Receipt rows | Written only on user confirmation; no drafts. `ocr_status`: `completed` = OCR data reviewed, `failed` = typed in after OCR failed, `pending` = reserved. |
 | Receipt totals | `receipts.total_minor` and the linked `transactions.amount_minor` are the total as read or as typed by the user. Nothing derives or adjusts them. `rounding_minor` is signed. |
 | Receipt photos | `receipt_images.path` and `receipts.image_path` are relative to the app's document directory (`receipts/<receipt id>/part-<n>.jpg`), because the absolute path changes between installs. `part_no` is the top-to-bottom order. `receipts.part_count` counts the photos read, even when the user chose not to keep them. |
@@ -56,7 +56,7 @@ SQLite via `expo-sqlite` with SQLCipher (`useSQLCipher: true` in `app.json`). Fi
 | `item_images` | One small photo per item (D-219) | `jpeg_base64` ≤ 55,000 characters; backed up |
 | `items_kept_apart` | Pairs the user said are different items | `item_a` < `item_b` |
 | `shopping_items` | Rows of the shopping list | `state` open / ticked / cleared / removed; at most one open row per item (partial unique index); `amount_base` with `unit` (D-220), `brand`, `expected_minor` |
-| `item_purchases` | When an item was bought | `bought_on`, amount, `source` tick / receipt / typed; at most one per list row and per receipt line; `paid_minor` never feeds a spending total |
+| `item_purchases` | When an item was bought | `bought_on`, amount, `source` tick / receipt / typed; at most one per list row and per receipt line; `paid_minor` never feeds a spending total; `price_checked` 1 when the user said that an unusual price is of the same kind (migration 018, D-302) |
 | `receipt_names` | What the user said a printed receipt name is (migration 014, D-224) | `name_key` (normalised printed name) is the primary key; `item_id` null = not an item to follow |
 | `merchant_aliases` | A shop's BIN, phone or printed name the user confirmed (migration 010, D-119) | `kind` bin / phone / name, `value` (unique per kind among live rows), `merchant`, `merchant_key`, `use_count` |
 | `recurring_expenses` | Bills and other regular payments the user created or confirmed (SRS §6.5) | `merchant_key`; `interval_days` required only for `custom`; `start_date` is the schedule's first due date (moved when the user changes the schedule, D-82); `next_due_date` is the first due date not yet written; `is_variable`, `remind_days_before` (0 to 14), `ended_at` (stopped tracking, history kept) since migration 007. `amount_minor` is the expected amount the user set; the usual amount is derived from payments |
@@ -127,6 +127,7 @@ Schema facts that shape these migrations:
 | 15 | `015-wallets.ts` | Nullable `money_place_id` on `transactions` and `iou_entries`, with partial indexes, and `wallet_transfers` with its indexes. STRICT, backed up, with `ledger_version` triggers (D-262, D-266). No existing row changes |
 | 16 | `016-item-categories.ts` | `entry_categories`, the view `category_spending`, `transactions.one_category` (0 for every existing row) and the triggers that keep the parts right when an entry, a receipt, an item or a link changes; `idx_transactions_totals` gains `id`. Fills the parts for older receipts. No entry's amount or category changes (D-270) |
 | 17 | `017-typed-items.ts` | `receipts.typed` (0 for every existing row; CHECK 0 or 1). No entry, receipt, item or part changes (D-271). Tested by upgrading a version 16 ledger (`tests/integration/migration-017.test.ts`) |
+| 18 | `018-item-prices.ts` | `receipt_items.discount_minor` (null for every existing row) and `item_purchases.price_checked` (0). No price or total changes (D-300, D-302). Tested by upgrading a version 17 ledger (`tests/integration/migration-018.test.ts`) |
 
 - `src/db/migrations/NNN-name.ts`, registered in order in `src/db/migrations/index.ts`.
 - Versions are contiguous from 1 and stored in `PRAGMA user_version`.

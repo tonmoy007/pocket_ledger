@@ -35,7 +35,7 @@ export async function fillLedger(db: SqlExecutor): Promise<void> {
       { id: 'r-3', merchant: 'Old', subtotal_minor: 999, tax_minor: null, discount_minor: null, rounding_minor: null, total_minor: 999, ocr_status: 'completed', deleted_at: NOW, ...stamps },
     ]);
     await insert(tx, 'receipt_items', [
-      { id: 'ri-1', receipt_id: 'r-1', line_no: 0, name: 'Rice', quantity: 1, unit_price_minor: 33_333, total_minor: 33_333, created_at: NOW },
+      { id: 'ri-1', receipt_id: 'r-1', line_no: 0, name: 'Rice', quantity: 1, unit_price_minor: 33_333, total_minor: 33_333, discount_minor: 1_000, created_at: NOW },
       { id: 'ri-2', receipt_id: 'r-1', line_no: 1, name: 'Dal', quantity: 1, unit_price_minor: 33_333, total_minor: 33_333, created_at: NOW },
       { id: 'ri-3', receipt_id: 'r-1', line_no: 2, name: 'Oil', quantity: 1, unit_price_minor: 33_334, total_minor: 33_334, created_at: NOW },
       { id: 'ri-4', receipt_id: 'r-2', line_no: 0, name: 'Soap', quantity: null, unit_price_minor: null, total_minor: 7_777, created_at: NOW },
@@ -122,7 +122,7 @@ export async function fillLedger(db: SqlExecutor): Promise<void> {
       { id: 'sh-2', item_id: 'it-2', state: 'cleared', ...stamps },
     ]);
     await insert(tx, 'item_purchases', [
-      { id: 'pu-1', item_id: 'it-1', bought_on: '2026-12-05', paid_minor: 33_333, source: 'receipt', receipt_item_id: 'ri-1', ...stamps },
+      { id: 'pu-1', item_id: 'it-1', bought_on: '2026-12-05', paid_minor: 32_333, source: 'receipt', receipt_item_id: 'ri-1', ...stamps },
       { id: 'pu-2', item_id: 'it-2', bought_on: '2026-12-05', source: 'tick', shopping_item_id: 'sh-2', ...stamps },
     ]);
     const quickAdd = [{ id: 'q-1', name: 'Tea', type: 'expense', categoryId: 'cat_food', defaultAmountMinor: 1_500, description: null, notes: null }];

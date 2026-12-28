@@ -33,6 +33,7 @@ export interface NewReceiptItem {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly totalMinor: number;
+  readonly discountMinor?: number | null;
   /** Photo the line was read from, 1 = top (D-100). */
   readonly sourcePart?: number | null;
   readonly sourceBox?: ReceiptSourceBox | null;
@@ -120,6 +121,7 @@ interface ReceiptDetailRow {
 interface ReceiptLineRow {
   id: string;
   name: string;
+  discount_minor: number | null;
   category_id: string | null;
   category_band: 'sure' | 'unsure' | null;
   category_source: string | null;
@@ -147,7 +149,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       );
       if (row === null) return null;
       const lines = await db.getAll<ReceiptLineRow>(
-        `SELECT id, name, quantity, unit_price_minor, total_minor, category_id, category_band, category_source, item_kind, source_part, source_box
+        `SELECT id, name, quantity, unit_price_minor, total_minor, discount_minor, category_id, category_band, category_source, item_kind, source_part, source_box
            FROM receipt_items WHERE receipt_id = ? ORDER BY line_no`,
         [id],
       );
@@ -172,6 +174,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
           quantity: line.quantity,
           unitPriceMinor: line.unit_price_minor,
           totalMinor: line.total_minor,
+          discountMinor: line.discount_minor,
           categoryId: line.category_id,
           categoryBand: line.category_band,
           categorySource: toSource(line.category_source),
@@ -323,9 +326,9 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
       for (const [index, item] of receipt.items.entries()) {
         await db.run(
           `INSERT INTO receipt_items
-             (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, source_part, source_box,
+             (id, receipt_id, line_no, name, quantity, unit_price_minor, total_minor, discount_minor, source_part, source_box,
               category_id, item_kind, category_source, category_band, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             item.id,
             receipt.id,
@@ -334,6 +337,7 @@ export function createReceiptRepository(db: SqlExecutor): ReceiptRepository {
             item.quantity,
             item.unitPriceMinor,
             item.totalMinor,
+            item.discountMinor ?? null,
             item.sourcePart ?? null,
             item.sourceBox ? JSON.stringify(item.sourceBox) : null,
             item.categoryId ?? null,

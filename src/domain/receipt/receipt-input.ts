@@ -30,6 +30,8 @@ export const receiptItemInputSchema = z.object({
   unitPriceMinor: amount.nullable(),
   /** As printed or as edited by the user; negative for a line discount. */
   totalMinor: signedAmount,
+  /** Taken off on the line itself, when `totalMinor` is still without it (D-300). */
+  discountMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR).nullable().optional(),
   /** Photo the line was read from, 1 = top, and where on it in fractions (D-100). Absent when typed. */
   sourcePart: z.number().int().min(1).max(MAX_SOURCE_PART).nullable().optional(),
   sourceBox: z

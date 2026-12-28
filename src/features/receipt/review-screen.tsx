@@ -1351,6 +1351,7 @@ function ItemRow({
       : values && values.quantity !== null
         ? `× ${item.quantity}`
         : null;
+  const discount = values?.discountMinor === undefined ? null : t('receipt.line.discount', { amount: money(values.discountMinor) });
   const flag = invalid ? t('review.item.incomplete') : item.needsReview ? t(item.totalSuggested ? 'review.item.suggested' : 'review.item.check') : null;
   const amount = values ? money(values.totalMinor) : item.total;
 
@@ -1365,9 +1366,9 @@ function ItemRow({
           <Text variant="bodyMedium" numberOfLines={2}>
             {item.name.trim().length > 0 ? item.name : '—'}
           </Text>
-          {detail ? (
+          {detail !== null || discount !== null ? (
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-              {detail}
+              {[detail, discount].filter((part) => part !== null).join(' · ')}
             </Text>
           ) : null}
           {flag ? (
