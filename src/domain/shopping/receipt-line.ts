@@ -51,9 +51,31 @@ export interface GuessCandidate<T> {
   readonly names: readonly string[];
 }
 
-function sameWord(a: string, b: string): boolean {
+/** Letters a scan mixes up, folded to one of them: "onlon" and "on1on" are "onion". */
+const MISREAD: Readonly<Record<string, string>> = { '1': 'i', l: 'i', '0': 'o', '5': 's', '8': 'b' };
+
+function foldMisread(word: string): string {
+  return word.replace(/[1l058]/g, (char) => MISREAD[char] ?? char);
+}
+
+/** Cheap first look: most words of a line start differently from an item's name. */
+function startsAlike(a: string, b: string): boolean {
+  const [left, right] = [a.charAt(0), b.charAt(0)];
+  return left === right || (MISREAD[left] ?? left) === (MISREAD[right] ?? right);
+}
+
+/** The same word, plural or not, or one a scan can print that way. Short words must be the same. */
+function sameReading(a: string, b: string): boolean {
+  if (!startsAlike(a, b)) return false;
   const [left, right] = [stem(a), stem(b)];
-  return left === right || (left[0] === right[0] && Math.min(left.length, right.length) >= 6 && closeSpelling(left, right));
+  return left === right || (Math.min(left.length, right.length) >= 4 && foldMisread(left) === foldMisread(right));
+}
+
+function sameWord(a: string, b: string): boolean {
+  if (sameReading(a, b)) return true;
+  if (a[0] !== b[0]) return false;
+  const [left, right] = [stem(a), stem(b)];
+  return Math.min(left.length, right.length) >= 6 && closeSpelling(left, right);
 }
 
 /**
@@ -99,6 +121,19 @@ export function isClearGuess(words: readonly string[], item: Pick<GuessCandidate
       const kind = kindOf(word);
       return kind === null || kind === item.kind;
     });
+  });
+}
+
+/**
+ * Whether a line is only another wording of an item the user already confirmed (D-306), so it need
+ * not be asked again. Stricter than a clear guess, because nobody looks at it: besides the item's
+ * name there may only be describing words and words of names already confirmed for this item.
+ */
+export function isKnownVariant(words: readonly string[], names: readonly string[], confirmedWords: ReadonlySet<string>): boolean {
+  return names.some((name) => {
+    const parts = name.split(' ');
+    if (!parts.every((part) => words.some((word) => sameReading(word, part)))) return false;
+    return words.every((word) => DESCRIPTORS.has(word) || confirmedWords.has(word) || parts.some((part) => sameReading(word, part)));
   });
 }
 

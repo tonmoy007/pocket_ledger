@@ -4,14 +4,16 @@ import { toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { matchLineList } from '@/domain/lines/builtin-list';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { itemNameKey } from '@/domain/shopping/item-name';
-import { guessItem, isClearGuess, lineAmount, lineNames, shopCode, type GuessCandidate, type LineNames } from '@/domain/shopping/receipt-line';
+import { groupBy } from '@/domain/shopping/item-report';
+import { guessItem, isClearGuess, isKnownVariant, lineAmount, lineNames, shopCode, type GuessCandidate, type LineNames } from '@/domain/shopping/receipt-line';
 import { createItemBook, ShoppingError } from '@/services/shopping-items';
 import type { ItemOffer } from '@/services/shopping-service';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 /**
  * Receipt lines and items (P5 step 2, D-224 to D-227). A printed name that is exactly a known name
- * is matched by itself; anything else is only guessed and waits for the user's tap. A matched line
+ * is matched by itself, and so is another wording of an item the user confirmed before (D-306);
+ * anything else is only guessed and waits for the user's tap. A matched line
  * is one purchase of its item: it joins the user's own tick of the same day or a day away, or stands
  * alone. Nothing here writes an entry or changes a spending total.
  */
@@ -110,6 +112,73 @@ function nameLines(lines: readonly ReceiptLineRecord[]): NamedLine[] {
   });
 }
 
+const wordKind = (word: string) => matchLineList(word)?.kind ?? null;
+
+/** Every item a line can be guessed as: the user's own, then bundled ones not used yet. */
+function guessCandidates(items: readonly ItemRecord[], itemNames: ReadonlyMap<string, readonly string[]>): GuessCandidate<ItemOffer>[] {
+  const taken = new Set([...itemNames.values()].flat());
+  return [
+    ...items.map((item) => ({ value: toOffer(item), kind: item.builtinKey === null ? null : (builtinItem(item.builtinKey)?.kind ?? null), names: itemNames.get(item.id) ?? [] })),
+    ...builtinItems().flatMap((builtin) => {
+      const names = builtinLabels(builtin).flatMap((label) => itemNameKey(label) ?? []);
+      if (names.some((name) => taken.has(name))) return [];
+      return [{ value: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null, itemKind: builtin.kind }, kind: builtin.kind as string, names }];
+    }),
+  ];
+}
+
+function guessLine(line: ReceiptLineRecord, words: readonly string[], candidates: readonly GuessCandidate<ItemOffer>[]): GuessCandidate<ItemOffer> | null {
+  const item = guessItem(words, line.itemKind ?? wordKind(line.name), candidates);
+  return item === null ? null : (candidates.find(({ value }) => value === item) ?? null);
+}
+
+async function namesByItem(repo: ShoppingRepository): Promise<Map<string, string[]>> {
+  const itemNames = new Map<string, string[]>();
+  for (const name of await repo.listNames()) {
+    const own = itemNames.get(name.itemId);
+    if (own === undefined) itemNames.set(name.itemId, [name.nameKey]);
+    else own.push(name.nameKey);
+  }
+  return itemNames;
+}
+
+/**
+ * Finds the confirmed item a new wording stands for (D-306), or null to ask. An item counts as
+ * confirmed once the user said a printed name is it. When the user also gave a clear wording of it
+ * to something else ("Onion Local" is its own item), its wordings matter and all are asked.
+ */
+async function variantFinder(repo: ShoppingRepository, answers: ReadonlyMap<string, string | null>): Promise<(entry: NamedLine) => string | null> {
+  const confirmed = new Map<string, Set<string>>();
+  for (const [key, itemId] of answers) {
+    if (itemId === null) continue;
+    const words = confirmed.get(itemId) ?? new Set<string>();
+    for (const word of key.split(' ')) words.add(word);
+    confirmed.set(itemId, words);
+  }
+  if (confirmed.size === 0) return () => null;
+  const candidates = guessCandidates(await repo.listItems(), await namesByItem(repo));
+  const refused = new Map<string, boolean>();
+  const isRefused = (itemId: string, candidate: GuessCandidate<ItemOffer>) => {
+    const known = refused.get(itemId);
+    if (known !== undefined) return known;
+    const found = [...answers].some(([key, answer]) => answer !== itemId && isClearGuess(key.split(' '), candidate, wordKind));
+    refused.set(itemId, found);
+    return found;
+  };
+  const found = new Map<string, string | null>();
+  return ({ line, names }) => {
+    const id = JSON.stringify([names.words, line.itemKind]);
+    const known = found.get(id);
+    if (known !== undefined) return known;
+    const candidate = guessLine(line, names.words, candidates);
+    const itemId = candidate?.value.itemId ?? null;
+    const words = itemId === null ? undefined : confirmed.get(itemId);
+    const sure = candidate !== null && itemId !== null && words !== undefined && isKnownVariant(names.words, candidate.names, words) && !isRefused(itemId, candidate);
+    found.set(id, sure ? itemId : null);
+    return sure ? itemId : null;
+  };
+}
+
 export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): ReceiptMatchService {
   const clock = deps.clock ?? systemClock;
   const book = createItemBook(deps.newId);
@@ -140,12 +209,16 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
     else await repo.insertLinePurchase({ id: deps.newId(), itemId: item.id, boughtOn: sibling?.boughtOn ?? line.boughtOn }, facts, now);
   }
 
-  async function matchSureLines(repo: ShoppingRepository, receiptId: string | null, now: string): Promise<void> {
+  /** Returns the lines it matched. */
+  async function matchSureLines(repo: ShoppingRepository, receiptId: string | null, now: string): Promise<NamedLine[]> {
+    const matched: NamedLine[] = [];
     const open = nameLines(await repo.receiptLines(receiptId ?? undefined)).filter(({ line }) => line.itemId === null);
-    if (open.length === 0) return;
+    if (open.length === 0) return matched;
     const answers = await repo.receiptNames();
     const names = new Map((await repo.listNames()).map((name) => [name.nameKey, name.itemId]));
-    for (const { line, names: lineName } of open) {
+    const variantOf = await variantFinder(repo, answers);
+    for (const entry of open) {
+      const { line, names: lineName } = entry;
       if (lineName.key === null) continue;
       const answer = answers.get(lineName.key);
       if (answer === null) continue;
@@ -156,8 +229,13 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
         item = owner !== undefined ? await repo.findItem(owner) : builtin !== null ? await book.takeBuiltin(repo, builtin, now) : null;
         if (item !== null) break;
       }
-      if (item !== null) await attach(repo, line, item, now);
+      const variant = item === null ? variantOf(entry) : null;
+      if (variant !== null) item = await repo.findItem(variant);
+      if (item === null) continue;
+      await attach(repo, line, item, now);
+      matched.push(entry);
     }
+    return matched;
   }
 
   async function choose(repo: ShoppingRepository, choice: MatchChoice, now: string): Promise<ItemRecord | null> {
@@ -206,20 +284,11 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
 
   function buildGroups(lines: readonly NamedLine[], items: readonly ItemRecord[], itemNames: ReadonlyMap<string, readonly string[]>, answers: ReadonlyMap<string, string | null>): MatchGroup[] {
     const byId = new Map(items.map((item) => [item.id, item]));
-    const taken = new Set([...itemNames.values()].flat());
     let candidates: GuessCandidate<ItemOffer>[] | null = null;
     const guess = (line: ReceiptLineRecord, words: readonly string[]) => {
-      candidates ??= [
-        ...items.map((item) => ({ value: toOffer(item), kind: item.builtinKey === null ? null : (builtinItem(item.builtinKey)?.kind ?? null), names: itemNames.get(item.id) ?? [] })),
-        ...builtinItems().flatMap((builtin) => {
-          const names = builtinLabels(builtin).flatMap((label) => itemNameKey(label) ?? []);
-          if (names.some((name) => taken.has(name))) return [];
-          return [{ value: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null, itemKind: builtin.kind }, kind: builtin.kind as string, names }];
-        }),
-      ];
-      const item = guessItem(words, line.itemKind ?? matchLineList(line.name)?.kind ?? null, candidates);
-      const candidate = item === null ? undefined : candidates.find(({ value }) => value === item);
-      return { item, clear: candidate !== undefined && isClearGuess(words, candidate, (word) => matchLineList(word)?.kind ?? null) };
+      candidates ??= guessCandidates(items, itemNames);
+      const candidate = guessLine(line, words, candidates);
+      return { item: candidate?.value ?? null, clear: candidate !== null && isClearGuess(words, candidate, wordKind) };
     };
     const groups = new Map<string, NamedLine[]>();
     for (const entry of lines) {
@@ -245,13 +314,14 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
   }
 
   async function groupsOf(repo: ShoppingRepository, lines: readonly ReceiptLineRecord[]): Promise<MatchGroup[]> {
-    const itemNames = new Map<string, string[]>();
-    for (const name of await repo.listNames()) itemNames.set(name.itemId, [...(itemNames.get(name.itemId) ?? []), name.nameKey]);
-    return buildGroups(nameLines(lines), await repo.listItems(), itemNames, await repo.receiptNames());
+    return buildGroups(nameLines(lines), await repo.listItems(), await namesByItem(repo), await repo.receiptNames());
   }
 
   return {
-    matchSure: (receiptId) => write((repo, now) => matchSureLines(repo, receiptId, now)),
+    matchSure: (receiptId) =>
+      write(async (repo, now) => {
+        await matchSureLines(repo, receiptId, now);
+      }),
 
     async view(receiptId) {
       const repo = createShoppingRepository(deps.db);
@@ -307,6 +377,11 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
           lines: lines.filter((entry) => entry.names.key === key).map(({ line }) => ({ lineId: line.lineId, itemId: line.itemId })),
         }));
         for (const { key, choice } of answers) await answer(repo, lines, key, choice, now);
+        // Other wordings these answers settle, on any receipt. They are part of the same Undo.
+        const settled = answers.length === 0 ? [] : await matchSureLines(repo, null, now);
+        for (const [key, own] of groupBy(settled, (entry) => entry.names.key ?? '')) {
+          names.push({ key, remembered: remembered.get(key), lines: own.map(({ line }) => ({ lineId: line.lineId, itemId: null })) });
+        }
         const rows = receiptId === null ? [] : await clearRows(repo, receiptId, now);
         return { names, rows };
       });
