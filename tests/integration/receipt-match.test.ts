@@ -110,6 +110,38 @@ describe('receipt lines and items (P5 step 2)', () => {
     expect(await match.countOpen()).toBe(0);
   });
 
+  it('matches other wordings of a confirmed item, earlier and later, and undoes them together (D-306)', async () => {
+    await scan('r1', '2026-12-01', [['ABC Onion Local', 1, 5000], ['SHW Onion Big', 1, 6000], ['Onion Powder', 1, 7000]]);
+    await scan('r2', '2026-12-05', [['ABC Onion Big', 1, 5500]]);
+    expect((await groups('r1'))['ABC Onion Local']?.status).toBe('guess');
+    const confirmed = await match.confirm({ receiptId: 'r2', answers: [yes((await groups('r2'))['ABC Onion Big'])] });
+    expect(await groups('r1')).toMatchObject({ 'ABC Onion Local': { status: 'matched' }, 'SHW Onion Big': { status: 'guess' }, 'Onion Powder': { status: 'guess' } });
+    await scan('r3', '2026-12-08', [['ABC Onlon Big', 1, 5200]]);
+    expect((await groups('r3'))['ABC Onlon Big']).toMatchObject({ status: 'matched', item: { builtinKey: 'onion' } });
+
+    await match.undoConfirm(confirmed);
+    expect((await groups('r1'))['ABC Onion Local']?.status).toBe('guess');
+    expect((await groups('r2'))['ABC Onion Big']?.status).toBe('guess');
+  });
+
+  it('keeps asking about wordings once the user gave one of them to something else (D-306)', async () => {
+    await scan('r1', '2026-12-01', [['ABC Onion Big', 1, 5000], ['ABC Onion Local', 1, 6000]]);
+    const first = await groups('r1');
+    await match.confirm({
+      receiptId: 'r1',
+      answers: [yes(first['ABC Onion Big']), { key: first['ABC Onion Local']?.key ?? '', choice: { kind: 'name', name: 'Deshi peyaj small' } }],
+    });
+    await scan('r2', '2026-12-05', [['ABC Onion Big', 1, 5000], ['ABC Onion Red', 1, 5500]]);
+    expect(await groups('r2')).toMatchObject({ 'ABC Onion Big': { status: 'matched' }, 'ABC Onion Red': { status: 'guess' } });
+  });
+
+  it('never gives a misread name to the item of another misread name (D-305)', async () => {
+    await scan('r1', '2026-12-01', [['ABC 0nion Big', 1, 5000]]);
+    await match.confirm({ receiptId: 'r1', answers: [yes((await groups('r1'))['ABC 0nion Big'])] });
+    await scan('r2', '2026-12-05', [['ABC P0tato Big', 1, 5000], ['ABC Onion Big', 1, 5000]]);
+    expect(await groups('r2')).toMatchObject({ 'ABC P0tato Big': { status: 'guess', item: { builtinKey: 'potato' } }, 'ABC Onion Big': { status: 'matched', item: { builtinKey: 'onion' } } });
+  });
+
   it('joins a tick of the same day or a day away, never one further off', async () => {
     day(9);
     const eggs = await add('eggs 6');

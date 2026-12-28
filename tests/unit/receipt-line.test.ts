@@ -1,5 +1,5 @@
 import type { ItemUnit } from '@/domain/shopping/amount';
-import { guessItem, isClearGuess, lineAmount, lineNames, shopCode } from '@/domain/shopping/receipt-line';
+import { guessItem, isClearGuess, isKnownVariant, lineAmount, lineNames, shopCode } from '@/domain/shopping/receipt-line';
 
 describe('receipt lines as items', () => {
   it('finds a shop code, but never takes a thing for one', () => {
@@ -29,6 +29,18 @@ describe('receipt lines as items', () => {
     ['চাল ৫ kg', 1, 'kg', { base: 5000, unit: 'kg' }],
   ])('%s × %s', (name, quantity, unit, amount) => {
     expect(lineAmount(name, quantity, unit)).toEqual(amount);
+  });
+
+  it.each([
+    ['onion', ['onion', 'local'], true],
+    ['onion', ['afm', 'big', 'onions'], true],
+    ['onion', ['afm', 'onlon', 'big'], true],
+    ['onion', ['shw', 'onion'], false],
+    ['onion', ['onion', 'powder'], false],
+    ['oil', ['olive', 'oil'], false],
+    ['oil', ['oll'], false],
+  ])('knows another wording of "%s" in %s: %s (D-306)', (name, words, known) => {
+    expect(isKnownVariant(words, [name], new Set(['afm', 'onion', 'big']))).toBe(known);
   });
 
   it('prefers more words, then the kind, then the last word', () => {
