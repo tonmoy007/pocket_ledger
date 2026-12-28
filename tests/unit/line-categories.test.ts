@@ -36,6 +36,14 @@ describe('line name normaliser (D-106)', () => {
     expect(lineKey('চাল ৫ কেজি')).toBe('চাল');
   });
 
+  it('keeps a word that was read with one digit in it, so two things never share a key (D-305)', () => {
+    expect(['AFM 0nion Big', 'AFM P0tato Big', 'AFM T0mato Big'].map(lineKey)).toEqual(['afm onion big', 'afm potato big', 'afm tomato big']);
+    expect(['5alt', 'M1lk', 'Mang0'].map(lineKey)).toEqual(['5alt', 'm1lk', 'mango']);
+    // Sizes, counts and codes are still dropped, also when the scan misread the size itself.
+    expect(lineKey('Atta 5OOml l0g 1pack 5pieces 7up TB2104 250x1 x2 100gm')).toBe('atta');
+    expect(lineKey('Omega3 Eggs 12P')).toBe('eggs');
+  });
+
   it('gives no key for a line of only codes and sizes', () => {
     expect(lineKey('1234567 500GM')).toBeNull();
     expect(lineKey('  ')).toBeNull();
