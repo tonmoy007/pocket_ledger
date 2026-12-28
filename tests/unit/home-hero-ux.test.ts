@@ -17,6 +17,8 @@ describe('Home top section follows UX-01a', () => {
     expect(header).not.toContain('home-toggle-amounts');
     expect(header).toContain('testID="home-date"');
     expect(header).not.toContain('greeting');
+    // The owner wants the date small, as it was under the greeting (D-289).
+    expect(header).toContain('variant="bodySmall"');
     expect(card).toContain('testID="home-toggle-amounts"');
   });
 

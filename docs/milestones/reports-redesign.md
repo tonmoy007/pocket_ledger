@@ -11,7 +11,7 @@ Owner request: "redesign the report page and remove the goodmorning text in home
 | Two chart cards | One, with a switch; received has its own colour |
 | Every category listed, two rows of switches | The five largest, one switch, "Show more" for the rest |
 | Every idea listed | One, with "Show more" |
-| Greeting and date on Home | The date alone, beside the settings button |
+| Greeting and date on Home | The date alone at its small size, beside the settings button |
 
 ## To check on the phone
 

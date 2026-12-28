@@ -481,7 +481,7 @@ Added to M4b hardening from the M0 release check: remove permissions the product
 | D-286 | 2026-12-29 | One chart card in place of two: a switch between the period's own bars and the last few periods, spent or received one at a time in their own colour. Day bars of spending carry the daily average as a line | Design default |
 | D-287 | 2026-12-29 | Where the money went: one switch for Category, Group and Income; the five largest rows, the rest behind "Show more" | Design default |
 | D-288 | 2026-12-29 | Ask is one line until it is tapped; note, examples and answer open below it. Ideas show one at a time with "Show more" | Design default |
-| D-289 | 2026-12-29 | Home has no greeting. The date alone heads the page, on one line with the settings button | Owner (remove the text); date as heading default |
+| D-289 | 2026-12-29 | Home has no greeting. The date stays at its small size, on one line with the settings button | Owner (remove the text, do not enlarge the date) |
 
 ## 4. M0-S report format
 

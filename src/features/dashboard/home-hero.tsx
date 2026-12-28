@@ -68,7 +68,7 @@ export function HomeHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const date = t('home.header.date', { weekday: formatWeekdayShort(now.getDay(), language), date: shortDate(today, language, today) });
   return (
     <View style={styles.header}>
-      <Text variant="titleLarge" accessibilityRole="header" style={[styles.flex, styles.date]} testID="home-date">
+      <Text variant="bodySmall" accessibilityRole="header" style={[styles.flex, styles.tabular, { color: colors.onSurfaceVariant }]} testID="home-date">
         {date}
       </Text>
       <IconButton hitSlop={8} icon="cog-outline" iconColor={colors.onSurfaceVariant} accessibilityLabel={t('home.openSettings')} testID="home-open-settings" onPress={onOpenSettings} style={styles.noMargin} />
@@ -333,7 +333,6 @@ const styles = StyleSheet.create({
   noMargin: { margin: 0 },
   muted: { opacity: 0.6 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4 },
-  date: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
   amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
