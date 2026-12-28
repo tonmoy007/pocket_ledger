@@ -332,7 +332,8 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   noMargin: { margin: 0 },
   muted: { opacity: 0.6 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4 },
+  // The button's own box already leaves room around the row, so most of the page's gap is taken back.
+  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, marginBottom: -12 },
   hero: { borderRadius: 24, padding: 18, gap: 6, overflow: 'hidden' },
   big: { fontWeight: '700' },
   amount: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
