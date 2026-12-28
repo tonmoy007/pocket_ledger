@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { en, type TranslationKey } from '@/localization/en';
 
 const read = (path: string) => readFileSync(join(__dirname, '../../src/features', path), 'utf8');
-const SCREENS = ['backup/backup-screen.tsx', 'backup/csv-export.tsx', 'reports/reports-screen.tsx'].map(read).join('\n');
+const SCREENS = ['backup/backup-screen.tsx', 'backup/csv-export.tsx', 'reports/export-card.tsx'].map(read).join('\n');
 
 const COUNTED: readonly TranslationKey[] = [
   'backup.create.done',

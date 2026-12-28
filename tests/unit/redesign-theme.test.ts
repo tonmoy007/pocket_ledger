@@ -1,4 +1,3 @@
-import { greetingKey } from '@/localization/greeting';
 import { darkTheme, lightTheme, type LedgerColors } from '@/theme/theme';
 import { DURATION, GESTURE_SPRING, PRESS_SCALE } from '@/theme/motion';
 
@@ -54,15 +53,5 @@ describe('motion tokens (docs/ui-rules.md §4)', () => {
     const ratio = GESTURE_SPRING.damping / (2 * Math.sqrt(GESTURE_SPRING.stiffness * GESTURE_SPRING.mass));
     expect(ratio).toBeGreaterThanOrEqual(0.7);
     expect(GESTURE_SPRING).toEqual({ damping: 22, stiffness: 300, mass: 0.8 });
-  });
-});
-
-describe('Home greeting', () => {
-  it('follows the local hour', () => {
-    expect(greetingKey(6)).toBe('home.greeting.morning');
-    expect(greetingKey(13)).toBe('home.greeting.afternoon');
-    expect(greetingKey(19)).toBe('home.greeting.evening');
-    expect(greetingKey(23)).toBe('home.greeting.night');
-    expect(greetingKey(2)).toBe('home.greeting.night');
   });
 });

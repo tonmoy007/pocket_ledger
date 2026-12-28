@@ -465,6 +465,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
+    paddingTop: 4,
     gap: 16,
     paddingBottom: 32,
   },
