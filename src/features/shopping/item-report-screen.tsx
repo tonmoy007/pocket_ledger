@@ -33,7 +33,7 @@ export function ItemReportScreen() {
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.report.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
-  const { item, image, prices, report, rhythm, purchases, today } = state.value;
+  const { item, image, prices, shopNotes, report, rhythm, purchases, today } = state.value;
   const muted = { color: theme.colors.onSurfaceVariant };
   const measured = report.measuredTimes < report.times && report.amounts.length > 0;
 
@@ -45,7 +45,7 @@ export function ItemReportScreen() {
           {itemDisplayName(item, language)}
         </Text>
       </View>
-      {prices !== null ? <PriceSection name={itemDisplayName(item, language)} prices={prices} today={today} /> : null}
+      {prices !== null ? <PriceSection itemId={item.id} name={itemDisplayName(item, language)} prices={prices} notes={shopNotes} today={today} /> : null}
       <ReportPeriodButtons value={period} onChange={setPeriod} />
 
       {report.times === 0 ? (

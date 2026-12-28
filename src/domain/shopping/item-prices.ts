@@ -129,16 +129,18 @@ function mainKind(priced: readonly Priced[]): readonly Priced[] {
   return kinds[0] ?? [];
 }
 
-function findCheapest(shops: readonly ShopLatest[]): CheapestShop | null {
-  const [best, next] = shops.filter((shop) => shop.recent && shop.merchantKey !== null);
+function findCheapest(shops: readonly ShopLatest[], avoid: ReadonlySet<string>): CheapestShop | null {
+  const named = shops.filter((shop) => shop.recent && shop.merchantKey !== null);
+  const best = named.find((shop) => shop.merchantKey !== null && !avoid.has(shop.merchantKey));
+  const next = named.find((shop) => shop !== best);
   if (best === undefined || next === undefined || best.merchantKey === null || best.merchant === null) return null;
   // Too far apart to be the same thing, with too few prices to say which one is odd.
   if (farApart(best.priceMinor, next.priceMinor)) return null;
   return { merchantKey: best.merchantKey, merchant: best.merchant, priceMinor: best.priceMinor, kind: aboutSame(best.priceMinor, next.priceMinor) ? 'same' : 'cheapest' };
 }
 
-/** Null when no purchase has both a price and an amount. `purchases` in any order. */
-export function itemPrices(purchases: readonly PricedPurchase[], today: LocalDate): ItemPrices | null {
+/** Null when no purchase has both a price and an amount. `avoid`: shops the user would not buy it at again. */
+export function itemPrices(purchases: readonly PricedPurchase[], today: LocalDate, avoid: ReadonlySet<string> = new Set()): ItemPrices | null {
   const oldestFirst = [...purchases].sort((a, b) => a.boughtOn.localeCompare(b.boughtOn));
   const priced = oldestFirst.filter((purchase): purchase is Priced => purchase.amount !== null && purchase.paidMinor !== null);
   const from = addDays(today, -USUAL_DAYS);
@@ -193,6 +195,6 @@ export function itemPrices(purchases: readonly PricedPurchase[], today: LocalDat
       })
       .reverse(),
     shops,
-    cheapest: rough ? null : findCheapest(shops),
+    cheapest: rough ? null : findCheapest(shops, avoid),
   };
 }

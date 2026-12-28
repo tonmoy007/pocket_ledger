@@ -20,7 +20,10 @@ import { contains } from '@/domain/report/report';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
 import { basketEstimate, PRICE_MAX_AGE_DAYS, rowPrice, type BasketEstimate, type RowPrice } from '@/domain/shopping/basket';
 import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemReport, type ItemReportPeriod } from '@/domain/shopping/item-report';
-import { itemPrices, type ItemPrices } from '@/domain/shopping/item-prices';
+import type { ShopNote } from '@/domain/shopping/shops';
+import { createShopRepository } from '@/db/repositories/shop-repository';
+import { pricesWith } from '@/services/shop-service';
+import type { ItemPrices } from '@/domain/shopping/item-prices';
 import { isItemIcon } from '@/domain/shopping/item-icons';
 import { isItemPicture } from '@/domain/shopping/item-pictures';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
@@ -141,6 +144,8 @@ export interface ItemReportView {
   readonly report: ItemReport;
   /** From the last 12 months, whatever the period. */
   readonly prices: ItemPrices | null;
+  /** What the user thinks of it, by shop. */
+  readonly shopNotes: ReadonlyMap<string, ShopNote>;
   /** From the whole history, not only the period. */
   readonly rhythm: Rhythm | null;
   /** In the period, newest first. */
@@ -278,6 +283,8 @@ const undoSchema = z.discriminatedUnion('action', [
     /** The two open rows that became one: the row that went, and the kept row's amount before. */
     joined: z.object({ removedRowId: z.string(), keptRowId: z.string(), keptAmount: amountSchema.nullable() }).nullable(),
     imageMoved: z.boolean(),
+    /** Absent in logs from before notes existed. */
+    noteShops: z.array(z.string()).default([]),
   }),
   z.object({
     action: z.literal('remove'),
@@ -302,11 +309,6 @@ function purchasesWithGaps(purchases: readonly ShownPurchase[]): ItemDetail['pur
     const previous = before.get(purchase.boughtOn);
     return { ...purchase, gapDays: previous === undefined ? null : daysBetween(previous, purchase.boughtOn) };
   });
-}
-
-/** Purchases come newest first; prices of one day keep the order they were bought in. */
-function pricesOf(purchases: readonly ShownPurchase[], today: LocalDate): ItemPrices | null {
-  return itemPrices([...purchases].reverse(), today);
 }
 
 export function createShoppingService(deps: ShoppingServiceDeps): ShoppingService {
@@ -664,6 +666,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const item = await itemOrThrow(repo, itemId);
       const [names, purchases, image] = [await repo.listNames(itemId), await repo.purchases(itemId), await repo.image(itemId)];
       const recent = itemReportRange('months3', today());
+      const book = await createShopRepository(deps.db).book();
       const rhythm = rhythmOf(purchases, item.buyEveryDays);
       const skipped = (await repo.skipStates()).get(itemId) ?? { hiddenUntil: null, skips: 0 };
       return {
@@ -675,7 +678,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         rhythm,
         quiet: rhythm === null ? null : quietReason({ rhythm, today: today(), ...skipped }),
         recent: itemReport(purchases.filter((purchase) => contains(recent, purchase.boughtOn))),
-        prices: pricesOf(purchases, today()),
+        prices: pricesWith(book, itemId, purchases, today()),
         purchases: purchasesWithGaps(purchases),
       };
     },
@@ -685,8 +688,9 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const item = await itemOrThrow(repo, itemId);
       const [purchases, image] = [await repo.purchases(itemId), await repo.image(itemId)];
       const range = itemReportRange(period, today());
+      const book = await createShopRepository(deps.db).book();
       const shown = purchasesWithGaps(purchases).filter((purchase) => contains(range, purchase.boughtOn));
-      return { today: today(), range, item, image, report: itemReport(shown), prices: pricesOf(purchases, today()), rhythm: rhythmOf(purchases, item.buyEveryDays), purchases: shown };
+      return { today: today(), range, item, image, report: itemReport(shown), prices: pricesWith(book, itemId, purchases, today()), shopNotes: book.notesOf(itemId), rhythm: rhythmOf(purchases, item.buyEveryDays), purchases: shown };
     },
 
     setPriceChecked(purchaseId, checked) {
@@ -767,6 +771,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         for (const name of names) await repo.moveName(name.nameKey, keepId);
         for (const id of purchaseIds) await repo.movePurchase(id, keepId, now);
         for (const key of receiptKeys) await repo.setReceiptName(key, keepId, now);
+        const noteShops = await createShopRepository(tx).moveItemNotes(otherId, keepId, now);
         const image = await repo.image(otherId);
         const imageMoved = image !== null && (await repo.image(keepId)) === null;
         if (image !== null && imageMoved) await repo.saveImage(keepId, image, now);
@@ -775,7 +780,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
           tx,
           keepId,
           'update',
-          { action: 'merge', keepId, otherId, nameKeys: names.map((name) => name.nameKey), receiptKeys, purchaseIds, rowIds, joined, imageMoved },
+          { action: 'merge', keepId, otherId, nameKeys: names.map((name) => name.nameKey), receiptKeys, purchaseIds, rowIds, joined, imageMoved, noteShops },
           now,
         );
         return { undoGroupId };
@@ -823,6 +828,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
             await repo.updateRow(kept.id, { ...kept, amount: saved.joined.keptAmount }, now);
             await repo.setRowState(saved.joined.removedRowId, 'open', now);
           }
+          await createShopRepository(tx).moveItemNotes(saved.keepId, saved.otherId, now, saved.noteShops);
           if (saved.imageMoved) await repo.deleteImage(saved.keepId);
         } else {
           // A name or the bundled item may have been used again in between; then the old one stays removed.

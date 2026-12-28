@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Portal, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
@@ -6,6 +7,7 @@ import { FormDialog } from '@/components/form-dialog';
 import type { LocalDate } from '@/domain/date/local-date';
 import { formatAmount } from '@/domain/money/money';
 import { RECENT_DAYS, type ItemPrices, type OddPrice } from '@/domain/shopping/item-prices';
+import type { ShopNote } from '@/domain/shopping/shops';
 import { cleanItemName, ITEM_NAME_MAX, itemNameKey } from '@/domain/shopping/item-name';
 import { shortDate } from '@/features/bills/bill-text';
 import { formatCount } from '@/localization/format';
@@ -17,14 +19,17 @@ import { useToastStore } from '@/stores/toast-store';
 import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { PriceLine } from './price-line';
-import { fromUsualText } from './shopping-text';
+import { NoteSheet, type NoteTarget } from './note-sheet';
+import { fromUsualText, noteText } from './shopping-text';
 
 /** The last price against the usual one, the prices over time, and the shops by their latest price (D-301 to D-303). */
-export function PriceSection({ name, prices, today }: { name: string; prices: ItemPrices; today: LocalDate }) {
+export function PriceSection({ itemId, name, prices, notes, today }: { itemId: string; name: string; prices: ItemPrices; notes: ReadonlyMap<string, ShopNote>; today: LocalDate }) {
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const [picked, setPicked] = useState<number | null>(null);
   const [shopKey, setShopKey] = useState<string | null>(null);
+  const [noting, setNoting] = useState<NoteTarget | null>(null);
+  const router = useRouter();
   const { points, last, usualMinor, shops, cheapest, unit, odd } = prices;
   const muted = { color: theme.colors.onSurfaceVariant };
   const money = (minor: number) => formatAmount(minor, moneyFormat);
@@ -99,45 +104,70 @@ export function PriceSection({ name, prices, today }: { name: string; prices: It
           const selected = shopKey !== null && shop.merchantKey === shopKey;
           const best = cheapest?.kind === 'cheapest' && shop.merchantKey === cheapest.merchantKey;
           const more = cheapest?.kind === 'cheapest' && !best && shop.recent && shop.merchantKey !== null ? shop.priceMinor - cheapest.priceMinor : 0;
+          const { merchant, merchantKey } = shop;
+          const note = merchantKey === null ? undefined : notes.get(merchantKey);
           return (
-            <TouchableRipple
-              key={shop.merchantKey ?? index}
-              borderless
-              rippleColor={SUBTLE_RIPPLE}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              disabled={shop.merchantKey === null || usualMinor === null}
-              style={[styles.shop, { borderColor: selected ? theme.colors.primary : theme.colors.outlineVariant }]}
-              testID={`shopping-report-shop-${index}`}
-              onPress={() => {
-                setPicked(null);
-                setShopKey(selected ? null : shop.merchantKey);
-              }}>
-              <View style={styles.shopRow}>
-                <View style={styles.flex}>
-                  <Text variant="bodyLarge">{shop.merchant ?? t('shopping.report.shop.unknown')}</Text>
-                  <Text variant="bodySmall" style={[styles.tabular, muted]}>
-                    {t(shop.times === 1 ? 'shopping.price.times.one' : 'shopping.price.times', { date: day(shop.date), n: formatCount(shop.times, language) })}
-                  </Text>
-                  {best ? (
-                    <Text variant="labelLarge" style={{ color: theme.colors.primary }} testID="shopping-report-cheapest">
-                      {t('shopping.price.cheapest')}
+            <View key={merchantKey ?? index} style={[styles.shop, { borderColor: selected ? theme.colors.primary : theme.colors.outlineVariant }]}>
+              <TouchableRipple
+                borderless
+                rippleColor={SUBTLE_RIPPLE}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={shop.merchantKey === null || usualMinor === null}
+                style={styles.shopTouch}
+                testID={`shopping-report-shop-${index}`}
+                onPress={() => {
+                  setPicked(null);
+                  setShopKey(selected ? null : shop.merchantKey);
+                }}>
+                <View style={styles.shopRow}>
+                  <View style={styles.flex}>
+                    <Text variant="bodyLarge">{shop.merchant ?? t('shopping.report.shop.unknown')}</Text>
+                    <Text variant="bodySmall" style={[styles.tabular, muted]}>
+                      {t(shop.times === 1 ? 'shopping.price.times.one' : 'shopping.price.times', { date: day(shop.date), n: formatCount(shop.times, language) })}
+                    </Text>
+                    {best ? (
+                      <Text variant="labelLarge" style={{ color: theme.colors.primary }} testID="shopping-report-cheapest">
+                        {t('shopping.price.cheapest')}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.figures}>
+                    <Text variant="titleMedium" style={styles.tabular}>
+                      {money(shop.priceMinor)}
+                    </Text>
+                    <Text variant="bodySmall" style={[styles.tabular, muted]}>
+                      {more > 0 ? t('shopping.price.more', { amount: money(more) }) : per}
+                    </Text>
+                  </View>
+                </View>
+              </TouchableRipple>
+              {merchant !== null && merchantKey !== null ? (
+                <>
+                  {note !== undefined ? (
+                    <Text variant="bodyMedium" style={[styles.note, note.rating === 'avoid' ? styles.avoid : null]} testID={`shopping-report-note-${index}`}>
+                      {noteText(note, t)}
                     </Text>
                   ) : null}
-                </View>
-                <View style={styles.figures}>
-                  <Text variant="titleMedium" style={styles.tabular}>
-                    {money(shop.priceMinor)}
-                  </Text>
-                  <Text variant="bodySmall" style={[styles.tabular, muted]}>
-                    {more > 0 ? t('shopping.price.more', { amount: money(more) }) : per}
-                  </Text>
-                </View>
-              </View>
-            </TouchableRipple>
+                  <View style={styles.actions}>
+                    <Button compact testID={`shopping-report-open-shop-${index}`} accessibilityLabel={t('shopping.shop.open.name', { shop: merchant })} onPress={() => router.push({ pathname: '/shopping/shop/[key]', params: { key: merchantKey } })}>
+                      {t('shopping.shop.open')}
+                    </Button>
+                    <Button
+                      compact
+                      testID={`shopping-report-add-note-${index}`}
+                      accessibilityLabel={t(note === undefined ? 'shopping.note.add.name' : 'shopping.note.edit.name', { shop: merchant })}
+                      onPress={() => setNoting({ itemId, itemName: name, shopKey: merchantKey, shopName: merchant, note: note ?? null })}>
+                      {t(note === undefined ? 'shopping.note.add' : 'shopping.note.edit')}
+                    </Button>
+                  </View>
+                </>
+              ) : null}
+            </View>
           );
         })}
       </View>
+      <NoteSheet target={noting} onClose={() => setNoting(null)} />
 
       {odd.length > 0 ? <OddPrices name={name} odd={odd} per={per} today={today} /> : null}
     </>
@@ -272,6 +302,9 @@ const styles = StyleSheet.create({
   section: { gap: 4 },
   shops: { gap: 8 },
   shop: { borderWidth: 1, borderRadius: 12 },
+  shopTouch: { borderRadius: 12 },
+  note: { paddingHorizontal: 12, paddingBottom: 4 },
+  avoid: { fontWeight: '700' },
   shopRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64, paddingHorizontal: 12, paddingVertical: 8 },
   odd: { borderWidth: 1, borderRadius: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 4 },
