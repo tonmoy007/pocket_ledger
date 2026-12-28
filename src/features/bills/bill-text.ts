@@ -15,6 +15,11 @@ export function shortDate(date: LocalDate, language: Language, today: LocalDate)
   return cut > 0 ? full.slice(0, cut) : full;
 }
 
+/** "5 Dec" / "৫ ডিসেম্বর" in any year, where only the next days can be meant. */
+export function dayMonth(date: LocalDate, language: Language): string {
+  return shortDate(date, language, date);
+}
+
 /** "due tomorrow, 5 Dec", "due today", "3 days since it was due". */
 export function dueText(daysFromToday: number, dueDate: LocalDate, t: T, language: Language, today: LocalDate, type: TransactionType = 'expense'): string {
   const words = billText(type);

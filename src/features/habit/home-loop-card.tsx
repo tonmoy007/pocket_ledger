@@ -84,19 +84,21 @@ export function HomeLoopCard({
       <Card mode="contained" style={{ backgroundColor: splitColors.backgroundColor }} testID={split ? 'home-split-card' : 'home-pocket-card'}>
         <Card.Content style={styles.content}>
           <View style={styles.row}>
-            <Icon source={split ? 'chart-donut' : 'wallet-outline'} size={22} color={splitColors.ink} />
-            <Text variant="titleMedium" style={[styles.flex, { color: splitColors.ink }]}>
+            <Icon source={split ? 'chart-donut' : 'wallet-outline'} size={20} color={splitColors.ink} />
+            <Text variant="titleSmall" style={[styles.flex, { color: splitColors.ink }]}>
               {title}
             </Text>
           </View>
-          <Text variant="bodyMedium" style={{ color: splitColors.ink }}>
+          <Text variant="bodySmall" style={{ color: splitColors.ink }}>
             {body}
           </Text>
           <View style={styles.actions}>
-            <Button compact testID={split ? 'home-split-later' : 'home-pocket-skip'} textColor={splitColors.ink} onPress={() => onDismiss(key)}>
+            <Button compact labelStyle={styles.actionLabel} testID={split ? 'home-split-later' : 'home-pocket-skip'} textColor={splitColors.ink} onPress={() => onDismiss(key)}>
               {t(split ? 'common.notNow' : 'pocket.card.skip')}
             </Button>
             <Button
+              compact
+              labelStyle={styles.actionLabel}
               mode="contained"
               icon={split ? 'chart-donut' : 'calculator-variant-outline'}
               testID={split ? 'home-split-open' : 'home-pocket-open'}
@@ -114,7 +116,11 @@ export function HomeLoopCard({
 
 const styles = StyleSheet.create({
   content: {
-    gap: 8,
+    gap: 4,
+    paddingVertical: 10,
+  },
+  actionLabel: {
+    marginVertical: 8,
   },
   row: {
     flexDirection: 'row',

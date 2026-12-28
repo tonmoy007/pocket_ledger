@@ -91,7 +91,7 @@ export function FundScreen() {
   return (
     <KeyboardScreen footerInset={insets.bottom} style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="fund-screen">
-        <Text variant="headlineSmall">{t('occasion.fund.heading', { name, weeks: count(start.weeks, language) })}</Text>
+        <Text variant="headlineSmall">{t(start.weeks === 1 ? 'occasion.fund.heading.one' : 'occasion.fund.heading', { name, weeks: count(start.weeks, language) })}</Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('occasion.fund.date', { date: formatDate(start.next, language) })}
         </Text>
@@ -147,7 +147,7 @@ export function FundScreen() {
                   {t('occasion.fund.perWeek', { amount: money(weekly) })}
                 </Text>
                 <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer }}>
-                  {t('occasion.fund.covers', { target: money(targetMinor), weeks: count(start.weeks, language) })}
+                  {t(start.weeks === 1 ? 'occasion.fund.covers.one' : 'occasion.fund.covers', { target: money(targetMinor), weeks: count(start.weeks, language) })}
                 </Text>
                 <AnimatedBar percent={Math.min(100, Math.round((100 * 1) / Math.max(1, start.weeks)))} color={theme.colors.primary} track={theme.colors.surface} />
               </Card.Content>

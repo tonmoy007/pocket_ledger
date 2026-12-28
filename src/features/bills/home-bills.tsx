@@ -14,7 +14,7 @@ import { useRecurringService } from '@/services/use-services';
 import { useSettingsStore } from '@/stores/settings-store';
 import type { AppTheme } from '@/theme/theme';
 
-import { shortDate } from './bill-text';
+import { dayMonth, shortDate } from './bill-text';
 import { DueBillCard } from './due-bill-card';
 import type { BillActions } from './use-bill-actions';
 
@@ -89,6 +89,7 @@ export function HomeBills({
   const rows = upcoming.map((item) => ({
     key: item.bill.id,
     date: item.nextDueDate,
+    day: dayMonth(item.nextDueDate, language),
     when: shortDate(item.nextDueDate, language, overview.today),
     title: item.bill.name,
     sub: null as string | null,
@@ -100,6 +101,7 @@ export function HomeBills({
     rows.push({
       key: 'income',
       date: income.nextDate,
+      day: dayMonth(income.nextDate, language),
       when: shortDate(income.nextDate, language, overview.today),
       title: t('bills.home.income'),
       sub: t('bills.home.income.sub'),
@@ -133,7 +135,7 @@ export function HomeBills({
             <Text variant="titleMedium" accessibilityRole="header" style={styles.flex}>
               {t('bills.home.title')}
             </Text>
-            <Button compact icon="chevron-right" contentStyle={styles.reverse} testID="home-bills-all" onPress={() => router.push('/bills')}>
+            <Button compact icon="chevron-right" style={styles.all} contentStyle={styles.reverse} testID="home-bills-all" onPress={() => router.push('/bills')}>
               {cards.length > 1 ? t('bills.card.more', { n: formatCount(cards.length - 1, language) }) : t('bills.home.seeAll')}
             </Button>
           </View>
@@ -149,12 +151,12 @@ export function HomeBills({
                 style={[styles.timeline, index > 0 ? { borderTopColor: theme.colors.outlineVariant, borderTopWidth: StyleSheet.hairlineWidth } : null]}
                 accessible
                 accessibilityLabel={`${row.title}, ${row.when}, ${row.amount}`}>
-                <Text variant="bodySmall" numberOfLines={1} style={[styles.when, { color: theme.colors.onSurfaceVariant }]}>
-                  {row.when}
+                <Text variant="bodySmall" numberOfLines={1} style={[styles.when, language === 'bn' ? styles.whenBangla : null, { color: theme.colors.onSurfaceVariant }]}>
+                  {row.day}
                 </Text>
                 <View style={[styles.dot, { backgroundColor: row.income ? theme.colors.income : theme.colors.expense }]} />
                 <View style={styles.flex}>
-                  <Text variant="bodyLarge" numberOfLines={1}>
+                  <Text variant="bodyMedium" numberOfLines={1}>
                     {row.title}
                   </Text>
                   {row.sub !== null ? (
@@ -196,7 +198,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   content: {
-    gap: 10,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  // The chevron ends where the amounts end.
+  all: {
+    marginRight: -8,
   },
   header: {
     flexDirection: 'row',
@@ -214,7 +221,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   amount: {
-    minWidth: 72,
     textAlign: 'right',
     fontWeight: '600',
   },
@@ -222,12 +228,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minHeight: 52,
-    paddingVertical: 6,
+    minHeight: 40,
+    paddingVertical: 4,
   },
   when: {
-    width: 64,
+    width: 48,
     fontVariant: ['tabular-nums'],
+  },
+  // Month names are written out in Bangla.
+  whenBangla: {
+    width: 72,
   },
   dot: {
     width: 8,
@@ -235,6 +245,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   found: {
+    marginTop: 6,
+    marginBottom: 4,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,

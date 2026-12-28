@@ -26,28 +26,52 @@ const LINKS: readonly HubLink[] = [
   { key: 'how', icon: 'chart-timeline-variant', href: '/how', title: 'hub.how.title', body: 'hub.how.body' },
 ];
 
-/** The H2 and H3 tools, one tap from Plan. Two columns of quiet tiles. */
+/**
+ * The H2 and H3 tools, one tap from Plan. Two columns of the same width (D-281): each row holds two
+ * tiles that share it equally, whatever their texts, and one left over takes the row, laid out flat.
+ */
 export function PlanHub({ only }: { only?: readonly string[] } = {}) {
+  const links = only === undefined ? LINKS : LINKS.filter((link) => only.includes(link.key));
+  const rows: HubLink[][] = [];
+  for (let index = 0; index < links.length; index += 2) rows.push(links.slice(index, index + 2));
+  return (
+    <View style={styles.grid}>
+      {rows.map((row) => (
+        <View key={row.map((link) => link.key).join('-')} style={styles.tiles}>
+          {row.map((link) => (
+            <HubTile key={link.key} link={link} wide={row.length === 1} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function HubTile({ link, wide }: { link: HubLink; wide: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const router = useRouter();
-  const links = only === undefined ? LINKS : LINKS.filter((link) => only.includes(link.key));
   return (
-    <View style={styles.grid}>
-      {links.map((link) => (
-        <Card key={link.key} mode="contained" style={styles.tile} testID={`plan-hub-${link.key}`}>
-          <TouchableRipple borderless style={styles.ripple} accessibilityRole="button" accessibilityLabel={t(link.title)} onPress={() => router.push(link.href)}>
-            <View style={styles.tileBody}>
-              <Icon source={link.icon} size={24} color={theme.colors.primary} />
-              <Text variant="titleSmall">{t(link.title)}</Text>
-              <Text variant="bodySmall" numberOfLines={2} style={{ color: theme.colors.onSurfaceVariant }}>
-                {t(link.body)}
-              </Text>
-            </View>
-          </TouchableRipple>
-        </Card>
-      ))}
-    </View>
+    <TouchableRipple
+      borderless
+      style={[styles.tile, { borderColor: theme.colors.outlineVariant }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${t(link.title)}, ${t(link.body)}`}
+      testID={`plan-hub-${link.key}`}
+      onPress={() => router.push(link.href)}>
+      <View style={[styles.tileBody, wide ? styles.wide : null]}>
+        <View style={[styles.tileIcon, { backgroundColor: theme.colors.secondaryContainer }]}>
+          <Icon source={link.icon} size={20} color={theme.colors.onSecondaryContainer} />
+        </View>
+        <View style={wide ? styles.flex : null}>
+          <Text variant="titleSmall">{t(link.title)}</Text>
+          <Text variant="bodySmall" numberOfLines={2} style={{ color: theme.colors.onSurfaceVariant }}>
+            {t(link.body)}
+          </Text>
+        </View>
+        {wide ? <Icon source="chevron-right" size={20} color={theme.colors.onSurfaceVariant} /> : null}
+      </View>
+    </TouchableRipple>
   );
 }
 
@@ -61,7 +85,7 @@ export function ZakatHelper() {
   const [text, setText] = useState('');
   const wealth = parseAmountToMinor(text);
   return (
-    <Card mode="contained" testID="plan-zakat">
+    <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }} testID="plan-zakat">
       <Card.Content style={styles.zakat}>
         <View style={styles.row}>
           <Icon source="hand-heart-outline" size={22} color={theme.colors.primary} />
@@ -87,10 +111,12 @@ export function ZakatHelper() {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { flexBasis: '47%', flexGrow: 1 },
-  ripple: { borderRadius: 12 },
-  tileBody: { padding: 14, gap: 6, minHeight: 112 },
+  grid: { gap: 8 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, borderWidth: 1, borderRadius: 12 },
+  tileBody: { padding: 12, gap: 8 },
+  wide: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tileIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   zakat: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   flex: { flex: 1 },

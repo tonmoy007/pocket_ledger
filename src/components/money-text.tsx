@@ -58,8 +58,9 @@ export function MoneyText({
   }
   return (
     <Text {...props} style={[styles.tabular, style]}>
+      {/* Paper gives every Text `textAlign: 'left'`, and iOS aligns the line by its first piece, the symbol. */}
       {parts.symbol === '' ? null : (
-        <Text style={[styles.symbol, { color }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>
+        <Text style={[styles.symbol, { color, textAlign: flat?.textAlign ?? 'left' }, size === undefined ? null : { fontSize: Math.round(size * symbolScale) }]}>
           {parts.sign}
           {parts.symbol}
         </Text>

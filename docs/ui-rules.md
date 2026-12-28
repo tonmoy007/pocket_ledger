@@ -38,6 +38,9 @@ Owner's standing design rules for Pocket Ledger (given 2026-12-12). Every screen
 - **Dialogs beside a card, not in it:** Paper pads the bottom of `Card.Content` only when it is the card's last child, so a dialog or `Portal` after it leaves the last button on the card's edge. Put them next to the card in a fragment (`tests/unit/card-layout.test.ts`).
 - **Which wallet (D-263):** use `WalletPicker` with `useWalletChoice` (`src/features/wallets/`), `line` in sheets and dialogs. Never ask in a way that blocks Save: "Not set" is always allowed.
 - **Chips that can be chosen:** use `SelectChip` (`src/components/select-chip.tsx`), never a Paper `Chip` with `selected`: Paper's tint is too faint in the dark theme.
+- **Filters behind a button (D-280):** where filters take more than one row, keep the first row and put the rest behind an outlined `tune-variant` button at its end. A hidden filter that is on stays in view.
+- **Tiles in columns (D-281):** build each row as its own `View` with `flex: 1` tiles. Never `flexBasis` in percent with `flexGrow` in a wrapping row: the tiles then grow from their text and the gap moves from row to row.
+- **Amounts on the right:** `MoneyText` with `textAlign: 'right'`. It passes the alignment to its symbol, because iOS aligns a line by its first piece.
 - **Dates (D-245):** use `DatePicker` (`src/components/date-picker.tsx`), and `DateRangeDialog` for a first and last day. Never a typed date, never the system picker directly. Render it beside a dialog's `Portal`, or after the dialog inside it, so it opens on top. Pass `shortcuts={false}` where neither today nor yesterday is a likely answer.
 - **Bottom sheets with a system wheel or calendar:** pass `dragToClose={false}` to `BottomSheet`, or its drag takes the wheel's.
 - **Dialogs with a text field:** use `FormDialog` (and `FormDialogScroll` when the content is long), so the buttons stay above the keyboard on iOS.

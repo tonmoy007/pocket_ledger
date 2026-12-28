@@ -260,7 +260,7 @@ function ReceiptSummaryCard({
   const canShare = receipt.totalMinor !== null && receipt.sharedWith + 1 < MAX_ENTRIES_PER_RECEIPT;
   const meta = [
     receipt.receiptDate ? formatDate(receipt.receiptDate, language) : null,
-    receipt.items.length > 0 ? t('transactions.items', { n: formatCount(receipt.items.length, language) }) : null,
+    receipt.items.length > 0 ? t(receipt.items.length === 1 ? 'transactions.items.one' : 'transactions.items', { n: formatCount(receipt.items.length, language) }) : null,
     receipt.origin ? t('receipts.card.scanned') : null,
   ].filter((part): part is string => part !== null);
 

@@ -30,7 +30,11 @@ appId: com.tonmoy007.pocketledger
       id: "transactions-saved"
     timeout: 10000
 
-# Source: typed entries are found, voice entries are not.
+# Source waits behind the filter button. Typed entries are found, voice entries are not.
+- assertNotVisible:
+    id: "transactions-filter-source"
+- tapOn:
+    id: "transactions-filter-toggle"
 - tapOn:
     id: "transactions-filter-source"
 - tapOn:
@@ -49,6 +53,13 @@ appId: com.tonmoy007.pocketledger
       text: "৳120.00"
     timeout: 10000
 - takeScreenshot: filters-1-source
+# Folded away again, a filter that is on stays in view; the others do not.
+- tapOn:
+    id: "transactions-filter-toggle"
+- assertVisible:
+    id: "transactions-filter-source"
+- assertNotVisible:
+    id: "transactions-filter-category"
 
 # Custom range: the last 30 days include today's entry.
 - tapOn:

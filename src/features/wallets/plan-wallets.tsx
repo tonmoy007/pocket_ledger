@@ -60,7 +60,7 @@ export function PlanWallets({ money }: { money: (minor: number) => string }) {
           {t('wallet.add')}
         </Button>
       </View>
-      <Card mode="contained">
+      <Card mode="outlined" style={{ borderColor: theme.colors.outlineVariant }}>
         {wallets.length === 0 ? (
           <Card.Content>
             <Text variant="bodyMedium" style={quiet}>

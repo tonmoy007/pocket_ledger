@@ -134,7 +134,9 @@ appId: com.tonmoy007.pocketledger
 - tapOn:
     id: "transactions-filter-income"
 
-# Category.
+# Category, behind the filter button.
+- tapOn:
+    id: "transactions-filter-toggle"
 - tapOn:
     id: "transactions-filter-category"
 - tapOn:
