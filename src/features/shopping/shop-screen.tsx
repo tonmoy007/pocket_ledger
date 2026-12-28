@@ -24,7 +24,7 @@ import { NoteSheet, type NoteTarget } from './note-sheet';
 import { noteText, priceHintText } from './shopping-text';
 import { useItemImages } from './use-item-images';
 
-/** One shop: what is cheapest there, what to buy elsewhere, the user's notes, and its other names (D-305 to D-307). */
+/** One shop: what is cheapest there, what to buy elsewhere, the user's notes, and its other names (D-307 to D-309). */
 export function ShopScreen() {
   const params = useLocalSearchParams<{ key: string }>();
   const key = typeof params.key === 'string' ? params.key : '';

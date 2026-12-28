@@ -3,7 +3,7 @@ import type { LocalDate } from '@/domain/date/local-date';
 import type { ItemPrices } from './item-prices';
 
 /**
- * Shops as the user knows them, and what they think of an item there (D-305 to D-307). A shop can go
+ * Shops as the user knows them, and what they think of an item there (D-307 to D-309). A shop can go
  * by several printed names; joining them changes how prices and notes are grouped, never an entry.
  */
 export const RATINGS = ['good', 'ok', 'avoid'] as const;

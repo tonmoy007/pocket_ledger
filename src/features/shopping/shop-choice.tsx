@@ -8,7 +8,7 @@ import type { Shop } from '@/services/shop-service';
 
 const MAX_SHOPS = 8;
 
-/** Where the user is shopping, so the list can remind them about that shop (D-308). Never guessed. */
+/** Where the user is shopping, so the list can remind them about that shop (D-310). Never guessed. */
 export function ShopChoice({ shops, chosen, onChoose }: { shops: readonly Shop[]; chosen: Shop | null; onChoose: (key: string | null) => void }) {
   const { t } = useTranslation();
   const theme = useTheme();

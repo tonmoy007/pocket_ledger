@@ -1,6 +1,6 @@
 # Item prices, step 2: shops with notes and reminders (2026-12-29)
 
-The second of the three steps in [item-prices.md](./item-prices.md). Decisions D-305 to D-308, migration 019.
+The second of the three steps in [item-prices.md](./item-prices.md). Decisions D-307 to D-310, migration 019.
 
 **Status: built, with unit and integration tests. The shop page, the list with a chosen shop, the item's prices and the note sheet were looked at in a browser preview with made-up purchases. Nothing was run on a phone or an emulator, and there is no Maestro step for it yet.**
 

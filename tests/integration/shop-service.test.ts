@@ -9,7 +9,7 @@ import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-ex
 
 const [KB, KACHA, CITY] = ['kb', 'kacha bazar', 'city super shop'];
 
-describe('shops and notes (D-305 to D-308)', () => {
+describe('shops and notes (D-307 to D-310)', () => {
   let db: TestDatabase;
   let shopping: ShoppingService;
   let shops: ShopService;

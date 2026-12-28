@@ -6,7 +6,7 @@ const bought = (boughtOn: string, merchantKey: string, perKg: number): PricedPur
   id: String(++id), lineId: null, printed: null, priceChecked: false, boughtOn, amount: { base: 1000, unit: 'kg' }, paidMinor: perKg, merchant: merchantKey.toUpperCase(), merchantKey,
 });
 
-describe('price hints (D-307, D-308)', () => {
+describe('price hints (D-309, D-310)', () => {
   const list = [bought('2026-12-01', 'a', 5_000), bought('2026-12-10', 'b', 6_000)];
 
   it('names the cheaper shop, or says it is this one', () => {
@@ -31,7 +31,7 @@ describe('price hints (D-307, D-308)', () => {
   });
 });
 
-describe('shopBook (D-305)', () => {
+describe('shopBook (D-307)', () => {
   const book = shopBook(
     [{ merchantKey: 'kb', shopKey: 'kacha', shopName: 'Kacha Bazar' }],
     [

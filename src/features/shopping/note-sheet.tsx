@@ -22,7 +22,7 @@ export interface NoteTarget {
 
 const EMPTY: ShopNote = { rating: null, note: null };
 
-/** A note about an item at a shop, or about the shop (D-306, D-307). */
+/** A note about an item at a shop, or about the shop (D-308, D-309). */
 export function NoteSheet({ target, onClose }: { target: NoteTarget | null; onClose: () => void }) {
   const { t } = useTranslation();
   // Kept while the sheet slides out.

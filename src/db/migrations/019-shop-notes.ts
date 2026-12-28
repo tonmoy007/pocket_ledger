@@ -4,7 +4,7 @@ import type { Migration } from './types';
 export const LEDGER_VERSION_TABLES_019 = ['shop_joins', 'item_shop_notes', 'shop_notes'] as const;
 
 /**
- * Migration 019, shops with notes (D-305 to D-307). A shop is known by its `merchant_key`.
+ * Migration 019, shops with notes (D-307 to D-309). A shop is known by its `merchant_key`.
  *
  * - `shop_joins`: one row per other name of a shop, pointing at the shop it is. Never a chain: a
  *   `shop_key` has no row of its own. Entries, receipts and purchases keep the name they have.

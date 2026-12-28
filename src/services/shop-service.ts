@@ -13,7 +13,7 @@ import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
 /**
  * Shops, what the user noted about them and about items there, and the reminders on the shopping list
- * (D-305 to D-308). Reads prices from purchases; never writes an entry, a receipt or a purchase.
+ * (D-307 to D-310). Reads prices from purchases; never writes an entry, a receipt or a purchase.
  */
 export interface Shop {
   readonly key: string;
