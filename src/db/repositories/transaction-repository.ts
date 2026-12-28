@@ -118,6 +118,8 @@ export interface TransactionRepository {
   expenseByCategory(range: DateRange): Promise<CategoryTotal[]>;
   /** Live entries of one type dated inside the range, summed per category. */
   totalsByCategory(range: DateRange, type: TransactionType): Promise<CategoryTotal[]>;
+  /** Live entries inside the range, summed per type and category id. */
+  categorySums(range: DateRange): Promise<{ readonly type: TransactionType; readonly categoryId: string | null; readonly totalMinor: number }[]>;
   /** Income and expense per calendar date inside the range; dates without entries are left out. */
   dailyTotals(range: DateRange): Promise<KeyedTotals[]>;
   /** Income and expense per month (`YYYY-MM`) inside the range; months without entries are left out. */
@@ -442,6 +444,17 @@ export function createTransactionRepository(db: SqlExecutor): TransactionReposit
         isDefault: row.is_default === 1,
         totalMinor: safeTotal(row.total),
       }));
+    },
+
+    async categorySums(range) {
+      const rows = await db.getAll<{ type: TransactionType; category_id: string | null; total: number }>(
+        `SELECT t.type, t.category_id, SUM(t.amount_minor) AS total
+           FROM category_spending t
+          WHERE t.deleted_at IS NULL AND t.transaction_date >= ? AND t.transaction_date <= ?
+          GROUP BY t.type, t.category_id`,
+        [range.from, range.to],
+      );
+      return rows.map((row) => ({ type: row.type, categoryId: row.category_id, totalMinor: safeTotal(row.total) }));
     },
 
     async dailyTotals(range) {

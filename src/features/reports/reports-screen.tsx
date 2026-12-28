@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { Button, Icon, IconButton, ProgressBar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
@@ -21,10 +21,12 @@ import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { useUndone } from '@/features/transactions/undo-snackbar';
+import type { SpendTab } from '@/features/trends/trend-row';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import { useLimitService, useReportService } from '@/services/use-services';
+import { useReportsViewStore } from '@/stores/reports-view-store';
 import { useSettingsStore } from '@/stores/settings-store';
 
 import { CategoriesCard, type CategoryView } from './categories-card';
@@ -62,6 +64,7 @@ export function ReportsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [categoryView, setCategoryView] = useState<CategoryView>('category');
+  const [spendTab, setSpendTab] = useState<SpendTab>('categories');
   const openWorking = useOpenWorking();
   const request = useRef(0);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -93,6 +96,28 @@ export function ReportsScreen() {
   useFocusEffect(load);
   const entries = useEntryActions({ onChanged: load, onRemoved: load });
   useUndone(load);
+
+  // Home's "All items in Reports" opens the running period with its items in view.
+  const cardTop = useRef<number | null>(null);
+  const showCard = useRef(false);
+  const scrollToCard = () => {
+    if (!showCard.current || cardTop.current === null) return;
+    showCard.current = false;
+    scroll.current?.scrollTo({ y: Math.max(0, cardTop.current - 8), animated: true });
+  };
+  const takeRequest = useCallback(() => {
+    const { itemsOf, taken } = useReportsViewStore.getState();
+    if (itemsOf === null) return;
+    taken();
+    showCard.current = true;
+    setSelected(null);
+    setPeriod(itemsOf);
+    setAnchor(null);
+    setCustom(null);
+    setSpendTab('items');
+  }, []);
+  useFocusEffect(takeRequest);
+  useEffect(scrollToCard, [state]);
 
   const money: Money = (minor) => formatAmount(minor, moneyFormat, { alwaysShowFraction: true });
 
@@ -195,26 +220,34 @@ export function ReportsScreen() {
             }}
           />
         </Reveal>
-        <Reveal index={3}>
-          <CategoriesCard
-            breakdowns={snapshot.categories}
-            groups={snapshot.groups}
-            limits={
-              new Map(
-                limitList
-                  .filter((limit) => limit.scope === 'category' && limit.period === snapshot.period)
-                  .map((limit) => [limit.targetId, limit.amountMinor] as const),
-              )
-            }
-            view={categoryView}
-            onView={setCategoryView}
-            money={money}
-            onOpen={(type, categoryId) => openRange(snapshot.range, { type, categoryId })}
-            onOpenGroup={(group) =>
-              openWorking({ type: 'expense', from: snapshot.range.from, to: snapshot.range.to, categoryIds: [...group.categoryIds], merchantKey: null, transactionIds: null })
-            }
-          />
-        </Reveal>
+        <View
+          onLayout={(event) => {
+            cardTop.current = event.nativeEvent.layout.y;
+            scrollToCard();
+          }}>
+          <Reveal index={3}>
+            <CategoriesCard
+              snapshot={snapshot}
+              weekStart={weekStart}
+              tab={spendTab}
+              onTab={setSpendTab}
+              limits={
+                new Map(
+                  limitList
+                    .filter((limit) => limit.scope === 'category' && limit.period === snapshot.period)
+                    .map((limit) => [limit.targetId, limit.amountMinor] as const),
+                )
+              }
+              view={categoryView}
+              onView={setCategoryView}
+              money={money}
+              onOpen={(type, categoryId) => openRange(snapshot.range, { type, categoryId })}
+              onOpenGroup={(group) =>
+                openWorking({ type: 'expense', from: snapshot.range.from, to: snapshot.range.to, categoryIds: [...group.categoryIds], merchantKey: null, transactionIds: null })
+              }
+            />
+          </Reveal>
+        </View>
         {snapshot.largest.length > 0 ? (
           <Reveal index={4} style={styles.section}>
             <Text variant="titleMedium" accessibilityRole="header">

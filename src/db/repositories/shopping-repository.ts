@@ -104,6 +104,18 @@ export interface ReceiptLineRecord {
   readonly itemId: string | null;
 }
 
+/** A priced line of a receipt or typed list behind a live expense, with the item it is matched to. */
+export interface BoughtLineRecord {
+  readonly name: string;
+  readonly totalMinor: number;
+  readonly receiptId: string;
+  /** The day of the entry; of the earliest one when entries share the receipt, so a line counts once. */
+  readonly boughtOn: string;
+  readonly amount: ItemAmount | null;
+  /** Null while unmatched, and when its item was removed. */
+  readonly item: { readonly id: string; readonly name: string | null; readonly builtinKey: string | null; readonly icon: string | null } | null;
+}
+
 export interface LinePurchase {
   readonly id: string;
   readonly itemId: string;
@@ -263,6 +275,10 @@ export interface ShoppingRepository {
   purchases(itemId: string): Promise<ShownPurchase[]>;
   /** Purchases of every item in a period, oldest first. */
   purchasesBetween(range: DateRange): Promise<ShownPurchase[]>;
+  /** Priced lines behind the expenses of a period, oldest first. */
+  boughtLines(range: DateRange): Promise<BoughtLineRecord[]>;
+  /** The expenses of a period that have a receipt or a typed list, with those lists. */
+  listedEntries(range: DateRange): Promise<GroceryEntry[]>;
   /** What each expense entry counts under a category in a period (D-270), with the live receipts it is linked to. */
   categoryEntries(categoryId: string, range: DateRange): Promise<GroceryEntry[]>;
   /** Item prices on each live receipt, without the lines that count under another category. */
@@ -298,6 +314,17 @@ export interface ShoppingRepository {
   receiptNames(): Promise<Map<string, string | null>>;
   setReceiptName(nameKey: string, itemId: string | null, now: string): Promise<void>;
   deleteReceiptName(nameKey: string): Promise<void>;
+}
+
+/** One entry for each id, with every receipt it is linked to. */
+function toEntries(rows: readonly { readonly id: string; readonly amount_minor: number; readonly receipt_id: string | null }[]): GroceryEntry[] {
+  const entries = new Map<string, { amountMinor: number; receiptIds: string[] }>();
+  for (const row of rows) {
+    const entry = entries.get(row.id) ?? { amountMinor: row.amount_minor, receiptIds: [] };
+    if (row.receipt_id !== null) entry.receiptIds.push(row.receipt_id);
+    entries.set(row.id, entry);
+  }
+  return [...entries.values()];
 }
 
 const ITEM_COLUMNS = 'id, builtin_key, name, icon, item_kind, usual_unit, suggest, buy_every_days';
@@ -528,6 +555,46 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
       const rows = await db.getAll<ShownPurchaseRow>(`SELECT ${SHOWN_COLUMNS} FROM ${SHOWN_PURCHASES} WHERE bought_on BETWEEN ? AND ? ORDER BY bought_on, seq`, [from, to]);
       return rows.map(toShownPurchase);
     },
+    async boughtLines({ from, to }) {
+      const rows = await db.getAll<{
+        name: string; total_minor: number; receipt_id: string; day: string; amount_base: number | null; unit: string | null;
+        item_id: string | null; item_name: string | null; builtin_key: string | null; icon: string | null;
+      }>(
+        `SELECT l.name, l.total_minor, l.receipt_id, e.day, p.amount_base, p.unit, i.id AS item_id, i.name AS item_name, i.builtin_key, i.icon
+           FROM (SELECT x.receipt_id, MIN(t.transaction_date) AS day
+                   FROM transaction_receipts x
+                   JOIN transactions t ON t.id = x.transaction_id
+                  WHERE x.deleted_at IS NULL AND t.deleted_at IS NULL AND t.type = 'expense'
+                  GROUP BY x.receipt_id) e
+           JOIN receipts r ON r.id = e.receipt_id AND r.deleted_at IS NULL
+           JOIN receipt_items l ON l.receipt_id = r.id AND l.total_minor > 0
+           LEFT JOIN item_purchases p ON p.receipt_item_id = l.id
+           LEFT JOIN items i ON i.id = p.item_id AND i.deleted_at IS NULL
+          WHERE e.day BETWEEN ? AND ?
+          ORDER BY e.day, r.created_at, r.id, l.line_no`,
+        [from, to],
+      );
+      return rows.map((row) => ({
+        name: row.name,
+        totalMinor: row.total_minor,
+        receiptId: row.receipt_id,
+        boughtOn: row.day,
+        amount: row.amount_base !== null && row.unit !== null && isItemUnit(row.unit) ? { base: row.amount_base, unit: row.unit } : null,
+        item: row.item_id === null ? null : { id: row.item_id, name: row.item_name, builtinKey: row.builtin_key, icon: row.icon },
+      }));
+    },
+    async listedEntries({ from, to }) {
+      const rows = await db.getAll<{ id: string; amount_minor: number; receipt_id: string }>(
+        `SELECT t.id, t.amount_minor, r.id AS receipt_id
+           FROM transactions t
+           JOIN transaction_receipts x ON x.transaction_id = t.id AND x.deleted_at IS NULL
+           JOIN receipts r ON r.id = x.receipt_id AND r.deleted_at IS NULL
+          WHERE t.deleted_at IS NULL AND t.type = 'expense' AND t.transaction_date BETWEEN ? AND ?
+          ORDER BY t.transaction_date, t.id, x.created_at, r.id`,
+        [from, to],
+      );
+      return toEntries(rows);
+    },
     async categoryEntries(categoryId, { from, to }) {
       const rows = await db.getAll<{ id: string; amount_minor: number; receipt_id: string | null }>(
         `SELECT t.transaction_id AS id, t.amount_minor, r.id AS receipt_id
@@ -538,13 +605,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
           ORDER BY t.transaction_date, t.transaction_id, l.created_at, r.id`,
         [categoryId, from, to],
       );
-      const entries = new Map<string, { amountMinor: number; receiptIds: string[] }>();
-      for (const row of rows) {
-        const entry = entries.get(row.id) ?? { amountMinor: row.amount_minor, receiptIds: [] };
-        if (row.receipt_id !== null) entry.receiptIds.push(row.receipt_id);
-        entries.set(row.id, entry);
-      }
-      return [...entries.values()];
+      return toEntries(rows);
     },
     async pricedByReceipt(categoryId) {
       const rows = await db.getAll<{ receipt_id: string; total: number }>(

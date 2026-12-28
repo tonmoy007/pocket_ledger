@@ -6,6 +6,7 @@ import { summarizeTimings, timeHomeAndReports } from '@/dev/home-timing';
 import { makeSampleTransactions } from '@/dev/sample-entries';
 import { NO_FILTER, toQuery } from '@/domain/transaction/transaction-query';
 import type { DerivedCache } from '@/services/derived-cache';
+import { createItemTrendService } from '@/services/item-trend-service';
 import { createDashboardService } from '@/services/dashboard-service';
 import { createRecurringService } from '@/services/recurring-service';
 import { createReportService } from '@/services/report-service';
@@ -73,6 +74,7 @@ describe(`Home and reports with ${COUNT.toLocaleString('en')} transactions`, () 
     for (const period of ['week', 'month', 'year'] as const) {
       await createReportService(recorder, clock, NO_CACHE).load({ period, anchor: null, weekStart: 6 });
     }
+    await createItemTrendService(recorder, clock, NO_CACHE).load({ period: 'month', range: { from: '2026-12-01', to: '2026-12-31' }, weekStart: 6 });
     // Home's bill section: one tracked bill with a due date, the suggestions and the income cycle.
     const bills = createRecurringService({ db: db.executor, newId: () => `bill-${++next}`, clock, cache: NO_CACHE });
     await bills.addBill({

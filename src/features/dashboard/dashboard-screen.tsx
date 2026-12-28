@@ -2,13 +2,14 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { Button, Card, Icon, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Button, Card, Icon, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StateView } from '@/components/state-view';
-import { percentChange, resolveWeekStart, sharePercent, type CategoryBreakdown, type DashboardPeriod } from '@/domain/dashboard/dashboard';
+import { percentChange, resolveWeekStart, sharePercent, type DashboardPeriod, type Weekday } from '@/domain/dashboard/dashboard';
 import { pickContextualAction } from '@/domain/dashboard/next-action';
 import { formatAmount } from '@/domain/money/money';
+import { NO_CATEGORY, hasPast, homeShares, restSums } from '@/domain/report/spend-trend';
 import { AmountSheet } from '@/features/bills/amount-sheet';
 import { BillSnackbar } from '@/features/bills/bill-snackbar';
 import { HomeBills } from '@/features/bills/home-bills';
@@ -24,6 +25,9 @@ import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
 import { TransactionRow } from '@/features/transactions/transactions-screen';
 import { useUndone } from '@/features/transactions/undo-snackbar';
+import { ItemRows } from '@/features/trends/item-rows';
+import { SpendTabs, TrendRow, useShowsBars, type SpendTab } from '@/features/trends/trend-row';
+import { trendNote } from '@/features/trends/trend-text';
 import { getDeviceFirstWeekday } from '@/localization/device-language';
 import { formatCount, formatDate } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
@@ -32,13 +36,14 @@ import type { HabitHome } from '@/services/habit-service';
 import type { DueBill } from '@/services/recurring-service';
 import { useDashboardService, useHabitService } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
+import { useReportsViewStore } from '@/stores/reports-view-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { withAlpha } from '@/theme/color';
 import type { AppTheme } from '@/theme/theme';
 
 import { HeroCard, HomeHeader, QuickActions, type HeroRange } from './home-hero';
 import { HomeSkeleton } from './home-skeleton';
-import { AnimatedBar, Reveal } from './motion';
+import { Reveal } from './motion';
 import { useSettingsSwipe } from './use-settings-swipe';
 
 type LoadState =
@@ -72,6 +77,7 @@ export function DashboardScreen() {
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [heroRange, setHeroRange] = useState<HeroRange>('today');
   const ledgerVersion = useCaptureStore((store) => store.ledgerVersion);
+  const askForItems = useReportsViewStore((store) => store.askForItems);
   const openQuickAdd = useCaptureStore((store) => store.openQuickAdd);
   const [hidden, setHidden] = useState(false);
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -223,9 +229,15 @@ export function DashboardScreen() {
               </Reveal>
             ) : null}
             <Reveal index={4}>
-              <CategoryCard
-                breakdown={snapshot.categories}
+              <SpendCard
+                snapshot={snapshot}
+                period={period}
+                weekStart={resolveWeekStart(weekStartSetting, getDeviceFirstWeekday())}
                 money={money}
+                onAllItems={() => {
+                  askForItems(period);
+                  router.navigate('/reports');
+                }}
                 onOpen={(categoryId) =>
                   openFilteredList(router, { type: 'expense', categoryId, from: snapshot.period.range.from, to: snapshot.period.range.to })
                 }
@@ -366,93 +378,89 @@ function ComparisonCard({ snapshot, period, money }: { snapshot: DashboardSnapsh
   );
 }
 
-/** Expenses of the period by category, largest first; percentages are written out, not only drawn. */
-function CategoryCard({
-  breakdown,
+/** Rows of the card, "Other" included: the tabs take the place of one (D-290). */
+const CATEGORY_ROWS = 5;
+
+/** Where the period's money went, by category or by item, each with its own trend (D-290, D-291). */
+function SpendCard({
+  snapshot,
+  period,
+  weekStart,
   money,
   onOpen,
+  onAllItems,
 }: {
-  breakdown: CategoryBreakdown;
+  snapshot: DashboardSnapshot;
+  period: DashboardPeriod;
+  weekStart: Weekday;
   money: Money;
   /** Opens the period's entries in one category; not offered for "Other" or uncategorized entries. */
   onOpen: (categoryId: string) => void;
+  onAllItems: () => void;
 }) {
   const { t, language } = useTranslation();
+  const showsBars = useShowsBars();
   const theme = useTheme();
-  const rows = breakdown.top.map((item) => ({
-    key: item.categoryId ?? 'none',
-    categoryId: item.categoryId,
-    label: categoryLabel({ id: item.categoryId, name: item.name, isDefault: item.isDefault }, t, t('transactions.uncategorized')),
-    icon: item.icon ?? 'help-circle-outline',
-    color: item.color ?? theme.colors.outline,
-    totalMinor: item.totalMinor,
-  }));
-  if (breakdown.otherMinor > 0) {
-    rows.push({
-      key: 'other',
-      categoryId: null,
-      label: t('home.categories.other'),
-      icon: 'dots-horizontal',
-      color: theme.colors.outline,
-      totalMinor: breakdown.otherMinor,
-    });
-  }
+  const [tab, setTab] = useState<SpendTab>('categories');
+  const { categories, trends } = snapshot;
+  const { rows, otherMinor } = homeShares(categories, CATEGORY_ROWS);
+  const sums = trends?.expense ?? {};
+  const past = hasPast(Object.values(sums));
+  const note = trendNote(period, trends?.ranges ?? null, past, t, language, showsBars);
+  const share = (minor: number) => t('home.categories.share', { percent: formatCount(sharePercent(minor, categories.totalMinor), language) });
   return (
     <Card mode="outlined" testID="home-categories">
       <Card.Content style={styles.categories}>
-        <Text variant="titleMedium" accessibilityRole="header" style={styles.categoriesTitle}>
+        <Text variant="titleMedium" accessibilityRole="header">
           {t('home.categories.title')}
         </Text>
-        {rows.length === 0 ? (
-          <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }} testID="home-categories-empty">
+        <SpendTabs value={tab} onChange={setTab} testID="home-spend" />
+        {tab === 'items' ? (
+          <ItemRows place="home" period={period} range={snapshot.period.range} weekStart={weekStart} stamp={snapshot} money={money} onAll={onAllItems} />
+        ) : rows.length === 0 ? (
+          <Text variant="bodyMedium" style={[styles.categoriesEmpty, { color: theme.colors.onSurfaceVariant }]} testID="home-categories-empty">
             {t('home.categories.empty')}
           </Text>
         ) : (
-          rows.map((row) => {
-            const percent = sharePercent(row.totalMinor, breakdown.totalMinor);
-            const share = t('home.categories.share', { percent: formatCount(percent, language) });
-            const categoryId = row.categoryId;
-            const content = (
-              <>
-                <View style={styles.row}>
-                  <View style={[styles.categoryIcon, { backgroundColor: withAlpha(row.color, 0.15) }]}>
-                    <Icon source={row.icon} size={16} color={row.color} />
-                  </View>
-                  <Text variant="bodyMedium" numberOfLines={1} style={styles.flex}>
-                    {row.label}
-                  </Text>
-                  <Text variant="bodyMedium" style={styles.tabular}>
-                    {money(row.totalMinor)}
-                  </Text>
-                  <Text variant="labelMedium" style={[styles.share, { color: theme.colors.onSurfaceVariant }]}>
-                    {share}
-                  </Text>
-                  {categoryId !== null ? <Icon source="chevron-right" size={18} color={theme.colors.onSurfaceVariant} /> : <View style={styles.noChevron} />}
-                </View>
-                <View style={styles.barIndent}>
-                  <AnimatedBar thin percent={Math.max(percent, 1)} color={row.color} track={theme.colors.surfaceVariant} />
-                </View>
-              </>
-            );
-            const label = `${row.label}, ${money(row.totalMinor)}, ${share}`;
-            return categoryId === null ? (
-              <View key={row.key} style={styles.categoryRow} accessible accessibilityLabel={label} testID={`home-category-${row.key}`}>
-                {content}
-              </View>
-            ) : (
-              <TouchableRipple
-                key={row.key}
-                borderless
-                style={[styles.categoryRow, styles.categoryTap]}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityHint={t('home.categories.openHint')}
-                testID={`home-category-${row.key}`}
-                onPress={() => onOpen(categoryId)}>
-                <View>{content}</View>
-              </TouchableRipple>
-            );
-          })
+          <>
+            {rows.map((item) => {
+              const { categoryId } = item;
+              return (
+                <TrendRow
+                  key={categoryId ?? NO_CATEGORY}
+                  testID={`home-category-${categoryId ?? NO_CATEGORY}`}
+                  label={categoryLabel({ id: categoryId, name: item.name, isDefault: item.isDefault }, t, t('transactions.uncategorized'))}
+                  detail={share(item.totalMinor)}
+                  icon={item.icon ?? 'help-circle-outline'}
+                  color={item.color ?? theme.colors.outline}
+                  amount={money(item.totalMinor)}
+                  money={money}
+                  sums={sums[categoryId ?? NO_CATEGORY] ?? null}
+                  compares={past}
+                  hint={t('home.categories.openHint')}
+                  onPress={categoryId === null ? undefined : () => onOpen(categoryId)}
+                />
+              );
+            })}
+            {otherMinor > 0 ? (
+              <TrendRow
+                testID="home-category-other"
+                label={t('home.categories.other')}
+                detail={share(otherMinor)}
+                icon="dots-horizontal"
+                color={theme.colors.outline}
+                amount={money(otherMinor)}
+                money={money}
+                sums={trends === null ? null : restSums(sums, rows.map((item) => item.categoryId), trends.ranges.bars.length)}
+                compares={past}
+              />
+            ) : null}
+            {note !== null ? (
+              <Text variant="bodySmall" style={[styles.categoriesNote, { color: theme.colors.onSurfaceVariant }]}>
+                {note}
+              </Text>
+            ) : null}
+          </>
         )}
       </Card.Content>
     </Card>
@@ -584,44 +592,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  // Rows of 48 with no gap: as close as they can be and still be easy to tap (D-282).
   categories: {
     paddingVertical: 10,
   },
-  categoriesTitle: {
-    marginBottom: 4,
+  categoriesEmpty: {
+    paddingVertical: 8,
   },
-  categoryRow: {
-    minHeight: 48,
-    justifyContent: 'center',
-  },
-  categoryTap: {
-    borderRadius: 12,
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-  },
-  // Keeps the amounts in one column when a row opens nothing.
-  noChevron: {
-    width: 18,
-  },
-  categoryIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barIndent: {
-    marginTop: 2,
-    marginLeft: 36,
-  },
-  tabular: {
-    fontVariant: ['tabular-nums'],
-  },
-  share: {
-    minWidth: 40,
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
+  categoriesNote: {
+    marginTop: 6,
   },
   empty: {
     alignItems: 'center',

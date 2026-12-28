@@ -173,6 +173,19 @@ appId: com.tonmoy007.pocketledger
       id: "reports-current"
     timeout: 10000
 
+# The Items tab opens on the same card, and Categories comes back (D-290, D-291).
+- scrollUntilVisible:
+    element:
+      id: "reports-spend-tab-items"
+    centerElement: true
+- tapOn:
+    id: "reports-spend-tab-items"
+- extendedWaitUntil:
+    visible:
+      id: "reports-items|reports-items-empty"
+    timeout: 10000
+- tapOn:
+    id: "reports-spend-tab-categories"
 # A category opens its entries for the month, already filtered.
 - scrollUntilVisible:
     element:
