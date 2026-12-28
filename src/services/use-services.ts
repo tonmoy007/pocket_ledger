@@ -45,6 +45,7 @@ import { createReceiptService, type ReceiptImageStore, type ReceiptService } fro
 import { createResetService, type ResetService } from './reset-service';
 import { createSettingsService, type SettingsService } from './settings-service';
 import { createReceiptMatchService, type ReceiptMatchService } from './receipt-match-service';
+import { createShopService, type ShopService } from '@/services/shop-service';
 import { createShoppingService, type ShoppingService } from './shopping-service';
 import { createTransactionService, type TransactionService } from './transaction-service';
 import { createWalletService, type WalletService } from './wallet-service';
@@ -277,6 +278,11 @@ export function useResetService(): ResetService {
       }),
     [executor],
   );
+}
+
+export function useShopService(): ShopService {
+  const { executor } = useDatabase();
+  return useMemo(() => createShopService({ db: executor }), [executor]);
 }
 
 export function useReceiptMatchService(): ReceiptMatchService {

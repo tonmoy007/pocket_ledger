@@ -4,9 +4,11 @@ import { amountDigits, amountNumber, type ItemAmount } from '@/domain/shopping/a
 import type { ItemPrices } from '@/domain/shopping/item-prices';
 import type { ItemReport } from '@/domain/shopping/item-report';
 import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
+import type { ShopNote } from '@/domain/shopping/shops';
 import type { Rhythm } from '@/domain/shopping/rhythm';
 import type { Language } from '@/domain/settings/settings';
 import { formatCount } from '@/localization/format';
+import type { ShopHint } from '@/services/shop-service';
 import type { TranslationKey, TranslationParams } from '@/localization/i18n';
 
 type T = (key: TranslationKey, params?: TranslationParams) => string;
@@ -56,4 +58,19 @@ export function fromUsualText({ fromUsualMinor }: ItemPrices, t: T, format: Mone
   if (fromUsualMinor === null) return null;
   if (fromUsualMinor === 0) return t('shopping.price.about');
   return t(fromUsualMinor > 0 ? 'shopping.price.above' : 'shopping.price.below', { amount: formatAmount(Math.abs(fromUsualMinor), format) });
+}
+
+/** "Good: dry and firm", "Avoid", or just the line. */
+export function noteText({ rating, note }: ShopNote, t: T): string {
+  if (rating === null) return note ?? '';
+  return note === null ? t(`shopping.note.${rating}`) : t('shopping.note.with', { rating: t(`shopping.note.${rating}`), note });
+}
+
+/** How the price at the shop compares: "Cheapest here", "X per kg less at Karim Store". */
+export function priceHintText({ price, unit }: Pick<ShopHint, 'price' | 'unit'>, t: T, format: MoneyFormat): string | null {
+  if (price === null || unit === null) return null;
+  if (price.kind === 'cheapest') return t('shopping.shop.hint.cheapest');
+  const per = t(`shopping.report.per.${unit}`);
+  if (price.kind === 'elsewhere') return t('shopping.shop.hint.elsewhere', { amount: formatAmount(price.lessMinor, format), per, shop: price.merchant });
+  return t('shopping.shop.hint.last', { amount: formatAmount(price.priceMinor, format), per });
 }

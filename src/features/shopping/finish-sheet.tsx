@@ -44,6 +44,7 @@ const CATEGORY_IDS = ['cat_groceries', 'cat_other'] as const;
 export function FinishSheet({
   visible,
   lines,
+  at,
   onClose,
   onSaved,
   onScan,
@@ -52,6 +53,8 @@ export function FinishSheet({
   visible: boolean;
   /** The ticked rows with their prices. */
   lines: BasketView['lines'];
+  /** The shop chosen on the list; it can still be changed. */
+  at: string | null;
   onClose: () => void;
   onSaved: (transactionId: string, amountMinor: number, trip: ShoppingTrip) => void;
   onScan: () => void;
@@ -80,7 +83,7 @@ export function FinishSheet({
   return (
     <>
       <BottomSheet visible={visible} onDismiss={onClose} testID="shopping-finish-sheet" accessibilityLabel={t('common.close')}>
-        <FinishForm lines={lines} date={date} datePicked={picked !== null} shops={defaults.shops} onPickDate={() => setPicking(true)} onSaved={onSaved} onScan={onScan} onSkip={onSkip} />
+        <FinishForm lines={lines} at={at} date={date} datePicked={picked !== null} shops={defaults.shops} onPickDate={() => setPicking(true)} onSaved={onSaved} onScan={onScan} onSkip={onSkip} />
       </BottomSheet>
       <DatePicker
         visible={picking}
@@ -106,6 +109,7 @@ function knownTotal(lines: BasketView['lines']): string {
 
 function FinishForm({
   lines,
+  at,
   date,
   datePicked,
   shops,
@@ -115,6 +119,7 @@ function FinishForm({
   onSkip,
 }: {
   lines: BasketView['lines'];
+  at: string | null;
   date: LocalDate;
   datePicked: boolean;
   shops: readonly string[];
@@ -135,7 +140,7 @@ function FinishForm({
   const [typed, setTyped] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
   const [paid, setPaid] = useState<Readonly<Record<string, string>>>({});
-  const [shop, setShop] = useState('');
+  const [shop, setShop] = useState(at ?? '');
   const wallets = useWalletChoice('expense', { usualId: usualWallet(pastTexts.entries, shop) });
   const [status, setStatus] = useState<ActionStatus>('idle');
   // The date and amount the warning was about; another date or amount is checked again.

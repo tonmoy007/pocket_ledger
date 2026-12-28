@@ -19,7 +19,7 @@ import { useLoaded } from '@/features/loop/use-loaded';
 import { formatCount } from '@/localization/format';
 import { useTranslation } from '@/localization/i18n';
 import type { AddResult, ItemOffer, ItemView, RowView, ShoppingTrip } from '@/services/shopping-service';
-import { useLedgerService, useShoppingService, useTransactionServices } from '@/services/use-services';
+import { useLedgerService, useShoppingService, useShopService, useTransactionServices } from '@/services/use-services';
 import { useCaptureStore } from '@/stores/capture-store';
 import { useReceiptScanStore } from '@/stores/receipt-scan-store';
 import { useReloadOnShoppingChange, useShoppingStore } from '@/stores/shopping-store';
@@ -30,7 +30,8 @@ import { BasketLine, BasketSheet } from './basket';
 import { FinishSheet } from './finish-sheet';
 import { ItemPicture } from './item-picture';
 import { RowSheet } from './row-sheet';
-import { amountText } from './shopping-text';
+import { ShopChoice } from './shop-choice';
+import { amountText, noteText, priceHintText } from './shopping-text';
 import { Suggestions } from './suggestions';
 
 const LAYOUT = LinearTransition.duration(DURATION.list).reduceMotion(ReduceMotion.System);
@@ -53,10 +54,14 @@ export function ShoppingListScreen() {
   const { transactions } = useTransactionServices();
   const ledgerChanged = useCaptureStore((state) => state.ledgerChanged);
   const changed = useShoppingStore((state) => state.changed);
+  const shops = useShopService();
+  const shopKey = useShoppingStore((state) => state.shopKey);
+  const setShop = useShoppingStore((state) => state.setShop);
   const load = useCallback(async () => {
     const [list, images, suggestions, basket] = [await service.list(), await service.images(), await service.suggestions(), await service.basket()];
-    return { list, images, suggestions, basket };
-  }, [service]);
+    const [places, hints] = [await shops.shops(), shopKey === null ? null : await shops.hints(shopKey, list.open.map((entry) => entry.item.id))];
+    return { list, images, suggestions, basket, places, hints };
+  }, [service, shops, shopKey]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
 
@@ -205,7 +210,8 @@ export function ShoppingListScreen() {
       />
     );
   }
-  const { list, images, suggestions, basket } = state.value;
+  const { list, images, suggestions, basket, places, hints } = state.value;
+  const at = places.find((shop) => shop.key === shopKey) ?? null;
   const { open, ticked } = list;
   const groups = groupRows(open, (entry) => entry.item.itemKind);
   const count = (value: number) => formatCount(value, language);
@@ -214,6 +220,7 @@ export function ShoppingListScreen() {
   const finish = (entry: { readonly id: string; readonly amountMinor: number } | null, trip?: ShoppingTrip, then?: () => void) => {
     setFinishing(false);
     service.finish(trip).then((cleared) => {
+      setShop(null);
       reload();
       if (entry !== null) ledgerChanged();
       then?.();
@@ -239,6 +246,9 @@ export function ShoppingListScreen() {
     const done = entry.state === 'ticked';
     const name = itemDisplayName(entry.item, language);
     const amount = entry.amount === null ? null : amountText(entry.amount, t, language);
+    const hint = done || at === null ? undefined : hints?.get(entry.item.id);
+    const priceLine = hint === undefined ? null : priceHintText(hint, t, moneyFormat);
+    const note = hint?.note == null ? null : noteText(hint.note, t);
     return (
       <MotionView key={entry.id} entering={ENTER} exiting={EXIT} layout={LAYOUT}>
         <SwipeRow
@@ -252,7 +262,7 @@ export function ShoppingListScreen() {
               rippleColor={SUBTLE_RIPPLE}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: done }}
-              accessibilityLabel={amount === null ? name : `${name}, ${amount}`}
+              accessibilityLabel={[name, amount, note, priceLine].filter((part) => part !== null).join(', ')}
               testID={`shopping-row-${entry.id}`}
               {...rowActionProps(() => menuItems(entry), () => setMenuFor(entry))}
               onPress={() => {
@@ -269,6 +279,16 @@ export function ShoppingListScreen() {
                   {entry.brand !== null ? (
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                       {entry.brand}
+                    </Text>
+                  ) : null}
+                  {note !== null ? (
+                    <Text variant="bodySmall" style={hint?.note?.rating === 'avoid' ? styles.avoid : undefined} testID={`shopping-hint-note-${entry.id}`}>
+                      {note}
+                    </Text>
+                  ) : null}
+                  {priceLine !== null ? (
+                    <Text variant="bodySmall" style={[styles.tabular, { color: hint?.price?.kind === 'cheapest' ? theme.colors.primary : theme.colors.onSurfaceVariant }]} testID={`shopping-hint-price-${entry.id}`}>
+                      {priceLine}
                     </Text>
                   ) : null}
                 </View>
@@ -391,6 +411,7 @@ export function ShoppingListScreen() {
             <StateView icon="cart-outline" title={t('shopping.empty.title')} body={t('shopping.empty.body')} testID="shopping-empty" />
           </View>
         ) : null}
+        {open.length > 0 && places.length > 0 ? <ShopChoice shops={places} chosen={at} onChoose={setShop} /> : null}
         {basket.estimate.priced > 0 ? <BasketLine estimate={basket.estimate} onPress={() => setPricing(true)} /> : null}
         {groups.map(({ group, rows }) => (
           <View key={group}>
@@ -448,6 +469,7 @@ export function ShoppingListScreen() {
       <FinishSheet
         visible={finishing}
         lines={basket.lines.filter((line) => line.row.state === 'ticked')}
+        at={at?.name ?? null}
         onClose={() => setFinishing(false)}
         onSaved={(id, amountMinor, trip) => finish({ id, amountMinor }, trip)}
         onScan={() =>
@@ -476,6 +498,7 @@ const styles = StyleSheet.create({
   main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 8 },
   amount: { minHeight: 48, minWidth: 56, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 12 },
   done: { textDecorationLine: 'line-through' },
+  avoid: { fontWeight: '700' },
   tabular: { fontVariant: ['tabular-nums'] },
   footer: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
 });

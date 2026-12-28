@@ -1,3 +1,4 @@
+import type { LocalDate } from '@/domain/date/local-date';
 import { toMerchantKey } from '@/domain/merchant/merchant-key';
 import { isItemUnit, type ItemAmount } from '@/domain/shopping/amount';
 import type { GroceryEntry } from '@/domain/shopping/item-report';
@@ -233,6 +234,12 @@ const SHOWN_PURCHASES = `(
 const UNJOINED = `(p.receipt_item_id IS NULL OR p.receipt_item_id IN
   (SELECT l.id FROM receipt_items l JOIN receipts r ON r.id = l.receipt_id WHERE r.deleted_at IS NOT NULL))`;
 
+export interface PurchaseShop {
+  readonly merchant: string;
+  readonly merchantKey: string;
+  readonly boughtOn: LocalDate;
+}
+
 export interface ShoppingRepository {
   listItems(): Promise<ItemRecord[]>;
   findItem(id: string): Promise<ItemRecord | null>;
@@ -285,6 +292,8 @@ export interface ShoppingRepository {
   setTickFacts(facts: TickFacts, now: string): Promise<void>;
   /** Shops of recent expenses in a category, latest first. */
   recentShops(categoryId: string, limit: number): Promise<string[]>;
+  /** Every named shop an item was bought at, latest first, by its latest name. */
+  purchaseShops(): Promise<PurchaseShop[]>;
   purchases(itemId: string): Promise<ShownPurchase[]>;
   /** Purchases of every item in a period, oldest first. */
   purchasesBetween(range: DateRange): Promise<ShownPurchase[]>;
@@ -558,6 +567,13 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         [categoryId, limit],
       );
       return rows.map((row) => row.merchant);
+    },
+    async purchaseShops() {
+      // The outer MAX() picks the row, so the name is the latest one.
+      return db.getAll<PurchaseShop>(
+        `SELECT merchant, merchant_key AS merchantKey, MAX(bought_on) AS boughtOn FROM ${SHOWN_PURCHASES}
+          WHERE merchant IS NOT NULL AND merchant_key IS NOT NULL GROUP BY merchant_key ORDER BY boughtOn DESC, merchant_key`,
+      );
     },
     async purchases(itemId) {
       const rows = await db.getAll<ShownPurchaseRow>(
