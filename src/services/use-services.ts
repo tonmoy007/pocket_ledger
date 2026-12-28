@@ -26,6 +26,7 @@ import { expoResetFiles } from './expo-reset-files';
 import { expoSafetyVault } from './expo-safety-vault';
 import { createDashboardService, type DashboardService } from './dashboard-service';
 import { createEntryItemsService, type EntryItemsService } from './entry-items-service';
+import { createEntryTextService, type EntryTextService } from './entry-text-service';
 import { createEntryCategoryService, type EntryCategoryService } from './entry-category-service';
 import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
@@ -128,6 +129,11 @@ export function useEntryCategoryService(): EntryCategoryService {
 export function useEntryItemsService(): EntryItemsService {
   const { executor } = useDatabase();
   return useMemo(() => createEntryItemsService(executor), [executor]);
+}
+
+export function useEntryTextService(): EntryTextService {
+  const { executor } = useDatabase();
+  return useMemo(() => createEntryTextService(executor), [executor]);
 }
 
 export function useLineCategoryService(): LineCategoryService {

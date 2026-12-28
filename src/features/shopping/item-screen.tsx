@@ -24,6 +24,7 @@ import { SUBTLE_RIPPLE } from '@/theme/motion';
 
 import { IconSheet } from './icon-sheet';
 import { ItemPicture } from './item-picture';
+import { NamesSheet } from './names-sheet';
 import { PurchaseRows } from './purchase-rows';
 import { boughtText, coverageText } from './shopping-text';
 import { useMergeItems } from './use-merge-items';
@@ -43,7 +44,7 @@ export function ItemScreen() {
   const load = useCallback(() => service.item(id), [service, id]);
   const { state, reload } = useLoaded(load);
   useReloadOnShoppingChange(reload);
-  const [sheet, setSheet] = useState<'icon' | 'rename' | 'merge' | 'every' | null>(null);
+  const [sheet, setSheet] = useState<'icon' | 'names' | 'rename' | 'merge' | 'every' | null>(null);
   const close = useCallback(() => setSheet(null), []);
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
@@ -51,7 +52,10 @@ export function ItemScreen() {
   const { item, image, otherNames, purchases, quiet, recent, rhythm, today } = state.value;
   const name = itemDisplayName(item, language);
   const nameKey = itemNameKey(name);
-  const also = otherNames.filter((other) => itemNameKey(other) !== nameKey).slice(0, NAMES_SHOWN);
+  // The user's own names first: the bundled ones are only spellings.
+  const others = otherNames.filter((other) => other.key !== nameKey).sort((a, b) => Number(b.own) - Number(a.own));
+  const also = others.slice(0, NAMES_SHOWN).map((other) => other.label).join(', ');
+  const hidden = others.length - NAMES_SHOWN;
   const failed = () => useToastStore.getState().show({ message: t('shopping.error.save'), tone: 'error' });
 
   const addToList = () => {
@@ -85,11 +89,23 @@ export function ItemScreen() {
           <Text variant="headlineSmall" accessibilityRole="header" testID="shopping-item-name">
             {name}
           </Text>
-          {also.length > 0 ? (
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-              {t('shopping.item.also', { names: also.join(', ') })}
-            </Text>
-          ) : null}
+          <TouchableRipple
+            borderless
+            rippleColor={SUBTLE_RIPPLE}
+            style={styles.also}
+            accessibilityRole="button"
+            accessibilityHint={others.length > 0 ? t('shopping.names.change') : undefined}
+            testID="shopping-item-names"
+            onPress={() => setSheet('names')}>
+            <View style={styles.alsoRow}>
+              <Text variant="bodyMedium" style={[styles.alsoText, { color: others.length > 0 ? theme.colors.onSurfaceVariant : theme.colors.primary }]}>
+                {others.length === 0
+                  ? t('shopping.names.none')
+                  : t('shopping.item.also', { names: hidden > 0 ? t('shopping.names.more', { names: also, n: formatCount(hidden, language) }) : also })}
+              </Text>
+              <Icon source={others.length > 0 ? 'pencil-outline' : 'plus'} size={16} color={theme.colors.primary} />
+            </View>
+          </TouchableRipple>
         </View>
       </View>
 
@@ -154,6 +170,18 @@ export function ItemScreen() {
       </View>
 
       <IconSheet item={item} image={image} visible={sheet === 'icon'} onClose={close} onChanged={reload} />
+      <NamesSheet
+        itemId={item.id}
+        name={name}
+        others={others}
+        visible={sheet === 'names'}
+        onClose={close}
+        onChanged={() => {
+          reload();
+          changed();
+        }}
+        onMerge={() => setSheet('merge')}
+      />
       <MergeSheet
         item={item}
         visible={sheet === 'merge'}
@@ -358,6 +386,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 16, gap: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  also: { alignSelf: 'flex-start', borderRadius: 8, minHeight: 44, justifyContent: 'center' },
+  alsoRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  alsoText: { flexShrink: 1 },
   /** `PressableScale` fills its parent, so this gives it its size. */
   picture: { width: 56, height: 56 },
   emptyHistory: { marginTop: 8 },

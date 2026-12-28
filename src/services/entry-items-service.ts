@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createActionLogRepository } from '@/db/repositories/action-log-repository';
 import { createCategoryRepository } from '@/db/repositories/category-repository';
 import { createReceiptLinkRepository } from '@/db/repositories/receipt-link-repository';
+import { createShoppingRepository } from '@/db/repositories/shopping-repository';
 import { createReceiptRepository } from '@/db/repositories/receipt-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
 import { fitsType } from '@/domain/category/category';
@@ -10,6 +11,7 @@ import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import { groupPastItems, type PastItem } from '@/domain/transaction/past-items';
 import { itemsFromLines, itemsSum, toItemInputs, type EntryItemInput } from '@/domain/transaction/entry-items';
 import type { ReceiptDetail } from '@/domain/transaction/transaction';
+import { PAST_LINES } from '@/services/line-category-service';
 import { insertLink, removeLink } from '@/services/receipt-link-service';
 
 /**
@@ -25,9 +27,6 @@ export interface ItemListFacts {
   readonly merchant: string | null;
 }
 
-/** How far back suggestions look. */
-const PAST_LINES = 5_000;
-
 export interface EntryItemsService {
   /** What was bought before, from receipts and typed lists. */
   past(): Promise<readonly PastItem[]>;
@@ -35,7 +34,10 @@ export interface EntryItemsService {
 
 export function createEntryItemsService(db: SqlExecutor): EntryItemsService {
   return {
-    past: async () => groupPastItems(await createReceiptRepository(db).boughtLines(PAST_LINES)),
+    async past() {
+      const names = await createShoppingRepository(db).listNames();
+      return groupPastItems(await createReceiptRepository(db).boughtLines(PAST_LINES), new Map(names.map((name) => [name.nameKey, name.itemId])));
+    },
   };
 }
 

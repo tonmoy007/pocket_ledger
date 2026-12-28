@@ -161,6 +161,9 @@ export function GroupsPanel({ bottomInset }: { bottomInset: number }) {
       <Button mode="text" icon="tag-text-outline" testID="groups-learned" onPress={() => router.push('/settings/learned')}>
         {t('settings.learned')}
       </Button>
+      <Button mode="text" icon="basket-outline" testID="groups-items" onPress={() => router.push('/shopping/items')}>
+        {t('shopping.items.title')}
+      </Button>
 
       <Portal>
         <FormDialog visible={naming !== null} onDismiss={() => setNaming(null)} testID="group-name-dialog">

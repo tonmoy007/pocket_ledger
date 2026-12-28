@@ -9,6 +9,9 @@ import { MotionView } from '@/components/motion-view';
 import { fitsType, type Category } from '@/domain/category/category';
 import { UNTRACKED_CATEGORY_ID } from '@/domain/category/default-categories';
 import type { CategoryGroup } from '@/domain/category/groups';
+import { toLocalDate } from '@/domain/date/local-date';
+import { reasonKey } from '@/features/receipt/line-categories';
+import type { LineReason } from '@/domain/lines/detector';
 import { toBengaliDigits } from '@/domain/money/money';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { itemNameKey } from '@/domain/shopping/item-name';
@@ -29,10 +32,11 @@ import { formatCount } from '@/localization/format';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import type { LineDetector } from '@/services/line-category-service';
 import { useEntryItemsService, useGroupService, useLineCategoryService, useShoppingService, useTransactionServices } from '@/services/use-services';
+import { systemClock } from '@/utils/clock';
 import { DURATION, SUBTLE_RIPPLE } from '@/theme/motion';
 
 type Money = (minor: number) => string;
-type Filed = Pick<EntryItem, 'categoryId' | 'itemKind' | 'categorySource'>;
+type Filed = Pick<EntryItem, 'categoryId' | 'itemKind' | 'categorySource'> & { readonly reason?: LineReason };
 
 const NOT_FILED: Filed = { categoryId: null, itemKind: null, categorySource: null };
 const MAX_OFFERS = 6;
@@ -74,7 +78,7 @@ function fileByName(detector: LineDetector | null, name: string): Filed {
   const found = detector.detect([{ id: 'item', name, totalMinor: null }], { shopType: null, fallbackCategoryId: '' }).get('item');
   return found === undefined || found.band !== 'sure' || !detector.allowed.has(found.categoryId)
     ? NOT_FILED
-    : { categoryId: found.categoryId, itemKind: found.itemKind, categorySource: found.source };
+    : { categoryId: found.categoryId, itemKind: found.itemKind, categorySource: found.source, reason: found.reason };
 }
 
 /**
@@ -300,9 +304,10 @@ function ItemForm({
   const typedKey = itemNameKey(draft.name);
   const as = filed !== null && (filed.picked || filed.nameKey === typedKey) ? filed.as : fileByName(help.detector, draft.name);
   const { values, problems } = readItemDraft(draft);
+  const today = useMemo(() => toLocalDate(systemClock()), []);
   const offers = useMemo(
-    () => offerPastItems(help.past, { text: draft.name, merchant, taken, limit: MAX_OFFERS }).filter((offer) => offer.key !== typedKey || draft.amount.length === 0),
-    [help.past, draft.name, draft.amount, merchant, taken, typedKey],
+    () => offerPastItems(help.past, { text: draft.name, merchant, taken, today, limit: MAX_OFFERS }).filter((offer) => offer.key !== typedKey || draft.amount.length === 0),
+    [help.past, draft.name, draft.amount, merchant, taken, today, typedKey],
   );
 
   // Common item names that were never bought before; they fill only the name.
@@ -324,8 +329,10 @@ function ItemForm({
   const use = (offer: ItemOffer) => {
     setDraft(draftOfItem(offer));
     const allowed = offer.categoryId !== null && (help.detector === null || help.detector.allowed.has(offer.categoryId));
-    setFiled(allowed ? { nameKey: offer.key, as: { categoryId: offer.categoryId, itemKind: offer.itemKind, categorySource: 'memory' }, picked: false } : null);
+    setFiled(allowed ? { nameKey: offer.key, as: { categoryId: offer.categoryId, itemKind: offer.itemKind, categorySource: 'memory', reason: { kind: 'memory' } }, picked: false } : null);
   };
+  // Said only for a guess from the user's own items; the bundled list needs no reason here.
+  const why = as.reason?.kind === 'memory' || as.reason?.kind === 'like' ? reasonKey(as.reason) : null;
   const submit = (then: (item: EntryItem) => void) => {
     if (values === null) {
       setShowProblems(true);
@@ -421,6 +428,11 @@ function ItemForm({
           onPress={() => setPicking(true)}>
           {as.categoryId === null ? t('entry.items.sameCategory', { category: nameOf(entryCategoryId) }) : nameOf(as.categoryId)}
         </Button>
+        {why !== null ? (
+          <HelperText type="info" style={styles.why} testID="entry-item-category-why">
+            {t(why.key, why.params)}
+          </HelperText>
+        ) : null}
       </ScrollView>
       <View style={styles.actions}>
         {item !== null ? (
@@ -492,6 +504,7 @@ const styles = StyleSheet.create({
   offer: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, minHeight: 48, maxWidth: 200, justifyContent: 'center' },
   fields: { flexDirection: 'row', gap: 12 },
   categoryContent: { justifyContent: 'flex-start', minHeight: 48 },
+  why: { marginTop: -8 },
   actions: { flexDirection: 'row', gap: 12 },
   action: { flex: 1 },
 });

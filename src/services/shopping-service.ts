@@ -25,7 +25,8 @@ import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domai
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
 import { MAX_ITEMS_AT_ONCE, parseItemInput, resolveAmount, splitItems } from '@/domain/shopping/parse-input';
 import { hideUntil, isOften, MAX_SKIPS, overdueDays, quietReason, rhythmOf, suggestState, tripLead, type BoughtOn, type Quiet, type Rhythm } from '@/domain/shopping/rhythm';
-import { closeSpelling, findSamePair, pairKey } from '@/domain/shopping/similar';
+import { findSamePair, pairKey } from '@/domain/shopping/similar';
+import { matchRank } from '@/domain/suggest/name-match';
 import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import type { DateRange } from '@/domain/transaction/transaction-query';
 import { createItemBook, nameSchema, ShoppingError } from '@/services/shopping-items';
@@ -103,10 +104,17 @@ export interface ItemsView {
   readonly question: { readonly keep: ItemView; readonly other: ItemView } | null;
 }
 
+export interface OtherName {
+  readonly key: string;
+  readonly label: string;
+  /** The user's own, so it can be corrected or taken off. A bundled name always finds its item. */
+  readonly own: boolean;
+}
+
 export interface ItemDetail {
   readonly today: LocalDate;
   readonly item: ItemView;
-  readonly otherNames: readonly string[];
+  readonly otherNames: readonly OtherName[];
   readonly image: string | null;
   readonly times: number;
   /** Null while there is too little history or no steady gap. */
@@ -193,6 +201,10 @@ export interface ShoppingService {
   item(itemId: string): Promise<ItemDetail>;
   report(itemId: string, period: ItemReportPeriod): Promise<ItemReportView>;
   rename(itemId: string, name: string): Promise<void>;
+  /** Adds another name the item goes by, or puts it in place of the user's own name `replaces` (D-278). */
+  saveName(itemId: string, name: string, replaces: string | null): Promise<void>;
+  /** Takes one of the user's own names off the item. What was bought stays. */
+  removeName(itemId: string, nameKey: string): Promise<void>;
   setIcon(itemId: string, icon: string | null): Promise<void>;
   setImage(itemId: string, jpegBase64: string): Promise<void>;
   /** Moves names, purchases and rows of `otherId` to `keepId`. */
@@ -265,6 +277,12 @@ const undoSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
+/** A name the user may change: not the one shown, and not one the bundled list gives the item anyway. */
+function isOwnName(item: ItemRecord, name: ItemNameRecord): boolean {
+  if (item.name !== null && itemNameKey(item.name) === name.nameKey) return false;
+  return item.builtinKey === null || builtinByName(name.nameKey)?.key !== item.builtinKey;
+}
+
 /** Newest first, like the purchases it gets. */
 function purchasesWithGaps(purchases: readonly ShownPurchase[]): ItemDetail['purchases'] {
   const days = [...new Set(purchases.map((purchase) => purchase.boughtOn))];
@@ -289,6 +307,21 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
     const row = await repo.findRow(id);
     if (row === null) throw new ShoppingError('NOT_FOUND');
     return row;
+  }
+
+  /** A name belongs to one item (D-217), also one the bundled list gives to an item in use. */
+  async function nameIsFree(repo: ShoppingRepository, itemId: string, nameKey: string): Promise<void> {
+    const taken = await repo.findName(nameKey);
+    if (taken !== null && taken.itemId !== itemId) throw new ShoppingError('NAME_TAKEN');
+    const builtin = builtinByName(nameKey);
+    const item = builtin === null ? null : await repo.findItemByBuiltin(builtin.key);
+    if (item !== null && item.id !== itemId) throw new ShoppingError('NAME_TAKEN');
+  }
+
+  async function ownNameOrThrow(repo: ShoppingRepository, item: ItemRecord, nameKey: string): Promise<void> {
+    const name = await repo.findName(nameKey);
+    if (name === null || name.itemId !== item.id) throw new ShoppingError('NOT_FOUND');
+    if (!isOwnName(item, name)) throw new ShoppingError('INVALID_INPUT');
   }
 
   async function putOnList(repo: ShoppingRepository, item: ItemRecord, typed: ItemAmount | null, now: string): Promise<AddResult> {
@@ -411,6 +444,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const repo = createShoppingRepository(deps.db);
       const items = new Map((await repo.listItems()).map((item) => [item.id, item]));
       const names = await repo.listNames();
+      const times = new Map((await repo.uses()).map((use) => [use.itemId, use.times]));
       const taken = new Set(names.map((name) => name.nameKey));
       const candidates: { offer: ItemOffer; names: string[] }[] = [];
       for (const [itemId, own] of namesByItem(names)) {
@@ -421,13 +455,13 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         const keys = builtinLabels(builtin).flatMap((label) => itemNameKey(label) ?? []);
         if (!keys.some((key) => taken.has(key))) candidates.push({ offer: { key: builtin.key, itemId: null, builtinKey: builtin.key, name: null, icon: null }, names: keys });
       }
-      // Exact, then the start of a name, then the start of a later word, then a likely misspelling.
-      const rank = (names: readonly string[]) =>
-        names.includes(typed) ? 0 : names.some((name) => name.startsWith(typed)) ? 1 : names.some((name) => name.includes(` ${typed}`)) ? 2 : names.some((name) => closeSpelling(name, typed)) ? 3 : 4;
       return candidates
-        .map((candidate) => ({ offer: candidate.offer, rank: rank(candidate.names) }))
-        .filter((candidate) => candidate.rank < 4)
-        .sort((a, b) => a.rank - b.rank)
+        .flatMap(({ offer, names: own }) => {
+          const rank = matchRank(own, typed);
+          return rank === null ? [] : [{ offer, rank, times: times.get(offer.itemId ?? '') ?? 0 }];
+        })
+        // Among equal matches, what is bought most.
+        .sort((a, b) => a.rank - b.rank || b.times - a.times)
         .slice(0, MAX_OFFERS)
         .map((candidate) => candidate.offer);
     },
@@ -616,7 +650,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       return {
         today: today(),
         item,
-        otherNames: names.map((name) => name.label),
+        otherNames: names.map((name) => ({ key: name.nameKey, label: name.label, own: isOwnName(item, name) })),
         image,
         times: new Set(purchases.map((purchase) => purchase.boughtOn)).size,
         rhythm,
@@ -641,14 +675,32 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         const nameKey = label.success ? itemNameKey(label.data) : null;
         if (!label.success || nameKey === null) throw new ShoppingError('INVALID_INPUT');
         await itemOrThrow(repo, itemId);
-        const taken = await repo.findName(nameKey);
-        if (taken !== null && taken.itemId !== itemId) throw new ShoppingError('NAME_TAKEN');
-        const builtin = builtinByName(nameKey);
-        const item = builtin === null ? null : await repo.findItemByBuiltin(builtin.key);
-        if (item !== null && item.id !== itemId) throw new ShoppingError('NAME_TAKEN');
+        await nameIsFree(repo, itemId, nameKey);
         // The old names stay, so typing one still finds this item.
         await repo.addName({ nameKey, itemId, label: label.data, source: 'typed' }, now);
         await repo.setItemName(itemId, label.data, now);
+      });
+    },
+
+    saveName(itemId, name, replaces) {
+      return write(async (repo, now) => {
+        const label = nameSchema.safeParse(name);
+        const nameKey = label.success ? itemNameKey(label.data) : null;
+        if (!label.success || nameKey === null) throw new ShoppingError('INVALID_INPUT');
+        const item = await itemOrThrow(repo, itemId);
+        await nameIsFree(repo, itemId, nameKey);
+        if (replaces !== null) {
+          await ownNameOrThrow(repo, item, replaces);
+          await repo.deleteName(replaces);
+        }
+        await repo.addName({ nameKey, itemId, label: label.data, source: 'typed' }, now);
+      });
+    },
+
+    removeName(itemId, nameKey) {
+      return write(async (repo) => {
+        await ownNameOrThrow(repo, await itemOrThrow(repo, itemId), nameKey);
+        await repo.deleteName(nameKey);
       });
     },
 

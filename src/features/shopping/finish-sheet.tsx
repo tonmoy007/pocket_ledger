@@ -14,6 +14,9 @@ import { formatAmountForInput, MAX_AMOUNT_MINOR, parseAmountToMinor } from '@/do
 import { basketEstimate } from '@/domain/shopping/basket';
 import { itemDisplayName } from '@/domain/shopping/item-list';
 import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
+import { PayeeOffers } from '@/features/suggest/text-offers';
+import { useEntryTexts } from '@/features/suggest/use-entry-texts';
+import { usualWallet } from '@/domain/transaction/past-texts';
 import { useWalletChoice } from '@/features/wallets/use-wallet-choice';
 import { WalletPicker } from '@/features/wallets/wallet-picker';
 import { formatCount, formatDate } from '@/localization/format';
@@ -123,13 +126,14 @@ function FinishForm({
   const { t, language, moneyFormat } = useTranslation();
   const theme = useTheme();
   const { transactions } = useTransactionServices();
-  const wallets = useWalletChoice('expense');
+  const pastTexts = useEntryTexts('expense');
   const [id] = useState(randomUUID);
   // What was bought when the sheet opened: saving clears the list underneath.
   const [bought] = useState(lines);
   const [suggested] = useState(() => knownTotal(lines));
   const [text, setText] = useState(suggested);
   const [shop, setShop] = useState('');
+  const wallets = useWalletChoice('expense', { usualId: usualWallet(pastTexts.entries, shop) });
   const [status, setStatus] = useState<ActionStatus>('idle');
   // The date and amount the warning was about; another date or amount is checked again.
   const [warned, setWarned] = useState<string | null>(null);
@@ -194,7 +198,10 @@ function FinishForm({
           </HelperText>
         ) : null}
         <TextInput mode="outlined" dense label={t('shopping.finish.shop')} value={shop} maxLength={ENTRY_TEXT_LIMITS.merchant} testID="shopping-finish-shop" onChangeText={setShop} />
-        {shops.length > 0 ? (
+        {/* While another shop is typed, the ones that fit it; otherwise the latest, to tap on and off. */}
+        {merchant !== null && !shops.includes(merchant) ? (
+          <PayeeOffers history={pastTexts} text={shop} categoryId={CATEGORY_IDS[0]} testID="shopping-finish-offers" onPick={setShop} />
+        ) : shops.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.shops} contentContainerStyle={styles.chips}>
             {shops.map((name, index) => (
               <SelectChip key={name} mode={name === merchant ? 'flat' : 'outlined'} selected={name === merchant} showSelectedCheck={false} testID={`shopping-finish-shop-${index}`} onPress={() => setShop(name === merchant ? '' : name)}>

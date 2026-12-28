@@ -254,6 +254,39 @@ describe('shopping list (P5 step 1)', () => {
     await expect(service.rename(eggs.itemId, '  ')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  it('adds, corrects and removes the other names of an item (D-278)', async () => {
+    const eggs = added(await service.add('eggs'));
+    await service.add('salt');
+    const own = async () => (await service.item(eggs.itemId)).otherNames.filter((name) => name.own).map((name) => name.label);
+    expect(await own()).toEqual([]);
+
+    await service.saveName(eggs.itemId, ' Farm  fresh ', null);
+    expect(await own()).toEqual(['Farm fresh']);
+    expect(await service.add('farm fresh')).toMatchObject({ status: 'on_list', row: { item: { id: eggs.itemId } } });
+    expect((await service.offers('fresh'))[0]).toMatchObject({ itemId: eggs.itemId });
+
+    await service.saveName(eggs.itemId, 'Farm freshly', 'farm fresh');
+    expect(await own()).toEqual(['Farm freshly']);
+
+    // A name of another item, one the bundled list gives, and nonsense.
+    await expect(service.saveName(eggs.itemId, 'lobon', null)).rejects.toMatchObject({ code: 'NAME_TAKEN' });
+    await expect(service.saveName(eggs.itemId, 'lobon', 'farm freshly')).rejects.toMatchObject({ code: 'NAME_TAKEN' });
+    expect(await own()).toEqual(['Farm freshly']);
+    await expect(service.saveName(eggs.itemId, '  ', null)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(service.removeName(eggs.itemId, 'nothing')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    await service.removeName(eggs.itemId, 'farm freshly');
+    expect(await own()).toEqual([]);
+    expect(await service.add('farm freshly')).toMatchObject({ status: 'added' });
+  });
+
+  it('never takes off the name an item is shown by', async () => {
+    const { itemId } = added(await service.add('zorba'));
+    await service.rename(itemId, 'Zorba refill');
+    await expect(service.removeName(itemId, 'zorba refill')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect((await service.item(itemId)).otherNames.map(({ label, own }) => [label, own])).toEqual([['zorba', true], ['Zorba refill', false]]);
+  });
+
   it('sets an icon or a photo, and refuses anything else', async () => {
     const { itemId } = added(await service.add('onion'));
     await service.setImage(itemId, 'QUJD');

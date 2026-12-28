@@ -5,10 +5,13 @@ import { categoryPartsOf } from '@/domain/lines/category-parts';
 import type { EntryItemInput } from '@/domain/transaction/entry-items';
 import type { ManualEntryInput } from '@/domain/transaction/manual-entry';
 import { createEntryItemsService } from '@/services/entry-items-service';
+import { createEntryTextService } from '@/services/entry-text-service';
 import { createLedgerService, type LedgerService } from '@/services/ledger-service';
+import { createLineCategoryService } from '@/services/line-category-service';
 import { createReceiptLinkService } from '@/services/receipt-link-service';
 import { createReceiptMatchService } from '@/services/receipt-match-service';
 import { createReceiptService } from '@/services/receipt-service';
+import { createShoppingService } from '@/services/shopping-service';
 import { createTransactionService, type TransactionService } from '@/services/transaction-service';
 
 import { createTestDatabase, type TestDatabase } from '../helpers/node-sqlite-executor';
@@ -210,6 +213,38 @@ describe('items typed on an entry (D-271)', () => {
 
   it('offers what was bought before', async () => {
     await service.addManual(entry({ items: [RICE] }));
-    expect(await createEntryItemsService(db.executor).past()).toMatchObject([{ name: 'Rice', totalMinor: 40_000, categoryId: 'cat_groceries', times: 1 }]);
+    expect(await createEntryItemsService(db.executor).past()).toMatchObject([{ name: 'Rice', totalMinor: 40_000, categoryId: 'cat_groceries', days: ['2026-12-28'] }]);
+  });
+
+  it('offers earlier payees and descriptions of the same type, newest first, without deleted entries (D-275)', async () => {
+    const texts = createEntryTextService(db.executor);
+    await service.addManual(entry({ description: 'Weekly bazaar' }));
+    await service.addManual(entry({ id: 'later', merchant: 'Uber', transactionDate: '2026-12-29', categoryId: 'cat_transportation' }));
+    await service.addManual(entry({ id: 'blank', merchant: null }));
+    await service.addManual(entry({ id: 'pay', type: 'income', merchant: 'Office', categoryId: 'cat_salary' }));
+    await service.addManual(entry({ id: 'gone', merchant: 'Mistake' }));
+    await db.executor.run("UPDATE transactions SET deleted_at = 'x' WHERE id = 'gone'");
+    expect((await texts.past('expense')).map(({ merchant, description, categoryId, date }) => [merchant, description, categoryId, date])).toEqual([
+      ['Uber', null, 'cat_transportation', '2026-12-29'],
+      ['Agora', 'Weekly bazaar', 'cat_food', '2026-12-28'],
+    ]);
+    expect((await texts.past('income')).map(({ merchant }) => merchant)).toEqual(['Office']);
+  });
+
+  it('files an item where it was filed before, also under another name of it (D-277)', async () => {
+    const guess = async (name: string) =>
+      (await createLineCategoryService({ db: db.executor, newId, clock }).prepare()).detect([{ id: 'x', name, totalMinor: null }], { shopType: null, fallbackCategoryId: 'cat_other' }).get('x');
+    const shopping = createShoppingService({ db: db.executor, newId, clock });
+    await service.addManual(entry({ items: [item('Zorba', 40_000, 'cat_education')] }));
+    expect(await guess('zorba')).toMatchObject({ categoryId: 'cat_education', band: 'sure' });
+    expect(await guess('Kwix')).toMatchObject({ source: 'fallback' });
+
+    const added = await shopping.add('Zorba');
+    if (added.status !== 'added') throw new Error('not added');
+    await shopping.saveName(added.item.id, 'Kwix', null);
+    expect(await guess('Kwix')).toMatchObject({ categoryId: 'cat_education', source: 'memory' });
+    // Both names are one offer now.
+    await service.addManual(entry({ id: 'f', transactionDate: '2026-12-29', items: [item('Kwix', 30_000)] }));
+    expect(await createEntryItemsService(db.executor).past()).toMatchObject([{ name: 'Kwix', categoryId: 'cat_education', days: ['2026-12-29', '2026-12-28'] }]);
   });
 });

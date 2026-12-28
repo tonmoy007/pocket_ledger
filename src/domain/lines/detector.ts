@@ -1,4 +1,5 @@
 import { SHOP_TYPE_CATEGORY, matchLineList, type LineList, type ShopType } from './builtin-list';
+import { leftUnderEntry, likeEarlierNames, placedBefore, type ItemHistory } from './history';
 import { ITEM_KIND_CATEGORY, type ItemKind } from './item-kinds';
 import { LEARNED_SURE_PROBABILITY, predictLearned, type LearnedModel } from './learned';
 import { lineKey } from './normalize';
@@ -6,10 +7,12 @@ import { lineKey } from './normalize';
 /**
  * Finds a category for each receipt line (D-105, D-106). Layers, first answer wins:
  *
- * 1. memory: a line name the user placed before (item aliases);
+ * 1. memory: a line name the user placed before (item aliases), or another name of that item;
  * 2. list: the bundled word, phrase and brand list;
  * 3. shop: what the shop type says (a pharmacy line is health);
- * 4. learned: a character model trained on the user's own fixes;
+ * 4. learned: the category the item was left under before, then names that share words with it
+ *    (D-277), then a character model trained on the user's own fixes. Names clearly like earlier
+ *    ones go before an unsure list match and the shop type;
  * 5. model: an optional local model may pick among the offered categories (stub: falls through);
  * 6. fallback: the entry's category, marked unsure.
  *
@@ -27,6 +30,8 @@ export type LineReason =
   | { readonly kind: 'list'; readonly key: string }
   | { readonly kind: 'shop'; readonly shopType: ShopType }
   | { readonly kind: 'learned' }
+  /** It shares words with this earlier name. */
+  | { readonly kind: 'like'; readonly name: string }
   | { readonly kind: 'model' }
   | { readonly kind: 'user' }
   | { readonly kind: 'fallback' };
@@ -58,6 +63,8 @@ export interface DetectContext {
   /** Live expense categories that can be offered. A layer that names another one falls through. */
   readonly allowed: ReadonlySet<string>;
   readonly memory: ReadonlyMap<string, MemoryEntry>;
+  /** What earlier items say (D-277). */
+  readonly history?: ItemHistory | null;
   readonly list?: LineList;
   readonly shopType: ShopType | null;
   readonly learned: LearnedModel | null;
@@ -77,7 +84,18 @@ export function detectLine(line: DetectLine, context: DetectContext): LineCatego
     }
   }
 
+  const history = context.history ?? null;
+  const before = history === null ? undefined : placedBefore(history, line.name);
+  if (before !== undefined && ok(before.categoryId)) {
+    return { ...before, source: 'memory', band: 'sure', reason: { kind: 'memory' } };
+  }
+
+  const alike = history === null ? null : likeEarlierNames(history, line.name, context.allowed);
+  const byWords: LineCategory | null =
+    alike === null ? null : { categoryId: alike.categoryId, itemKind: null, source: 'learned', band: alike.sure ? 'sure' : 'unsure', reason: { kind: 'like', name: alike.name } };
+
   const listed = matchLineList(line.name, context.list);
+  if (byWords?.band === 'sure' && listed?.sure !== true) return byWords;
   if (listed !== null && ok(ITEM_KIND_CATEGORY[listed.kind])) {
     return {
       categoryId: ITEM_KIND_CATEGORY[listed.kind],
@@ -92,6 +110,10 @@ export function detectLine(line: DetectLine, context: DetectContext): LineCatego
     const byShop = SHOP_TYPE_CATEGORY[context.shopType];
     if (ok(byShop)) return { categoryId: byShop, itemKind: null, source: 'shop', band: 'sure', reason: { kind: 'shop', shopType: context.shopType } };
   }
+
+  const left = history === null ? undefined : leftUnderEntry(history, line.name);
+  if (ok(left)) return { categoryId: left, itemKind: null, source: 'learned', band: 'sure', reason: { kind: 'memory' } };
+  if (byWords !== null) return byWords;
 
   if (key !== null && context.learned !== null) {
     const guess = predictLearned(context.learned, key, context.allowed);

@@ -70,7 +70,8 @@ export function BakiEntryScreen() {
   const amountOk = amountMinor !== null && amountMinor > 0;
   const nameOk = partyId !== null || normalizeCategoryName(name).length > 0;
   const typed = normalizeCategoryName(name).toLocaleLowerCase('en');
-  const matches = parties.filter((balance) => typed.length > 0 && balance.party.name.toLocaleLowerCase('en').includes(typed)).slice(0, 4);
+  // With nothing typed, the people already in the notebook.
+  const matches = parties.filter((balance) => balance.party.name.toLocaleLowerCase('en').includes(typed)).slice(0, 4);
   const open = chosen === null ? null : kind === 'repaid_to_me' ? chosen.owesMe.openMinor : kind === 'repaid_by_me' ? chosen.iOwe.openMinor : null;
 
   const save = async () => {

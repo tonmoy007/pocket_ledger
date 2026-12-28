@@ -115,6 +115,15 @@ Transactions tab (src/features/transactions/transactions-screen.tsx, transaction
 
 `EntryItemsCard` edits a plain list; nothing is written until Save. `TransactionService.addManual` and `update` hand the list to `src/services/entry-items-service.ts`, which stores it in the entry's own transaction as a `receipts` row with `typed = 1`, its items and one link. The migration 016 triggers then count it by category. Lists are never changed in place: an edit writes a new one and removes the old one under the same action group. The rules are pure: `entry-items.ts` (drafts, sum, amount) and `past-items.ts` (suggestions) in `src/domain/transaction`.
 
+### Suggestions from earlier entries (D-274 to D-279)
+
+All of it is read only and computed on the phone from the ledger; there is no table and no cache to keep right.
+
+- `src/domain/suggest`: `name-match.ts` (how typed text matches a name, one rule for every list) and `recency.ts` (how fast old use fades).
+- `src/domain/transaction/past-texts.ts` ranks payees and descriptions and finds the usual wallet. `EntryTextService` reads the entries, `useEntryTexts` holds them for a form, `PayeeOffers` and `DescriptionOffers` in `src/features/suggest` draw them.
+- `src/domain/transaction/past-items.ts` ranks items. `src/domain/lines/history.ts` answers "where was this item filed before" for the line detector, for scanned and typed lines alike.
+- The other names of an item come from `item_names`; both the item ranking and the category history use them, so a name added on the item page helps everywhere at once.
+
 ## Ledger: detail, edit, delete and undo
 
 ```text
