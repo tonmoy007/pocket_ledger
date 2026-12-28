@@ -11,7 +11,7 @@ Owner request: "add a tab view in where your money went one tab shows the catego
 | `src/services/spend-trends.ts`, `item-trend-service.ts` | One query per period for categories; items load when their tab opens. Both are cached with the other derived figures |
 | `src/features/trends/` | The tabs, the row and the item list, shared by Home and Reports |
 
-Tests check that the categories add up to the total of every period, that a shared receipt counts once, and that each query stays inside the 50 ms budget on 20,000 entries.
+Tests check that the categories add up to the total of every period, that a shared receipt counts once. The category queries stay inside the 50 ms budget on 20,000 entries. The generated ledger holds no receipt lines; timed apart, 1,000 receipts of 20 lines in six months took about 190 ms in Node the first time, then the result is cached.
 
 Left out: a full page per trend, a list of things no longer bought, notifications.
 
