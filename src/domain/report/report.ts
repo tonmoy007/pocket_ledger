@@ -1,5 +1,6 @@
 import { currentPeriod, type CategoryBreakdown, type CategoryTotal, type Weekday } from '@/domain/dashboard/dashboard';
 import { addDays, daysBetween, makeLocalDate, type LocalDate } from '@/domain/date/local-date';
+import type { PeriodSums, TrendRanges, Trends } from '@/domain/report/spend-trend';
 import type { DateRange, TransactionSummary } from '@/domain/transaction/transaction-query';
 import type { TransactionListItem } from '@/domain/transaction/transaction';
 
@@ -198,6 +199,13 @@ export function trendRanges(period: ReportSpan, range: DateRange, weekStart: Wee
   return Array.from({ length: count }, (_, index) => shiftRange(period, range, index - (count - 1), weekStart));
 }
 
+/** The ranges a row's trend is worked out over (D-290). Null for a custom range, which has no periods before it. */
+export function spendTrendRanges(period: ReportSpan, range: DateRange, today: LocalDate, weekStart: Weekday): TrendRanges | null {
+  if (period === 'custom') return null;
+  const { current, previous } = reportComparison(period, range, today, weekStart);
+  return { current, before: previous, bars: trendRanges(period, range, weekStart) };
+}
+
 function safe(value: number): number {
   if (!Number.isSafeInteger(value)) throw new RangeError('Total is outside the safe integer range');
   return value;
@@ -239,6 +247,8 @@ export interface ReportSnapshot {
   /** Empty for a custom range. */
   readonly trend: readonly Bucket[];
   readonly categories: { readonly expense: CategoryBreakdown; readonly income: CategoryBreakdown };
+  /** Each category's and group's own trend (D-290). Null for a custom range. */
+  readonly spendTrends: (Trends & { readonly groups: Readonly<Record<string, PeriodSums>> }) | null;
   /** Expenses by parent group (D-107), largest first; categories with no group come last as `null`. */
   readonly groups: readonly GroupTotal[];
   readonly largest: readonly TransactionListItem[];

@@ -31,6 +31,7 @@ import { createEntryCategoryService, type EntryCategoryService } from './entry-c
 import { createGroupService, type GroupService } from './group-service';
 import { createHabitService, type HabitService } from './habit-service';
 import { createInsightService, type InsightService } from './insight-service';
+import { createItemTrendService, type ItemTrendService } from './item-trend-service';
 import { createLedgerService, type LedgerService } from './ledger-service';
 import { createLimitService, type LimitService } from './limit-service';
 import { createLineCategoryService, type LineCategoryService } from './line-category-service';
@@ -144,6 +145,11 @@ export function useLineCategoryService(): LineCategoryService {
 export function useLimitService(): LimitService {
   const { executor } = useDatabase();
   return useMemo(() => createLimitService({ db: executor, newId: randomUUID }), [executor]);
+}
+
+export function useItemTrendService(): ItemTrendService {
+  const { executor } = useDatabase();
+  return useMemo(() => createItemTrendService(executor), [executor]);
 }
 
 export function useReportService(): ReportService {

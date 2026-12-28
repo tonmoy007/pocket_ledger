@@ -15,15 +15,18 @@ import {
   groupTotals,
   reportComparison,
   reportRange,
+  spendTrendRanges,
   totalsFor,
   trendRanges,
   type ReportPeriod,
   type ReportSpan,
   type ReportSnapshot,
 } from '@/domain/report/report';
+import { groupSums } from '@/domain/report/spend-trend';
 import { ALL_TRANSACTIONS, type DateRange, type TransactionQuery } from '@/domain/transaction/transaction-query';
 import { systemClock, type Clock } from '@/utils/clock';
 
+import { loadTrends } from './spend-trends';
 import { createDerivedCache, type DerivedCache } from './derived-cache';
 
 export type ReportRequest =
@@ -84,7 +87,7 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportSpan, ra
   // Weeks and months trend over a few weeks or months: daily rows are few. Years use monthly rows.
   const perTrend = trend.length === 0 ? [] : period === 'year' ? repository.monthlyTotals(trendSpan) : repository.dailyTotals(trendSpan);
   const lines = createLineCategoryRepository(db);
-  const [totals, currentTotals, previousTotals, bucketRows, trendRows, expense, income, largest, hasTransactions, groupOf, groups] = await Promise.all([
+  const [totals, currentTotals, previousTotals, bucketRows, trendRows, expense, income, largest, hasTransactions, groupOf, groups, trends] = await Promise.all([
     repository.summarize(query(range)),
     repository.summarize(query(comparison.current)),
     repository.summarize(query(comparison.previous)),
@@ -96,6 +99,7 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportSpan, ra
     repository.hasAny(),
     lines.categoryGroups(),
     lines.listGroups(),
+    loadTrends(repository, spendTrendRanges(period, range, today, weekStart)),
   ]);
   const days = daysCounted(range, today);
   return {
@@ -113,6 +117,8 @@ async function compute(db: SqlExecutor, today: LocalDate, period: ReportSpan, ra
       expense: breakdown(expense, REPORT_CATEGORY_LIMIT),
       income: breakdown(income, REPORT_CATEGORY_LIMIT),
     },
+    spendTrends:
+      trends === null ? null : { ...trends, groups: groupSums(trends.expense, groupOf, new Set(groups.map((group) => group.id)), trends.ranges.bars.length) },
     groups: groupTotals(expense, groupOf, groups),
     largest,
     // Spending so far over the days so far: a past period uses all its days, a running one stops at today.
