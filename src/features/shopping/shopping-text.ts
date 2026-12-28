@@ -1,5 +1,7 @@
 import { daysBetween, type LocalDate } from '@/domain/date/local-date';
+import { formatAmount, type MoneyFormat } from '@/domain/money/money';
 import { amountDigits, amountNumber, type ItemAmount } from '@/domain/shopping/amount';
+import type { ItemPrices } from '@/domain/shopping/item-prices';
 import type { ItemReport } from '@/domain/shopping/item-report';
 import { ENTRY_TEXT_LIMITS } from '@/domain/transaction/manual-entry';
 import type { Rhythm } from '@/domain/shopping/rhythm';
@@ -47,4 +49,11 @@ export function coverageText({ times, pricedTimes, spentMinor }: ItemReport, t: 
   if (spentMinor === 0) return t('shopping.report.noPrices');
   if (pricedTimes === times) return t(times === 1 ? 'shopping.report.priced.one' : 'shopping.report.priced.all', { n: formatCount(times, language) });
   return t('shopping.report.priced', { n: formatCount(pricedTimes, language), total: formatCount(times, language) });
+}
+
+/** "X less than usual", or null while there are too few prices to know what is usual. */
+export function fromUsualText({ fromUsualMinor }: ItemPrices, t: T, format: MoneyFormat): string | null {
+  if (fromUsualMinor === null) return null;
+  if (fromUsualMinor === 0) return t('shopping.price.about');
+  return t(fromUsualMinor > 0 ? 'shopping.price.above' : 'shopping.price.below', { amount: formatAmount(Math.abs(fromUsualMinor), format) });
 }

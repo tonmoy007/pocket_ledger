@@ -26,7 +26,7 @@ import { IconSheet } from './icon-sheet';
 import { ItemPicture } from './item-picture';
 import { NamesSheet } from './names-sheet';
 import { PurchaseRows } from './purchase-rows';
-import { boughtText, coverageText } from './shopping-text';
+import { boughtText, coverageText, fromUsualText } from './shopping-text';
 import { useMergeItems } from './use-merge-items';
 
 const NAMES_SHOWN = 3;
@@ -49,8 +49,9 @@ export function ItemScreen() {
 
   if (state.status === 'loading') return <StateView loading title={t('shopping.item.title')} />;
   if (state.status === 'error') return <StateView tone="error" icon="alert-circle-outline" title={t('shopping.item.gone')} />;
-  const { item, image, otherNames, purchases, quiet, recent, rhythm, today } = state.value;
+  const { item, image, otherNames, prices, purchases, quiet, recent, rhythm, today } = state.value;
   const name = itemDisplayName(item, language);
+  const usual = prices === null ? null : fromUsualText(prices, t, moneyFormat);
   const nameKey = itemNameKey(name);
   // The user's own names first: the bundled ones are only spellings.
   const others = otherNames.filter((other) => other.key !== nameKey).sort((a, b) => Number(b.own) - Number(a.own));
@@ -124,10 +125,25 @@ export function ItemScreen() {
           onPress={() => router.push({ pathname: '/shopping/report/[id]', params: { id: item.id } })}>
           <View style={styles.reportRow}>
             <View style={styles.flex}>
+              {prices !== null ? (
+                <View style={styles.price} testID="shopping-item-price">
+                  <Text variant="labelLarge" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
+                    {t('shopping.price.last', { date: shortDate(prices.last.date, language, today) })}
+                  </Text>
+                  <Text variant="titleLarge" style={styles.tabular}>
+                    {`${formatAmount(prices.last.priceMinor, moneyFormat)} ${t(`shopping.report.per.${prices.unit}`)}`}
+                  </Text>
+                  {usual !== null ? (
+                    <Text variant="bodyMedium" style={styles.tabular}>
+                      {usual}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
               <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
                 {t('shopping.report.period.months3')}
               </Text>
-              <Text variant="titleLarge" style={styles.tabular}>
+              <Text variant={prices === null ? 'titleLarge' : 'titleMedium'} style={styles.tabular}>
                 {recent.spentMinor > 0 ? formatAmount(recent.spentMinor, moneyFormat) : boughtText(recent, t, language)}
               </Text>
               <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]}>
@@ -392,6 +408,7 @@ const styles = StyleSheet.create({
   /** `PressableScale` fills its parent, so this gives it its size. */
   picture: { width: 56, height: 56 },
   emptyHistory: { marginTop: 8 },
+  price: { marginBottom: 12 },
   report: { borderRadius: 16, borderWidth: 1 },
   reportRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   tabular: { fontVariant: ['tabular-nums'] },

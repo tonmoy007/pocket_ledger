@@ -14,7 +14,7 @@ export const AMOUNT_COLUMNS = {
   pocket_checks: ['total_minor', 'expected_minor'],
   pot_allocations: ['amount_minor', 'income_amount_minor'],
   pots: ['target_minor'],
-  receipt_items: ['unit_price_minor', 'total_minor'],
+  receipt_items: ['unit_price_minor', 'total_minor', 'discount_minor'],
   receipts: ['subtotal_minor', 'tax_minor', 'discount_minor', 'rounding_minor', 'total_minor'],
   recurring_expenses: ['amount_minor'],
   shopping_items: ['expected_minor'],

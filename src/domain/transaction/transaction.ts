@@ -76,6 +76,8 @@ export interface ReceiptLine {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly totalMinor: number;
+  /** Taken off on the line itself, when `totalMinor` is still without it (D-300). */
+  readonly discountMinor: number | null;
   /** Category the line counts under (D-270); null counts under the entry's own. */
   readonly categoryId: string | null;
   /** `unsure` until the user confirms it: it counts under the entry's own category till then. */

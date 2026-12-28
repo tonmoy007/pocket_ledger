@@ -20,6 +20,7 @@ import { contains } from '@/domain/report/report';
 import { addAmounts, ITEM_UNITS, MAX_AMOUNT_BASE, sameKind, type ItemAmount } from '@/domain/shopping/amount';
 import { basketEstimate, PRICE_MAX_AGE_DAYS, rowPrice, type BasketEstimate, type RowPrice } from '@/domain/shopping/basket';
 import { explainedSpending, groupBy, itemReport, itemReportRange, type ItemReport, type ItemReportPeriod } from '@/domain/shopping/item-report';
+import { itemPrices, type ItemPrices } from '@/domain/shopping/item-prices';
 import { isItemIcon } from '@/domain/shopping/item-icons';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { cleanItemName, itemNameKey } from '@/domain/shopping/item-name';
@@ -66,6 +67,8 @@ export interface ShoppingTrip {
   /** Null keeps the day each item was ticked. */
   readonly boughtOn: LocalDate | null;
   readonly merchant: string | null;
+  /** What some of the items cost, if the user typed it. A row without one keeps what it had. */
+  readonly prices?: readonly { readonly rowId: string; readonly paidMinor: number }[];
 }
 
 export interface FinishedTrip {
@@ -123,6 +126,7 @@ export interface ItemDetail {
   readonly quiet: Quiet | null;
   /** The report of the last three months, for the line that opens it. */
   readonly recent: ItemReport;
+  readonly prices: ItemPrices | null;
   /** Newest first. `gapDays` is the time since the purchase before it, null for the first day. */
   readonly purchases: readonly (ShownPurchase & { readonly gapDays: number | null })[];
 }
@@ -133,6 +137,8 @@ export interface ItemReportView {
   readonly item: ItemView;
   readonly image: string | null;
   readonly report: ItemReport;
+  /** From the last 12 months, whatever the period. */
+  readonly prices: ItemPrices | null;
   /** From the whole history, not only the period. */
   readonly rhythm: Rhythm | null;
   /** In the period, newest first. */
@@ -200,6 +206,8 @@ export interface ShoppingService {
   images(): Promise<ReadonlyMap<string, string>>;
   item(itemId: string): Promise<ItemDetail>;
   report(itemId: string, period: ItemReportPeriod): Promise<ItemReportView>;
+  /** The user says that an unusual price is of the same kind, or takes it back (D-302). */
+  setPriceChecked(purchaseId: string, checked: boolean): Promise<void>;
   rename(itemId: string, name: string): Promise<void>;
   /** Adds another name the item goes by, or puts it in place of the user's own name `replaces` (D-278). */
   saveName(itemId: string, name: string, replaces: string | null): Promise<void>;
@@ -241,6 +249,7 @@ const tripSchema = z.object({
     .max(ENTRY_TEXT_LIMITS.merchant)
     .transform((text) => (text.length === 0 ? null : text))
     .nullable(),
+  prices: z.array(z.object({ rowId: z.string().min(1), paidMinor: z.number().int().min(1).max(MAX_AMOUNT_MINOR) })).default([]),
 });
 const rowInputSchema = z.object({
   amount: amountSchema.nullable(),
@@ -291,6 +300,11 @@ function purchasesWithGaps(purchases: readonly ShownPurchase[]): ItemDetail['pur
     const previous = before.get(purchase.boughtOn);
     return { ...purchase, gapDays: previous === undefined ? null : daysBetween(previous, purchase.boughtOn) };
   });
+}
+
+/** Purchases come newest first; prices of one day keep the order they were bought in. */
+function pricesOf(purchases: readonly ShownPurchase[], today: LocalDate): ItemPrices | null {
+  return itemPrices([...purchases].reverse(), today);
 }
 
 export function createShoppingService(deps: ShoppingServiceDeps): ShoppingService {
@@ -573,8 +587,11 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         const rowIds = (await repo.listRows()).filter((row) => row.state === 'ticked').map((row) => row.id);
         const before = trip === undefined ? [] : await repo.tickFacts(rowIds);
         if (trip !== undefined) {
-          const { boughtOn, merchant } = tripSchema.parse(trip);
-          for (const facts of before) await repo.setTickFacts({ rowId: facts.rowId, boughtOn: boughtOn ?? facts.boughtOn, merchant }, now);
+          const { boughtOn, merchant, prices } = tripSchema.parse(trip);
+          const paid = new Map(prices.map((price) => [price.rowId, price.paidMinor]));
+          for (const facts of before) {
+            await repo.setTickFacts({ rowId: facts.rowId, boughtOn: boughtOn ?? facts.boughtOn, merchant, paidMinor: paid.get(facts.rowId) ?? facts.paidMinor }, now);
+          }
         }
         for (const id of rowIds) await repo.setRowState(id, 'cleared', now);
         return { rowIds, before };
@@ -656,6 +673,7 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
         rhythm,
         quiet: rhythm === null ? null : quietReason({ rhythm, today: today(), ...skipped }),
         recent: itemReport(purchases.filter((purchase) => contains(recent, purchase.boughtOn))),
+        prices: pricesOf(purchases, today()),
         purchases: purchasesWithGaps(purchases),
       };
     },
@@ -666,7 +684,13 @@ export function createShoppingService(deps: ShoppingServiceDeps): ShoppingServic
       const [purchases, image] = [await repo.purchases(itemId), await repo.image(itemId)];
       const range = itemReportRange(period, today());
       const shown = purchasesWithGaps(purchases).filter((purchase) => contains(range, purchase.boughtOn));
-      return { today: today(), range, item, image, report: itemReport(shown), rhythm: rhythmOf(purchases, item.buyEveryDays), purchases: shown };
+      return { today: today(), range, item, image, report: itemReport(shown), prices: pricesOf(purchases, today()), rhythm: rhythmOf(purchases, item.buyEveryDays), purchases: shown };
+    },
+
+    setPriceChecked(purchaseId, checked) {
+      return write(async (repo, now) => {
+        if (!(await repo.setPriceChecked(purchaseId, checked, now))) throw new ShoppingError('NOT_FOUND');
+      });
     },
 
     rename(itemId, name) {

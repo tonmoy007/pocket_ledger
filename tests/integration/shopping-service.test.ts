@@ -143,6 +143,24 @@ describe('shopping list (P5 step 1)', () => {
     expect(await count('transactions')).toBe(0);
   });
 
+  it('keeps the prices typed when shopping ends, and Undo takes them back (D-304)', async () => {
+    now = new Date(2026, 11, 1, 9);
+    const [rice, salt] = [added(await service.add('rice 5 kg')), added(await service.add('salt'))];
+    await service.tick(rice.rowId);
+    await service.tick(salt.rowId);
+    const paid = async (id: string) => (await service.item(id)).purchases.map((purchase) => purchase.paidMinor);
+    const trip = { boughtOn: null, merchant: 'Karim Store', prices: [{ rowId: rice.rowId, paidMinor: 42_500 }] };
+    const finished = await service.finish(trip);
+    expect([await paid(rice.itemId), await paid(salt.itemId)]).toEqual([[42_500], [null]]);
+    expect((await service.item(rice.itemId)).prices).toMatchObject({ unit: 'kg', last: { priceMinor: 8_500, merchant: 'Karim Store' }, usualMinor: null, cheapest: null });
+    expect(await count('transactions')).toBe(0);
+
+    await service.unfinish(finished);
+    expect(await paid(rice.itemId)).toEqual([null]);
+    await expect(service.finish({ ...trip, prices: [{ rowId: rice.rowId, paidMinor: 0 }] })).rejects.toThrow();
+    expect((await service.list()).ticked).toHaveLength(2);
+  });
+
   it('offers the shops groceries were bought at, latest first and once each', async () => {
     const entry = (id: string, merchant: string | null, day: string, category = 'cat_groceries', deleted: string | null = null) =>
       db.executor.run(

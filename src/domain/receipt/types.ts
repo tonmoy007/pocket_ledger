@@ -45,6 +45,11 @@ export interface ParsedItem {
   /** Line total exactly as printed, unless `totalSuggested`. */
   readonly totalMinor: number;
   /**
+   * The discount printed on the line, when `totalMinor` is still without it (D-300). The receipt takes
+   * it off once, in its totals; only the price of the item needs it.
+   */
+  readonly discountMinor?: number;
+  /**
    * True when the printed line total could not be read and `totalMinor` is quantity × unit price.
    * Such a line always needs review and says so on the review screen.
    */

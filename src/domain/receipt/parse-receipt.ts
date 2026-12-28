@@ -340,6 +340,7 @@ interface ItemNumbers {
   readonly quantity: number | null;
   readonly unitPriceMinor: number | null;
   readonly needsReview: boolean;
+  readonly discountMinor?: number;
 }
 
 function readPair(candidate: NumberToken, totalMinor: number): ItemNumbers {
@@ -423,7 +424,9 @@ function readColumns(read: readonly NumberToken[], totalMinor: number, hasDiscou
       (amount) => Math.abs(amount - Math.round((first.scaled * (outer.minor ?? 0)) / QUANTITY_SCALE)) <= (first.decimals === 2 ? weighedRounding(first, outer) : 0),
     )
   ) {
-    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false };
+    const gross = Math.abs(total.minor - Math.round((first.scaled * outer.minor) / QUANTITY_SCALE)) <= (first.decimals === 2 ? weighedRounding(first, outer) : 0);
+    const discount = gross && middle.minor > 0 && middle.minor < total.minor ? { discountMinor: middle.minor } : {};
+    return { consumed: 4, quantity: quantityValue(first), unitPriceMinor: outer.minor, needsReview: false, ...discount };
   }
 
   const multiplies = productMatches(outer, middle, total) || productMatches(middle, outer, total);
@@ -479,6 +482,7 @@ function readItem(tail: RowTail, hasDiscountColumn: boolean, nameOverride?: read
     totalMinor,
     needsReview: columns.needsReview || digitsInName || tail.suggested === true,
     ...(tail.suggested ? { totalSuggested: true as const } : {}),
+    ...(columns.discountMinor !== undefined && !tail.suggested ? { discountMinor: columns.discountMinor } : {}),
   };
 }
 
@@ -889,6 +893,16 @@ function fromCardSlip(slip: CardSlip, receiptDate: string | null): ParsedReceipt
   };
 }
 
+/**
+ * Keeps the discounts found on the lines only when the receipt's own discount bears them out. The
+ * third of four columns can also be VAT, which is not off the price.
+ */
+function withLineDiscounts(items: readonly ParsedItem[], discountMinor: number | null, hasDiscountColumn: boolean): readonly ParsedItem[] {
+  const sum = items.reduce((total, item) => total + (item.discountMinor ?? 0), 0);
+  if (sum === 0 || (discountMinor !== null && (sum === discountMinor || (hasDiscountColumn && sum < discountMinor)))) return items;
+  return items.map(({ discountMinor: _unproven, ...item }) => item);
+}
+
 export function parseReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions): ParsedReceipt {
   const slip = rows.some((row) => isTableHeader(row.text)) ? null : readCardSlip(rows, (row) => shopNameOf(row.text));
   if (slip) return fromCardSlip(slip, findDate(rows, options.today));
@@ -1184,7 +1198,7 @@ function readReceipt(rows: readonly ReceiptRow[], options: ParseReceiptOptions, 
     kind: 'receipt',
     merchant: findMerchant(rows, headerIndex >= 0 ? headerTop : itemsStart),
     receiptDate: findDate(rows, options.today),
-    items: checkedItems,
+    items: withLineDiscounts(checkedItems, discountMinor, hasDiscountColumn),
     subtotalMinor,
     taxMinor,
     discountMinor,

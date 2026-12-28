@@ -5,7 +5,7 @@ import { matchLineList } from '@/domain/lines/builtin-list';
 import { builtinByName, builtinItem, builtinItems, builtinLabels } from '@/domain/shopping/item-list';
 import { itemNameKey } from '@/domain/shopping/item-name';
 import { guessItem, isClearGuess, lineAmount, lineNames, shopCode, type GuessCandidate, type LineNames } from '@/domain/shopping/receipt-line';
-import { createItemBook } from '@/services/shopping-items';
+import { createItemBook, ShoppingError } from '@/services/shopping-items';
 import type { ItemOffer } from '@/services/shopping-service';
 import { systemClock, toUtcTimestamp, type Clock } from '@/utils/clock';
 
@@ -72,6 +72,11 @@ export interface ReceiptMatchService {
   /** Moves every line with an answered name to its item, remembers it, and clears the bought rows. */
   confirm(input: ConfirmInput): Promise<Confirmed>;
   undoConfirm(confirmed: Confirmed): Promise<void>;
+  /**
+   * Gives a line an item of its own (D-302), with every other line of its printed name when
+   * `wholeName` is set; only then is the name remembered. `undoConfirm` takes it back.
+   */
+  separate(input: { readonly lineId: string; readonly name: string; readonly wholeName: boolean }): Promise<Confirmed>;
 }
 
 export interface ReceiptMatchServiceDeps {
@@ -125,7 +130,7 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
     const current = await repo.linePurchase(line.lineId);
     if (current?.itemId === item.id) return;
     await detach(repo, line.lineId, now);
-    const facts = { lineId: line.lineId, amount: lineAmount(line.name, line.quantity, item.usualUnit), paidMinor: line.totalMinor, merchant: line.merchant };
+    const facts = { lineId: line.lineId, amount: lineAmount(line.name, line.quantity, item.usualUnit), paidMinor: line.totalMinor - (line.discountMinor ?? 0), merchant: line.merchant };
     // A second line of the same item is the same shopping: same day, no second tick.
     const [sibling] = await repo.purchasesOnReceipt(line.receiptId, item.id);
     const tick = sibling === undefined ? await repo.tickNear(item.id, line.boughtOn) : null;
@@ -287,6 +292,22 @@ export function createReceiptMatchService(deps: ReceiptMatchServiceDeps): Receip
         for (const { key, choice } of answers) await answer(repo, lines, key, choice, now);
         const rows = receiptId === null ? [] : await clearRows(repo, receiptId, now);
         return { names, rows };
+      });
+    },
+
+    separate({ lineId, name, wholeName }) {
+      return write(async (repo, now) => {
+        const lines = nameLines(await repo.receiptLines());
+        const own = lines.find(({ line }) => line.lineId === lineId);
+        const key = own?.names.key ?? null;
+        if (own === undefined || key === null) throw new ShoppingError('NOT_FOUND');
+        const moved = wholeName ? lines.filter(({ names }) => names.key === key) : [own];
+        const remembered = (await repo.receiptNames()).get(key);
+        const item = await book.resolveItem(repo, name, now);
+        if (item.id === own.line.itemId) throw new ShoppingError('NAME_TAKEN');
+        if (wholeName) await repo.setReceiptName(key, item.id, now);
+        for (const { line } of moved) await attach(repo, line, item, now);
+        return { names: [{ key, remembered, lines: moved.map(({ line }) => ({ lineId: line.lineId, itemId: line.itemId })) }], rows: [] };
       });
     },
 

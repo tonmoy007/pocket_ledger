@@ -360,6 +360,25 @@ describe('parseReceipt: layouts from real Dhaka supershop receipts (synthetic co
     expect(parsed.receiptDate).toBe('2026-12-05');
   });
 
+  describe('discounts on the lines (D-300)', () => {
+    const memo = (header: string, totals: readonly string[], amount = '790.00') =>
+      parse(['SAMPLE BAZAR', 'Bill Date: 05-12-2026', header, 'Sample Milk Powder 1.0000 790.00 50.00 ' + amount, 'Sample Salt 2.0000 40.00 0.00 80.00', ...totals]).items.map((item) => item.discountMinor);
+
+    it('keeps one that the amount is still without, when the receipt takes it off below', () => {
+      const totals = ['Sub Total 870.00', 'Discount 50.00', 'Net Payable 820.00'];
+      expect(memo('Item Qty Price Disc Amount', totals)).toEqual([5000, undefined]);
+      expect(memo('Item Qty Price Amount', totals)).toEqual([5000, undefined]);
+      // More was taken off than the lines say: a member's discount, for example.
+      expect(memo('Item Qty Price Disc Amount', ['Sub Total 870.00', 'Discount 70.00', 'Net Payable 800.00'])).toEqual([5000, undefined]);
+    });
+
+    it('leaves out one that the amount already has, and a third column that is not a discount', () => {
+      expect(memo('Item Qty Price Disc Amount', ['Sub Total 820.00', 'Net Payable 820.00'], '740.00')).toEqual([undefined, undefined]);
+      expect(memo('Item Qty Price VAT Amount', ['Sub Total 870.00', 'VAT 50.00', 'Net Payable 920.00'])).toEqual([undefined, undefined]);
+      expect(memo('Item Qty Price VAT Amount', ['Sub Total 870.00', 'Discount 70.00', 'Net Payable 800.00'])).toEqual([undefined, undefined]);
+    });
+  });
+
   // Synthetic copies of what the owner's receipts of December 2026 showed (docs/milestones/m3.md).
   const family = (labelledSubtotal: string) => [
     'SAMPLE FAMILY MART',

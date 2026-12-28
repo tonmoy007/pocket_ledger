@@ -60,4 +60,12 @@ describe('receipt lines as items', () => {
     const own = name === 'egg' ? 'eggs_dairy' : 'other';
     expect(isClearGuess(words, { kind: own, names: [name] }, (word) => kinds[word] ?? null)).toBe(clear);
   });
+
+  it.each([["Enriched Eggs 12's", 1, 12], ['Enriched Eggs 12’s', 2, 24], ["Eggs 6 's Box", 1, 6]])('reads the count of %s', (name, quantity, pieces) => {
+    expect(lineAmount(name, quantity, 'piece')).toEqual({ base: pieces, unit: 'piece' });
+  });
+
+  it("does not take a shop's or a brand's name for a count", () => {
+    expect(lineAmount("Farmer's Eggs", 3, 'piece')).toEqual({ base: 3, unit: 'piece' });
+  });
 });

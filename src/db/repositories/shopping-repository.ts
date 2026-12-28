@@ -61,6 +61,7 @@ export interface TickFacts {
   readonly rowId: string;
   readonly boughtOn: string;
   readonly merchant: string | null;
+  readonly paidMinor: number | null;
 }
 
 export interface ItemUse {
@@ -88,6 +89,11 @@ export interface ShownPurchase extends Purchase {
   readonly entryId: string | null;
   /** The list row it was ticked from. */
   readonly rowId: string | null;
+  readonly lineId: string | null;
+  /** The name on the receipt line or in the typed list. */
+  readonly printed: string | null;
+  /** The user said that its unusual price is of the same kind (D-302). */
+  readonly priceChecked: boolean;
 }
 
 /** A line of a live receipt that cost something, with the item it counts for. */
@@ -99,6 +105,7 @@ export interface ReceiptLineRecord {
   readonly name: string;
   readonly quantity: number | null;
   readonly totalMinor: number;
+  readonly discountMinor: number | null;
   readonly itemKind: string | null;
   /** Null while unmatched, and when its item was removed. */
   readonly itemId: string | null;
@@ -107,6 +114,7 @@ export interface ReceiptLineRecord {
 /** A priced line of a receipt or typed list behind a live expense, with the item it is matched to. */
 export interface BoughtLineRecord {
   readonly name: string;
+  /** Without the discount printed on the line. */
   readonly totalMinor: number;
   readonly receiptId: string;
   /** The day of the entry; of the earliest one when entries share the receipt, so a line counts once. */
@@ -171,6 +179,9 @@ interface ShownPurchaseRow extends PurchaseRow {
   receipt_id: string | null;
   entry_id: string | null;
   row_id: string | null;
+  line_id: string | null;
+  printed: string | null;
+  price_checked: number;
 }
 
 function toAmount(row: AmountColumns): ItemAmount | null {
@@ -202,7 +213,9 @@ function toPurchase(row: PurchaseRow): Purchase {
  * it: what it added is left out here, and a tick it had joined shows its own amount again (D-225).
  */
 const SHOWN_PURCHASES = `(
-  SELECT p.id, p.item_id, p.bought_on, p.source, p.created_at, p.rowid AS seq, p.shopping_item_id AS row_id,
+  SELECT p.id, p.item_id, p.bought_on, p.source, p.created_at, p.rowid AS seq, p.shopping_item_id AS row_id, p.price_checked,
+         CASE WHEN r.deleted_at IS NULL THEN l.id END AS line_id,
+         CASE WHEN r.deleted_at IS NULL THEN l.name END AS printed,
          CASE WHEN r.deleted_at IS NULL THEN p.amount_base ELSE s.amount_base END AS amount_base,
          CASE WHEN r.deleted_at IS NULL THEN p.unit ELSE s.unit END AS unit,
          CASE WHEN r.deleted_at IS NULL THEN p.paid_minor END AS paid_minor,
@@ -286,6 +299,8 @@ export interface ShoppingRepository {
   /** Every purchase of an item, also those of deleted receipts. */
   allPurchaseIds(itemId: string): Promise<string[]>;
   movePurchase(id: string, itemId: string, now: string): Promise<void>;
+  /** Returns whether there was such a purchase. */
+  setPriceChecked(id: string, checked: boolean, now: string): Promise<boolean>;
   uses(): Promise<ItemUse[]>;
   /** The day and amount of every purchase that counts, for finding rhythms. */
   purchaseDays(): Promise<{ readonly itemId: string; readonly boughtOn: string; readonly amount: ItemAmount | null }[]>;
@@ -340,10 +355,10 @@ async function forgetSkips(db: SqlExecutor, itemId: string, boughtOn: string): P
   );
 }
 
-const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id, entry_id, row_id';
+const SHOWN_COLUMNS = 'id, item_id, bought_on, amount_base, unit, source, paid_minor, merchant, merchant_key, receipt_id, entry_id, row_id, line_id, printed, price_checked';
 
 function toShownPurchase(row: ShownPurchaseRow): ShownPurchase {
-  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id, entryId: row.entry_id, rowId: row.row_id };
+  return { ...toPurchase(row), paidMinor: row.paid_minor, merchant: row.merchant, merchantKey: row.merchant_key, receiptId: row.receipt_id, entryId: row.entry_id, rowId: row.row_id, lineId: row.line_id, printed: row.printed, priceChecked: row.price_checked === 1 };
 }
 
 export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
@@ -521,17 +536,17 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
       const facts: TickFacts[] = [];
       for (const rowId of rowIds) {
         const row = await db.getFirst<TickFacts>(
-          "SELECT shopping_item_id AS rowId, bought_on AS boughtOn, merchant FROM item_purchases WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
+          "SELECT shopping_item_id AS rowId, bought_on AS boughtOn, merchant, paid_minor AS paidMinor FROM item_purchases WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
           [rowId],
         );
         if (row !== null) facts.push(row);
       }
       return facts;
     },
-    async setTickFacts({ rowId, boughtOn, merchant }, now) {
+    async setTickFacts({ rowId, boughtOn, merchant, paidMinor }, now) {
       await db.run(
-        "UPDATE item_purchases SET bought_on = ?, merchant = ?, merchant_key = ?, updated_at = ? WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
-        [boughtOn, merchant, merchantKeyOf(merchant), now, rowId],
+        "UPDATE item_purchases SET bought_on = ?, merchant = ?, merchant_key = ?, paid_minor = ?, updated_at = ? WHERE shopping_item_id = ? AND source = 'tick' AND receipt_item_id IS NULL",
+        [boughtOn, merchant, merchantKeyOf(merchant), paidMinor, now, rowId],
       );
     },
     async recentShops(categoryId, limit) {
@@ -560,7 +575,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
         name: string; total_minor: number; receipt_id: string; day: string; amount_base: number | null; unit: string | null;
         item_id: string | null; item_name: string | null; builtin_key: string | null; icon: string | null;
       }>(
-        `SELECT l.name, l.total_minor, l.receipt_id, e.day, p.amount_base, p.unit, i.id AS item_id, i.name AS item_name, i.builtin_key, i.icon
+        `SELECT l.name, l.total_minor - COALESCE(l.discount_minor, 0) AS total_minor, l.receipt_id, e.day, p.amount_base, p.unit, i.id AS item_id, i.name AS item_name, i.builtin_key, i.icon
            FROM (SELECT x.receipt_id, MIN(t.transaction_date) AS day
                    FROM transaction_receipts x
                    JOIN transactions t ON t.id = x.transaction_id
@@ -634,6 +649,9 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     async movePurchase(id, itemId, now) {
       await db.run('UPDATE item_purchases SET item_id = ?, updated_at = ? WHERE id = ?', [itemId, now, id]);
     },
+    async setPriceChecked(id, checked, now) {
+      return (await db.run('UPDATE item_purchases SET price_checked = ?, updated_at = ? WHERE id = ?', [checked ? 1 : 0, now, id])).changes > 0;
+    },
     async purchaseDays() {
       const rows = await db.getAll<AmountColumns & { item_id: string; bought_on: string }>(`SELECT item_id, bought_on, amount_base, unit FROM ${SHOWN_PURCHASES} ORDER BY bought_on, seq`);
       return rows.map((row) => ({ itemId: row.item_id, boughtOn: row.bought_on, amount: toAmount(row) }));
@@ -652,7 +670,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     async receiptLines(receiptId) {
       return db.getAll<ReceiptLineRecord>(
         `SELECT l.id AS lineId, l.receipt_id AS receiptId, COALESCE(r.receipt_date, substr(r.created_at, 1, 10)) AS boughtOn, r.merchant,
-                l.name, l.quantity, l.total_minor AS totalMinor, l.item_kind AS itemKind, i.id AS itemId
+                l.name, l.quantity, l.total_minor AS totalMinor, l.discount_minor AS discountMinor, l.item_kind AS itemKind, i.id AS itemId
            FROM receipt_items l
            JOIN receipts r ON r.id = l.receipt_id
            LEFT JOIN item_purchases p ON p.receipt_item_id = l.id
@@ -692,7 +710,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async joinLine(purchaseId, line, now) {
       await db.run(
-        `UPDATE item_purchases SET receipt_item_id = ?, paid_minor = ?, merchant = ?, merchant_key = ?,
+        `UPDATE item_purchases SET receipt_item_id = ?, paid_minor = ?, merchant = ?, merchant_key = ?, price_checked = 0,
                 amount_base = COALESCE(?, amount_base), unit = COALESCE(?, unit), updated_at = ? WHERE id = ?`,
         [line.lineId, line.paidMinor, line.merchant, merchantKeyOf(line.merchant), line.amount?.base ?? null, line.amount?.unit ?? null, now, purchaseId],
       );
@@ -707,7 +725,7 @@ export function createShoppingRepository(db: SqlExecutor): ShoppingRepository {
     },
     async leaveLine(purchaseId, now) {
       await db.run(
-        `UPDATE item_purchases SET receipt_item_id = NULL, paid_minor = NULL, merchant = NULL, merchant_key = NULL,
+        `UPDATE item_purchases SET receipt_item_id = NULL, paid_minor = NULL, merchant = NULL, merchant_key = NULL, price_checked = 0,
                 amount_base = (SELECT s.amount_base FROM shopping_items s WHERE s.id = item_purchases.shopping_item_id),
                 unit = (SELECT s.unit FROM shopping_items s WHERE s.id = item_purchases.shopping_item_id), updated_at = ? WHERE id = ?`,
         [now, purchaseId],

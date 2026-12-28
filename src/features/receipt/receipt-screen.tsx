@@ -279,6 +279,11 @@ function ReceiptBody({ view, categories, lineItems, onChanged }: { onChanged: ()
                             {`${formatQuantity(item.quantity, language)} × ${money(item.unitPriceMinor)}`}
                           </Text>
                         ) : null}
+                        {item.discountMinor !== null ? (
+                          <Text variant="bodySmall" style={[styles.tabular, { color: theme.colors.onSurfaceVariant }]} testID={`receipt-item-${index}-discount`}>
+                            {t('receipt.line.discount', { amount: money(item.discountMinor) })}
+                          </Text>
+                        ) : null}
                         </View>
                       <Text variant="bodyMedium" style={styles.tabular}>
                         {signed(item.totalMinor)}

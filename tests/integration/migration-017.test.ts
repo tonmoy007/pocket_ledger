@@ -31,7 +31,7 @@ describe('migration 017 (typed items, D-271)', () => {
       const tables = ['transactions', 'receipt_items', 'transaction_receipts', 'entry_categories', 'categories'];
       const read = () => Promise.all(tables.map((table) => db.executor.getAll(`SELECT * FROM ${table} ORDER BY 1, 2`)));
       const [before, receipts] = [await read(), await db.executor.getAll<object>('SELECT * FROM receipts')];
-      await migrate(db.executor);
+      await migrate(db.executor, MIGRATIONS.slice(0, 17));
 
       expect(before[3]).toHaveLength(2);
       expect(await read()).toEqual(before);

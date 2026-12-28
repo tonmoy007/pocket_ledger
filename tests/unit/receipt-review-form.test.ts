@@ -112,6 +112,13 @@ describe('readItemDraft', () => {
     expect(readItemDraft(draft)).toEqual({ id: 'x', name: 'Milk 1L', quantity: 2, unitPriceMinor: 9500, totalMinor: 19000 });
   });
 
+  it('keeps the discount printed on a line until its total is changed (D-300)', () => {
+    const [line] = formFromParsed({ ...parsed, items: [{ name: 'Milk Powder', quantity: 1, unitPriceMinor: 79000, totalMinor: 79000, discountMinor: 5000, needsReview: false }] }, seed()).items;
+    if (line === undefined) throw new Error('expected a line');
+    expect(readItemDraft({ ...line, name: 'Milk' })).toMatchObject({ totalMinor: 79000, discountMinor: 5000 });
+    expect(readItemDraft({ ...line, total: '740' })?.discountMinor).toBeUndefined();
+  });
+
   it('keeps optional columns empty and allows a negative line total', () => {
     expect(readItemDraft({ ...draft, name: 'Item Discount', quantity: '', unitPrice: '', total: '-35' })).toEqual({
       id: 'x',

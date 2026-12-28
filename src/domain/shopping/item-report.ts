@@ -4,14 +4,11 @@ import type { DateRange } from '@/domain/transaction/transaction-query';
 import { amountKind, sameKind, type AmountKind, type ItemAmount, type ItemUnit } from './amount';
 
 /**
- * What one item cost, how often it was bought and what a unit of it cost (D-232 to D-235). Worked out
- * from the purchases when shown, never stored, and never added to any spending total.
+ * What one item cost and how often it was bought (D-232 to D-235). Worked out from the purchases when
+ * shown, never stored, and never added to any spending total. What a unit of it costs: item-prices.ts.
  */
 export const ITEM_REPORT_PERIODS = ['months3', 'year'] as const;
 export type ItemReportPeriod = (typeof ITEM_REPORT_PERIODS)[number];
-
-/** With fewer prices in the same unit, only the last price is shown. */
-export const MIN_PRICES = 3;
 
 export interface ReportPurchase {
   readonly boughtOn: LocalDate;
@@ -19,18 +16,6 @@ export interface ReportPurchase {
   readonly paidMinor: number | null;
   readonly merchant: string | null;
   readonly merchantKey: string | null;
-}
-
-/** What one `unit` cost on a day. Several lines on one day are one price. */
-export interface UnitPrice {
-  readonly date: LocalDate;
-  readonly priceMinor: number;
-}
-
-export interface ShopPrice {
-  readonly merchant: string | null;
-  readonly priceMinor: number;
-  readonly times: number;
 }
 
 export interface ItemReport {
@@ -43,17 +28,6 @@ export interface ItemReport {
   readonly measuredTimes: number;
   /** One sum for each kind of amount: 20 litres, or 5 kg and 2 packs. */
   readonly amounts: readonly ItemAmount[];
-  readonly prices: {
-    readonly unit: ItemUnit;
-    /** Oldest first. */
-    readonly days: readonly UnitPrice[];
-    /** Last minus first, or null with fewer than three prices. */
-    readonly changeMinor: number | null;
-    /** Packs and bunches differ in size, so their prices compare only roughly. */
-    readonly rough: boolean;
-    /** Most visited first. */
-    readonly shops: readonly ShopPrice[];
-  } | null;
 }
 
 /** The last three months up to today, or this year up to today. */
@@ -86,8 +60,6 @@ export function unitPriceMinor(paidMinor: number, base: number, unit: ItemUnit):
   return Math.floor(twice / (2 * base));
 }
 
-type Priced = ReportPurchase & { readonly amount: ItemAmount; readonly paidMinor: number };
-
 export function groupBy<T>(entries: readonly T[], keyOf: (entry: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const entry of entries) {
@@ -96,40 +68,6 @@ export function groupBy<T>(entries: readonly T[], keyOf: (entry: T) => string): 
     else own.push(entry);
   }
   return groups;
-}
-
-const daysOf = (purchases: readonly ReportPurchase[]) => new Set(purchases.map((purchase) => purchase.boughtOn)).size;
-
-function priceOf(purchases: readonly Priced[], unit: ItemUnit): number {
-  return unitPriceMinor(
-    purchases.reduce((sum, purchase) => sum + purchase.paidMinor, 0),
-    purchases.reduce((sum, purchase) => sum + purchase.amount.base, 0),
-    unit,
-  );
-}
-
-function pricesOf(purchases: readonly ReportPurchase[]): ItemReport['prices'] {
-  const priced = purchases.filter((purchase): purchase is Priced => purchase.amount !== null && purchase.paidMinor !== null);
-  // Prices in different kinds of unit never mix: the kind with the most days wins, then the latest.
-  const kinds = [...groupBy(priced, (purchase) => amountKind(purchase.amount.unit)).values()].sort(
-    (a, b) => daysOf(b) - daysOf(a) || (b.at(-1)?.boughtOn ?? '').localeCompare(a.at(-1)?.boughtOn ?? ''),
-  );
-  const own = kinds[0];
-  const latest = own?.at(-1)?.amount.unit;
-  if (own === undefined || latest === undefined) return null;
-  const kind = amountKind(latest);
-  const unit = standardUnit(latest);
-  const days = [...groupBy(own, (purchase) => purchase.boughtOn)].map(([date, lines]) => ({ date, priceMinor: priceOf(lines, unit) }));
-  const [first, last] = [days[0], days.at(-1)];
-  return {
-    unit,
-    days,
-    changeMinor: days.length >= MIN_PRICES && first !== undefined && last !== undefined ? last.priceMinor - first.priceMinor : null,
-    rough: kind === 'pack' || kind === 'bunch',
-    shops: [...groupBy(own, (purchase) => purchase.merchantKey ?? '').values()]
-      .map((lines) => ({ merchant: lines.at(-1)?.merchant ?? null, priceMinor: priceOf(lines, unit), times: daysOf(lines) }))
-      .sort((a, b) => b.times - a.times || a.priceMinor - b.priceMinor),
-  };
 }
 
 /** The report over purchases that are already limited to its period, in any order. */
@@ -151,7 +89,6 @@ export function itemReport(purchases: readonly ReportPurchase[]): ItemReport {
     pricedTimes: days.filter((day) => day.every((purchase) => purchase.paidMinor !== null)).length,
     measuredTimes: days.filter((day) => day.every((purchase) => purchase.amount !== null)).length,
     amounts: amounts.map((sum) => (sum.unit === 'g' && sum.base >= 1000 ? { ...sum, unit: 'kg' } : sum.unit === 'ml' && sum.base >= 1000 ? { ...sum, unit: 'l' } : sum)),
-    prices: pricesOf(oldestFirst),
   };
 }
 

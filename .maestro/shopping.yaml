@@ -79,6 +79,16 @@ appId: com.tonmoy007.pocketledger
     id: "shopping-finish-shop"
 - inputText: "Shwapno"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "shopping-finish-prices"
+    direction: DOWN
+- tapOn:
+    id: "shopping-finish-prices"
+- extendedWaitUntil:
+    visible:
+      id: "shopping-finish-price-.*"
+    timeout: 10000
 - takeScreenshot: shopping-2-finish
 - tapOn:
     id: "shopping-finish-save"
