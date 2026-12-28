@@ -10,26 +10,29 @@ describe('Capture hub and Transactions actions (PR 4)', () => {
   const sheet = readFileSync(join(root, 'src', 'features', 'capture', 'capture-sheet.tsx'), 'utf8');
   const transactions = readFileSync(join(root, 'src', 'features', 'transactions', 'transactions-screen.tsx'), 'utf8');
 
-  it('groups Capture actions by task in order: Record, Capture, Assist, then Manage', () => {
-    const keys = ['record', 'capture', 'assist', 'manage'].map((key) => sheet.indexOf(`key: '${key}'`));
-    expect(keys.every((index) => index >= 0)).toBe(true);
-    expect(keys).toEqual([...keys].sort((a, b) => a - b));
-    for (const label of ['quick.group.record', 'quick.group.capture', 'quick.group.assist', 'quick.group.manage']) {
-      expect(sheet).toContain(label);
-    }
-    for (const tile of ['quick-add', 'income', 'full-entry', 'scan', 'invoice', 'voice', 'bill', 'pocket', 'baki', 'shopping']) {
-      expect(sheet).toContain(`key: '${tile}'`);
-    }
+  it('keeps every action, the two everyday ones first and the places to open last (D-295)', () => {
+    const between = (from: string, to: string) => sheet.slice(sheet.indexOf(from), sheet.indexOf(to));
+    const keys = (source: string) => [...source.matchAll(/key: '([a-z-]+)'/g)].map((match) => match[1]);
+    expect(keys(between('const record:', 'const more:'))).toEqual(['quick-add', 'income']);
+    expect(keys(between('const more:', 'const manage:'))).toEqual(['scan', 'invoice', 'full-entry']);
+    expect(keys(between('const manage:', 'const today'))).toEqual(['shopping', 'bill', 'pocket', 'baki']);
   });
 
-  it('keeps Voice reachable in Assist but no longer as a prominent banner on top', () => {
-    const voice = sheet.indexOf("key: 'voice'");
-    const assist = sheet.indexOf("key: 'assist'");
-    const record = sheet.indexOf("key: 'record'");
-    expect(voice).toBeGreaterThan(assist);
-    expect(assist).toBeGreaterThan(record);
+  it('gives every row equal columns that fill the width, never wrapping tiles (D-281, D-295)', () => {
+    expect(sheet).not.toContain('flexWrap');
+    expect(sheet).not.toContain("width: '33");
+  });
+
+  it('puts what loads after opening above the fixed tiles, so nothing under the thumb moves (D-295)', () => {
+    const order = ['testID="capture-resume"', 'testID="capture-group-presets"', 'testID="capture-group-record"', 'testID="capture-group-capture"', 'testID="capture-group-manage"', 'testID="capture-voice"'];
+    const at = order.map((id) => sheet.indexOf(id));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('keeps Voice reachable as a quiet last row, not a banner', () => {
+    expect(sheet).toContain("goTo('/voice')");
     expect(sheet).not.toContain('featureColors');
-    expect(sheet).not.toContain('styles.voice');
   });
 
   it('has no duplicate Add FAB on Transactions', () => {
@@ -40,9 +43,6 @@ describe('Capture hub and Transactions actions (PR 4)', () => {
 
   it('localizes every new Capture string in English and Bangla', () => {
     const keys = [
-      'quick.group.record',
-      'quick.group.capture',
-      'quick.group.assist',
       'quick.group.manage',
       'quick.tile.invoice',
       'quick.tile.invoice.sub',

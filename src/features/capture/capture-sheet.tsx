@@ -34,21 +34,16 @@ interface Tile {
   readonly go: () => void;
 }
 
-interface Group {
-  readonly key: string;
-  readonly label: TranslationKey;
-  readonly tiles: readonly Tile[];
-}
-
 function photosOf(run: WorkflowRun): string[] {
   const photos = run.refs.photos;
   return Array.isArray(photos) ? photos.filter((item): item is string => typeof item === 'string') : [];
 }
 
 /**
- * The Capture sheet behind the + button, grouped by task (UX-023): Record, Capture, Assist and
- * Manage. Voice is a quiet Assist tile until it ships (UX-011). A scan the app stopped during,
- * if any, sits below. Opening it changes no data.
+ * The Capture sheet behind the + button (D-295). From the bottom up, so nothing under the thumb
+ * moves when saved entries or a stopped scan load in above: Voice as a quiet row until it ships
+ * (UX-011), the four Manage links, three other ways to record, then Expense and Income as the two
+ * large ones. Every row fills its columns. Opening it changes no data.
  */
 export function CaptureSheet() {
   const { t, language, moneyFormat } = useTranslation();
@@ -104,65 +99,47 @@ export function CaptureSheet() {
     router.push(href);
   };
 
-  const groups: readonly Group[] = [
+  /** The two large tiles: the keypad, for money out and money in. */
+  const record: readonly Tile[] = [
+    { key: 'quick-add', icon: 'plus', title: 'quick.tile.add', sub: 'quick.tile.add.sub', tone: (c) => ({ bg: c.primary, fg: c.onPrimary }), go: () => openQuickAdd('expense') },
+    { key: 'income', icon: 'arrow-down', title: 'quick.tile.income', sub: 'quick.tile.income.sub', tone: (c) => ({ bg: c.incomeContainer, fg: c.onIncomeContainer }), go: () => openQuickAdd('income') },
+  ];
+  /** The other ways to record an entry. */
+  const more: readonly Tile[] = [
     {
-      key: 'record',
-      label: 'quick.group.record',
-      tiles: [
-        { key: 'quick-add', icon: 'plus', title: 'quick.tile.add', sub: 'quick.tile.add.sub', tone: (c) => ({ bg: c.primary, fg: c.onPrimary }), go: () => openQuickAdd('expense') },
-        { key: 'income', icon: 'arrow-down', title: 'quick.tile.income', sub: 'quick.tile.income.sub', tone: (c) => ({ bg: c.incomeContainer, fg: c.onIncomeContainer }), go: () => openQuickAdd('income') },
-        { key: 'full-entry', icon: 'form-select', title: 'quick.tile.full', sub: 'quick.tile.full.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/transaction/new') },
-      ],
+      key: 'scan',
+      icon: 'line-scan',
+      title: 'quick.tile.scan',
+      sub: 'quick.tile.scan.sub',
+      tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
+      // The Scan screen offers the camera and photos already taken.
+      go: () => {
+        useReceiptScanStore.getState().setTarget(null);
+        close();
+        router.navigate('/scan');
+      },
     },
     {
-      key: 'capture',
-      label: 'quick.group.capture',
-      tiles: [
-        {
-          key: 'scan',
-          icon: 'line-scan',
-          title: 'quick.tile.scan',
-          sub: 'quick.tile.scan.sub',
-          tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
-          // The Scan screen offers the camera and photos already taken.
-          go: () => {
-            useReceiptScanStore.getState().setTarget(null);
-            close();
-            router.navigate('/scan');
-          },
-        },
-        {
-          key: 'invoice',
-          icon: 'file-document-outline',
-          title: 'quick.tile.invoice',
-          sub: 'quick.tile.invoice.sub',
-          tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
-          // The guided camera: move down the receipt, overlapping the last lines.
-          go: () => {
-            useReceiptScanStore.getState().setTarget(null);
-            close();
-            router.push('/receipt/capture');
-          },
-        },
-      ],
+      key: 'invoice',
+      icon: 'file-document-outline',
+      title: 'quick.tile.invoice',
+      sub: 'quick.tile.invoice.sub',
+      tone: (c) => ({ bg: c.pendingContainer, fg: c.onPendingContainer }),
+      // The guided camera: move down the receipt, overlapping the last lines.
+      go: () => {
+        useReceiptScanStore.getState().setTarget(null);
+        close();
+        router.push('/receipt/capture');
+      },
     },
-    {
-      key: 'assist',
-      label: 'quick.group.assist',
-      tiles: [
-        { key: 'voice', icon: 'microphone', title: 'quick.tile.voice', sub: 'quick.tile.voice.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/voice') },
-      ],
-    },
-    {
-      key: 'manage',
-      label: 'quick.group.manage',
-      tiles: [
-        { key: 'shopping', icon: 'cart-outline', title: 'quick.tile.shopping', sub: 'quick.tile.shopping.sub', tone: (c) => ({ bg: c.primaryContainer, fg: c.onPrimaryContainer }), go: () => goTo('/shopping') },
-        { key: 'bill', icon: 'receipt-text-check-outline', title: 'quick.tile.bill', sub: 'quick.tile.bill.sub', tone: (c) => ({ bg: c.expenseContainer, fg: c.onExpenseContainer }), go: () => goTo('/bills') },
-        { key: 'pocket', icon: 'wallet-outline', title: 'quick.tile.pocket', sub: 'quick.tile.pocket.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/pocket-check') },
-        { key: 'baki', icon: 'account-cash-outline', title: 'quick.tile.baki', sub: 'quick.tile.baki.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/baki') },
-      ],
-    },
+    { key: 'full-entry', icon: 'form-select', title: 'quick.tile.full', sub: 'quick.tile.full.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/transaction/new') },
+  ];
+  /** Places to open. Four, so they fill one row. */
+  const manage: readonly Tile[] = [
+    { key: 'shopping', icon: 'cart-outline', title: 'quick.tile.shopping', sub: 'quick.tile.shopping.sub', tone: (c) => ({ bg: c.primaryContainer, fg: c.onPrimaryContainer }), go: () => goTo('/shopping') },
+    { key: 'bill', icon: 'receipt-text-check-outline', title: 'quick.tile.bill', sub: 'quick.tile.bill.sub', tone: (c) => ({ bg: c.expenseContainer, fg: c.onExpenseContainer }), go: () => goTo('/bills') },
+    { key: 'pocket', icon: 'wallet-outline', title: 'quick.tile.pocket', sub: 'quick.tile.pocket.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/pocket-check') },
+    { key: 'baki', icon: 'account-cash-outline', title: 'quick.tile.baki', sub: 'quick.tile.baki.sub', tone: (c) => ({ bg: c.surfaceVariant, fg: c.onSurfaceVariant }), go: () => goTo('/baki') },
   ];
 
   const today = formatDate(toLocalDate(systemClock()), language);
@@ -179,76 +156,7 @@ export function CaptureSheet() {
             {t('quick.sheet.subtitle', { date: today })}
           </Text>
         </View>
-        <IconButton hitSlop={8} icon="close" mode="outlined" accessibilityLabel={t('quick.sheet.close')} testID="capture-sheet-close" onPress={close} />
-      </View>
-
-      <View style={styles.groups}>
-        {presets.length > 0 ? (
-          <View style={styles.group} testID="capture-group-presets">
-            <Text variant="labelMedium" accessibilityRole="header" style={[styles.groupLabel, { color: colors.onSurfaceVariant }]}>
-              {t('quick.group.presets')}
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
-              {presets.map(({ item, category }) => {
-                const shown = formatAmount(item.defaultAmountMinor, moneyFormat);
-                return (
-                  <PressableScale
-                    key={item.id}
-                    style={[styles.preset, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.name}, ${shown}`}
-                    testID={`capture-quick-${item.id}`}
-                    onPress={() => openQuickAddPreset(item.id, item.type)}>
-                    <CategoryBadge icon={category.icon} color={category.color} size={30} />
-                    <Text variant="labelLarge" numberOfLines={1} style={styles.presetName}>
-                      {item.name}
-                    </Text>
-                    <Text variant="bodySmall" numberOfLines={1} style={[styles.tabular, { color: colors.onSurfaceVariant }]}>
-                      {shown}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-        {groups.map((group) => (
-          <View key={group.key} style={styles.group} testID={`capture-group-${group.key}`}>
-            <Text variant="labelMedium" accessibilityRole="header" style={[styles.groupLabel, { color: colors.onSurfaceVariant }]}>
-              {t(group.label)}
-            </Text>
-            <View style={styles.grid}>
-              {group.tiles.map((tile) => {
-                const tone = tile.tone(colors);
-                return (
-                  <View key={tile.key} style={styles.cell}>
-                    <PressableScale
-                      style={[styles.tile, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
-                      testID={`capture-${tile.key}`}
-                      onPress={tile.go}>
-                      <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
-                        <Icon source={tile.icon} size={20} color={tone.fg} />
-                      </View>
-                      <Text variant="labelLarge" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.center}>
-                        {t(tile.title)}
-                      </Text>
-                      <Text
-                        variant="bodySmall"
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.8}
-                        style={[styles.center, { color: colors.onSurfaceVariant }]}>
-                        {t(tile.sub)}
-                      </Text>
-                    </PressableScale>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        ))}
+        <IconButton hitSlop={8} icon="close" mode="outlined" style={styles.close} accessibilityLabel={t('quick.sheet.close')} testID="capture-sheet-close" onPress={close} />
       </View>
 
       {resume !== null ? (
@@ -278,26 +186,169 @@ export function CaptureSheet() {
         </TouchableRipple>
       ) : null}
 
+      {presets.length > 0 ? (
+        <View style={styles.presets} testID="capture-group-presets">
+          <Text variant="labelMedium" accessibilityRole="header" style={[styles.label, { color: colors.onSurfaceVariant }]}>
+            {t('quick.group.presets')}
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.presetRow}>
+            {presets.map(({ item, category }) => {
+              const shown = formatAmount(item.defaultAmountMinor, moneyFormat);
+              return (
+                <View key={item.id}>
+                  <PressableScale
+                    style={[styles.preset, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.name}, ${shown}`}
+                    testID={`capture-quick-${item.id}`}
+                    onPress={() => openQuickAddPreset(item.id, item.type)}>
+                    <CategoryBadge icon={category.icon} color={category.color} size={32} />
+                    <View style={styles.presetText}>
+                      <Text variant="labelLarge" numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text variant="bodySmall" numberOfLines={1} style={[styles.tabular, { color: colors.onSurfaceVariant }]}>
+                        {shown}
+                      </Text>
+                    </View>
+                  </PressableScale>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <View style={[styles.columns, styles.section]} testID="capture-group-record">
+        {record.map((tile) => {
+          const tone = tile.tone(colors);
+          return (
+            <View key={tile.key} style={styles.flex}>
+              <PressableScale
+                style={[styles.large, { backgroundColor: tone.bg }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
+                testID={`capture-${tile.key}`}
+                onPress={tile.go}>
+                <Icon source={tile.icon} size={24} color={tone.fg} />
+                <View style={styles.flex}>
+                  <Text variant="titleMedium" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: tone.fg }}>
+                    {t(tile.title)}
+                  </Text>
+                  <Text variant="bodySmall" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: tone.fg }}>
+                    {t(tile.sub)}
+                  </Text>
+                </View>
+              </PressableScale>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={[styles.columns, styles.under]} testID="capture-group-capture">
+        {more.map((tile) => {
+          const tone = tile.tone(colors);
+          return (
+            <View key={tile.key} style={styles.flex}>
+              <PressableScale
+                style={[styles.tile, { borderColor: colors.outlineVariant, backgroundColor: colors.surface }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
+                testID={`capture-${tile.key}`}
+                onPress={tile.go}>
+                <View style={[styles.tileIcon, { backgroundColor: tone.bg }]}>
+                  <Icon source={tile.icon} size={20} color={tone.fg} />
+                </View>
+                <Text variant="labelLarge" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.center}>
+                  {t(tile.title)}
+                </Text>
+                <Text
+                  variant="bodySmall"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  style={[styles.center, { color: colors.onSurfaceVariant }]}>
+                  {t(tile.sub)}
+                </Text>
+              </PressableScale>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={styles.section} testID="capture-group-manage">
+        <Text variant="labelMedium" accessibilityRole="header" style={[styles.label, { color: colors.onSurfaceVariant }]}>
+          {t('quick.group.manage')}
+        </Text>
+        <View style={styles.links}>
+          {manage.map((tile) => {
+            const tone = tile.tone(colors);
+            return (
+              <View key={tile.key} style={styles.flex}>
+                <PressableScale
+                  style={styles.link}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t(tile.title)}, ${t(tile.sub)}`}
+                  testID={`capture-${tile.key}`}
+                  onPress={tile.go}>
+                  <View style={[styles.linkIcon, { backgroundColor: tone.bg }]}>
+                    <Icon source={tile.icon} size={22} color={tone.fg} />
+                  </View>
+                  <Text variant="labelMedium" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.center}>
+                    {t(tile.title)}
+                  </Text>
+                </PressableScale>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      <TouchableRipple
+        borderless
+        rippleColor={SUBTLE_RIPPLE}
+        style={styles.voice}
+        accessibilityRole="button"
+        accessibilityLabel={`${t('quick.tile.voice')}, ${t('quick.tile.voice.sub')}`}
+        testID="capture-voice"
+        onPress={() => goTo('/voice')}>
+        <View style={styles.voiceRow}>
+          <Icon source="microphone" size={18} color={colors.onSurfaceVariant} />
+          <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+            {`${t('quick.tile.voice')} · ${t('quick.tile.voice.sub')}`}
+          </Text>
+        </View>
+      </TouchableRipple>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  close: { margin: 0 },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
-  groups: { marginTop: 8 },
-  group: { marginTop: 6 },
-  groupLabel: { marginLeft: 4, marginBottom: 2 },
-  presetRow: { gap: 8, paddingHorizontal: 4, paddingVertical: 2 },
-  preset: { width: 108, borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center', gap: 3 },
-  presetName: { textAlign: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
-  cell: { width: '33.333%', padding: 4 },
-  tile: { borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center', gap: 3, minHeight: 86 },
-  tileIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  resume: { marginTop: 8, borderWidth: 1, borderRadius: 18, padding: 12 },
+  section: { marginTop: 16 },
+  presets: { marginTop: 12 },
+  under: { marginTop: 8 },
+  label: { marginBottom: 6 },
+  // Each row is its own View with flex: 1 columns (docs/ui-rules.md, D-281).
+  columns: { flexDirection: 'row', gap: 8 },
+  // The row of saved entries runs to the screen edges, so a cut one shows there is more.
+  bleed: { marginHorizontal: -20 },
+  presetRow: { gap: 8, paddingHorizontal: 20 },
+  preset: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, maxWidth: 200, borderWidth: 1, borderRadius: 26, paddingLeft: 9, paddingRight: 16 },
+  presetText: { flexShrink: 1 },
+  large: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 16 },
+  tile: { borderWidth: 1, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', gap: 3 },
+  tileIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  links: { flexDirection: 'row' },
+  link: { alignItems: 'center', gap: 6, paddingVertical: 4, paddingHorizontal: 2 },
+  linkIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  voice: { marginTop: 8, borderRadius: 12 },
+  voiceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48 },
+  resume: { marginTop: 12, borderWidth: 1, borderRadius: 16, padding: 12 },
   bar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
 });
