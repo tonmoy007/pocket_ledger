@@ -1,8 +1,12 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import glyphs from '@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json';
 
 import { addAmounts, amountDigits, amountNumber, parseItemAmount } from '@/domain/shopping/amount';
 import { ITEM_ICONS } from '@/domain/shopping/item-icons';
-import { builtinByName, builtinItems, builtinLabels, itemDisplayName, itemIcon } from '@/domain/shopping/item-list';
+import { builtinByName, builtinItems, builtinLabels, itemDisplayName } from '@/domain/shopping/item-list';
+import { defaultPicture, isItemPicture, ITEM_PICTURES } from '@/domain/shopping/item-pictures';
 import { itemLetter, itemNameKey } from '@/domain/shopping/item-name';
 import { parseItemInput, resolveAmount } from '@/domain/shopping/parse-input';
 import { closeSpelling, findSamePair, pairKey, type ItemNames } from '@/domain/shopping/similar';
@@ -47,7 +51,6 @@ describe('bundled item list (D-218)', () => {
 
   it('uses only icons the icon font has', () => {
     const names = new Set(Object.keys(glyphs));
-    expect(builtinItems().flatMap((item) => (item.icon === undefined || names.has(item.icon) ? [] : [item.icon]))).toEqual([]);
     expect(ITEM_ICONS.filter((icon) => !names.has(icon))).toEqual([]);
     expect(new Set(ITEM_ICONS).size).toBe(ITEM_ICONS.length);
   });
@@ -60,9 +63,43 @@ describe('bundled item list (D-218)', () => {
   it('names an item in the app language unless the user named it', () => {
     expect(itemDisplayName({ name: null, builtinKey: 'egg' }, 'bn')).toBe('ডিম');
     expect(itemDisplayName({ name: 'Farm eggs', builtinKey: 'egg' }, 'bn')).toBe('Farm eggs');
-    expect(itemIcon({ icon: null, builtinKey: 'egg' })).toBe('egg');
-    expect(itemIcon({ icon: null, builtinKey: 'onion' })).toBeNull();
-    expect(itemIcon({ icon: 'fish', builtinKey: 'egg' })).toBe('fish');
+  });
+});
+
+describe('item pictures (D-296)', () => {
+  const ofName = (name: string, itemKind: string | null = null) => defaultPicture({ name, builtinKey: null, itemKind });
+
+  it('has a file for every picture, a picture for every bundled item, and nothing twice', () => {
+    const files = new Set(readdirSync(join(__dirname, '../../assets/item-pictures')));
+    expect(ITEM_PICTURES.filter((name) => !files.has(`${name}.png`))).toEqual([]);
+    expect([...files].filter((file) => file.endsWith('.png')).length).toBe(ITEM_PICTURES.length);
+    expect(new Set(ITEM_PICTURES).size).toBe(ITEM_PICTURES.length);
+    expect(builtinItems().filter((item) => !isItemPicture(item.picture)).map((item) => item.key)).toEqual([]);
+  });
+
+  it('gives the items of the report that started this their own picture', () => {
+    expect(['broccoli', 'cauliflower', 'spinach', 'radish', 'beans'].map((builtinKey) => defaultPicture({ name: null, builtinKey }))).toEqual([
+      'broccoli', 'cauliflower', 'leafy-green', 'radish', 'hyacinth-beans',
+    ]);
+  });
+
+  it('reads the picture from the end of a name, in both languages, past the size', () => {
+    expect(ofName('Boal fish')).toBe('fish');
+    expect(ofName('Miniket rice 5 kg')).toBe('cooked-rice');
+    expect(ofName('দেশি ডিম')).toBe('egg');
+    expect(ofName('Rice cooker')).toBeNull();
+  });
+
+  it('knows common things that are not on the bundled list', () => {
+    expect([ofName('Jacket'), ofName('Doctor Visit'), ofName('Medicine'), ofName('ওষুধ')]).toEqual(['coat', 'stethoscope', 'pill', 'pill']);
+  });
+
+  it('falls back to the kind, and then to nothing', () => {
+    expect(ofName('Zarin clip set', 'cosmetics')).toBe('lipstick');
+    expect(ofName('Zarin clip set', 'toString')).toBeNull();
+    expect(ofName('Zarin clip set')).toBeNull();
+    // The name says more than the kind.
+    expect(ofName('Katla fish', 'fish_meat')).toBe('fish');
   });
 });
 

@@ -73,6 +73,33 @@ describe('items typed on an entry (D-271)', () => {
   });
   afterEach(() => db.close());
 
+  it('finds the item behind a typed name, with the picture the user gave it (D-296)', async () => {
+    const shopping = createShoppingService({ db: db.executor, newId, clock });
+    const match = createReceiptMatchService({ db: db.executor, newId, clock });
+    await service.addManual(entry({ items: [item('Radish', 40_000), item('Winter coat', 10_000)] }));
+    await match.matchSure(null);
+    const radish = [...(await match.lineItems((await detail()).receipts[0]?.id ?? '')).values()].find((found) => found.builtinKey === 'radish');
+    await shopping.setIcon(radish?.itemId ?? '', 'carrot');
+
+    // The entry, the form and All items all read the same item.
+    const byName = await match.itemsByName(['mula', 'Radish', 'Never bought']);
+    expect([...byName.keys()]).toEqual(['mula', 'Radish']);
+    expect(byName.get('Radish')).toMatchObject({ itemId: radish?.itemId, icon: 'carrot' });
+    expect((await match.lineItems((await detail()).receipts[0]?.id ?? '')).size).toBe(1);
+    expect((await shopping.items()).items.find((entryItem) => entryItem.item.builtinKey === 'radish')?.item.icon).toBe('carrot');
+  });
+
+  it('All items: the groceries line leaves out what is not groceries, though the list has it (D-235)', async () => {
+    const shopping = createShoppingService({ db: db.executor, newId, clock });
+    await service.addManual(entry({ categoryId: 'cat_groceries', items: [item('Radish', 50_000)] }));
+    await shopping.add('Jacket');
+    await service.addManual(entry({ id: 'j', amountMinor: 770_000, categoryId: 'cat_shopping', items: [item('Jacket', 770_000)] }));
+    await createReceiptMatchService({ db: db.executor, newId, clock }).matchSure(null);
+    const { items, groceries } = await shopping.items();
+    expect(items.map((found) => found.spentMinor)).toEqual([770_000, 50_000]);
+    expect(groceries).toEqual({ explainedMinor: 50_000, totalMinor: 50_000 });
+  });
+
   it('saves one entry, counted by its items, that is no receipt anywhere', async () => {
     const saved = await service.addManual(entry({ amountMinor: 60_000, items: [RICE, SOAP] }));
     expect(saved).toMatchObject({ status: 'saved', itemListId: expect.any(String) });

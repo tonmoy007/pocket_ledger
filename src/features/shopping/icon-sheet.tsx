@@ -1,27 +1,31 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Icon, Text, useTheme } from 'react-native-paper';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ITEM_ICONS } from '@/domain/shopping/item-icons';
-import { itemDisplayName, itemIcon } from '@/domain/shopping/item-list';
+import { itemDisplayName } from '@/domain/shopping/item-list';
+import { defaultPicture, isItemPicture, ITEM_PICTURES, type PicturedItem } from '@/domain/shopping/item-pictures';
 import { PressableScale } from '@/features/dashboard/motion';
 import { useTranslation, type TranslationKey } from '@/localization/i18n';
 import { pickItemPhoto } from '@/services/expo-item-photo';
-import type { ItemView } from '@/services/shopping-service';
 import { useShoppingService } from '@/services/use-services';
 
 import { ItemPicture } from './item-picture';
+import { PICTURE_FILES } from './picture-files';
 
-/** An icon from the set, the item's own default, or a photo (D-219). A tap saves at once. */
-export function IconSheet({ item, image, visible, onClose, onChanged }: { item: ItemView; image: string | null; visible: boolean; onClose: () => void; onChanged: () => void }) {
+/** A line icon with the name of a picture shows as that picture, also for who picked it before. */
+const CHOICES = [...ITEM_PICTURES, ...ITEM_ICONS.filter((icon) => !isItemPicture(icon))];
+
+/** A picture from the set (D-296), a line icon, the item's own default, or a photo (D-219). A tap saves at once. */
+export function IconSheet({ item, image, visible, onClose, onChanged }: { item: PicturedItem & { readonly id: string }; image: string | null; visible: boolean; onClose: () => void; onChanged: () => void }) {
   const { t, language } = useTranslation();
   const theme = useTheme();
   const service = useShoppingService();
   const [problem, setProblem] = useState<TranslationKey | null>(null);
   const [busy, setBusy] = useState(false);
-  const picked = image === null ? itemIcon(item) : null;
-  const plain = { name: item.name, builtinKey: item.builtinKey, icon: null };
+  const plain = { ...item, icon: null };
+  const picked = image === null ? (item.icon ?? defaultPicture(plain)) : null;
   const plainPicked = image === null && item.icon === null;
 
   const run = (work: () => Promise<TranslationKey | null>) => {
@@ -65,18 +69,18 @@ export function IconSheet({ item, image, visible, onClose, onChanged }: { item: 
           <ItemPicture item={plain} size={36} />
         </PressableScale>
         </View>
-        {ITEM_ICONS.map((icon, index) => {
+        {CHOICES.map((icon, index) => {
           const selected = !plainPicked && icon === picked;
           return (
             <View key={icon} style={styles.cell}>
             <PressableScale
-              style={[styles.tile, { borderColor: selected ? theme.colors.primary : theme.colors.outlineVariant, backgroundColor: selected ? theme.colors.primary : theme.colors.surface }]}
+              style={[styles.tile, { borderColor: selected ? theme.colors.primary : theme.colors.outlineVariant, backgroundColor: selected ? theme.colors.primaryContainer : theme.colors.surface }]}
               accessibilityRole="button"
               accessibilityLabel={t('shopping.icon.option', { n: String(index + 1), name: icon.replace(/-/g, ' ') })}
               accessibilityState={{ selected }}
               testID={`shopping-icon-${icon}`}
               onPress={() => setIcon(icon)}>
-              <Icon source={icon} size={26} color={selected ? theme.colors.onPrimary : theme.colors.onSurface} />
+              {isItemPicture(icon) ? <Image source={PICTURE_FILES[icon]} style={styles.choice} /> : <Icon source={icon} size={26} color={theme.colors.onSurface} />}
             </PressableScale>
             </View>
           );
@@ -108,6 +112,7 @@ const styles = StyleSheet.create({
   /** `PressableScale` fills its parent, so the cell gives it its size. */
   cell: { width: 50, height: 50 },
   tile: { width: 50, height: 50, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  choice: { width: 32, height: 32 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
   flex: { flexGrow: 1 },
 });
