@@ -45,6 +45,7 @@ const EXPECTED_TABLES = [
   'settings',
   'shop_joins',
   'shop_notes',
+  'shop_questions',
   'shopping_items',
   'story_log',
   'transaction_receipts',

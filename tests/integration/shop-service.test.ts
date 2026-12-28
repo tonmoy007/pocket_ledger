@@ -151,4 +151,71 @@ describe('shops and notes (D-307 to D-310)', () => {
     expect(await notes(onion)).toEqual({ [KB]: { rating: 'good', note: null } });
     expect(await notes(other)).toEqual({ [KB]: { rating: 'avoid', note: null }, [KACHA]: { rating: 'ok', note: 'small' } });
   });
+
+  it('asks once about at most three items of the latest shopping (D-311)', async () => {
+    const id = async (text: string, day: number) => buy(text, day, 'Kacha Bazar', null);
+    const [onion, salt, rice, eggs] = [await id('onion 1 kg', 10), await id('salt', 10), await id('rice 5 kg', 10), await id('eggs 12', 10)];
+    await id('eggs 12', 9);
+    now = new Date(2026, 11, 10, 20);
+    await shops.setItemNote(onion, KACHA, { rating: 'good', note: '' });
+    const question = await shops.question();
+    expect(question?.shop).toEqual({ key: KACHA, name: 'Kacha Bazar', lastOn: '2026-12-10' });
+    expect(question?.items.map(({ item }) => item.id).sort()).toEqual([salt, rice, eggs].sort());
+    expect(question?.items[0]?.item.id).toBe(eggs);
+    if (question == null) throw new Error('expected a question');
+
+    await shops.answer(question, new Map([[eggs, { rating: 'avoid', note: 'cracked' }]]));
+    expect((await shops.hints(KACHA, [eggs, salt])).get(eggs)?.note).toEqual({ rating: 'avoid', note: 'cracked' });
+    expect(await shops.question()).toBeNull();
+    await shops.undoAnswer(question);
+    expect((await shops.hints(KACHA, [eggs])).get(eggs)?.note ?? null).toBeNull();
+    expect((await shops.hints(KACHA, [onion])).get(onion)?.note).toMatchObject({ rating: 'good' });
+
+    await shops.answer(question, new Map());
+    await id('salt', 11);
+    expect(await shops.question()).toBeNull();
+    await buy('salt', 11, 'City Super Shop', null);
+    expect((await shops.question())?.shop.key).toBe(CITY);
+    now = new Date(2026, 11, 14, 10);
+    expect(await shops.question()).toBeNull();
+  });
+
+  it('asks about the rest at the next shopping, not again for the same one', async () => {
+    for (const text of ['onion', 'salt', 'rice', 'eggs']) await buy(text, 10, 'Kacha Bazar', null);
+    const first = await shops.question();
+    expect(first?.items).toHaveLength(3);
+    if (first === null) throw new Error('expected a question');
+    await shops.answer(first, new Map());
+    expect(await shops.question()).toBeNull();
+    for (const text of ['onion', 'salt', 'rice', 'eggs']) await buy(text, 11, 'Kacha Bazar', null);
+    expect((await shops.question())?.items).toHaveLength(1);
+  });
+
+  it('asks nothing without a shop, and refuses a wrong answer whole', async () => {
+    const row = await shopping.add('onion');
+    if (row.status !== 'added') throw new Error('expected a new row');
+    await shopping.tick(row.rowId);
+    await shopping.finish();
+    expect(await shops.question()).toBeNull();
+    const salt = await buy('salt', 1, 'Kacha Bazar', null);
+    const question = await shops.question();
+    if (question === null) throw new Error('expected a question');
+    await expect(shops.answer(question, new Map([[salt, { rating: 'bad', note: '' }]]))).rejects.toThrow();
+    expect(await shops.question()).toEqual(question);
+  });
+
+  it('lists what went up and down against its usual price (D-312)', async () => {
+    const onion = [5_000, 5_000, 5_000, 8_000];
+    const rice = [30_000, 30_000, 30_000, 20_000];
+    for (const [index, paid] of onion.entries()) await buy('onion 1 kg', index + 1, 'Kacha Bazar', paid);
+    for (const [index, paid] of rice.entries()) await buy('rice 5 kg', index + 1, 'Kacha Bazar', paid);
+    const milk = await buy('milk 1 l', 5, 'Kacha Bazar', 9_000);
+    const list = await shops.prices();
+    expect(list.up).toMatchObject([{ item: { builtinKey: 'onion' }, prices: { fromUsualMinor: 3_000 } }]);
+    expect(list.down).toMatchObject([{ prices: { fromUsualMinor: -2_000 } }]);
+    expect(list.all[0]?.item.id).toBe(milk);
+    expect(list).toMatchObject({ few: 1, today: '2026-12-05' });
+    now = new Date(2027, 2, 10, 10);
+    expect(await shops.prices()).toMatchObject({ up: [], down: [] });
+  });
 });

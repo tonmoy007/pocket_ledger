@@ -125,6 +125,9 @@ export function ItemsScreen() {
               </View>
             </Surface>
           )}
+            <Button icon="chart-line" style={styles.prices} testID="shopping-prices-open" onPress={() => router.push('/shopping/prices')}>
+              {t('shopping.prices.open')}
+            </Button>
             <ReportPeriodButtons value={period} onChange={setPeriod} />
             {groceries.totalMinor > 0 ? (
               <View testID="shopping-items-groceries">
@@ -192,6 +195,7 @@ const styles = StyleSheet.create({
   content: { padding: 16 },
   question: { borderRadius: 16, padding: 16, gap: 6 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  prices: { alignSelf: 'flex-start' },
   header: { gap: 12, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62, paddingVertical: 8 },
