@@ -66,6 +66,7 @@ export default function RootLayout() {
                 <Stack.Screen name="wishes" options={{ title: t('wish.title') }} />
                 <Stack.Screen name="shopping/index" options={{ title: t('shopping.title') }} />
                 <Stack.Screen name="shopping/items" options={{ title: t('shopping.items.title') }} />
+                <Stack.Screen name="shopping/prices" options={{ title: t('shopping.prices.title') }} />
                 <Stack.Screen name="shopping/match" options={{ title: t('shopping.match.title') }} />
                 <Stack.Screen name="shopping/item/[id]" options={{ title: t('shopping.item.title') }} />
                 <Stack.Screen name="shopping/shop/[key]" options={{ title: t('shopping.shop.title') }} />

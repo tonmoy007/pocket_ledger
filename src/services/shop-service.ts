@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { createShopRepository, type ShopRepository } from '@/db/repositories/shop-repository';
 import { createShoppingRepository, type ShownPurchase } from '@/db/repositories/shopping-repository';
 import type { SqlExecutor } from '@/db/sql-executor';
-import { toLocalDate, type LocalDate } from '@/domain/date/local-date';
+import { addDays, toLocalDate, type LocalDate } from '@/domain/date/local-date';
 import { groupBy } from '@/domain/shopping/item-report';
 import { itemPrices, type ItemPrices } from '@/domain/shopping/item-prices';
+import { byChange, priceMove, type PriceMove } from '@/domain/shopping/price-changes';
 import { priceHint, RATINGS, SHOP_NOTE_MAX, type PriceHint, type ShopBook, type ShopJoin, type ShopNote } from '@/domain/shopping/shops';
 import { ShoppingError } from '@/services/shopping-items';
 import type { ItemView } from '@/services/shopping-service';
@@ -58,7 +59,40 @@ export interface Joined {
   readonly before: readonly ShopJoin[];
 }
 
+/** "How were these?" about one shopping trip. */
+export interface ShopQuestion {
+  readonly shop: Shop;
+  readonly items: readonly { readonly item: ItemView; readonly unit: ItemPrices['unit'] | null; readonly priceMinor: number | null }[];
+}
+
+export interface PricedItem {
+  readonly item: ItemView;
+  readonly prices: ItemPrices;
+  readonly move: PriceMove;
+}
+
+export interface PriceList {
+  readonly today: LocalDate;
+  /** Every item with a price, latest first. */
+  readonly all: readonly PricedItem[];
+  readonly up: readonly PricedItem[];
+  readonly down: readonly PricedItem[];
+  /** Items with too few prices to know what is usual. */
+  readonly few: number;
+}
+
+/** A question is about shopping of these days, today included; after that it is forgotten. */
+const QUESTION_DAYS = 3;
+const QUESTION_ITEMS = 3;
+
 export interface ShopService {
+  /** The latest shopping trip with items that have no note there yet, or null. Each item is asked once per shop. */
+  question(): Promise<ShopQuestion | null>;
+  /** Keeps the answers; an item without one is skipped. Neither is asked again. */
+  answer(question: ShopQuestion, answers: ReadonlyMap<string, unknown>): Promise<void>;
+  undoAnswer(question: ShopQuestion): Promise<void>;
+  /** What every item costs, and which went up or down against its usual price. */
+  prices(): Promise<PriceList>;
   /** Every shop something was bought at, latest first. */
   shops(): Promise<Shop[]>;
   shop(key: string): Promise<ShopView>;
@@ -103,6 +137,74 @@ export function createShopService(deps: { readonly db: SqlExecutor; readonly clo
   }
 
   return {
+    async question() {
+      const shopping = createShoppingRepository(deps.db);
+      const repo = createShopRepository(deps.db);
+      const recent = (await shopping.purchasesBetween({ from: addDays(today(), 1 - QUESTION_DAYS), to: today() })).reverse();
+      if (!recent.some((purchase) => purchase.merchantKey !== null)) return null;
+      const book = await repo.book();
+      const asked = (await repo.asked()).map((entry) => ({ ...entry, shopKey: book.keyOf(entry.shopKey) }));
+      const times = new Map((await shopping.uses()).map((use) => [use.itemId, use.times]));
+      for (const { merchant, merchantKey, boughtOn } of recent.map(book.resolve)) {
+        if (merchant === null || merchantKey === null) continue;
+        // One question per trip: what did not fit waits for the next one.
+        if (asked.some((entry) => entry.shopKey === merchantKey && entry.boughtOn === boughtOn)) continue;
+        const known = new Set(asked.flatMap((entry) => (entry.shopKey === merchantKey ? [entry.itemId] : [])));
+        const bought = recent.filter((purchase) => purchase.boughtOn === boughtOn && book.resolve(purchase).merchantKey === merchantKey);
+        const ids = [...new Set(bought.map((purchase) => purchase.itemId))].filter((id) => !known.has(id) && !book.notesOf(id).has(merchantKey));
+        if (ids.length === 0) continue;
+        ids.sort((a, b) => (times.get(b) ?? 0) - (times.get(a) ?? 0));
+        const items: ShopQuestion['items'][number][] = [];
+        for (const id of ids.slice(0, QUESTION_ITEMS)) {
+          const item = await shopping.findItem(id);
+          if (item === null) continue;
+          const prices = pricesWith(book, id, await shopping.purchases(id), today());
+          const here = prices?.shops.find((shop) => shop.merchantKey === merchantKey && shop.date === boughtOn);
+          items.push({ item, unit: prices?.unit ?? null, priceMinor: here?.priceMinor ?? null });
+        }
+        if (items.length > 0) return { shop: { key: merchantKey, name: merchant, lastOn: boughtOn }, items };
+      }
+      return null;
+    },
+
+    answer({ shop, items }, answers) {
+      return write(async (repo, now) => {
+        for (const { item } of items) {
+          await repo.setAsked({ itemId: item.id, shopKey: shop.key, boughtOn: shop.lastOn }, now);
+          const answer = answers.get(item.id);
+          if (answer === undefined) continue;
+          const values = itemNoteSchema.safeParse(answer);
+          if (!values.success) throw new ShoppingError('INVALID_INPUT');
+          const { rating, note } = values.data;
+          if (rating !== null || note !== null) await repo.setItemNote(item.id, shop.key, { rating, note }, now);
+        }
+      });
+    },
+
+    undoAnswer({ shop, items }) {
+      return write(async (repo) => {
+        // Asked only about items without a note there, so there is no earlier one to put back.
+        for (const { item } of items) {
+          await repo.deleteAsked(item.id, shop.key);
+          await repo.deleteItemNote(item.id, shop.key);
+        }
+      });
+    },
+
+    async prices() {
+      const shopping = createShoppingRepository(deps.db);
+      const book = await createShopRepository(deps.db).book();
+      const purchases = (await shopping.purchasesBetween({ from: '0000-01-01', to: '9999-12-31' })).reverse();
+      const byItem = groupBy(purchases, (purchase) => purchase.itemId);
+      const all = (await shopping.listItems()).flatMap((item): PricedItem[] => {
+        const prices = pricesWith(book, item.id, byItem.get(item.id) ?? [], today());
+        return prices === null ? [] : [{ item, prices, move: priceMove(prices, today()) }];
+      });
+      all.sort((a, b) => b.prices.last.date.localeCompare(a.prices.last.date));
+      const moved = (move: PriceMove) => all.filter((entry) => entry.move === move).sort((a, b) => byChange(a.prices, b.prices));
+      return { today: today(), all, up: moved('up'), down: moved('down'), few: all.filter((entry) => entry.prices.usualMinor === null).length };
+    },
+
     async shops() {
       return shopsOf(deps.db, await createShopRepository(deps.db).book());
     },

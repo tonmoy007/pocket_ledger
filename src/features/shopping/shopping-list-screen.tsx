@@ -30,6 +30,7 @@ import { BasketLine, BasketSheet } from './basket';
 import { FinishSheet } from './finish-sheet';
 import { ItemPicture } from './item-picture';
 import { RowSheet } from './row-sheet';
+import { AfterShoppingCard } from './after-shopping-card';
 import { ShopChoice } from './shop-choice';
 import { amountText, noteText, priceHintText } from './shopping-text';
 import { Suggestions } from './suggestions';
@@ -411,6 +412,8 @@ export function ShoppingListScreen() {
             <StateView icon="cart-outline" title={t('shopping.empty.title')} body={t('shopping.empty.body')} testID="shopping-empty" />
           </View>
         ) : null}
+        {/* Someone still shopping sees the list first. */}
+        {open.length === 0 ? <AfterShoppingCard style={styles.ask} /> : null}
         {open.length > 0 && places.length > 0 ? <ShopChoice shops={places} chosen={at} onChoose={setShop} /> : null}
         {basket.estimate.priced > 0 ? <BasketLine estimate={basket.estimate} onPress={() => setPricing(true)} /> : null}
         {groups.map(({ group, rows }) => (
@@ -422,6 +425,7 @@ export function ShoppingListScreen() {
         ))}
         {ticked.length > 0 ? heading(t('shopping.group.ticked')) : null}
         {ticked.map(row)}
+        {open.length > 0 ? <AfterShoppingCard style={styles.ask} /> : null}
         <Suggestions
           view={suggestions}
           images={images}
@@ -498,6 +502,7 @@ const styles = StyleSheet.create({
   main: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 8 },
   amount: { minHeight: 48, minWidth: 56, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 12 },
   done: { textDecorationLine: 'line-through' },
+  ask: { marginTop: 16 },
   avoid: { fontWeight: '700' },
   tabular: { fontVariant: ['tabular-nums'] },
   footer: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },

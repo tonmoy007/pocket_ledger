@@ -20,6 +20,7 @@ import { HomeMemorySlot } from '@/features/insights/home-memory-slot';
 import { HomeResumeCard, useResumeRun } from '@/features/insights/home-resume-card';
 import { categoryLabel } from '@/features/receipt/category-label';
 import { ReceiptSavedSnackbar } from '@/features/receipt/saved-snackbar';
+import { AfterShoppingCard } from '@/features/shopping/after-shopping-card';
 import { HomeListCard, HomeShoppingCard, useHomeShopping } from '@/features/shopping/home-shopping-card';
 import { useEntryActions } from '@/features/transactions/entry-actions';
 import { openFilteredList } from '@/features/transactions/open-filtered';
@@ -217,6 +218,7 @@ export function DashboardScreen() {
           />
         ) : null}
         {action === 'receipt' && resumeRun !== null ? <HomeResumeCard run={resumeRun} onDone={clearResume} /> : null}
+        {action === null || action === 'shopping' ? <AfterShoppingCard version={limitVersion} /> : null}
         {shopping.hasList ? <HomeListCard shopping={shopping} money={money} /> : null}
         {action === 'shopping' ? <HomeShoppingCard items={shopping.due} /> : null}
         <HomeMemorySlot version={limitVersion} money={money} />

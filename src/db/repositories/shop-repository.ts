@@ -1,5 +1,12 @@
 import type { SqlExecutor } from '@/db/sql-executor';
+import type { LocalDate } from '@/domain/date/local-date';
 import { shopBook, type ItemShopNote, type Rating, type ShopBook, type ShopJoin, type ShopNote } from '@/domain/shopping/shops';
+
+export interface AskedItem {
+  readonly itemId: string;
+  readonly shopKey: string;
+  readonly boughtOn: LocalDate;
+}
 
 export interface ShopRepository {
   joins(): Promise<ShopJoin[]>;
@@ -10,6 +17,10 @@ export interface ShopRepository {
   deleteItemNote(itemId: string, shopKey: string): Promise<void>;
   /** Shops where only the other item has a note; these notes go to `itemId`. */
   moveItemNotes(otherId: string, itemId: string, now: string, only?: readonly string[]): Promise<string[]>;
+  /** What "How were these?" has asked about (D-311). */
+  asked(): Promise<AskedItem[]>;
+  setAsked(entry: AskedItem, now: string): Promise<void>;
+  deleteAsked(itemId: string, shopKey: string): Promise<void>;
   setShopNote(shopKey: string, note: string, now: string): Promise<void>;
   deleteShopNote(shopKey: string): Promise<void>;
   book(): Promise<ShopBook>;
@@ -47,6 +58,15 @@ export function createShopRepository(db: SqlExecutor): ShopRepository {
       const keys = rows.map((row) => row.shop_key).filter((key) => only === undefined || only.includes(key));
       for (const key of keys) await db.run('UPDATE item_shop_notes SET item_id = ?, updated_at = ? WHERE item_id = ? AND shop_key = ?', [itemId, now, otherId, key]);
       return keys;
+    },
+    async asked() {
+      return db.getAll<AskedItem>('SELECT item_id AS itemId, shop_key AS shopKey, bought_on AS boughtOn FROM shop_questions ORDER BY bought_on, item_id');
+    },
+    async setAsked({ itemId, shopKey, boughtOn }, now) {
+      await db.run('INSERT INTO shop_questions (item_id, shop_key, bought_on, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (item_id, shop_key) DO NOTHING', [itemId, shopKey, boughtOn, now]);
+    },
+    async deleteAsked(itemId, shopKey) {
+      await db.run('DELETE FROM shop_questions WHERE item_id = ? AND shop_key = ?', [itemId, shopKey]);
     },
     async setShopNote(shopKey, note, now) {
       await db.run(
